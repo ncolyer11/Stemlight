@@ -3,7 +3,10 @@ n dispensers on a custom size grid of nylium as fast as possible"""
 
 import numpy as np
 
-from src.Assets.constants import *
+from src.Assets.constants import (
+    CLEARED, FOLIAGE_PER_BM, NETHER_FOLIAGE_SEL_CACHE, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD,
+    TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE
+)
 from src.Assets.heatmap_loader import heatmap_array_xyz
 
 

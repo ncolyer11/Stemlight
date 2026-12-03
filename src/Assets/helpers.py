@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import time
 import itertools
@@ -11,14 +12,17 @@ from tkinter import font
 from litemapy import Schematic
 
 from src.Assets import heatmap_loader
-from src.Assets.constants import *
+from src.Assets.constants import (
+    AVG_SHROOMS, AVG_STEMS, AVG_TOP_WART, AVG_WARTS, BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD,
+    NT_MAX_WD, RSF
+)
 from src.Assets.version import version
 from src.Assets.data_classes import PlayerfulCoreOutput, Dimensions
 
 try:
     from ctypes import windll
     windll.shcore.SetProcessDpiAwareness(1)
-except:
+except (ImportError, AttributeError, OSError):
     pass
 
 program_window_counter = 0
@@ -91,18 +95,27 @@ def set_title_and_icon(root, program_name, skip_prg_name=False):
         # Try to use the .ico file
         icon_path = resource_path('src/Assets/icon.ico')
         root.iconbitmap(icon_path)
-    except:
+    except Exception:
         # If that fails, try to use the .xbm file
         try:
             icon_path = resource_path('src/Assets/icon.xbm')
             root.iconbitmap('@' + icon_path)
-        except:
+        except Exception:
             pass  # If that also fails, don't bother setting an icon
+
+def open_file(path):
+    """Open a file with the default program for the current platform"""
+    if sys.platform.startswith("win"):
+        os.startfile(path)
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", path])
+    else:
+        subprocess.Popen(["xdg-open", path])
 
 def show_custom_message(title, message, file_path, open_button_colour, close_button_colour,
                         bg_colour, fg_colour, fg_button_colour):
-    def open_file():
-        os.startfile(file_path)
+    def open_and_close():
+        open_file(file_path)
         dialog.destroy()
 
     dialog = tk.Toplevel()
@@ -130,7 +143,7 @@ def show_custom_message(title, message, file_path, open_button_colour, close_but
     button_frame = tk.Frame(dialog, bg=bg_colour)
     button_frame.pack(pady=10)
 
-    open_button = tk.Button(button_frame, text="Open File", command=open_file,
+    open_button = tk.Button(button_frame, text="Open File", command=open_and_close,
                             bg=open_button_colour, fg=fg_button_colour)
     open_button.pack(side=tk.LEFT, padx=5)
 
@@ -141,10 +154,6 @@ def show_custom_message(title, message, file_path, open_button_colour, close_but
     dialog.transient()  # Make the dialog a transient window
     dialog.grab_set()  # Require the user to answer the message box before continuing
     dialog.wait_window(dialog)  # Wait for the dialog to close
-
-def get_cell_value(sheet_name, row_number, column_number):
-    """Return the value of the cell at the given row and column in the given sheet."""
-    return heatmap_loader.heatmap_array[sheet_name][row_number][column_number]
 
 def export_custom_heatmaps(p: Dimensions, des_fungi_grid):
     """
@@ -300,11 +309,11 @@ def schem_layout_to_rates_data(path, hat_cycles, trunk_cycles):
 
     return avg_stems, avg_shroomlights, avg_wart_blocks, stem_E, shroomlight_E, wart_block_E
 
-def get_cell_value(sheet_name2: str, row_number: int, column_number: int) -> float:
+def get_cell_value(sheet_name: int, row_number: int, column_number: int) -> float:
     """
     Return the value of the cell at the given row and column in the given sheet.
     """
-    return heatmap_loader.heatmap_array[sheet_name2][row_number][column_number]
+    return heatmap_loader.heatmap_array[sheet_name][row_number][column_number]
 
 def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput:
     """

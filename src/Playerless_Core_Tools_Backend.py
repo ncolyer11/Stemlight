@@ -2,12 +2,19 @@
 
 import time
 import itertools
+from typing import Tuple
 
 import numpy as np
 
-from src.Assets.constants import *
+from src.Assets.constants import (
+    AVG_BM_TO_GROW_FUNG, BLOCK_TYPES, CLEARED, CRMS_FUNG_CHANCE, FOLIAGE_COLLECTION_EFFIC,
+    FOLIAGE_PER_BM, NETHER_FOLIAGE_SEL_CACHE, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD,
+    TWISTING_SEL_CHANCE, UNCLEARED, WARPED, WARP_FUNG_CHANCE, WARTS_PER_BM
+)
 from src.Assets.heatmap_loader import heatmap_array_xyz
-from src.Assets.data_classes import *
+from src.Assets.data_classes import (
+    Dimensions, Dispenser, PlayerlessCore, PlayerlessCoreDistOutput, PlayerlessCoreOutput
+)
 
 DP_VAL = 5
 NULL_TIME = 0

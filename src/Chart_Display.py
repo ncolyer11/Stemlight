@@ -45,7 +45,7 @@ def start(root):
             user32 = ctypes.windll.user32
             screen_width = user32.GetSystemMetrics(0)
             screen_height = user32.GetSystemMetrics(1)
-        except:
+        except (AttributeError, OSError):
             pass
         max_width = screen_width - 50
         max_height = screen_height - 50
