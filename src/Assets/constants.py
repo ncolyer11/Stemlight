@@ -1,4 +1,6 @@
-from src.Assets.data_classes import *
+import numpy as np
+
+from src.Assets.data_classes import ClearedStatus, NyliumType
 
 ### Program/GUI
 YES_OPTIONS = {"y", "yes", "on", "1", "yeah", "true", "sure", "yup",

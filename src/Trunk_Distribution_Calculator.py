@@ -47,12 +47,12 @@ def start(root):
         # Try to use the .ico file
         icon_path = resource_path('src/Assets/icon.ico')
         child.iconbitmap(icon_path)
-    except:
+    except Exception:
         # If that fails, try to use the .xbm file
         try:
             icon_path = resource_path('src/Assets/icon.xbm')
             child.iconbitmap('@' + icon_path)
-        except:
+        except Exception:
             pass  # If that also fails, do nothing
     child.configure(bg=cols.bg)
 
