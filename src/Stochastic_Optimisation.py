@@ -2,14 +2,16 @@
 Simulated annealing algorithm for optimising the distribution of dispensers on a nylium platform.
 """
 import math
+import os
 import time
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
+from typing import Optional
 
 import pandas as pd
 import numpy as np
-from numpy.random import randint as rand_s
 
 from src.Assets.constants import *
-from src.Assets.helpers import resource_path
 from src.Assets.data_classes import *
 from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
 
@@ -19,18 +21,76 @@ from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
 
 ACCEPTANCE_RATE = 0.995
 REJECTION_POINT = 0.1
-MAX_ITERATIONS = 1000000
 NULL_TIME = 0
 
-def start_optimisation(L: PlayerlessCore) -> Tuple[List[Dispenser], float, int]:
-    """Start optimising the function using the simulated annealing algorithm."""
+MAX_RESTARTS = 8
+
+def start_optimisation(
+    L: PlayerlessCore,
+    *,
+    seed: int = 0,
+    max_iterations: Optional[int] = None,
+    restarts: Optional[int] = None
+) -> Tuple[List[Dispenser], float, int]:
+    """
+    Start optimising the function using the simulated annealing algorithm.
+    Returns the best solution found, its energy, and the total number of iterations run.
+
+    Runs `restarts` independent annealing runs in parallel (seeds seed, seed + 1, ...), each with
+    the full time budget, and keeps the best one. By default there is one per cpu core, up to 8.
+    The same seed, restarts and iteration limit always give the same result.
+
+    The cooling schedule is driven by wall-clock time, so the run lasts L.run_time seconds no
+    matter how fast the machine is. If max_iterations is given it is used instead of the clock
+    (the schedule then follows the iteration count), which makes runs fully deterministic.
+    """
     if L.num_disps == 0:
         return [], 0
+    if restarts is None:
+        restarts = min(os.cpu_count() or 1, MAX_RESTARTS)
+    restarts = max(1, restarts)
+    start_time = time.perf_counter()
+
+    results = None
+    if restarts > 1:
+        jobs = [(L, seed + i, max_iterations) for i in range(restarts)]
+        try:
+            with ProcessPoolExecutor(max_workers=restarts) as pool:
+                results = list(pool.map(_run_job, jobs))
+        except Exception as err:
+            # Couldn't start (or lost) the worker processes, so just run them one after another
+            print(f"Parallel restarts unavailable ({type(err).__name__}), running serially")
+            results = None
+    if results is None:
+        # Split the time budget so the total wall time is still about run_time
+        L_serial = replace(L, run_time=L.run_time / restarts)
+        results = [_run_job((L_serial, seed + i, max_iterations)) for i in range(restarts)]
+
+    # Keep the highest energy result (the first one on ties so it stays deterministic)
+    best_solution, best_energy, _ = max(results, key=lambda r: r[1])
+    total_iterations = sum(r[2] for r in results)
+    print(f"Optimised in {time.perf_counter() - start_time:.1f} s over {total_iterations} "
+          f"iterations ({restarts} restarts)")
+    return best_solution, best_energy, total_iterations
+
+def _run_job(job: Tuple[PlayerlessCore, int, Optional[int]]) -> Tuple[List[Dispenser], float, int]:
+    """Picklable worker so each restart can run in its own process."""
+    L, seed, max_iterations = job
+    return _single_run(L, seed, max_iterations)
+
+def _single_run(
+    L: PlayerlessCore,
+    seed: int,
+    max_iterations: Optional[int]
+) -> Tuple[List[Dispenser], float, int]:
+    """One complete annealing run with its own random generator and its own time budget."""
+    rng = np.random.default_rng(seed)
+    start_time = time.perf_counter()
     has_cleared = False
     if CLEARED in [d.cleared for d in L.disp_coords]:
         has_cleared = True
     optimise_func = fast_calc_fung_dist
-    temps = calculate_temp_bounds(L, optimise_func, has_cleared)
+    temps = calculate_temp_bounds(L, optimise_func, has_cleared, rng)
     # Start with all worst case dispensers off the grid with no clearing
     init_sol = [Dispenser(-1, -1, NULL_TIME, UNCLEARED) for _ in range(L.num_disps)]
     S = SimAnnealingParams(
@@ -40,50 +100,61 @@ def start_optimisation(L: PlayerlessCore) -> Tuple[List[Dispenser], float, int]:
         initial_solution=init_sol,
         current_solution=init_sol, # Start with the worst case solution
         best_solution=init_sol,
-        start_temp=temps[0],               
-        end_temp=temps[1],  
-        cooling_rate=calculate_cooling_rate(temps[0], temps[1], L.run_time),
-        max_iterations=MAX_ITERATIONS
+        start_temp=temps[0],
+        end_temp=temps[1],
+        time_budget=float(L.run_time),
+        max_iterations=max_iterations
     )
-    start_time = time.time_ns()
-   
-    iterations = math.floor(math.log(S.end_temp / S.start_temp) / math.log(S.cooling_rate)) + 1
-    print(f"\nStarting temp: {S.start_temp}",
-          f"\nEnding temp: {S.end_temp}", 
-          f"\nCooling rate: {S.cooling_rate}",
-          f"\nIterations: {iterations}\n")
-
-    out = simulated_annealing(L, S, has_cleared)
-    
-    print("Time taken to optimise:", (time.time_ns() - start_time )/ 1e9, "seconds")
-
-    return out.best_solution, out.optimal_energy, iterations
+    out = simulated_annealing(L, S, has_cleared, rng, start_time)
+    return out.best_solution, out.optimal_energy, out.iterations
 
 def simulated_annealing(
     L: PlayerlessCore,
     S: SimAnnealingParams,
-    has_cleared=False
+    has_cleared=False,
+    rng: Optional[np.random.Generator] = None,
+    start_time: Optional[float] = None
 ) -> SimAnnealingParams:
-    """Simulated annealing algorithm for discrete optimisation of fungus distribution."""
-    temperature = S.start_temp
+    """
+    Simulated annealing algorithm for discrete optimisation of fungus distribution.
+
+    The temperature falls geometrically from start_temp to end_temp as the run progresses, where
+    progress is the fraction of the time budget used (or of max_iterations if that is set).
+    """
+    if rng is None:
+        rng = np.random.default_rng()
+    if start_time is None:
+        start_time = time.perf_counter()
     S.optimal_energy = 0
-    for _ in range(S.max_iterations):
-        if temperature < S.end_temp:
-            break
-        neighbour_sol = generate_neighbour(S.current_solution, L.size, has_cleared, L.blocked_blocks)
+    S.iterations = 0
+    while True:
+        if S.max_iterations is not None:
+            if S.iterations >= S.max_iterations:
+                break
+            progress = S.iterations / S.max_iterations
+        else:
+            elapsed = time.perf_counter() - start_time
+            if elapsed >= S.time_budget:
+                break
+            progress = elapsed / S.time_budget
+        temperature = S.start_temp * (S.end_temp / S.start_temp) ** progress
+
+        neighbour_sol = generate_neighbour(
+            S.current_solution, L.size, has_cleared, L.blocked_blocks, rng
+        )
         # Either desired fungi produced, or potential wart blocks generated
         neighbour_energy, bm_for_prod = S.optimise_func(L.size.length, L.size.width, L.nylium_type,
                                                         neighbour_sol, L.cycles, L.blocked_blocks)
         bm_req = bm_for_prod < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
         if neighbour_energy > S.current_energy and bm_req or \
-           np.random.rand() < acceptance_probability(S.current_energy, neighbour_energy, temperature):
+           rng.random() < acceptance_probability(S.current_energy, neighbour_energy, temperature):
             S.current_solution = neighbour_sol
             S.current_energy = neighbour_energy
             if bm_req and neighbour_energy > S.optimal_energy:
                 S.best_solution = neighbour_sol
                 S.optimal_energy = neighbour_energy
 
-        temperature *= S.cooling_rate
+        S.iterations += 1
     S.optimal_energy
     return S
 
@@ -95,8 +166,12 @@ def acceptance_probability(current_energy, neighbour_energy, temperature):
         return np.exp((neighbour_energy - current_energy) / temperature)
 
 def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStatus, 
-                       blocked_blocks: List[Tuple[int, int]]) -> List[Dispenser]:
+                       blocked_blocks: List[Tuple[int, int]],
+                       rng: Optional[np.random.Generator] = None) -> List[Dispenser]:
     """Generate a new dispenser permutation by altering 1 to all of their coords slightly"""
+    if rng is None:
+        rng = np.random.default_rng()
+    rand_s = rng.integers
     step_h = 1 if size.width != 1 else 0
     step_v = 1 if size.length != 1 else 0
     cleared_state = 1
@@ -106,7 +181,7 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
     # Create a copy of the current solution
     neighbour_solution = solution.copy()
     # Randomly select coords to change
-    indexes_to_change = np.random.choice(len(solution), len(solution), replace=False)
+    indexes_to_change = rng.permutation(len(solution))
     positions = [[pos.row, pos.col, NULL_TIME, UNCLEARED] for pos in neighbour_solution]
     for i in indexes_to_change:
         # Randomly select a small change in horizontal and vertical coord (-1, 0, or 1)
@@ -139,11 +214,14 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
 def calculate_temp_bounds(
     L: PlayerlessCore,
     optimise_func: Callable,
-    has_cleared: ClearedStatus
+    has_cleared: ClearedStatus,
+    rng: Optional[np.random.Generator] = None
 ) -> Tuple[float, float, float, float]:
     """Calculate the starting temperature for the simulated annealing algorithm."""
     # Find the lowest energy point
-    rand_s = np.random.randint
+    if rng is None:
+        rng = np.random.default_rng()
+    rand_s = rng.integers
     lowest_energy = get_lowest_energy(L, optimise_func)
 
     # Create a valid set of coords by passing it through generate_neighbour
@@ -156,7 +234,7 @@ def calculate_temp_bounds(
             ) for _ in range(L.num_disps)
         ]
         average_solutions.append(
-            generate_neighbour(coords, L.size, has_cleared, L.blocked_blocks)
+            generate_neighbour(coords, L.size, has_cleared, L.blocked_blocks, rng)
         )
     
     # Calculate the average energy of the initial solution
@@ -186,25 +264,6 @@ def get_lowest_energy(L: PlayerlessCore, optimise_func: Callable) -> float:
         L.cycles,
         L.blocked_blocks
     )[0]
-
-def calculate_cooling_rate(start_temp, end_temp, run_time):
-    # Time taken for the CPU to compute ~one iteration of the simulated annealing algorithm
-    # Dependant on hardware, optimise_func, as well as number of permutations
-    f = open(resource_path("cpu_benchmark.txt"), "r")
-    iter_time = f.readline().strip()
-    f.close()
-    try:
-        # Attempt to convert the iter_time to a float
-        cooling_rate = (end_temp / start_temp) ** (float(iter_time) / int(run_time))
-    except ValueError:
-        # Handle the case where cpu benchmark time is corrupted/unreadable somehow
-        with open(resource_path("cpu_benchmark.txt"), "w") as f:
-            f.write(str(BASE_CPU_ITER_TIME))
-        
-        # Re-run the calculation using the default BASE_CPU_ITER_TIME as iter_time
-        cooling_rate = (end_temp / start_temp) ** (BASE_CPU_ITER_TIME / int(run_time))
-
-    return cooling_rate
 
 ######################################
 # Research and development functions #
