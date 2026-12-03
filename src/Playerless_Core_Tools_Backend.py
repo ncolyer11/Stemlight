@@ -6,7 +6,7 @@ import itertools
 import numpy as np
 
 from src.Assets.constants import *
-from src.Assets.heatmap_data import heatmap_array_xyz
+from src.Assets.heatmap_loader import heatmap_array_xyz
 from src.Assets.data_classes import *
 
 DP_VAL = 5

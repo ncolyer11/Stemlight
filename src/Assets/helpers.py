@@ -10,7 +10,7 @@ from tkinter import font
 
 from litemapy import Schematic
 
-from src.Assets import heatmap_data
+from src.Assets import heatmap_loader
 from src.Assets.constants import *
 from src.Assets.version import version
 from src.Assets.data_classes import PlayerfulCoreOutput, Dimensions
@@ -144,7 +144,7 @@ def show_custom_message(title, message, file_path, open_button_colour, close_but
 
 def get_cell_value(sheet_name, row_number, column_number):
     """Return the value of the cell at the given row and column in the given sheet."""
-    return heatmap_data.heatmap_array[sheet_name][row_number][column_number]
+    return heatmap_loader.heatmap_array[sheet_name][row_number][column_number]
 
 def export_custom_heatmaps(p: Dimensions, des_fungi_grid):
     """
@@ -304,7 +304,7 @@ def get_cell_value(sheet_name2: str, row_number: int, column_number: int) -> flo
     """
     Return the value of the cell at the given row and column in the given sheet.
     """
-    return heatmap_data.heatmap_array[sheet_name2][row_number][column_number]
+    return heatmap_loader.heatmap_array[sheet_name2][row_number][column_number]
 
 def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput:
     """
