@@ -4,7 +4,7 @@ n dispensers on a custom size grid of nylium as fast as possible"""
 import numpy as np
 
 from src.Assets.constants import *
-from src.Assets.heatmap_data import heatmap_array_xyz
+from src.Assets.heatmap_loader import heatmap_array_xyz
 
 
 # The following functions are designed to have little to no looped function calls,
@@ -12,39 +12,129 @@ from src.Assets.heatmap_data import heatmap_array_xyz
 
 # If you've ever done assembly coding, you'd know how expensive function calls are
 
+_SEL_WINDOW_CACHE = {}
+
+def _build_windows(length, width, disp_coords, blocked_blocks):
+    """Precompute each dispenser's clipped 5x5 window and its selection chances.
+
+    A dispenser can't select anything more than 2 blocks away, so everything outside that window
+    can be skipped. Blocked blocks are masked inside the window here, once per call, instead of
+    once per dispenser per cycle. Each entry is (disp_row, disp_col, window slices, sel_chance
+    sub-array, dispenser's index inside the window, its own selection chance)."""
+    windows = []
+    for disp in disp_coords:
+        disp_row, disp_col = disp.row, disp.col
+        row0, row1 = max(0, disp_row - 2), min(length, disp_row + 3)
+        col0, col1 = max(0, disp_col - 2), min(width, disp_col + 3)
+
+        # The window's selection chances only depend on how it gets clipped at the grid's edges
+        key = (disp_row - row0, row1 - disp_row, disp_col - col0, col1 - disp_col)
+        sel_chance = _SEL_WINDOW_CACHE.get(key)
+        if sel_chance is None:
+            row_off = np.abs(np.arange(row0, row1) - disp_row)
+            col_off = np.abs(np.arange(col0, col1) - disp_col)
+            sel_chance = NETHER_FOLIAGE_SEL_CACHE[row_off[:, None], col_off[None, :]]
+            sel_chance.flags.writeable = False
+            _SEL_WINDOW_CACHE[key] = sel_chance
+
+        masked = False
+        for row2, col2 in blocked_blocks:
+            if row0 <= row2 < row1 and col0 <= col2 < col1:
+                if not masked:
+                    # Copy before masking so the cached window stays untouched
+                    sel_chance = sel_chance.copy()
+                    masked = True
+                sel_chance[row2 - row0, col2 - col0] = 0
+
+        centre_row, centre_col = disp_row - row0, disp_col - col0
+        windows.append((disp_row, disp_col, (slice(row0, row1), slice(col0, col1)), sel_chance,
+                        centre_row, centre_col, sel_chance[centre_row, centre_col]))
+    return windows
+
+def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks):
+    """Foliage distribution and bone meal used for crimson nylium"""
+    foliage_grid = np.zeros((length, width))
+    windows = _build_windows(length, width, disp_coords, blocked_blocks)
+    cleared = [(disp.row, disp.col) for disp in disp_coords if disp.cleared == CLEARED]
+
+    bm_for_prod = 0.0
+    for _ in range(cycles):
+        for disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel in windows:
+            disp_chance = 1 - foliage_grid[disp_row, disp_col]
+            bm_for_prod += disp_chance
+
+            # Don't double multiply the air chance above a selected dispenser
+            new_foliage = sel_chance * disp_chance
+            new_foliage[centre_row, centre_col] = centre_sel
+            window = foliage_grid[win]
+            window += (1 - window) * new_foliage
+
+        # Replicate triggering pistons to clear foliage on top of selected dispensers
+        for disp_row, disp_col in cleared:
+            foliage_grid[disp_row, disp_col] = 0
+
+    return foliage_grid, bm_for_prod
+
+def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks):
+    """Foliage, desired fungi, sprouts and twisting vines distributions, and bone meal used for
+    warped nylium"""
+    foliage_grid = np.zeros((length, width))
+    # 2D array for storing distribution of desired fungus
+    des_fungi_grid = np.zeros((length, width))
+    # Keep track of sprouts to deduct later from foliage compost total
+    sprouts_grid = np.zeros((length, width))
+    twisting_grid = np.zeros((length, width))
+    windows = _build_windows(length, width, disp_coords, blocked_blocks)
+    cleared = [(disp.row, disp.col) for disp in disp_coords if disp.cleared == CLEARED]
+
+    # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
+    bm_for_prod = 0.0
+    for _ in range(cycles):
+        for disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel in windows:
+            disp_chance = 1 - foliage_grid[disp_row, disp_col]
+            bm_for_prod += disp_chance
+            # Again, don't double multiply the air chance above a selected dispenser
+            foliage_chance = sel_chance * disp_chance
+            foliage_chance[centre_row, centre_col] = centre_sel
+
+            window = foliage_grid[win]
+            not_foliage = 1 - window
+            new_foliage = not_foliage * foliage_chance
+            des_fungi_grid[win] += new_foliage * WARP_FUNG_CHANCE
+            window += new_foliage
+
+            # As it's warped nylium, generate sprouts
+            sprouts_chance = (1 - window) * foliage_chance
+            window += sprouts_chance
+            sprouts_grid[win] += sprouts_chance
+
+            # Also generate twisting vines, which may or may not have a significant effect.
+            # These aren't limited to the dispenser's window so this part covers the whole grid
+            new_disp_chance = 1 - foliage_grid[disp_row, disp_col]
+            twisting_chance = 1 - foliage_grid
+            twisting_chance *= TWISTING_SEL_CHANCE
+            twisting_chance *= new_disp_chance
+            twisting_chance[disp_row, disp_col] = (1 - foliage_grid[disp_row, disp_col]) \
+                                                  * TWISTING_SEL_CHANCE
+            foliage_grid += twisting_chance
+            twisting_grid += twisting_chance
+
+        # Replicate triggering pistons to clear foliage on top of selected dispensers
+        for disp_row, disp_col in cleared:
+            foliage_grid[disp_row, disp_col] = 0
+            des_fungi_grid[disp_row, disp_col] = 0
+            sprouts_grid[disp_row, disp_col] = 0
+            twisting_grid[disp_row, disp_col] = 0
+
+    return foliage_grid, des_fungi_grid, sprouts_grid, twisting_grid, bm_for_prod
+
 def fast_calc_fung_dist(length, width, nylium_type, disp_coords, cycles, blocked_blocks):
     """Calculate the distribution of foliage for a given set of dispenser offsets fast"""
     if nylium_type == WARPED:
         return warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks)
-    
-    # 2D array for storing distribution of all the foliage
-    foliage_grid = np.zeros((length, width))
-    row, col = np.ogrid[:length, :width]
 
-    bm_for_prod = 0.0
-    for _ in range(cycles):
-        for disp in disp_coords:
-            disp_row, disp_col = disp.row, disp.col
-            
-            row1 = np.abs(row - disp_row).astype(int)
-            col1 = np.abs(col - disp_col).astype(int)
-            
-            sel_chance = np.where((row1 > 2) | (col1 > 2), 0,
-                                NETHER_FOLIAGE_SEL_CACHE[np.minimum(row1, 2), np.minimum(col1, 2)])
-            for row2, col2 in blocked_blocks:
-                sel_chance[row2, col2] = 0
-
-            disp_chance = (1 - foliage_grid[disp_row, disp_col])
-
-            bm_for_prod += disp_chance
-            # Again, don't double multiply the air chance above a selected dispenser
-            foliage_grid += (1 - foliage_grid) * np.where(row1 + col1 == 0, 1, disp_chance) \
-                            * sel_chance
-    
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disp_coords:
-            if disp.cleared == CLEARED:
-                foliage_grid[disp.row, disp.col] = 0
+    foliage_grid, bm_for_prod = _crimson_foliage_grid(length, width, disp_coords, cycles,
+                                                      blocked_blocks)
 
     total_folige = np.sum(foliage_grid)
     bm_from_compost = (8 / 9 * np.sum(foliage_grid)) / FOLIAGE_PER_BM
@@ -52,58 +142,9 @@ def fast_calc_fung_dist(length, width, nylium_type, disp_coords, cycles, blocked
 
 def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
     """Calculate the distribution of foliage for warped separately to crimson as it's slower"""
-    # 2D array for storing distribution of all the foliage
-    foliage_grid = np.zeros((length, width))
+    foliage_grid, des_fungi_grid, sprouts_grid, twisting_grid, bm_for_prod = \
+        _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks)
 
-    # 2D array for storing distribution of desired fungus
-    des_fungi_grid = np.zeros((length, width))
-    # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
-    bm_for_prod = 0.0
-    # Keep track of sprouts to deduct later from foliage compost total
-    sprouts_grid = np.zeros((length, width))
-    twisting_grid = np.zeros((length, width))
-    row, col = np.ogrid[:length, :width]
-    for _ in range(cycles):
-        for disp in disp_coords:
-            disp_row, disp_col = disp.row, disp.col
-
-            row1 = np.abs(row - disp_row).astype(int)
-            col1 = np.abs(col - disp_col).astype(int)
-            sel_chance = np.where((row1 > 2) | (col1 > 2), 0,
-                                  NETHER_FOLIAGE_SEL_CACHE[np.minimum(row1, 2),
-                                                           np.minimum(col1, 2)])
-            for row2, col2 in blocked_blocks:
-                sel_chance[row2, col2] = 0
-            
-            disp_chance = (1 - foliage_grid[disp_row, disp_col])
-            bm_for_prod += disp_chance
-            # Again, again, don't double multiply the air chance above a selected dispenser
-            foliage_chance = sel_chance * np.where(row1 + col1 == 0, 1, disp_chance)
-
-            des_fungi_grid += (1 - foliage_grid) * foliage_chance * WARP_FUNG_CHANCE
-            
-            foliage_grid += (1 - foliage_grid) * foliage_chance
-            
-            # As it's warped nylium, generate sprouts
-            sprouts_chance = (1 - foliage_grid) * foliage_chance
-            foliage_grid += sprouts_chance
-            sprouts_grid += sprouts_chance
-            
-            # Also generate twisting vines, which may or may not have a significant effect
-            new_disp_chance = (1 - foliage_grid[disp_row, disp_col])
-            twisting_chance = (1 - foliage_grid) * TWISTING_SEL_CHANCE \
-                              * np.where(row1 + col1 == 0, 1, new_disp_chance)
-            foliage_grid += twisting_chance
-            twisting_grid += twisting_chance
-
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disp_coords:
-            if disp.cleared == CLEARED:
-                foliage_grid[disp.row, disp.col] = 0
-                des_fungi_grid[disp.row, disp.col] = 0
-                sprouts_grid[disp.row, disp.col] = 0
-                twisting_grid[disp.row, disp.col] = 0
-    
     total_des_fungi = np.sum(des_fungi_grid)
     # Sprouts don't drop as an item here, and twisting vines only have a 1/3 chance of dropping
     composted_plants = np.sum(foliage_grid - sprouts_grid - 2 * twisting_grid / 3) - total_des_fungi
@@ -117,33 +158,9 @@ def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_b
     if nylium_type == WARPED:
         return warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks)
     
-    # 2D array for storing distribution of all the foliage
-    foliage_grid = np.zeros((p_length, p_width))
-    row, col = np.ogrid[:p_length, :p_width]
-    bm_for_prod = 0.0
-    for _ in range(cycles):
-        for disp in disp_coords:
-            disp_row, disp_col = disp.row, disp.col
-            
-            row1 = np.abs(row - disp_row).astype(int)
-            col1 = np.abs(col - disp_col).astype(int)
-            
-            sel_chance = np.where((row1 > 2) | (col1 > 2), 0,
-                                NETHER_FOLIAGE_SEL_CACHE[np.minimum(row1, 2), np.minimum(col1, 2)])
-            for row2, col2 in blocked_blocks:
-                sel_chance[row2, col2] = 0
-            
-            disp_chance = (1 - foliage_grid[disp_row, disp_col])
-            bm_for_prod += disp_chance
-            foliage_grid += (1 - foliage_grid) * np.where(row1 + col1 == 0, 1, disp_chance) \
-                            * sel_chance
+    foliage_grid, bm_for_prod = _crimson_foliage_grid(p_length, p_width, disp_coords, cycles,
+                                                      blocked_blocks)
 
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disp_coords:
-            # Clear foliage only on top of cleared dispensers except
-            if disp.cleared == CLEARED:
-                foliage_grid[disp.row, disp.col] = 0
-    
     bm_from_compost = (8 / 9 * np.sum(foliage_grid)) / FOLIAGE_PER_BM
     bm_for_prod -= bm_from_compost
 
@@ -176,58 +193,9 @@ def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_b
 
 def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
     """Calculate the distribution of foliage and wart blocks for warped separately to crimson"""
-    # 2D array for storing distribution of all the foliage
-    foliage_grid = np.zeros((p_length, p_width))
+    foliage_grid, des_fungi_grid, sprouts_grid, _, bm_for_prod = \
+        _warped_foliage_grids(p_length, p_width, disp_coords, cycles, blocked_blocks)
 
-    # 2D array for storing distribution of desired fungus
-    des_fungi_grid = np.zeros((p_length, p_width))
-    # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
-    bm_for_prod = 0.0
-    # Keep track of sprouts to deduct later from foliage compost total
-    sprouts_grid = np.zeros((p_length, p_width))
-
-    row, col = np.ogrid[:p_length, :p_width]
-    for _ in range(cycles):
-        for disp in disp_coords:
-            disp_row, disp_col = disp.row, disp.col
-
-            row1 = np.abs(row - disp_row).astype(int)
-            col1 = np.abs(col - disp_col).astype(int)
-            sel_chance = np.where((row1 > 2) | (col1 > 2), 0,
-                                NETHER_FOLIAGE_SEL_CACHE[np.minimum(row1, 2),
-                                                               np.minimum(col1, 2)])
-            for row2, col2 in blocked_blocks:
-                sel_chance[row2, col2] = 0
-
-            disp_chance = (1 - foliage_grid[disp_row, disp_col])
-            bm_for_prod += disp_chance
-            foliage_chance = sel_chance * np.where(row1 + col1 == 0, 1, disp_chance)
-
-            des_fungi_grid += (1 - foliage_grid) * foliage_chance * WARP_FUNG_CHANCE
-            
-            foliage_grid += (1 - foliage_grid) * foliage_chance
-            
-            # As it's warped nylium, generate sprouts
-            sprouts_chance = (1 - foliage_grid) * foliage_chance
-            foliage_grid += sprouts_chance
-            sprouts_grid += sprouts_chance
-            
-            # Also generate twisting vines, which may or may not have a significant effect
-            new_disp_chance = (1 - foliage_grid[disp_row, disp_col])
-            twisting_chance = (1 - foliage_grid) * TWISTING_SEL_CHANCE \
-                              * np.where(row1 + col1 == 0, 1, new_disp_chance)
-            foliage_grid += twisting_chance
-            twisting_grid += twisting_chance
-
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disp_coords:
-            # Clear foliage only on top of cleared dispensers
-            if disp.cleared == CLEARED:
-                foliage_grid[disp.row, disp.col] = 0
-                des_fungi_grid[disp.row, disp.col] = 0
-                sprouts_grid[disp.row, disp.col] = 0
-                twisting_grid[disp.row, disp.col] = 0
-   
     bm_from_compost = (np.sum(foliage_grid - des_fungi_grid - sprouts_grid)) / FOLIAGE_PER_BM
 
     width = NT_MAX_RAD + p_width + NT_MAX_RAD
