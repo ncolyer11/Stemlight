@@ -1,0 +1,364 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,xcolor,float,array}
+\usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.55em}
+
+% ---------- notation ----------
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\eq}[1]{\eqref{#1}}
+\theoremstyle{plain}\newtheorem{prop}{Proposition}
+\theoremstyle{remark}\newtheorem*{rem}{Remark}
+
+% ---------- code listing colours ----------
+\definecolor{onebg}{HTML}{F6F8FA}
+\usepackage{fancyvrb}
+\input{code_styles.tex}
+\definecolor{onefg}{HTML}{24292F}
+\renewcommand{\theFancyVerbLine}{\textcolor[HTML]{8C959F}{\tiny\arabic{FancyVerbLine}}}
+\newcommand{\onecode}[1]{\colorbox{onebg}{\strut\ttfamily\small\color{onefg}\input{snip_#1.tex}}}
+
+\begin{document}
+\begin{center}{\Large\bfseries Correlated bone-meal firings in Stemlight:\\[0.3em]why the closed form drifts, and how to fix it}\end{center}\vspace{0.5em}
+
+\begin{abstract}\noindent
+Stemlight estimates the crimson fungi produced by a set of dispensers by keeping one fill probability per cell.
+That treats ``this cell is empty'' and ``this dispenser fires'' as independent events, and they are not.
+The result is a bias of up to a few percent once cells are reused (several cycles, or overlapping dispensers).
+This note shows where in the code the assumption sits (Sections~\ref{sec:code} and~\ref{sec:why}),
+derives the exact answer for one dispenser (Section~\ref{sec:one}),
+gives an exact rule for several dispensers and a cheap approximation to it (Sections~\ref{sec:multi} and~\ref{sec:cheap}),
+and works two examples end to end (Sections~\ref{sec:exA} and~\ref{sec:exB}).
+The formulas were checked against exhaustive enumeration on small grids, and the results against large simulations.
+Stemlight also estimates warped fungi, but this note covers crimson only: it has a single growth stage, with no second-stage foliage or later twisting-vines generation to model.
+It also assumes no clearing pistons and no blocked blocks.
+\end{abstract}
+
+% =====================================================================
+\section{Model and notation}\label{sec:model}
+A platform is a grid of cells~$x$. A \emph{dispenser}~$d$ bone-meals one nylium block, its \emph{target}~$t_d$.
+There are $M$ dispensers, fired in a fixed order $t_1,\dots,t_M$ once per \emph{cycle}, for $K$ cycles, so there are
+$N=MK$ firings in total. The platform starts empty.
+
+\textbf{One firing.} The game makes \textbf{9 independent draws}. Each draw picks an offset $(i,j)$ from $t_d$ with
+$i,j=\text{rand}(3)-\text{rand}(3)$ on each axis, so the offsets $0,\pm1,\pm2$ have probabilities $\tfrac39,\tfrac29,\tfrac19$.
+A single draw therefore lands on the cell at offset $(i,j)$ with probability
+\begin{equation}\label{eq:p}
+p=\frac{k}{81},\qquad k=(3-|i|)(3-|j|),
+\end{equation}
+which is zero outside the $5\times5$ \emph{window} around the target. Write $p_d(x)$ for this probability for cell~$x$
+and dispenser~$d$, and $p_d(S)=\sum_{x\in S}p_d(x)$ for a set of cells~$S$. A draw fills its cell if the cell is empty. A draw that lands off the platform is simply lost, so a target near the edge has less than a full set of cells to hit.
+For crimson nylium the new foliage is a fungus with probability $1/9$, independently of everything else.
+
+\textbf{Two rules that create the correlation.} Foliage is permanent (a filled cell never becomes empty again), and a
+dispenser fires \emph{only if its own target is still empty}.
+
+\begin{center}\small\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}l@{\qquad}p{10.5cm}@{}}\toprule
+$A_x$ & the event that cell $x$ is empty\\
+$f_x=1-\Prob(A_x)$ & chance that cell $x$ is filled\\
+$s_c=1-(1-p_c)^9$ & chance that one firing hits cell $c$ at least once\\
+$m_d(S)=\bigl(1-p_d(S)\bigr)^9$ & chance that one firing of dispenser $d$ misses \emph{every} cell of the set $S$\\
+$F,\ B$ & expected fungi per harvest, and expected bone meal used\\ \bottomrule
+\end{tabular}\end{center}
+The probability $m_d(S)$ is exact because one draw lands on exactly one cell: it misses~$S$ with probability $1-p_d(S)$,
+and the 9 draws are independent. For a single cell, $m_d(\{c\})=1-s_c$. With one dispenser we drop the subscript $d$ and write $p_c$, $s_c$ and $m(\cdot)$.
+
+\textbf{Goal.} For a list of dispensers on a grid, compute $F$ and $B$ over $K$ cycles. A single fresh firing is
+easy: $F=\tfrac19\sum_c s_c$. The difficulty is everything after the first firing.
+
+% =====================================================================
+\section{What Stemlight computes}\label{sec:code}
+The helper \code{\_build\_windows} (lines 20--55 of \code{Fast\_Dispenser\_Distribution.py}) prepares, once per
+dispenser, its window: \code{win} is the pair of slices that selects the $5\times5$ patch of the grid (clipped at the platform's edge),
+\code{sel\_chance} holds the $s_c$ values for it, \code{(centre\_row, centre\_col)} is where the target sits inside it, and
+\code{centre\_sel} is $s_t$. Then \code{\_crimson\_foliage\_grid} does, for each firing (a runnable excerpt is in Appendix~\ref{app:code}):
+\begin{center}\small\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}r@{\hspace{0.8em}}l@{\hspace{1.2em}}l@{}}
+line 66 & \onecode{a} & $=1-f_t$ (dispenser fires)\\
+line 70 & \onecode{b} & $=s_c(1-f_t)$ for each cell\\
+line 71 & \onecode{c} & target cell: $(1-f_t)$ dropped\\
+line 73 & \onecode{d} & multiplies by $(1-f_c)$, in place$^*$
+\end{tabular}\end{center}
+$^*$Line 72 (\code{window = foliage\_grid[win]}) makes \code{window} the patch itself, as a live view of the grid, so \code{+=} on line 73
+updates the grid itself. Line 71 drops the factor for the target because line 73 already multiplies that cell by its own
+$1-f_t$.
+
+In symbols, every cell $c\ne t$ moves from $f_c$ to
+\begin{equation}\label{eq:stem}
+f_c' \;=\; f_c+(1-f_c)(1-f_t)\,s_c \;=\; f_c+\Prob(A_c)\,\Prob(A_t)\,s_c .
+\end{equation}
+A new fill needs two things at once: the dispenser fires ($A_t$) \emph{and} cell $c$ is still empty ($A_c$). The correct
+increase is therefore
+\begin{equation}\label{eq:true}
+f_c'-f_c \;=\; s_c\,\Prob(A_c\cap A_t).
+\end{equation}
+Equation~\eq{eq:stem} replaces $\Prob(A_c\cap A_t)$ by the product $\Prob(A_c)\Prob(A_t)$, which is
+\underline{only right if}\ \underline{$A_c$ and $A_t$}\ \underline{are independent}. They are not (Section~\ref{sec:why}).
+The target cell itself avoids the problem, since line 71 drops the extra factor; for an isolated single dispenser it is
+correct, but with several dispensers $f_t$ is itself already a biased marginal.
+
+% =====================================================================
+\section{Why the product is wrong}\label{sec:why}
+\begin{prop}\label{prop:joint}
+After one firing of a dispenser with target $t$, for a cell $c\ne t$ inside its window,
+\[ \Prob(A_c\cap A_t)=(1-p_c-p_t)^9 \;<\; (1-p_c)^9(1-p_t)^9=\Prob(A_c)\,\Prob(A_t). \]
+\end{prop}
+\begin{proof}
+A draw lands on exactly one cell, so it misses both $c$ and $t$ with probability $1-p_c-p_t$; the 9 draws are
+independent. The marginals are $(1-p_c)^9$ and $(1-p_t)^9$, and $(1-p_c)(1-p_t)=1-p_c-p_t+p_cp_t>1-p_c-p_t$.
+\end{proof}
+So $A_c$ and $A_t$ are \emph{negatively correlated}: the 9 draws share one budget, and if the target dodged all of them,
+the neighbours were slightly more likely to be hit. For the second firing of a lone dispenser the code's value is high by the factor
+\begin{equation}\label{eq:ratio}
+\left[\frac{(1-p_c)(1-p_t)}{1-p_c-p_t}\right]^{9}=\left[1+\frac{p_cp_t}{1-p_c-p_t}\right]^{9},
+\end{equation}
+largest for cells with the biggest $p_c$, those nearest the target. With several dispensers further effects enter (Section~\ref{sec:multi}) and the error can have either sign. For the second firing of one dispenser:
+\begin{center}\small\begin{tabular}{lcccccc}\toprule
+offset $(|i|,|j|)$ from $t$ & $(2,2)$ & $(2,1)$ & $(2,0)$ & $(1,1)$ & $(1,0)$ & $(0,0)=t$\\
+weight $k$ & 1 & 2 & 3 & 4 & 6 & 9\\
+over-count of the 2nd firing's increment & 1.4\% & 2.9\% & 4.4\% & 6.0\% & \textbf{9.5\%} & 0\%\\ \bottomrule
+\end{tabular}\end{center}
+(Cells are grouped by symmetry, so $(2,1)$ also stands for $(1,2)$.) For example, for the cell next to the target,
+$p_c=\tfrac6{81}$ and $p_t=\tfrac9{81}$, so \eq{eq:ratio} is $\bigl[\tfrac{(75/81)(72/81)}{66/81}\bigr]^9=1.0947$.
+
+% =====================================================================
+\section{One dispenser, exactly}\label{sec:one}
+\begin{prop}\label{prop:one}
+Take one dispenser with target $t$, and let $r\ge1$ index its firings. Write $u_c=(1-p_c-p_t)^9$ for $c\ne t$ and
+$u_t=(1-p_t)^9$. Just before firing $r$,
+\[ \Prob(A_c\cap A_t)=u_c^{\,r-1}\qquad\text{for every cell }c . \]
+\end{prop}
+\begin{proof}
+Foliage is permanent, so if $t$ is empty before firing $r$, it was empty before every earlier firing, and the dispenser
+fired every time. Those $r-1$ firings made $9(r-1)$ independent draws; $c$ and $t$ are both still empty exactly when
+every draw missed both. Each draw does so with probability $1-p_c-p_t$ (Proposition~\ref{prop:joint}).
+\end{proof}
+Firing $r$ then fills $c$ with probability $s_c\,\Prob(A_c\cap A_t)=s_c\,u_c^{\,r-1}$, and summing over $K$ firings,
+\begin{equation}\label{eq:single}
+f_c=s_c\,\frac{1-u_c^{K}}{1-u_c},\qquad F=\frac19\sum_c f_c,\qquad B=\sum_{r=1}^{K}(1-p_t)^{9(r-1)} .
+\end{equation}
+This is a closed form with no approximation. Table~\ref{tab:single} compares it with Stemlight and a simulation of the
+game rules (4M harvests, counting fills$/9$; one central dispenser on a $5\times5$ platform).
+\begin{table}[H]\centering\small\begin{tabular}{lccccc}\toprule
+firings before harvest & 1 & 2 & 3 & 4 & 5\\ \midrule
+simulation ($\pm0.0002$) & 0.8115 & 0.9981 & 1.0439 & 1.0557 & 1.0589\\
+Stemlight & 0.8115 & 1.0066 & 1.0678 & 1.0884 & 1.0954\\
+exact, \eq{eq:single} & 0.8115 & 0.9983 & 1.0440 & 1.0559 & 1.0591\\
+Stemlight error vs exact & $0.0\%$ & $+0.8\%$ & $+2.3\%$ & $+3.1\%$ & $+3.4\%$\\ \bottomrule
+\end{tabular}\caption{Crimson fungi per harvest, one central dispenser, $5\times5$.}\label{tab:single}\end{table}
+The error is zero for one firing (no history), then rises and saturates near $3.7\%$ once the platform is full. The
+simulation agrees with the exact formula to within about $1.5$ standard errors, so the model is sound and only the update
+rule is at fault.
+
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{fig_single.pdf}
+\caption{(a) The weights $k$ of \eq{eq:p} around the target (red box). (b) Over-count of the fill probability $f_c$ after
+5 firings (a different quantity from the table above): largest next to the target, zero on it. (c) Fungi per harvest for
+the same setup as Table~\ref{tab:single}.}\end{figure}
+
+% =====================================================================
+\section{Several dispensers: sets of empty cells}\label{sec:multi}
+With several dispensers, the dispenser that fires next needs $\Prob(A_c\cap A_{t_d})$ \emph{after} other dispensers have
+fired, and those firings were themselves conditional on their own targets being empty. The clean way to keep track of this
+is to store probabilities of a whole \emph{set} of cells being empty. For a set $S$ of cells, let
+\begin{equation}\label{eq:Q}
+Q(S)=\Prob\Bigl(\textstyle\bigcap_{x\in S}A_x\Bigr)\quad(\text{every cell of $S$ is empty}),\qquad Q(\varnothing)=1 .
+\end{equation}
+Then $f_c=1-Q(\{c\})$, the expected fungi are $F=\tfrac19\sum_c\bigl(1-Q(\{c\})\bigr)$, and \eq{eq:true} reads
+$f_c'-f_c=s_c\,Q(\{c,t\})$. Figure~\ref{fig:sets}(a) shows the cells involved in the example of Section~\ref{sec:exA}.
+
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{fig_sets.pdf}
+\caption{(a) A $5\times5$ platform with two dispensers; each shaded box is a dispenser's window (clipped at the edge).
+$Q(S)$ for $S=\{c,t_2\}$ is the chance that both thick-outlined cells are empty. (b) To update $Q(S)$ when dispenser $d$
+fires you need $Q(S\cup\{t_d\})$, one level down the arrows; the bottom set needs nothing more.}\label{fig:sets}\end{figure}
+
+\begin{prop}[exact update]\label{prop:master}
+When dispenser $d$ (target $t$) takes its turn, for every set $S$ of cells,
+\begin{equation}\label{eq:master}
+\boxed{\;Q'(S)=Q(S)-\bigl(1-m_d(S)\bigr)\,Q\bigl(S\cup\{t\}\bigr)\;}
+\end{equation}
+with all right-hand sides taken from \emph{before} the firing. If $t\in S$ this reduces to $Q'(S)=m_d(S)\,Q(S)$.
+\end{prop}
+\begin{proof}
+If $t$ is filled, nothing happens, so $S$ stays empty exactly when it already was. If $t$ is empty, $d$ fires, and its fresh
+draws miss $S$ with probability $m_d(S)$. Hence $Q'(S)=\bigl[Q(S)-Q(S\cup t)\bigr]+m_d(S)\,Q(S\cup t)$.
+\end{proof}
+For $c\ne t$, Stemlight's rule \eq{eq:stem} is exactly \eq{eq:master} with $S=\{c\}$ and the single approximation
+$Q(\{c,t\})\approx Q(\{c\})\,Q(\{t\})$. For one dispenser, \eq{eq:master} with $S=\{c,t\}$ gives $Q'=u_c\,Q$, which is
+Proposition~\ref{prop:one}.
+
+\textbf{Exact tracking.} To update $Q(\{c\})$ you need $Q(\{c,t_d\})$ for each $d$; to update that you need
+$Q(\{c,t_d,t_e\})$ for each other dispenser $e$ (with target $t_e$), and so on (Figure~\ref{fig:sets}(b)). So per cell you track $Q(\{c\}\cup T')$ for every set $T'$ of
+targets: $2^M$ numbers, four for two dispensers and eight for three. Only targets reachable from $c$ through a chain of overlapping windows count, so $M$ here can be the size of a local cluster. This is exact and is fine for small clusters of
+overlapping dispensers (up to roughly ten, not timed here), but too slow for a large connected layout. As a check, on a $4\times4$ platform this recursion
+matched enumeration of all $2^{16}$ fill patterns to $10^{-15}$ for two adjacent dispensers, three in a row and a triangle
+(two cycles each), and two adjacent dispensers over three cycles.
+
+% =====================================================================
+\section{A cheap approximation: pairs plus a triple closure}\label{sec:cheap}
+To avoid $2^M$, keep only pairs: the grid $Q(x)$, and for each dispenser $e$ the array $P_e(x)=Q(\{x,t_e\})$
+(so $P_e(t_e)=Q(t_e)$). When dispenser $d$ fires, using values from before the firing on the right:
+\begin{align}
+Q'(x) &= Q(x)-\bigl(1-m_d(\{x\})\bigr)P_d(x) &&\text{exact}\label{eq:c1}\\
+P_d'(x) &= m_d(\{x,t_d\})\,P_d(x) &&\text{exact}\label{eq:c2}\\
+P_e'(t_d) &= m_d(\{t_d,t_e\})\,P_e(t_d) &&\text{exact, each other dispenser }e\label{eq:c3}\\
+P_e'(x) &= P_e(x)-\bigl(1-m_d(\{x,t_e\})\bigr)\,\kappa(x,t_e,t_d) &&\text{approximate, } x\ne t_d,t_e\label{eq:c4}
+\end{align}
+Here $P_e(t_e)$ is just $Q(t_e)$, so it is refreshed from \eq{eq:c1}; and $Q(\{t_d,t_e\})$ is stored twice ($P_e(t_d)$ and $P_d(t_e)$), the two copies staying equal because \eq{eq:c2} and \eq{eq:c3} apply the same factor. The last line needs the triple $\kappa=Q(\{x,t_e,t_d\})$, which no stored pair holds. It is estimated by the Kirkwood closure
+\begin{equation}\label{eq:kirk}
+\kappa\;\approx\;\frac{Q(\{x,t_e\})\,Q(\{x,t_d\})\,Q(\{t_e,t_d\})}{Q(\{x\})\,Q(\{t_e\})\,Q(\{t_d\})},
+\end{equation}
+clipped to its valid range: at least $\max\bigl(0,\ Q(\{x,t_e\})+Q(\{x,t_d\})-Q(\{x\}),\ Q(\{x,t_e\})+Q(\{t_e,t_d\})-Q(\{t_e\}),\ Q(\{x,t_d\})+Q(\{t_e,t_d\})-Q(\{t_d\})\bigr)$ and at most the smallest of the three pairs. In the tests below the clip activated only a handful of times.
+Bone meal is $B=\sum_j Q(t_{d(j)})$ taken just before each firing $j$. Equation~\eq{eq:c4} is the \emph{only} approximation: it
+assumes no genuine three-way dependence between a cell and two still-active targets.
+
+\textbf{When it is exact.} The scheme has no error for one dispenser, for dispensers with disjoint windows, and for any
+layout where no target lies inside another dispenser's window (targets at least 3 apart in row or column), even though the windows overlap.
+Then dispenser $e$'s draws can reach $x$ and $t_e$ but not $t_d$, and $d$'s can reach $x$ and $t_d$ but not $t_e$, so with $q_e(S)$ the chance that $e$'s draws miss $S$, one finds $Q(\{x,t_e,t_d\})=q_e(\{x,t_e\})\,q_d(\{x,t_d\})$, and the Kirkwood product reduces to exactly that. Bone meal for two
+dispensers is exact too.
+
+\textbf{Results.} Fungi per harvest, error against the exact set recursion of Section~\ref{sec:multi} (small layouts) or a
+2M-trial simulation (the two bottom rows, $\pm0.03\%$):
+\begin{center}\small\begin{tabular}{llcc}\toprule
+layout & cycles & current closed form & pairs $+$ Kirkwood\\ \midrule
+2 adjacent & 1 / 2 / 3 & $+0.60\%\ /\ +0.80\%\ /\ +1.55\%$ & $0.00\%\ /\ -0.07\%\ /\ -0.09\%$\\
+3 in a row & 1 / 2 / 3 & $-0.40\%\ /\ -0.21\%\ /\ +0.43\%$ & $-0.01\%\ /\ -0.13\%\ /\ -0.16\%$\\
+triangle & 1 / 2 / 3 & $-0.13\%\ /\ +0.02\%\ /\ +0.59\%$ & $-0.02\%\ /\ -0.12\%\ /\ -0.15\%$\\
+$2{\times}2$ block & 3 & $+0.14\%$ & $-0.14\%$\\
+2 and 3 targets $\ge3$ apart & 3 & $+2.11\%$, $+2.04\%$ & $0.00\%$, $0.00\%$\\
+10 dispensers, $9{\times}9$ & 1 / 2 / 3 & $-0.32\%\ /\ +0.44\%\ /\ +1.20\%$ & $0.00\%\ /\ -0.11\%\ /\ -0.14\%$\\
+8 tight dispensers, $9{\times}9$ & 3 & $+1.07\%$ & $-0.11\%$\\ \bottomrule
+\end{tabular}\end{center}
+{\sloppy\raggedright\small Layouts (row, column; firing order as listed, repeated each cycle): 2 adjacent $(2,2),(2,3)$ on $6{\times}6$; 3 in a row $(2,2),(2,3),(2,4)$ on $6{\times}7$; triangle $(2,2),(3,3),(2,3)$ on $6{\times}6$; $2{\times}2$ block $(3,3),(3,4),(4,3),(4,4)$ on $7{\times}7$; 2 apart $(2,2),(2,5)$ on $6{\times}9$; 3 apart $(2,2),(2,5),(5,3)$ on $8{\times}9$; 10 dispensers $(2,2),(2,4),(2,6),(4,1),(4,3),(4,5),(4,7),(6,2),(6,4),(6,6)$ and 8 tight $(3,3),(3,4),(4,3),(4,5),(5,4),(5,5),(2,5),(6,3)$, both on $9{\times}9$.\par}
+
+The remaining error is a small, consistent under-count of about $0.1$--$0.16\%$. Bone meal improves too: for the
+$2{\times}2$ block over 3 cycles Stemlight is $2.3\%$ low and the scheme is $0.16\%$ high.
+
+% =====================================================================
+\section{Putting it together}\label{sec:together}
+For a grid of cells, a list of dispensers $t_1,\dots,t_M$ and $K$ cycles, let $d(1),\dots,d(N)$ be the firing sequence
+(the list repeated $K$ times). Starting from $Q_0\equiv1$, let $Q_j$ be the result of applying the update for dispenser
+$d(j)$ to $Q_{j-1}$, using \eq{eq:master} (exact) or \eq{eq:c1}--\eq{eq:c4} (cheap). Then
+\begin{equation}\label{eq:final}
+\boxed{\;F=\frac19\sum_{c}\Bigl(1-Q_N(\{c\})\Bigr),\qquad B=\sum_{j=1}^{N}Q_{j-1}\bigl(\{t_{d(j)}\}\bigr)\;}
+\end{equation}
+where $F$ is the expected crimson fungi per harvest and $B$ the expected bone meal used. For one dispenser this is the
+closed form~\eq{eq:single}. Summary of the options:
+\begin{center}\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}\toprule
+method & state per cell & cost (approx. operations per firing) & accuracy (fungi)\\ \midrule
+current closed form \eq{eq:stem} & 1 number & $\approx5$ per cell & up to $\approx3.7\%$ off (one dispenser, many cycles)\\
+pairs $+$ Kirkwood (\S\ref{sec:cheap}) & $1+M$ pair arrays & $\approx25$ per cell per nearby dispenser & within $0.16\%$ in all tests\\
+exact sets \eq{eq:master} & $2^M$ numbers & $\approx25\cdot2^M$ per cell & exact\\ \bottomrule
+\end{tabular}\end{center}
+
+% =====================================================================
+\section{Worked example A: two dispensers, three cycles}\label{sec:exA}
+\textbf{Setup.} A $5\times5$ platform (rows and columns numbered from~0). Dispenser $d_1$ has target $t_1=(2,2)$, the
+centre; $d_2$ has target $t_2=(1,3)$, one up and one across from it. Firing order $d_1,d_2$ each cycle, $K=3$, so
+$N=6$ firings. Each target lies inside the other's window. Take the cell $c=(2,3)$, next to both. The relevant
+per-draw weights $k$ (out of 81, from equation~\eq{eq:p}) are: for $d_1$, $c$ has $k=6$, $t_1$ has $9$ and $t_2$ has $4$; for $d_2$,
+$c$ has $6$, $t_2$ has $9$ and $t_1$ has $4$. Four numbers are tracked for this cell (writing $Q(c,t_1)$ for $Q(\{c,t_1\})$, and so on):
+\[ Q(c),\quad Q(c,t_1),\quad Q(c,t_2),\quad Q(c,t_1,t_2). \]
+
+\textbf{Firing 1 ($d_1$).} Initially all four equal 1, so each update reduces to a single factor:
+\begin{align*}
+Q'(c)&=Q(c)-\bigl(1-m_{d_1}(\{c\})\bigr)Q(c,t_1)=1-0.49975\times1=0.50025,\\
+Q'(c,t_1)&=m_{d_1}(\{c,t_1\})\,Q(c,t_1)=(66/81)^9\times1=0.15832,\\
+Q'(c,t_2)&=Q(c,t_2)-\bigl(1-m_{d_1}(\{c,t_2\})\bigr)Q(c,t_1,t_2)=1-0.69454\times1=0.30546,\\
+Q'(c,t_1,t_2)&=m_{d_1}(\{c,t_1,t_2\})\,Q(c,t_1,t_2)=(62/81)^9\times1=0.09019 .
+\end{align*}
+\textbf{Firing 2 ($d_2$).} Now $t_2$ is the target, so sets containing $t_2$ are multiplied by their $m_{d_2}$ and the
+others need one level up:
+\begin{align*}
+Q'(c)&=Q(c)-\bigl(1-m_{d_2}(\{c\})\bigr)Q(c,t_2)=0.50025-0.49975\times0.30546=0.34759,\\
+Q'(c,t_1)&=Q(c,t_1)-\bigl(1-m_{d_2}(\{c,t_1\})\bigr)Q(c,t_1,t_2)=0.15832-0.69454\times0.09019=0.09568,\\
+Q'(c,t_2)&=m_{d_2}(\{c,t_2\})\,Q(c,t_2)=(66/81)^9\times0.30546=0.04836,\\
+Q'(c,t_1,t_2)&=m_{d_2}(\{c,t_1,t_2\})\,Q(c,t_1,t_2)=(62/81)^9\times0.09019=0.00813 .
+\end{align*}
+Stemlight would instead use $Q(c)\,[1-(1-m)Q(t_2)]$ here, which treats $c$ and $t_2$ as independent.
+Repeating for all six firings gives:
+\begin{center}\small\begin{tabular}{rcrrrr}\toprule
+firing & dispenser & $Q(c)$ & $Q(c,t_1)$ & $Q(c,t_2)$ & $Q(c,t_1,t_2)$\\ \midrule
+1 & $d_1$ & 0.5002 & 0.1583 & 0.3055 & 0.0902\\
+2 & $d_2$ & 0.3476 & 0.0957 & 0.0484 & 0.0081\\
+3 & $d_1$ & 0.2998 & 0.0151 & 0.0427 & 0.0007\\
+4 & $d_2$ & 0.2784 & 0.0146 & 0.0068 & 0.0001\\
+5 & $d_1$ & 0.2711 & 0.0023 & 0.0067 & 0.0000\\
+6 & $d_2$ & 0.2678 & 0.0023 & 0.0011 & 0.0000\\ \bottomrule
+\end{tabular}\end{center}
+So $f_c=1-0.2678=0.7322$, giving $0.0814$ expected fungi at $c$ ($0.7322/9$). Stemlight's update gives
+$f_c=0.753$ for the same cell, too high by $0.021$ ($2.8\%$ relative). Doing the same for all 25 cells and summing with \eq{eq:final}:
+\begin{center}\small\begin{tabular}{lrrr}\toprule
+ & fungi per harvest & vs exact & bone meal\\ \midrule
+exact (sets) & 1.3077 & --- & 2.2690\\
+simulation (4M, fills$/9$) & $1.3078\pm0.0002$ & $+0.01\%$ & ---\\
+pairs $+$ Kirkwood & 1.3067 & $-0.08\%$ & 2.2690\\
+current closed form & 1.3322 & $+1.87\%$ & 2.2502\\ \bottomrule
+\end{tabular}\end{center}
+Figure~\ref{fig:exA} shows where the errors are: Stemlight over-counts every cell near a dispenser (by up to $0.025$ in fill
+probability), and the pair scheme's errors are below $0.0011$ everywhere.
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{fig_exA.pdf}
+\caption{Example A. (a) Exact fungi per cell $(\times10^{-3})$, dispensers boxed in red and numbered. (b), (c) Error in the
+fill probability $f_c$ $(\times10^{-3})$ for Stemlight and for pairs $+$ Kirkwood, on a common colour scale.}\label{fig:exA}\end{figure}
+
+% =====================================================================
+\section{Worked example B: three dispensers, four cycles}\label{sec:exB}
+\textbf{Setup.} A $6\times5$ platform (6 rows, 5 columns). Three dispensers with targets $t_1=(1,1)$, $t_2=(2,3)$ and
+$t_3=(4,2)$, fired in that order each cycle for $K=4$ cycles ($N=12$ firings). The targets form a chain: $t_2$ lies in
+the windows of both $t_1$ (at offset $(1,2)$ from $t_1$) and $t_3$ (at offset $(-2,1)$ from $t_3$), but $t_1$ and $t_3$ are three rows apart and do not
+see each other's targets. Per cell the exact method now tracks eight numbers $Q(\{c\}\cup T')$ for $T'\subseteq\{t_1,t_2,t_3\}$,
+following exactly the same rule~\eq{eq:master} as in Example A, just with one more target.
+
+\textbf{One cell through the cycles.} For $c=(3,2)$, the table gives $Q(c)$ after each full cycle from the exact method,
+from pairs $+$ Kirkwood, and from Stemlight:
+\begin{center}\small\begin{tabular}{rccc}\toprule
+cycles done & exact & pairs $+$ Kirkwood & current closed form\\ \midrule
+1 & 0.3257 & 0.3257 & 0.3281\\
+2 & 0.2503 & 0.2512 & 0.2449\\
+3 & 0.2367 & 0.2379 & 0.2230\\
+4 & 0.2339 & 0.2351 & 0.2160\\ \bottomrule
+\end{tabular}\end{center}
+After one cycle the pair scheme is exact here: the only triple it has to estimate, $Q(\{x,t_3,t_2\})$ after $d_1$ has fired, involves $t_3$, which lies outside $d_1$'s window, so the Kirkwood product is exact for it. Stemlight's error grows in size each cycle and changes sign after the first:
+by cycle 4 it says this cell is filled with probability $0.784$, against the true $0.766$.
+
+\textbf{Totals.}
+\begin{center}\small\begin{tabular}{lrrr}\toprule
+ & fungi per harvest & vs exact & bone meal\\ \midrule
+exact (sets) & 1.8905 & --- & 3.7893\\
+simulation (4M, fills$/9$) & $1.8903\pm0.0002$ & $-0.01\%$ & ---\\
+pairs $+$ Kirkwood & 1.8890 & $-0.08\%$ & 3.7894\\
+current closed form & 1.9429 & $+2.78\%$ & 3.7725\\ \bottomrule
+\end{tabular}\end{center}
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{fig_exB.pdf}
+\caption{Example B, same layout as Figure~\ref{fig:exA}. Stemlight over-counts everywhere (up to $0.037$ in fill
+probability); the pair scheme is within $0.0017$ everywhere.}\label{fig:exB}\end{figure}
+
+% =====================================================================
+\section{Limits and next steps}\label{sec:open}
+\begin{itemize}\setlength\itemsep{0pt}
+\item \textbf{Error bound.} The Kirkwood closure's error is measured, not proved. It was within $0.16\%$ on every layout tested.
+\item \textbf{Clearing and blocked blocks.} A piston clearing $t$ is the exact map $Q'(S)=Q(S\setminus\{t\})$, so the
+recursion still works, but the product-form shortcuts above do not. Blocked blocks simply set $p_d$ to zero on those cells.
+Neither has been tested.
+\item \textbf{Warped nylium.} Sprouts and twisting vines add further passes (lines 100--123), so the same idea applies but
+has not been derived or checked.
+\item \textbf{Cost.} The pair scheme needs about 25 operations per nearby dispenser per firing, which is cheap, but it has
+not been timed inside the optimiser.
+\end{itemize}
+
+\clearpage
+\appendix
+\section{The code, stripped down}\label{app:code}
+This is the part of \code{Fast\_Dispenser\_Distribution.py} that the note discusses, with the blocked-block masking, the
+clearing pistons, the window cache and warped removed. It runs on its own (it needs only \code{numpy}) and gives the Stemlight
+rows of Examples A and B (fungi $1.3322$ and $1.9429$, bone meal $2.2502$ and $3.7725$), identical to the repository code on those inputs.
+The lines of Section~\ref{sec:code} are marked with their line numbers in the repository file. The file is also saved as
+\code{stemlight\_crimson\_excerpt.py} beside this note.
+\par\medskip\begingroup\setlength{\fboxsep}{7pt}\noindent\colorbox{onebg}{\begin{minipage}{\dimexpr\linewidth-14pt\relax}\color{onefg}\fontsize{7.5}{8.6}\selectfont
+\VerbatimInput[commandchars=\\\{\},numbers=left,numbersep=6pt]{code_listing.tex}\end{minipage}}\endgroup
+
+\end{document}
