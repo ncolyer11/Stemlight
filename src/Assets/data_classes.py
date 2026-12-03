@@ -2,7 +2,7 @@ import tkinter as tk
 import numpy as np
 import yaml
 from dataclasses import dataclass, field, asdict
-from typing import TypeAlias, Any, List, Dict, Tuple, Callable
+from typing import TypeAlias, Any, List, Dict, Tuple, Callable, Optional
 
 
 # Custom representer for tuples
@@ -150,5 +150,6 @@ class SimAnnealingParams:
     best_solution: Any
     start_temp: float
     end_temp: float
-    cooling_rate: float
-    max_iterations: int
+    time_budget: float # Seconds the cooling schedule is spread over
+    max_iterations: Optional[int] = None # Replaces the clock when set (for deterministic runs)
+    iterations: int = 0
