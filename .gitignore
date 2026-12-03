@@ -47,3 +47,4 @@ thesis/*.log
 thesis/*.out
 thesis/*.synctex.gz
 thesis/*.toc
+poetry.lock
