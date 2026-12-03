@@ -1,14 +1,13 @@
 """
 Simulated annealing algorithm for optimising the distribution of dispensers on a nylium platform.
 """
-import math
+import multiprocessing
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from typing import Optional
 
-import pandas as pd
 import numpy as np
 
 from src.Assets.constants import *
@@ -22,6 +21,7 @@ from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
 ACCEPTANCE_RATE = 0.995
 REJECTION_POINT = 0.1
 NULL_TIME = 0
+MAX_NEIGHBOUR_RETRIES = 20
 
 MAX_RESTARTS = 8
 
@@ -45,7 +45,7 @@ def start_optimisation(
     (the schedule then follows the iteration count), which makes runs fully deterministic.
     """
     if L.num_disps == 0:
-        return [], 0
+        return [], 0, 0
     if restarts is None:
         restarts = min(os.cpu_count() or 1, MAX_RESTARTS)
     restarts = max(1, restarts)
@@ -90,21 +90,34 @@ def _single_run(
     if CLEARED in [d.cleared for d in L.disp_coords]:
         has_cleared = True
     optimise_func = fast_calc_fung_dist
+    free_cells = L.size.length * L.size.width - len(set(map(tuple, L.blocked_blocks)))
+    if L.num_disps > free_cells:
+        # Not enough room to place every dispenser on its own free block
+        return [], 0, 0
     temps = calculate_temp_bounds(L, optimise_func, has_cleared, rng)
-    # Start with all worst case dispensers off the grid with no clearing
-    init_sol = [Dispenser(-1, -1, NULL_TIME, UNCLEARED) for _ in range(L.num_disps)]
+    # Start from a random valid layout (in bounds, no overlaps, nothing on a blocked block)
+    init_sol = [
+        Dispenser(row, col, NULL_TIME, UNCLEARED)
+        for row, col in random_free_cells(L.size, L.blocked_blocks, [], L.num_disps, rng)
+    ]
+    init_energy, init_bm = optimise_func(L.size.length, L.size.width, L.nylium_type, init_sol,
+                                         L.cycles, L.blocked_blocks)
     S = SimAnnealingParams(
         optimise_func=optimise_func,
-        current_energy=0,
+        current_energy=init_energy,
         optimal_energy=0,
         initial_solution=init_sol,
-        current_solution=init_sol, # Start with the worst case solution
-        best_solution=init_sol,
+        current_solution=init_sol,
+        # An empty list means no layout meeting the wart block efficiency has been found
+        best_solution=[],
         start_temp=temps[0],
         end_temp=temps[1],
         time_budget=float(L.run_time),
         max_iterations=max_iterations
     )
+    if meets_bm_requirement(L, init_bm) and init_energy > 0:
+        S.best_solution = init_sol
+        S.optimal_energy = init_energy
     out = simulated_annealing(L, S, has_cleared, rng, start_time)
     return out.best_solution, out.optimal_energy, out.iterations
 
@@ -125,7 +138,6 @@ def simulated_annealing(
         rng = np.random.default_rng()
     if start_time is None:
         start_time = time.perf_counter()
-    S.optimal_energy = 0
     S.iterations = 0
     while True:
         if S.max_iterations is not None:
@@ -145,7 +157,7 @@ def simulated_annealing(
         # Either desired fungi produced, or potential wart blocks generated
         neighbour_energy, bm_for_prod = S.optimise_func(L.size.length, L.size.width, L.nylium_type,
                                                         neighbour_sol, L.cycles, L.blocked_blocks)
-        bm_req = bm_for_prod < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+        bm_req = meets_bm_requirement(L, bm_for_prod)
         if neighbour_energy > S.current_energy and bm_req or \
            rng.random() < acceptance_probability(S.current_energy, neighbour_energy, temperature):
             S.current_solution = neighbour_sol
@@ -155,8 +167,26 @@ def simulated_annealing(
                 S.optimal_energy = neighbour_energy
 
         S.iterations += 1
-    S.optimal_energy
     return S
+
+def meets_bm_requirement(L: PlayerlessCore, bm_for_prod: float) -> bool:
+    """Whether a layout uses little enough bone meal per fungus to meet the wart block efficiency."""
+    return bm_for_prod < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+
+def random_free_cells(
+    size: Dimensions,
+    blocked_blocks: List[Tuple[int, int]],
+    occupied: List[Tuple[int, int]],
+    count: int,
+    rng: np.random.Generator
+) -> List[Tuple[int, int]]:
+    """Pick count distinct random in-bounds cells that aren't blocked or already occupied."""
+    taken = set(map(tuple, blocked_blocks)) | set(map(tuple, occupied))
+    free = [(r, c) for r in range(size.length) for c in range(size.width) if (r, c) not in taken]
+    if not free:
+        return []
+    count = min(count, len(free))
+    return [free[i] for i in rng.choice(len(free), count, replace=False)]
 
 def acceptance_probability(current_energy, neighbour_energy, temperature):
     """Calculate the probability of accepting a worse solution."""
@@ -172,8 +202,10 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
     if rng is None:
         rng = np.random.default_rng()
     rand_s = rng.integers
-    step_h = 1 if size.width != 1 else 0
-    step_v = 1 if size.length != 1 else 0
+    # Rows run along the length and columns along the width, so a dispenser can only step along an
+    # axis that has more than one block in it
+    step_row = 1 if size.length != 1 else 0
+    step_col = 1 if size.width != 1 else 0
     cleared_state = 1
     if has_cleared == True:
         cleared_state = 2
@@ -190,18 +222,32 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
         # dispenser in the input field already
         cleared_val = rand_s(0, cleared_state)
         new_coords = [
-            max(0, min(size.length - 1, sol_row + rand_s(-step_h, step_h + 1))),
-            max(0, min(size.width - 1, sol_col + rand_s(-step_v, step_v + 1))),
+            max(0, min(size.length - 1, sol_row + rand_s(-step_row, step_row + 1))),
+            max(0, min(size.width - 1, sol_col + rand_s(-step_col, step_col + 1))),
             NULL_TIME, cleared_val
         ]
 
         # Make sure no two coords can be the same
         else_array = positions[:i] + positions[i+1:]
+        retries = 0
         while any([new_coords[0], new_coords[1]] == coord[:2] for coord in else_array) or \
               (new_coords[0], new_coords[1]) in blocked_blocks:
+            retries += 1
+            if retries > MAX_NEIGHBOUR_RETRIES:
+                # The nudging can't find a spot (e.g. a step of 0 or a cramped grid), so just
+                # take a random block that is free
+                free = random_free_cells(
+                    size, blocked_blocks, [tuple(coord[:2]) for coord in else_array], 1, rng
+                )
+                if free:
+                    new_coords = [free[0][0], free[0][1], NULL_TIME, cleared_val]
+                else:
+                    # Nowhere free at all so leave this dispenser where it was
+                    new_coords = [sol_row, sol_col, NULL_TIME, cleared_val]
+                break
             new_coords = [
-                max(0, min(size.length - 1, new_coords[0] + rand_s(-step_h, step_h + 1))), 
-                max(0, min(size.width - 1, new_coords[1] + rand_s(-step_v, step_v + 1))),
+                max(0, min(size.length - 1, new_coords[0] + rand_s(-step_row, step_row + 1))), 
+                max(0, min(size.width - 1, new_coords[1] + rand_s(-step_col, step_col + 1))),
                 NULL_TIME, cleared_val
             ]
     
@@ -230,7 +276,7 @@ def calculate_temp_bounds(
     for _ in range(trials):
         coords = [
             Dispenser(
-                rand_s(0, L.size.width), rand_s(0, L.size.length), NULL_TIME, UNCLEARED
+                rand_s(0, L.size.length), rand_s(0, L.size.width), NULL_TIME, UNCLEARED
             ) for _ in range(L.num_disps)
         ]
         average_solutions.append(
@@ -265,75 +311,26 @@ def get_lowest_energy(L: PlayerlessCore, optimise_func: Callable) -> float:
         L.blocked_blocks
     )[0]
 
-######################################
-# Research and development functions #
-######################################
-def output_results(length, width, optimal_func, solution, start_time):
-    """Output the results of the optimisation."""
-    # print("Time taken:", time.time() - start_time)
-    best_coords = np.array(solution)
-    # print("Optimal value: ", optimal_func(solution))
-    # Print the location of max_rates_coords in a grid on terminal
-    for row in range(length):
-        for col in range(width):
-            if [row, col] in solution:
-                print(f'[{solution.index([row, col])}]', end='')
-            else:
-                print('[ ]', end='')
-        # print()
-    # print()
-    
-def run_optimisation(length, width):
-    """Run the optimisation for 1 to 10 dispensers and write the results to an Excel file."""
-    results = pd.DataFrame(columns=["Num_Dispensers", "Lowest_Energy",
-                                    "Average_Energy", "Start_Temperature"])
-
-    for num_dispensers in range(1, 11):
-        start_temperature, end_temperature, lowest_energy, avg_energy = \
-            calculate_temp_bounds(num_dispensers, length, width)
-        results = pd.concat([results, pd.DataFrame([{
-            "Num_Dispensers": num_dispensers, 
-            "Lowest_Energy": lowest_energy, 
-            "Average_Energy": avg_energy, 
-            "Start_Temperature": start_temperature,
-            "End_Temperature": end_temperature}], index=[0])], ignore_index=True)
-
-    results.to_excel("optimisation_results.xlsx", index=False)
-
-def plot_cooling_rate_data():
-    """Analyse how different cooling rates affect accuracy using plotted emperical data."""
-    num_dispensers = [5,6]
-    cooling_rates = [0.9995, 0.9999]
-
-    # Create a DataFrame to store the results
-    df = pd.DataFrame(columns=["Num_Dispensers", "Cooling_Rate", "Mean_Value", 
-                               "Actual_Value", "Accuracy"])
-
-    for disp in num_dispensers:
-        for rate in cooling_rates:
-            # print("\nDispenser", disp, "'s cooling rate:", rate)
-            results = []
-            for _ in range((100*disp)//3):
-                result, *_ = start_optimisation(disp, rate)
-                results.append(result)
-            mean_value = np.mean(results)
-            mogged_rate = 0.999995 if disp >= 5 else 0.9995
-            actual_value, *_ = start_optimisation(disp, mogged_rate)
-            # print("Mean value:", mean_value)
-            # print("Actual value:", actual_value)
-            # print("Accuracy:", mean_value / actual_value)
-
-            # Add the results to the DataFrame
-            df = pd.concat([df, pd.DataFrame([{
-                "Num_Dispensers": disp, 
-                "Cooling_Rate": rate, 
-                "Mean_Value": mean_value, 
-                "Actual_Value": actual_value, 
-                "Accuracy": mean_value / actual_value}], index=[0])], ignore_index=True)
-
-    # Write the DataFrame to an Excel file
-    df.to_excel("cooling_rate_data.xlsx", index=False)
-
 if __name__ == "__main__":
-    for i in range(1, 11):
-        start_optimisation(i, 5)
+    # Small example (run with: python -m src.Stochastic_Optimisation)
+    # Places 3 dispensers on a 6x6 crimson platform for 3 seconds
+    multiprocessing.freeze_support()
+    example = PlayerlessCore(
+        num_disps=3,
+        disp_coords=[],
+        size=Dimensions(6, 6),
+        nylium_type=CRIMSON,
+        cycles=1,
+        blocked_blocks=[],
+        wb_per_fungus=120,
+        blast_chamber_effic=1.0,
+        run_time=3,
+        additional_property=False
+    )
+    best, energy, iterations = start_optimisation(example, seed=1)
+    print(f"Best energy: {energy:.4f} ({iterations} iterations)")
+    for row in range(example.size.length):
+        print("".join(
+            "[D]" if any(d.row == row and d.col == col for d in best) else "[ ]"
+            for col in range(example.size.width)
+        ))

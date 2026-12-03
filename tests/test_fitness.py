@@ -93,14 +93,20 @@ def test_crimson_hf_dist_matches_reference(length, width):
 
 
 def _reference_warped_hf_with_twisting_grid():
-    """The reference warped_calc_hf_dist with the one missing line (the twisting_grid definition)
-    added, as it can't run otherwise."""
+    """The reference warped_calc_hf_dist with the twisting_grid definition added (it can't run
+    without it) and the twisting vine compost deduction added."""
     import inspect
     import textwrap
     source = inspect.getsource(ref.warped_calc_hf_dist)
     anchor = "    sprouts_grid = np.zeros((p_length, p_width))\n"
     assert anchor in source
     source = source.replace(anchor, anchor + "    twisting_grid = np.zeros((p_length, p_width))\n")
+    # the old compost line also never deducted the 2/3 of twisting vines that don't drop
+    old_compost = "(np.sum(foliage_grid - des_fungi_grid - sprouts_grid))"
+    assert old_compost in source
+    source = source.replace(
+        old_compost, "(np.sum(foliage_grid - des_fungi_grid - sprouts_grid - 2 * twisting_grid / 3))"
+    )
     namespace = dict(vars(ref))
     exec(textwrap.dedent(source), namespace)
     return namespace["warped_calc_hf_dist"]
@@ -117,6 +123,18 @@ def test_warped_hf_dist_runs():
     total_wb, bm = fast.warped_calc_hf_dist(5, 5, disps, 2, [(1, 1)])
     assert np.isfinite(total_wb) and np.isfinite(bm)
     assert fast.fast_calc_hf_dist(5, 5, WARPED, disps, 2, [(1, 1)]) == (total_wb, bm)
+
+
+@pytest.mark.parametrize("size", [1, 5, 8])
+def test_warped_hf_and_fung_dist_agree_on_bone_meal(size):
+    # both warped functions run the same foliage loop so they have to cost the bone meal the same
+    rnd = random.Random(size + 100)
+    for _ in range(4):
+        disps, blocked = random_case(rnd, size, size, max_disps=6)
+        cycles = rnd.randint(1, 5)
+        hf_bm = fast.warped_calc_hf_dist(size, size, disps, cycles, blocked)[1]
+        fung_bm = fast.warped_calc_fung_dist(size, size, disps, cycles, blocked)[1]
+        assert hf_bm == pytest.approx(fung_bm, rel=1e-9, abs=1e-12)
 
 
 @pytest.mark.parametrize("size", [1, 5, 8, 10])
