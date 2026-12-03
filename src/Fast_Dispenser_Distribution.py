@@ -193,10 +193,13 @@ def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_b
 
 def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
     """Calculate the distribution of foliage and wart blocks for warped separately to crimson"""
-    foliage_grid, des_fungi_grid, sprouts_grid, _, bm_for_prod = \
+    foliage_grid, des_fungi_grid, sprouts_grid, twisting_grid, bm_for_prod = \
         _warped_foliage_grids(p_length, p_width, disp_coords, cycles, blocked_blocks)
 
-    bm_from_compost = (np.sum(foliage_grid - des_fungi_grid - sprouts_grid)) / FOLIAGE_PER_BM
+    # Only 1 in 3 twisting vines drop an item, same as in warped_calc_fung_dist and the backend
+    bm_from_compost = np.sum(
+        foliage_grid - des_fungi_grid - sprouts_grid - 2 * twisting_grid / 3
+    ) / FOLIAGE_PER_BM
 
     width = NT_MAX_RAD + p_width + NT_MAX_RAD
     length = NT_MAX_RAD + p_length + NT_MAX_RAD
