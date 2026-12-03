@@ -1,0 +1,64 @@
+\PY{l+s+sd}{\PYZdq{}\PYZdq{}\PYZdq{}The part of Stemlight\PYZsq{}s Fast\PYZus{}Dispenser\PYZus{}Distribution.py that this note discusses:}
+\PY{l+s+sd}{crimson nylium, no blocked blocks, no clearing pistons. Runnable on its own (needs numpy).\PYZdq{}\PYZdq{}\PYZdq{}}
+
+\PY{k+kn}{from}\PY{+w}{ }\PY{n+nn}{collections}\PY{+w}{ }\PY{k+kn}{import} \PY{n}{namedtuple}
+
+\PY{k+kn}{import}\PY{+w}{ }\PY{n+nn}{numpy}\PY{+w}{ }\PY{k}{as}\PY{+w}{ }\PY{n+nn}{np}
+
+\PY{n}{Disp} \PY{o}{=} \PY{n}{namedtuple}\PY{p}{(}\PY{l+s+s2}{\PYZdq{}}\PY{l+s+s2}{Disp}\PY{l+s+s2}{\PYZdq{}}\PY{p}{,} \PY{l+s+s2}{\PYZdq{}}\PY{l+s+s2}{row col}\PY{l+s+s2}{\PYZdq{}}\PY{p}{)}  \PY{c+c1}{\PYZsh{} a dispenser\PYZsq{}s target, in (row, col)}
+\PY{n}{CRMS\PYZus{}FUNG\PYZus{}CHANCE} \PY{o}{=} \PY{l+m+mi}{11} \PY{o}{/} \PY{l+m+mi}{99}            \PY{c+c1}{\PYZsh{} chance that a new crimson foliage block is a fungus}
+
+\PY{c+c1}{\PYZsh{} Chance that a block at offset (|i|, |j|) from the target is picked at least once in one}
+\PY{c+c1}{\PYZsh{} firing, s = 1 \PYZhy{} (1 \PYZhy{} k/81)\PYZca{}9 with k = (3 \PYZhy{} |i|)(3 \PYZhy{} |j|).}
+\PY{n}{SEL} \PY{o}{=} \PY{n}{np}\PY{o}{.}\PY{n}{array}\PY{p}{(}\PY{p}{[}\PY{p}{[}\PY{l+m+mi}{1} \PY{o}{\PYZhy{}} \PY{p}{(}\PY{l+m+mi}{1} \PY{o}{\PYZhy{}} \PY{p}{(}\PY{l+m+mi}{3} \PY{o}{\PYZhy{}} \PY{n}{i}\PY{p}{)} \PY{o}{*} \PY{p}{(}\PY{l+m+mi}{3} \PY{o}{\PYZhy{}} \PY{n}{j}\PY{p}{)} \PY{o}{/} \PY{l+m+mi}{81}\PY{p}{)} \PY{o}{*}\PY{o}{*} \PY{l+m+mi}{9} \PY{k}{for} \PY{n}{j} \PY{o+ow}{in} \PY{n+nb}{range}\PY{p}{(}\PY{l+m+mi}{3}\PY{p}{)}\PY{p}{]} \PY{k}{for} \PY{n}{i} \PY{o+ow}{in} \PY{n+nb}{range}\PY{p}{(}\PY{l+m+mi}{3}\PY{p}{)}\PY{p}{]}\PY{p}{)}
+
+
+\PY{k}{def}\PY{+w}{ }\PY{n+nf}{\PYZus{}build\PYZus{}windows}\PY{p}{(}\PY{n}{length}\PY{p}{,} \PY{n}{width}\PY{p}{,} \PY{n}{disp\PYZus{}coords}\PY{p}{)}\PY{p}{:}
+\PY{+w}{    }\PY{l+s+sd}{\PYZdq{}\PYZdq{}\PYZdq{}Each dispenser\PYZsq{}s 5x5 window, clipped at the grid\PYZsq{}s edge, with its selection chances.\PYZdq{}\PYZdq{}\PYZdq{}}
+    \PY{n}{windows} \PY{o}{=} \PY{p}{[}\PY{p}{]}
+    \PY{k}{for} \PY{n}{disp} \PY{o+ow}{in} \PY{n}{disp\PYZus{}coords}\PY{p}{:}
+        \PY{n}{disp\PYZus{}row}\PY{p}{,} \PY{n}{disp\PYZus{}col} \PY{o}{=} \PY{n}{disp}\PY{o}{.}\PY{n}{row}\PY{p}{,} \PY{n}{disp}\PY{o}{.}\PY{n}{col}
+        \PY{n}{row0}\PY{p}{,} \PY{n}{row1} \PY{o}{=} \PY{n+nb}{max}\PY{p}{(}\PY{l+m+mi}{0}\PY{p}{,} \PY{n}{disp\PYZus{}row} \PY{o}{\PYZhy{}} \PY{l+m+mi}{2}\PY{p}{)}\PY{p}{,} \PY{n+nb}{min}\PY{p}{(}\PY{n}{length}\PY{p}{,} \PY{n}{disp\PYZus{}row} \PY{o}{+} \PY{l+m+mi}{3}\PY{p}{)}
+        \PY{n}{col0}\PY{p}{,} \PY{n}{col1} \PY{o}{=} \PY{n+nb}{max}\PY{p}{(}\PY{l+m+mi}{0}\PY{p}{,} \PY{n}{disp\PYZus{}col} \PY{o}{\PYZhy{}} \PY{l+m+mi}{2}\PY{p}{)}\PY{p}{,} \PY{n+nb}{min}\PY{p}{(}\PY{n}{width}\PY{p}{,} \PY{n}{disp\PYZus{}col} \PY{o}{+} \PY{l+m+mi}{3}\PY{p}{)}
+
+        \PY{n}{row\PYZus{}off} \PY{o}{=} \PY{n}{np}\PY{o}{.}\PY{n}{abs}\PY{p}{(}\PY{n}{np}\PY{o}{.}\PY{n}{arange}\PY{p}{(}\PY{n}{row0}\PY{p}{,} \PY{n}{row1}\PY{p}{)} \PY{o}{\PYZhy{}} \PY{n}{disp\PYZus{}row}\PY{p}{)}
+        \PY{n}{col\PYZus{}off} \PY{o}{=} \PY{n}{np}\PY{o}{.}\PY{n}{abs}\PY{p}{(}\PY{n}{np}\PY{o}{.}\PY{n}{arange}\PY{p}{(}\PY{n}{col0}\PY{p}{,} \PY{n}{col1}\PY{p}{)} \PY{o}{\PYZhy{}} \PY{n}{disp\PYZus{}col}\PY{p}{)}
+        \PY{n}{sel\PYZus{}chance} \PY{o}{=} \PY{n}{SEL}\PY{p}{[}\PY{n}{row\PYZus{}off}\PY{p}{[}\PY{p}{:}\PY{p}{,} \PY{k+kc}{None}\PY{p}{]}\PY{p}{,} \PY{n}{col\PYZus{}off}\PY{p}{[}\PY{k+kc}{None}\PY{p}{,} \PY{p}{:}\PY{p}{]}\PY{p}{]}
+
+        \PY{n}{centre\PYZus{}row}\PY{p}{,} \PY{n}{centre\PYZus{}col} \PY{o}{=} \PY{n}{disp\PYZus{}row} \PY{o}{\PYZhy{}} \PY{n}{row0}\PY{p}{,} \PY{n}{disp\PYZus{}col} \PY{o}{\PYZhy{}} \PY{n}{col0}
+        \PY{n}{windows}\PY{o}{.}\PY{n}{append}\PY{p}{(}\PY{p}{(}\PY{n}{disp\PYZus{}row}\PY{p}{,} \PY{n}{disp\PYZus{}col}\PY{p}{,} \PY{p}{(}\PY{n+nb}{slice}\PY{p}{(}\PY{n}{row0}\PY{p}{,} \PY{n}{row1}\PY{p}{)}\PY{p}{,} \PY{n+nb}{slice}\PY{p}{(}\PY{n}{col0}\PY{p}{,} \PY{n}{col1}\PY{p}{)}\PY{p}{)}\PY{p}{,} \PY{n}{sel\PYZus{}chance}\PY{p}{,}
+                        \PY{n}{centre\PYZus{}row}\PY{p}{,} \PY{n}{centre\PYZus{}col}\PY{p}{,} \PY{n}{sel\PYZus{}chance}\PY{p}{[}\PY{n}{centre\PYZus{}row}\PY{p}{,} \PY{n}{centre\PYZus{}col}\PY{p}{]}\PY{p}{)}\PY{p}{)}
+    \PY{k}{return} \PY{n}{windows}
+
+
+\PY{k}{def}\PY{+w}{ }\PY{n+nf}{\PYZus{}crimson\PYZus{}foliage\PYZus{}grid}\PY{p}{(}\PY{n}{length}\PY{p}{,} \PY{n}{width}\PY{p}{,} \PY{n}{disp\PYZus{}coords}\PY{p}{,} \PY{n}{cycles}\PY{p}{)}\PY{p}{:}
+\PY{+w}{    }\PY{l+s+sd}{\PYZdq{}\PYZdq{}\PYZdq{}Chance each cell is filled (f\PYZus{}c), and the expected bone meal used.\PYZdq{}\PYZdq{}\PYZdq{}}
+    \PY{n}{foliage\PYZus{}grid} \PY{o}{=} \PY{n}{np}\PY{o}{.}\PY{n}{zeros}\PY{p}{(}\PY{p}{(}\PY{n}{length}\PY{p}{,} \PY{n}{width}\PY{p}{)}\PY{p}{)}
+    \PY{n}{windows} \PY{o}{=} \PY{n}{\PYZus{}build\PYZus{}windows}\PY{p}{(}\PY{n}{length}\PY{p}{,} \PY{n}{width}\PY{p}{,} \PY{n}{disp\PYZus{}coords}\PY{p}{)}
+
+    \PY{n}{bm\PYZus{}for\PYZus{}prod} \PY{o}{=} \PY{l+m+mf}{0.0}
+    \PY{k}{for} \PY{n}{\PYZus{}} \PY{o+ow}{in} \PY{n+nb}{range}\PY{p}{(}\PY{n}{cycles}\PY{p}{)}\PY{p}{:}
+        \PY{k}{for} \PY{n}{disp\PYZus{}row}\PY{p}{,} \PY{n}{disp\PYZus{}col}\PY{p}{,} \PY{n}{win}\PY{p}{,} \PY{n}{sel\PYZus{}chance}\PY{p}{,} \PY{n}{centre\PYZus{}row}\PY{p}{,} \PY{n}{centre\PYZus{}col}\PY{p}{,} \PY{n}{centre\PYZus{}sel} \PY{o+ow}{in} \PY{n}{windows}\PY{p}{:}
+            \PY{n}{disp\PYZus{}chance} \PY{o}{=} \PY{l+m+mi}{1} \PY{o}{\PYZhy{}} \PY{n}{foliage\PYZus{}grid}\PY{p}{[}\PY{n}{disp\PYZus{}row}\PY{p}{,} \PY{n}{disp\PYZus{}col}\PY{p}{]}               \PY{c+c1}{\PYZsh{} (repo line 66)}
+            \PY{n}{bm\PYZus{}for\PYZus{}prod} \PY{o}{+}\PY{o}{=} \PY{n}{disp\PYZus{}chance}
+
+            \PY{c+c1}{\PYZsh{} Don\PYZsq{}t double multiply the air chance above a selected dispenser}
+            \PY{n}{new\PYZus{}foliage} \PY{o}{=} \PY{n}{sel\PYZus{}chance} \PY{o}{*} \PY{n}{disp\PYZus{}chance}                           \PY{c+c1}{\PYZsh{} (repo line 70)}
+            \PY{n}{new\PYZus{}foliage}\PY{p}{[}\PY{n}{centre\PYZus{}row}\PY{p}{,} \PY{n}{centre\PYZus{}col}\PY{p}{]} \PY{o}{=} \PY{n}{centre\PYZus{}sel}                 \PY{c+c1}{\PYZsh{} (repo line 71)}
+            \PY{n}{window} \PY{o}{=} \PY{n}{foliage\PYZus{}grid}\PY{p}{[}\PY{n}{win}\PY{p}{]}                                       \PY{c+c1}{\PYZsh{} (repo line 72)}
+            \PY{n}{window} \PY{o}{+}\PY{o}{=} \PY{p}{(}\PY{l+m+mi}{1} \PY{o}{\PYZhy{}} \PY{n}{window}\PY{p}{)} \PY{o}{*} \PY{n}{new\PYZus{}foliage}                             \PY{c+c1}{\PYZsh{} (repo line 73)}
+
+    \PY{k}{return} \PY{n}{foliage\PYZus{}grid}\PY{p}{,} \PY{n}{bm\PYZus{}for\PYZus{}prod}
+
+
+\PY{k}{def}\PY{+w}{ }\PY{n+nf}{expected\PYZus{}fungi}\PY{p}{(}\PY{n}{length}\PY{p}{,} \PY{n}{width}\PY{p}{,} \PY{n}{disp\PYZus{}coords}\PY{p}{,} \PY{n}{cycles}\PY{p}{)}\PY{p}{:}
+\PY{+w}{    }\PY{l+s+sd}{\PYZdq{}\PYZdq{}\PYZdq{}Expected crimson fungi per harvest and bone meal used, Stemlight\PYZsq{}s way.\PYZdq{}\PYZdq{}\PYZdq{}}
+    \PY{n}{grid}\PY{p}{,} \PY{n}{bm} \PY{o}{=} \PY{n}{\PYZus{}crimson\PYZus{}foliage\PYZus{}grid}\PY{p}{(}\PY{n}{length}\PY{p}{,} \PY{n}{width}\PY{p}{,} \PY{n}{disp\PYZus{}coords}\PY{p}{,} \PY{n}{cycles}\PY{p}{)}
+    \PY{k}{return} \PY{n}{grid}\PY{o}{.}\PY{n}{sum}\PY{p}{(}\PY{p}{)} \PY{o}{*} \PY{n}{CRMS\PYZus{}FUNG\PYZus{}CHANCE}\PY{p}{,} \PY{n}{bm}
+
+
+\PY{k}{if} \PY{n+nv+vm}{\PYZus{}\PYZus{}name\PYZus{}\PYZus{}} \PY{o}{==} \PY{l+s+s2}{\PYZdq{}}\PY{l+s+s2}{\PYZus{}\PYZus{}main\PYZus{}\PYZus{}}\PY{l+s+s2}{\PYZdq{}}\PY{p}{:}
+    \PY{c+c1}{\PYZsh{} Example A of the note: 5x5, targets (2,2) then (1,3), 3 cycles \PYZhy{}\PYZgt{} 1.3322 fungi}
+    \PY{n+nb}{print}\PY{p}{(}\PY{n}{expected\PYZus{}fungi}\PY{p}{(}\PY{l+m+mi}{5}\PY{p}{,} \PY{l+m+mi}{5}\PY{p}{,} \PY{p}{[}\PY{n}{Disp}\PY{p}{(}\PY{l+m+mi}{2}\PY{p}{,} \PY{l+m+mi}{2}\PY{p}{)}\PY{p}{,} \PY{n}{Disp}\PY{p}{(}\PY{l+m+mi}{1}\PY{p}{,} \PY{l+m+mi}{3}\PY{p}{)}\PY{p}{]}\PY{p}{,} \PY{l+m+mi}{3}\PY{p}{)}\PY{p}{)}
+    \PY{c+c1}{\PYZsh{} Example B: 6x5, targets (1,1), (2,3), (4,2), 4 cycles \PYZhy{}\PYZgt{} 1.9429 fungi}
+    \PY{n+nb}{print}\PY{p}{(}\PY{n}{expected\PYZus{}fungi}\PY{p}{(}\PY{l+m+mi}{6}\PY{p}{,} \PY{l+m+mi}{5}\PY{p}{,} \PY{p}{[}\PY{n}{Disp}\PY{p}{(}\PY{l+m+mi}{1}\PY{p}{,} \PY{l+m+mi}{1}\PY{p}{)}\PY{p}{,} \PY{n}{Disp}\PY{p}{(}\PY{l+m+mi}{2}\PY{p}{,} \PY{l+m+mi}{3}\PY{p}{)}\PY{p}{,} \PY{n}{Disp}\PY{p}{(}\PY{l+m+mi}{4}\PY{p}{,} \PY{l+m+mi}{2}\PY{p}{)}\PY{p}{]}\PY{p}{,} \PY{l+m+mi}{4}\PY{p}{)}\PY{p}{)}
