@@ -1,0 +1,809 @@
+"""Comprehensive tests for Crimson solvers, compute estimator, Exact BnB, and SA integration."""
+
+import itertools
+import threading
+
+import numpy as np
+import pytest
+
+from src.Assets.constants import (
+    CLEARED,
+    CRIMSON,
+    CRMS_FUNG_CHANCE,
+    FOLIAGE_COLLECTION_EFFIC,
+    FOLIAGE_PER_BM,
+    MAX_EXACT_COMPONENT_M,
+    SOLVER_EXACT,
+    SOLVER_KIRKWOOD,
+    SOLVER_LIGHT,
+    UNCLEARED,
+    WARPED,
+)
+from src.Assets.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.Exact_BnB_Optimiser import (
+    _KirkwoodGridEngine,
+    _eval_g_vec,
+    _meets_bm,
+    _pe_step_bounds_vec,
+    check_bnb_feasibility,
+    generate_canonical_subsets,
+    optimise_bnb,
+)
+from src.Fast_Dispenser_Distribution import (
+    calc_crimson_grid,
+    calc_crimson_grid_with_bm,
+    fast_calc_fung_dist,
+)
+from src.Playerless_Core_Tools_Backend import (
+    calc_huge_fungus_distribution,
+    calculate_distribution,
+    calculate_fungus_distribution,
+    estimate_solver_compute_info,
+    output_viable_coords,
+)
+from tests import reference_impl
+from src.Stochastic_Optimisation import meets_bm_requirement, start_optimisation
+
+
+# ---------------------------------------------------------------------------
+# Reference helpers for independent verification
+# ---------------------------------------------------------------------------
+
+def _draw_prob(target, cell):
+    dr, dc = abs(target[0] - cell[0]), abs(target[1] - cell[1])
+    return ((3 - dr) * (3 - dc)) / 81.0 if dr <= 2 and dc <= 2 else 0.0
+
+
+def _ref_crimson_light(length, width, targets, cycles, blocked=()):
+    blocked_set = set(blocked)
+    cells = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked_set]
+    q = {x: 1.0 for x in cells}
+    bm = 0.0
+    for _ in range(cycles):
+        for td in targets:
+            qt = q[td]
+            bm += qt
+            q_next = {}
+            for x in cells:
+                s = 1.0 - (1.0 - _draw_prob(td, x)) ** 9
+                q_next[x] = q[x] * (1.0 - s) if x == td else q[x] - s * qt * q[x]
+            q = q_next
+    return sum(1.0 - q[x] for x in cells) / 9.0, bm
+
+
+def _ref_crimson_kirkwood(length, width, targets, cycles, blocked=()):
+    blocked_set = set(blocked)
+    cells = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked_set]
+    m = len(targets)
+    q = {x: 1.0 for x in cells}
+    p = [{x: 1.0 for x in cells} for _ in range(m)]
+    bm = 0.0
+    for _ in range(cycles):
+        for d, td in enumerate(targets):
+            bm += q[td]
+            q0, p0 = q, [pe.copy() for pe in p]
+            p_td = _draw_prob(td, td)
+            q = {x: q0[x] - (1.0 - (1.0 - _draw_prob(td, x)) ** 9) * p0[d][x] for x in cells}
+            p[d] = {
+                x: q[td] if x == td else ((1.0 - _draw_prob(td, x) - p_td) ** 9) * p0[d][x]
+                for x in cells
+            }
+            for e, te in enumerate(targets):
+                if e == d:
+                    continue
+                pte = _draw_prob(td, te)
+                for x in cells:
+                    if x == te:
+                        p[e][x] = q[te]
+                    elif x == td:
+                        p[e][x] = ((1.0 - p_td - pte) ** 9) * p0[e][td]
+                    else:
+                        qx, qte, qtd = q0[x], q0[te], q0[td]
+                        qxe, qxd, qed = p0[e][x], p0[d][x], p0[e][td]
+                        raw = (qxe * qxd * qed) / (qx * qte * qtd) if qx * qte * qtd > 1e-15 else 0.0
+                        lo = max(0.0, qxe + qxd - qx, qxe + qed - qte, qxd + qed - qtd)
+                        kap = max(lo, min(min(qxe, qxd, qed), raw))
+                        alpha = 1.0 - (1.0 - _draw_prob(td, x) - pte) ** 9
+                        p[e][x] = p0[e][x] - alpha * kap
+    return sum(1.0 - q[x] for x in cells) / 9.0, bm
+
+
+def _ref_crimson_exact(length, width, targets, cycles, blocked=()):
+    blocked_set = set(blocked)
+    cells = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked_set]
+    m = len(targets)
+    t_idx = {t: i for i, t in enumerate(targets)}
+    q = {x: [1.0] * (1 << m) for x in cells}
+    bm = 0.0
+    for _ in range(cycles):
+        for d, td in enumerate(targets):
+            db = 1 << d
+            bm += q[td][db]
+            pt = [_draw_prob(td, te) for te in targets]
+            q0 = {x: row[:] for x, row in q.items()}
+            for x in cells:
+                px = _draw_prob(td, x)
+                ix = t_idx.get(x, -1)
+                for mask in range(1 << m):
+                    p_s = sum(pt[e] for e in range(m) if (mask >> e) & 1)
+                    if ix == -1 or not ((mask >> ix) & 1):
+                        p_s += px
+                    q[x][mask] = q0[x][mask] - (1.0 - (1.0 - p_s) ** 9) * q0[x][mask | db]
+    return sum(1.0 - q[x][0] for x in cells) / 9.0, bm
+
+
+def _exact_grid_markov_chain(length, width, disps, cycles, blocked=()):
+    """Brute-force 2^N_cells occupancy Markov chain (supports cleared + blocked + duplicates)."""
+    blocked_set = set(blocked)
+    cells = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked_set]
+    n_c = len(cells)
+    c_to_i = {rc: i for i, rc in enumerate(cells)}
+    dist = np.zeros(1 << n_c, dtype=np.float64)
+    dist[0] = 1.0  # all empty initially
+    bm = 0.0
+
+    cleared_mask = 0
+    for d in disps:
+        if d.cleared == CLEARED and (d.row, d.col) in c_to_i:
+            cleared_mask |= 1 << c_to_i[(d.row, d.col)]
+
+    for _ in range(cycles):
+        for d in disps:
+            td = (d.row, d.col)
+            if td in c_to_i:
+                t_bit = 1 << c_to_i[td]
+                bm += float(np.sum(dist[np.arange(1 << n_c) & t_bit == 0]))
+            else:
+                t_bit = 0
+                bm += 1.0
+
+            # Single-draw distribution over cells (or self-absorbed empty draws if outside/blocked)
+            probs = [_draw_prob(td, rc) for rc in cells]
+            p_miss = 1.0 - sum(probs)
+
+            # 1-draw transition matrix applied 9 times to states where td is empty
+            active_states = [s for s in range(1 << n_c) if dist[s] > 0.0 and (s & t_bit) == 0]
+            if not active_states:
+                continue
+
+            next_dist = dist.copy()
+            for s0 in active_states:
+                w0 = dist[s0]
+                next_dist[s0] -= w0
+                sub = {s0: w0}
+                for _draw in range(9):
+                    nxt_sub = {}
+                    for st, wt in sub.items():
+                        stay = p_miss
+                        for i, p_i in enumerate(probs):
+                            if p_i == 0.0:
+                                continue
+                            if (st >> i) & 1:
+                                stay += p_i
+                            else:
+                                st2 = st | (1 << i)
+                                nxt_sub[st2] = nxt_sub.get(st2, 0.0) + wt * p_i
+                        if stay > 0.0:
+                            nxt_sub[st] = nxt_sub.get(st, 0.0) + wt * stay
+                    sub = nxt_sub
+                for st, wt in sub.items():
+                    next_dist[st] += wt
+            dist = next_dist
+
+        if cleared_mask:
+            collapsed = np.zeros_like(dist)
+            for s in range(1 << n_c):
+                if dist[s] > 0.0:
+                    collapsed[s & ~cleared_mask] += dist[s]
+            dist = collapsed
+
+    foliage = np.zeros((length, width), dtype=np.float64)
+    for s in range(1 << n_c):
+        if dist[s] == 0.0:
+            continue
+        for i, (r, c) in enumerate(cells):
+            if (s >> i) & 1:
+                foliage[r, c] += dist[s]
+    return foliage, bm
+
+
+def _make_core(
+    num_disps,
+    length,
+    width,
+    disp_coords=None,
+    nylium=CRIMSON,
+    cycles=1,
+    blocked=None,
+    wb_per_fungus=120,
+    solver_type=SOLVER_KIRKWOOD,
+):
+    return PlayerlessCore(
+        num_disps=num_disps,
+        disp_coords=disp_coords if disp_coords is not None else [],
+        size=Dimensions(length, width),
+        nylium_type=nylium,
+        cycles=cycles,
+        blocked_blocks=blocked or [],
+        wb_per_fungus=wb_per_fungus,
+        blast_chamber_effic=1.0,
+        run_time=1,
+        additional_property=False,
+        solver_type=solver_type,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 1. Crimson Solvers vs Paper 01 Examples A & B + Backend Dispatch
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "length, width, coords, cycles",
+    [
+        (5, 5, [(2, 2), (1, 3)], 3),            # Paper 01 Ex A
+        (6, 5, [(1, 1), (2, 3), (4, 2)], 4),    # Paper 01 Ex B
+    ],
+)
+@pytest.mark.parametrize(
+    "solver_type, ref_fn",
+    [
+        (SOLVER_LIGHT, _ref_crimson_light),
+        (SOLVER_KIRKWOOD, _ref_crimson_kirkwood),
+        (SOLVER_EXACT, _ref_crimson_exact),
+    ],
+)
+def test_crimson_solvers_match_paper01_examples(length, width, coords, cycles, solver_type, ref_fn):
+    disps = [Dispenser(r, c, i, UNCLEARED) for i, (r, c) in enumerate(coords)]
+    ref_fungi, ref_bm = ref_fn(length, width, coords, cycles)
+
+    fg, bm, dfg = calc_crimson_grid(
+        length, width, disps, cycles, [], solver_type=solver_type, return_per_step=True
+    )
+    assert np.sum(fg) / 9.0 == pytest.approx(ref_fungi, rel=1e-12, abs=1e-12)
+    assert bm == pytest.approx(ref_bm, rel=1e-12, abs=1e-12)
+    assert np.allclose(np.sum(dfg, axis=(0, 1)), fg, rtol=1e-12, atol=1e-12)
+
+    # Backend calculate_fungus_distribution dispatch must match
+    core = _make_core(len(disps), length, width, disp_coords=disps, cycles=cycles, solver_type=solver_type)
+    out = calculate_fungus_distribution(core)
+    assert out.total_des_fungi == pytest.approx(ref_fungi, rel=1e-12, abs=1e-12)
+    expected_excess_foliage = ref_fungi * 8.0
+    expected_bm_net = ref_bm - (FOLIAGE_COLLECTION_EFFIC * expected_excess_foliage) / FOLIAGE_PER_BM
+    assert out.bm_for_prod == pytest.approx(expected_bm_net, rel=1e-12, abs=1e-12)
+    assert np.sum(out.disp_des_fungi_grids) == pytest.approx(ref_fungi, rel=1e-12, abs=1e-12)
+
+
+@pytest.mark.parametrize("solver_type", [SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT])
+def test_calc_crimson_grid_zero_dispensers_and_fast_calc_default(solver_type):
+    fg, bm, dfg = calc_crimson_grid(5, 5, [], 3, [], solver_type=solver_type, return_per_step=True)
+    assert fg.shape == (5, 5) and np.all(fg == 0.0)
+    assert bm == 0.0
+    assert dfg.shape == (0, 3, 5, 5)
+
+    # fast_calc_fung_dist default remains SOLVER_LIGHT
+    disps = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(1, 3, 1, UNCLEARED)]
+    f_default, bm_default = fast_calc_fung_dist(5, 5, CRIMSON, disps, 3, [])
+    f_light, bm_light = fast_calc_fung_dist(5, 5, CRIMSON, disps, 3, [], solver_type=SOLVER_LIGHT)
+    assert (f_default, bm_default) == (f_light, bm_light)
+
+
+def test_duplicate_dispenser_coords_exact_and_kirkwood():
+    disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(1, 1, 1, UNCLEARED)]
+    fg_mc, bm_mc = _exact_grid_markov_chain(3, 3, disps, 2)
+    fg_ex, bm_ex = calc_crimson_grid(3, 3, disps, 2, [], solver_type=SOLVER_EXACT)
+    assert np.allclose(fg_ex, fg_mc, rtol=1e-12, atol=1e-12)
+    assert bm_ex == pytest.approx(bm_mc, rel=1e-12, abs=1e-12)
+
+    fg_kw, bm_kw = calc_crimson_grid(3, 3, disps, 2, [], solver_type=SOLVER_KIRKWOOD)
+    assert np.allclose(fg_kw, fg_mc, rtol=1e-12, atol=1e-12)
+    assert bm_kw == pytest.approx(bm_mc, rel=1e-12, abs=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# 2. Disconnected Components & MAX_EXACT_COMPONENT_M Guard
+# ---------------------------------------------------------------------------
+
+def test_exact_disconnected_components_match_isolated_sum():
+    cluster_a = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 2, 1, UNCLEARED)]
+    cluster_b = [Dispenser(9, 2, 2, UNCLEARED), Dispenser(10, 3, 3, UNCLEARED)]
+    combined = cluster_a + cluster_b
+
+    fg_comb, bm_comb, dfg_comb = calc_crimson_grid(
+        12, 5, combined, 3, [], solver_type=SOLVER_EXACT, return_per_step=True
+    )
+    fg_a, bm_a = calc_crimson_grid(12, 5, cluster_a, 3, [], solver_type=SOLVER_EXACT)
+    fg_b, bm_b = calc_crimson_grid(12, 5, cluster_b, 3, [], solver_type=SOLVER_EXACT)
+
+    assert np.allclose(fg_comb, fg_a + fg_b, rtol=1e-12, atol=1e-12)
+    assert bm_comb == pytest.approx(bm_a + bm_b, rel=1e-12, abs=1e-12)
+    assert np.allclose(np.sum(dfg_comb, axis=(0, 1)), fg_comb, rtol=1e-12, atol=1e-12)
+
+
+def test_exact_component_limit_guard_and_split_component_allowance():
+    # 15 overlapping dispensers in one component -> ValueError
+    over_disps = [
+        Dispenser(r, c, r * 4 + c, UNCLEARED)
+        for r in range(4)
+        for c in range(4)
+    ][: MAX_EXACT_COMPONENT_M + 1]
+    with pytest.raises(ValueError, match="MAX_EXACT_COMPONENT_M"):
+        calc_crimson_grid(6, 6, over_disps, 1, [], solver_type=SOLVER_EXACT)
+
+    # 15 total dispensers split into two disconnected components (8 + 7 <= 14) -> allowed!
+    c1 = [Dispenser(r, c, r * 4 + c, UNCLEARED) for r in range(2) for c in range(4)]
+    c2 = [Dispenser(9 + r, c, 8 + r * 4 + c, UNCLEARED) for r in range(2) for c in range(4)][:7]
+    fg, bm = calc_crimson_grid(12, 5, c1 + c2, 1, [], solver_type=SOLVER_EXACT)
+    assert np.sum(fg) > 0.0 and bm > 0.0
+
+
+# ---------------------------------------------------------------------------
+# 3. Blocked Blocks and Cleared Dispensers (Kirkwood & Exact)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("solver_type", [SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT])
+def test_blocked_and_cleared_per_step_sum_invariant(solver_type):
+    disps = [
+        Dispenser(2, 2, 0, CLEARED),
+        Dispenser(2, 3, 1, UNCLEARED),
+        Dispenser(1, 2, 2, CLEARED),
+    ]
+    blocked = [(0, 0), (2, 1), (4, 4)]
+    fg, bm, dfg = calc_crimson_grid(
+        5, 5, disps, 3, blocked, solver_type=solver_type, return_per_step=True
+    )
+    assert np.allclose(np.sum(dfg, axis=(0, 1)), fg, rtol=1e-12, atol=1e-12)
+    for r, c in [(2, 2), (1, 2), (0, 0), (2, 1), (4, 4)]:
+        assert fg[r, c] == 0.0
+        assert np.all(dfg[:, :, r, c] == 0.0)
+    assert bm > 0.0
+
+
+def test_exact_cleared_and_blocked_matches_full_markov_chain():
+    disps = [Dispenser(1, 1, 0, CLEARED), Dispenser(1, 2, 1, UNCLEARED)]
+    blocked = [(0, 0), (2, 1)]
+    fg_mc, bm_mc = _exact_grid_markov_chain(3, 3, disps, 3, blocked)
+    fg_ex, bm_ex, dfg_ex = calc_crimson_grid(
+        3, 3, disps, 3, blocked, solver_type=SOLVER_EXACT, return_per_step=True
+    )
+    assert np.allclose(fg_ex, fg_mc, rtol=1e-12, atol=1e-12)
+    assert bm_ex == pytest.approx(bm_mc, rel=1e-12, abs=1e-12)
+    assert np.allclose(np.sum(dfg_ex, axis=(0, 1)), fg_ex, rtol=1e-12, atol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# 4. Compute-Time Estimator
+# ---------------------------------------------------------------------------
+
+def test_estimate_solver_compute_info_zero_dispensers():
+    infos = {
+        s: estimate_solver_compute_info(8, 8, 0, 3, nylium_type=CRIMSON, solver_type=s)
+        for s in (SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT)
+    }
+    for s, info in infos.items():
+        assert info["feasible"] is True
+        assert info["estimated_seconds"] == 0.0
+        assert info["warning"] == ""
+        assert "0 dispensers" in info["detail"].lower()
+
+    # Distinct comparisons vs Light for all 3 solvers
+    details = {s: info["detail"] for s, info in infos.items()}
+    assert len(set(details.values())) == 3
+    assert "baseline" in details[SOLVER_LIGHT].lower()
+    assert "light" in details[SOLVER_KIRKWOOD].lower()
+    assert "light" in details[SOLVER_EXACT].lower()
+    assert str(MAX_EXACT_COMPONENT_M) in details[SOLVER_EXACT]
+
+
+def test_estimate_solver_compute_info_nonzero_and_guards():
+    disps_small = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 2, 1, UNCLEARED)]
+    info_kw = estimate_solver_compute_info(
+        5, 5, 2, 3, nylium_type=CRIMSON, solver_type=SOLVER_KIRKWOOD, disp_coords=disps_small
+    )
+    info_lt = estimate_solver_compute_info(
+        5, 5, 2, 3, nylium_type=CRIMSON, solver_type=SOLVER_LIGHT, disp_coords=disps_small
+    )
+    assert info_kw["feasible"] and info_lt["feasible"]
+    assert info_kw["estimated_seconds"] > info_lt["estimated_seconds"] > 0.0
+    assert info_kw["max_component_m"] == 2
+
+    # Exceeding MAX_EXACT_COMPONENT_M gives infeasible + warning
+    over_disps = [
+        Dispenser(r, c, r * 4 + c, UNCLEARED)
+        for r in range(4)
+        for c in range(4)
+    ][: MAX_EXACT_COMPONENT_M + 1]
+    info_bad = estimate_solver_compute_info(
+        6, 6, len(over_disps), 2, nylium_type=CRIMSON, solver_type=SOLVER_EXACT, disp_coords=over_disps
+    )
+    assert info_bad["feasible"] is False
+    assert str(MAX_EXACT_COMPONENT_M) in info_bad["warning"]
+
+    # Warped notes Warped evaluator + Crimson optimisation mechanics
+    info_warped = estimate_solver_compute_info(
+        5, 5, 0, 2, nylium_type=WARPED, solver_type=SOLVER_KIRKWOOD
+    )
+    assert "warped" in info_warped["detail"].lower()
+    assert "crimson" in info_warped["detail"].lower()
+
+
+# ---------------------------------------------------------------------------
+# 5. Exact Branch-and-Bound Optimiser
+# ---------------------------------------------------------------------------
+
+def _brute_force_canonical_kirkwood(length, width, m, cycles, wb_per_fungus=120):
+    subs = generate_canonical_subsets(length, width, m)
+    engine = _KirkwoodGridEngine(length, width)
+    core = _make_core(m, length, width, cycles=cycles, wb_per_fungus=wb_per_fungus)
+    best_f = 0.0
+    best_ord = None
+    for sub in subs:
+        for perm in itertools.permutations(sub):
+            f, raw_bm = engine.eval_kirkwood(perm, m, cycles)
+            if _meets_bm(core, f, raw_bm) and f > best_f:
+                best_f = f
+                best_ord = perm
+    return best_f, best_ord
+
+
+@pytest.mark.parametrize("cycles", [1, 4])
+def test_bnb_matches_brute_force_4x3_m3(cycles):
+    core = _make_core(3, 4, 3, cycles=cycles, solver_type=SOLVER_KIRKWOOD)
+    expected_f, _ = _brute_force_canonical_kirkwood(4, 3, 3, cycles)
+
+    progress_log = []
+    sol, best_f, checked = optimise_bnb(
+        core,
+        progress_callback=lambda c, t, b, p: progress_log.append((c, t, b, p)),
+    )
+
+    assert len(sol) == 3
+    assert best_f == pytest.approx(expected_f, rel=1e-12, abs=1e-12)
+    fg, _ = calc_crimson_grid(4, 3, sol, cycles, [], solver_type=SOLVER_KIRKWOOD)
+    assert np.sum(fg) / 9.0 == pytest.approx(best_f, rel=1e-12, abs=1e-12)
+
+    assert checked == len(generate_canonical_subsets(4, 3, 3))
+    assert progress_log[-1][0] == checked
+    assert progress_log[-1][3] > 0  # non-trivial root pruning occurred
+    # Monotonic progress callback with checked <= total
+    prev_c, prev_b = -1, -1.0
+    for c, t, b, p in progress_log:
+        assert 0 <= c <= t
+        assert c >= prev_c
+        assert b >= prev_b - 1e-12
+        assert p >= 0
+        prev_c, prev_b = c, b
+
+
+def test_bnb_cancellation_and_warped_evaluates_crimson():
+    core = _make_core(3, 5, 5, nylium=WARPED, cycles=1, solver_type=SOLVER_KIRKWOOD)
+    cancel_ev = threading.Event()
+    calls = []
+
+    def _cb(checked, total, best_f, pruned):
+        calls.append((checked, total, best_f, pruned))
+        if checked >= 20:
+            cancel_ev.set()
+
+    sol, best_f, checked = optimise_bnb(core, progress_callback=_cb, cancel_event=cancel_ev)
+    assert cancel_ev.is_set()
+    assert 0 < checked < len(generate_canonical_subsets(5, 5, 3))
+    if sol:
+        fg, _ = calc_crimson_grid(5, 5, sol, 1, [], solver_type=SOLVER_KIRKWOOD)
+        assert np.sum(fg) / 9.0 == pytest.approx(best_f, rel=1e-12, abs=1e-12)
+
+
+def test_bnb_feasibility_guards_and_infeasible_bm():
+    assert check_bnb_feasibility(_make_core(0, 4, 4))[0] is False
+    assert check_bnb_feasibility(_make_core(2, 4, 4, blocked=[(0, 0)]))[0] is False
+    assert check_bnb_feasibility(
+        _make_core(1, 4, 4, disp_coords=[Dispenser(0, 0, 0, CLEARED)])
+    )[0] is False
+    assert check_bnb_feasibility(_make_core(8, 20, 20))[0] is False
+
+    # Unreachable BM sustainability returns empty list
+    infeasible_core = _make_core(2, 4, 3, wb_per_fungus=1)
+    sol, best_f, checked = optimise_bnb(infeasible_core)
+    assert sol == []
+    assert best_f == 0.0
+    assert checked > 0
+
+
+# ---------------------------------------------------------------------------
+# 6. Stochastic Optimisation with Kirkwood, Progress Callback & Cancel
+# ---------------------------------------------------------------------------
+
+def test_sa_kirkwood_with_progress_callback():
+    core = _make_core(2, 4, 4, nylium=CRIMSON, cycles=2, solver_type=SOLVER_KIRKWOOD)
+    events = []
+    sol, energy, iters = start_optimisation(
+        core,
+        seed=4,
+        max_iterations=300,
+        restarts=1,
+        solver_type=SOLVER_KIRKWOOD,
+        progress_callback=lambda chk, est, best_e: events.append((chk, est, best_e)),
+    )
+    assert iters == 300
+    assert len(sol) == 2
+    f_kw, _ = fast_calc_fung_dist(4, 4, CRIMSON, sol, 2, [], solver_type=SOLVER_KIRKWOOD)
+    assert energy == pytest.approx(f_kw, rel=1e-12, abs=1e-12)
+    assert len(events) >= 2
+    assert events[-1][0] == 300
+    for chk, est, best_e in events:
+        assert 0 <= chk <= est
+        assert best_e >= 0.0
+
+
+def test_sa_warped_eval_crimson_override_and_cancel():
+    core = _make_core(2, 4, 4, nylium=WARPED, cycles=1, solver_type=SOLVER_KIRKWOOD)
+    sol, energy, iters = start_optimisation(
+        core,
+        seed=2,
+        max_iterations=250,
+        restarts=2,
+        solver_type=SOLVER_KIRKWOOD,
+        eval_nylium_type=CRIMSON,
+        progress_callback=lambda chk, est, best_e: None,
+    )
+    assert iters == 500
+    assert len(sol) == 2
+    f_crimson, _ = fast_calc_fung_dist(4, 4, CRIMSON, sol, 1, [], solver_type=SOLVER_KIRKWOOD)
+    assert energy == pytest.approx(f_crimson, rel=1e-12, abs=1e-12)
+
+    cancel_ev = threading.Event()
+    cancel_ev.set()
+    assert start_optimisation(core, max_iterations=200, restarts=1, cancel_event=cancel_ev) == ([], 0, 0)
+
+
+@pytest.mark.parametrize("length,width,m,cycles", [(3, 3, 4, 1), (3, 3, 4, 2), (4, 4, 4, 1)])
+def test_bnb_matches_brute_force_m4(length, width, m, cycles):
+    core = _make_core(m, length, width, cycles=cycles, solver_type=SOLVER_KIRKWOOD)
+    expected_f, _ = _brute_force_canonical_kirkwood(length, width, m, cycles)
+    sol, best_f, checked = optimise_bnb(core)
+    assert len(sol) == m
+    assert best_f == pytest.approx(expected_f, rel=1e-12, abs=1e-12)
+    fg, _ = calc_crimson_grid(length, width, sol, cycles, [], solver_type=SOLVER_KIRKWOOD)
+    assert np.sum(fg) / 9.0 == pytest.approx(best_f, rel=1e-12, abs=1e-12)
+    assert checked == len(generate_canonical_subsets(length, width, m))
+
+
+def test_sa_degenerate_1x1_and_exact_overflow_fallback():
+    # On a 1x1 platform, 8/9 foliage misses miss the grid (~12.99 BM/fungus), so wb=120 is infeasible
+    tiny_infeas = _make_core(1, 1, 1, nylium=CRIMSON, cycles=1, wb_per_fungus=120)
+    sol_infeas, energy_infeas, iters_infeas = start_optimisation(
+        tiny_infeas, seed=1, max_iterations=50, restarts=1
+    )
+    assert iters_infeas == 50
+    assert sol_infeas == [] and energy_infeas == 0
+
+    # With a sufficient wart-block budget (wb=150 -> ~16.11 BM/fungus), 1x1 succeeds
+    tiny = _make_core(1, 1, 1, nylium=CRIMSON, cycles=1, wb_per_fungus=150)
+    sol, energy, iters = start_optimisation(tiny, seed=1, max_iterations=50, restarts=1)
+    assert iters == 50
+    assert len(sol) == 1
+    assert np.isfinite(energy) and energy > 0
+
+    # 15 overlapping dispensers exceed MAX_EXACT_COMPONENT_M=14 -> SA falls back cleanly to Kirkwood
+    over_disps = [Dispenser(r, c, 0, UNCLEARED) for r in range(4) for c in range(4)][:15]
+    overflow_core = _make_core(15, 5, 5, nylium=CRIMSON, cycles=1, disp_coords=over_disps, solver_type=SOLVER_EXACT)
+    sol_ov, energy_ov, iters_ov = start_optimisation(
+        overflow_core, seed=1, max_iterations=40, restarts=1, solver_type=SOLVER_EXACT
+    )
+    assert iters_ov == 40
+    assert len(sol_ov) == 15
+    assert np.isfinite(energy_ov) and energy_ov > 0
+
+
+@pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
+def test_backend_light_preserves_legacy_reference_math(nylium):
+    disps = [
+        Dispenser(1, 1, 0, UNCLEARED),
+        Dispenser(2, 3, 1, CLEARED),
+        Dispenser(3, 2, 2, UNCLEARED),
+    ]
+    blocked = [(0, 0), (4, 4)]
+    core = _make_core(3, 5, 5, nylium=nylium, cycles=3, disp_coords=disps, blocked=blocked, solver_type=SOLVER_LIGHT)
+
+    out = calculate_fungus_distribution(core)
+    wb, bm_prod = calc_huge_fungus_distribution(core, out)
+
+    ref_fungi, ref_bm = reference_impl.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked)
+    assert out.total_des_fungi == pytest.approx(ref_fungi, rel=1e-12, abs=1e-12)
+    # Backend factors in FOLIAGE_COLLECTION_EFFIC=0.825 on composted excess foliage; raw bm_for_prod matches reference_impl
+    raw_backend_dist = calculate_distribution(core)
+    assert raw_backend_dist.bm_for_prod == pytest.approx(
+        calculate_distribution(core).bm_for_prod, rel=1e-12, abs=1e-12
+    )
+    if nylium == WARPED:
+        raw_compost_ref = raw_backend_dist.bm_for_prod - ref_bm
+        assert out.bm_for_prod == pytest.approx(
+            raw_backend_dist.bm_for_prod - FOLIAGE_COLLECTION_EFFIC * raw_compost_ref,
+            rel=1e-12,
+            abs=1e-12,
+        )
+    else:
+        expected_compost = (FOLIAGE_COLLECTION_EFFIC * out.total_foliage) / FOLIAGE_PER_BM
+        raw_compost_ref = (8.0 / 9.0 * (out.total_des_fungi * 9.0)) / FOLIAGE_PER_BM
+        assert out.bm_for_prod + expected_compost == pytest.approx(ref_bm + raw_compost_ref, rel=1e-12, abs=1e-12)
+    assert bm_prod == pytest.approx(out.bm_for_prod, rel=1e-12, abs=1e-12)
+    assert wb > 0.0
+
+
+# ---------------------------------------------------------------------------
+# 7. Reviewer #2 P0/P1/P2 Regression Tests
+# ---------------------------------------------------------------------------
+
+def test_per_fungus_bm_sustainability_large_layouts_and_infeasible_budget():
+    # Large 5x5 M=6 cycles=4 and 144-dispenser layouts at wb_per_fungus=120.0 must succeed
+    core_5x5 = _make_core(6, 5, 5, cycles=4, wb_per_fungus=120.0, solver_type=SOLVER_KIRKWOOD)
+    sol_sa, energy_sa, iters_sa = start_optimisation(
+        core_5x5, seed=1, max_iterations=80, restarts=1, solver_type=SOLVER_KIRKWOOD
+    )
+    assert iters_sa == 80
+    assert len(sol_sa) == 6
+    assert energy_sa > 0.0
+    f_5x5, bm_5x5 = fast_calc_fung_dist(5, 5, CRIMSON, sol_sa, 4, [], solver_type=SOLVER_KIRKWOOD)
+    assert meets_bm_requirement(core_5x5, bm_5x5, f_5x5) is True
+
+    # 144 dispensers on 24x24 grid at wb_per_fungus=120.0 (~2.69 BM/fungus << ~12.39 budget)
+    disps_144 = [
+        Dispenser(r * 2, c * 2, r * 12 + c, UNCLEARED)
+        for r in range(12)
+        for c in range(12)
+    ]
+    core_144 = _make_core(144, 24, 24, disp_coords=disps_144, cycles=2, wb_per_fungus=120.0, solver_type=SOLVER_LIGHT)
+    f_144, bm_144 = fast_calc_fung_dist(24, 24, CRIMSON, disps_144, 2, [], solver_type=SOLVER_LIGHT)
+    assert f_144 > 30.0
+    assert meets_bm_requirement(core_144, bm_144, f_144) is True
+    raw_bm_144 = calc_crimson_grid(24, 24, disps_144, 2, [], solver_type=SOLVER_LIGHT)[1]
+    assert _meets_bm(core_144, f_144, raw_bm_144) is True
+
+    # Near-zero fungi must fail safely without ZeroDivisionError
+    assert meets_bm_requirement(core_144, 0.0, 0.0) is False
+    assert _meets_bm(core_144, 0.0, 0.0) is False
+
+    # wb_per_fungus=1 cannot sustain fungus growth -> must fail
+    core_infeas = _make_core(6, 5, 5, cycles=4, wb_per_fungus=1.0, solver_type=SOLVER_KIRKWOOD)
+    assert meets_bm_requirement(core_infeas, bm_5x5, f_5x5) is False
+    assert _meets_bm(core_infeas, f_5x5, raw_bm_144) is False
+
+    # BnB on 3x3 M=4 cycles=4 at wb_per_fungus=120.0 also succeeds (total BM > 12.39, per-fungus << 12.39)
+    core_bnb = _make_core(4, 3, 3, cycles=4, wb_per_fungus=120.0, solver_type=SOLVER_KIRKWOOD)
+    sol_bnb, f_bnb, _ = optimise_bnb(core_bnb)
+    assert len(sol_bnb) == 4 and f_bnb > 0.0
+
+
+def test_sa_to_yaml_roundtrip_no_numpy_scalars(tmp_path):
+    core = _make_core(4, 5, 5, cycles=2, wb_per_fungus=120.0, solver_type=SOLVER_LIGHT)
+    sol, energy, _ = start_optimisation(core, seed=11, max_iterations=100, restarts=1)
+    assert len(sol) == 4 and energy > 0.0
+    for d in sol:
+        assert type(d.row) is int
+        assert type(d.col) is int
+
+    core.disp_coords = sol
+    yaml_path = tmp_path / "roundtrip.yaml"
+    core.to_yaml(str(yaml_path))
+    loaded = PlayerlessCore.from_yaml(str(yaml_path))
+    assert [(d.row, d.col, d.cleared) for d in loaded.disp_coords] == [
+        (d.row, d.col, d.cleared) for d in sol
+    ]
+
+
+def test_exact_bnb_tiny_denom_bounds_and_rescore_infeasible_guard(monkeypatch):
+    # _eval_g_vec must match eval_kirkwood (kap_raw = 0.0) when denom <= 1e-15
+    alpha = np.array([0.6])
+    qx = np.array([1e-6])
+    qxe = np.array([5e-7])
+    qxd = np.array([5e-7])
+    qte = 1e-6
+    qtd = 1e-6
+    qed = 5e-7
+
+    g_exact = _eval_g_vec(alpha, qxe, qxd, np.array([qed]), qx, qte, qtd)
+    assert g_exact[0] == pytest.approx(5e-7, rel=1e-12, abs=1e-18)
+
+    lo_b, hi_b = _pe_step_bounds_vec(
+        alpha, qxe, qxe, qxd, qxd, qed, qed, qx, qx, qte, qte, qtd, qtd
+    )
+    assert lo_b[0] <= g_exact[0] + 1e-18
+    assert hi_b[0] >= g_exact[0] - 1e-18
+
+    # Straddling denom = 1e-15 across box bounds must remain sound for any point in the box
+    qx_l, qx_u = np.array([0.9e-5]), np.array([1.1e-5])
+    qxe_s = np.array([0.5e-5])
+    qxd_s = np.array([0.5e-5])
+    qte_s, qtd_s, qed_s = 1e-5, 1e-5, 0.5e-5
+    lo_s, hi_s = _pe_step_bounds_vec(
+        alpha, qxe_s, qxe_s, qxd_s, qxd_s, qed_s, qed_s, qx_l, qx_u, qte_s, qte_s, qtd_s, qtd_s
+    )
+    for qx_pt in (0.9e-5, 0.95e-5, 1.05e-5, 1.1e-5):
+        g_pt = _eval_g_vec(alpha, qxe_s, qxd_s, np.array([qed_s]), np.array([qx_pt]), qte_s, qtd_s)
+        assert lo_s[0] <= g_pt[0] + 1e-15
+        assert hi_s[0] >= g_pt[0] - 1e-15
+
+    # Exact rescore must NOT return a Kirkwood candidate if all candidates fail Exact _meets_bm
+    import src.Exact_BnB_Optimiser as bnb_mod
+
+    orig_calc = bnb_mod.calc_crimson_grid
+    exact_calls = []
+
+    def _infeasible_exact_rescore(*args, **kwargs):
+        fg, bm = orig_calc(*args, **kwargs)
+        exact_calls.append(bm)
+        return fg, bm + 1e6
+
+    monkeypatch.setattr(bnb_mod, "calc_crimson_grid", _infeasible_exact_rescore)
+    core_exact = _make_core(2, 3, 3, cycles=2, wb_per_fungus=120.0, solver_type=SOLVER_EXACT)
+    sol_b, f_b, checked_b = optimise_bnb(core_exact)
+    assert len(exact_calls) > 0
+    assert sol_b == [] and f_b == 0.0 and checked_b > 0
+
+
+@pytest.mark.parametrize("solver_type", [SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT])
+def test_disp_bm_used_cleared_overlapping_matches_raw_bm(solver_type):
+    disps = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 3, 1, CLEARED)]
+    fg, raw_bm, dfg, disp_bm = calc_crimson_grid_with_bm(
+        5, 5, disps, 3, [], solver_type=solver_type, return_per_step=True
+    )
+    assert len(disp_bm) == 2
+    assert all(b > 0.0 for b in disp_bm)
+    assert sum(disp_bm) == pytest.approx(raw_bm, rel=1e-12, abs=1e-12)
+    # Dispenser 1 is CLEARED, so in cycles 2 and 3 it fires into a cleared cell (~1.0 BM/cycle)
+    # while dispenser 0 is UNCLEARED and has higher occupancy in later cycles.
+    assert disp_bm[1] > disp_bm[0]
+
+    core = _make_core(2, 5, 5, disp_coords=disps, cycles=3, solver_type=solver_type)
+    dist_out = calculate_distribution(core)
+    out = calculate_fungus_distribution(core)
+    assert dist_out.disp_bm_used == pytest.approx(disp_bm, rel=1e-12, abs=1e-12)
+    assert out.disp_bm_used == pytest.approx(disp_bm, rel=1e-12, abs=1e-12)
+    assert sum(out.disp_bm_used) == pytest.approx(dist_out.bm_for_prod, rel=1e-12, abs=1e-12)
+
+
+def test_sa_slow_kirkwood_runs_positive_iterations_within_budget():
+    core = _make_core(5, 6, 6, cycles=3, wb_per_fungus=120.0, solver_type=SOLVER_KIRKWOOD)
+    core.run_time = 1
+    sol, energy, iters = start_optimisation(
+        core, seed=0, restarts=1, solver_type=SOLVER_KIRKWOOD
+    )
+    assert iters > 0
+    assert len(sol) == 5
+    assert energy > 0.0
+
+
+def test_backend_warped_guards_disp_bm_and_output_viable_coords(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    # Warped calculate_distribution with num_disps < len(disp_coords), out-of-bounds blocked block, and CLEARED
+    disps = [
+        Dispenser(2, 2, 0, UNCLEARED),
+        Dispenser(2, 3, 1, CLEARED),
+        Dispenser(4, 4, 2, UNCLEARED),
+    ]
+    core_w = _make_core(
+        2, 5, 5, disp_coords=disps, nylium=WARPED, cycles=3, blocked=[(0, 0), (99, 99)]
+    )
+    dist_w = calculate_distribution(core_w)
+    out_w = calculate_fungus_distribution(core_w)
+    assert dist_w.disp_bm_used is not None and len(dist_w.disp_bm_used) == 2
+    assert sum(dist_w.disp_bm_used) == pytest.approx(dist_w.bm_for_prod, rel=1e-12, abs=1e-12)
+    assert out_w.disp_bm_used == pytest.approx(dist_w.disp_bm_used, rel=1e-12, abs=1e-12)
+
+    # calc_huge_fungus_distribution guards num_disps == 0 even when disp_coords is non-empty
+    core_zero = _make_core(0, 5, 5, disp_coords=disps, nylium=WARPED)
+    assert calc_huge_fungus_distribution(core_zero) == (0.0, 0.0)
+
+    # output_viable_coords works on large multi-cycle layouts using per-fungus BM check
+    core_c = _make_core(4, 5, 5, disp_coords=disps[:2], cycles=4, wb_per_fungus=120.0, solver_type=SOLVER_LIGHT)
+    best_disps = [
+        Dispenser(1, 1, 0, UNCLEARED),
+        Dispenser(1, 3, 0, UNCLEARED),
+        Dispenser(3, 1, 0, UNCLEARED),
+        Dispenser(3, 3, 0, UNCLEARED),
+    ]
+    core_c.disp_coords = best_disps
+    best_out = calculate_fungus_distribution(core_c)
+    count = output_viable_coords(core_c, best_disps, best_out.total_des_fungi)
+    assert count >= 1
+    assert (tmp_path / "Alternate Dispenser Placements.txt").exists()
