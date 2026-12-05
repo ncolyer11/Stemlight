@@ -1,7 +1,8 @@
 """A program that helps calculate the optimal position to place n dispensers on a custom size grid of nylium"""
 
-import time
 import itertools
+import math
+import time
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -202,7 +203,11 @@ def _format_eval_duration(seconds: float) -> str:
         return f"~{seconds * 1e3:.1f} ms"
     if seconds < 60.0:
         return f"~{seconds:.2f} s"
-    return f"~{seconds / 60.0:.1f} min"
+    if seconds < 3600.0:
+        return f"~{seconds / 60.0:.1f} min"
+    if seconds < 86400.0:
+        return f"~{seconds / 3600.0:.1f} hr"
+    return f"~{seconds / 86400.0:.1f} days"
 
 
 def estimate_solver_compute_info(
@@ -300,38 +305,26 @@ def estimate_solver_compute_info(
         )
         formatted = _format_eval_duration(est_sec)
         headline = f"Kirkwood ({formatted})"
-        detail = (
-            f"Covers {num_components} cluster(s) "
-            f"(largest cluster of {max_comp_m}); ~5-30x slower than Light."
-        )
+        detail = "Captures overlapping foliage correlations; ~5-30x slower than Light."
     else:  # SOLVER_EXACT
         if max_comp_m > MAX_EXACT_COMPONENT_M:
             feasible = False
             est_sec = c_eff * sum(mc * (1 << min(mc, 24)) for mc in comp_sizes) * 3.8e-6
-            formatted = f"Cluster too large ({max_comp_m} > {MAX_EXACT_COMPONENT_M})"
-            headline = f"Exact limit exceeded (cluster size {max_comp_m})"
+            formatted = f"Group too large ({max_comp_m} > {MAX_EXACT_COMPONENT_M})"
+            headline = f"Exact limit exceeded ({max_comp_m} overlapping)"
             warning = (
-                f"A cluster has {max_comp_m} dispensers, exceeding the limit of "
-                f"{MAX_EXACT_COMPONENT_M}. Use Kirkwood or spread dispensers apart."
+                f"{max_comp_m} overlapping placements exceed the Exact limit of "
+                f"{MAX_EXACT_COMPONENT_M}. Use Kirkwood or spread them apart."
             )
-            detail = (
-                f"Largest cluster has {max_comp_m} dispensers "
-                f"(limit {MAX_EXACT_COMPONENT_M})."
-            )
+            detail = f"Overlapping size {max_comp_m} exceeds limit {MAX_EXACT_COMPONENT_M}."
         else:
             work_units = sum(mc * (1 << mc) for mc in comp_sizes)
             est_sec = 5.0e-5 + c_eff * (m_eff * 5.0e-5 + work_units * 3.8e-6)
             formatted = _format_eval_duration(est_sec)
             headline = f"Exact ({formatted})"
-            detail = (
-                f"Exact across {num_components} cluster(s) "
-                f"(largest cluster of {max_comp_m} <= {MAX_EXACT_COMPONENT_M})."
-            )
+            detail = f"Exact (2^N, Very Slow) up to {MAX_EXACT_COMPONENT_M} overlapping placements."
             if est_sec >= 0.5:
-                warning = (
-                    f"Exact calculation is moderately slow ({formatted}) "
-                    f"for cluster size {max_comp_m}."
-                )
+                warning = f"Exact calculation is slow ({formatted}) for this overlap size."
 
     return {
         "estimated_seconds": float(est_sec),
@@ -394,8 +387,8 @@ def estimate_optimiser_compute_info(
     if num_disps <= 0:
         if solver_type == SOLVER_LIGHT:
             detail = (
-                "Branch-and-Bound finds the guaranteed best layout using Kirkwood math. "
-                "Note: Branch-and-Bound always uses Kirkwood math, not Light."
+                "Branch-and-Bound finds the guaranteed best layout using Light math "
+                "(fast; slightly less accurate when dispensers overlap)."
             )
         elif solver_type == SOLVER_EXACT:
             detail = (
@@ -405,10 +398,7 @@ def estimate_optimiser_compute_info(
         else:
             detail = "Branch-and-Bound finds the guaranteed best layout using the Kirkwood model."
         if nylium_type == WARPED:
-            detail += (
-                " Optimises using Crimson calculations "
-                "(native Warped Branch-and-Bound is planned)."
-            )
+            detail += " Optimises using Crimson calculations."
         return {
             "estimated_seconds": 0.0,
             "formatted_time": "0.00 ms",
@@ -440,51 +430,56 @@ def estimate_optimiser_compute_info(
         }
 
     subset_count = count_canonical_subsets(length, width, num_disps)
+    c_eff = max(1, int(cycles))
+    comb_count = math.comb(n_cells, num_disps)
 
-    kw_eval = estimate_solver_compute_info(
-        length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_KIRKWOOD
-    )["estimated_seconds"]
-    base_prune = {1: 1.0, 2: 0.65, 3: 1.1, 4: 2.4}
-    prune_factor = base_prune.get(
-        int(num_disps),
-        min(64.0, 2.4 * (1.8 ** max(0, int(num_disps) - 4))),
-    )
-    est_sec = subset_count * kw_eval * prune_factor
+    # Empirical BnB model calibrated across real runs (M=1..5, C=1..4, 3x3..7x7 platforms)
+    gen_cost = comb_count * 1.1e-6
+    if solver_type == SOLVER_LIGHT:
+        root_ub_cost = (0.000035 + 0.000012 * int(num_disps)) * (c_eff ** 0.50)
+        overlap = min(1.0, (18.5 / max(16.0, float(n_cells))) ** 3.2)
+        base_m = {1: 0.00003, 2: 0.00006, 3: 0.00015, 4: 0.00042, 5: 0.00080}.get(
+            int(num_disps),
+            0.00080 * (1.8 ** max(0, int(num_disps) - 5)),
+        )
+        cycle_branch = c_eff ** 0.45
+        search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch)
+        est_sec = 1.25 * (gen_cost + search_cost)
+    else:
+        root_ub_cost = (0.00008 + 0.00003 * int(num_disps)) * (c_eff ** 1.55)
+        overlap = min(1.0, (17.5 / max(16.0, float(n_cells))) ** 4.2)
+        base_m = {1: 0.00015, 2: 0.00045, 3: 0.0062, 4: 0.032, 5: 0.042}.get(
+            int(num_disps),
+            0.042 * (1.9 ** max(0, int(num_disps) - 5)),
+        )
+        cycle_branch = c_eff ** 1.70
+        search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch)
+        est_sec = 1.25 * (gen_cost + search_cost)
+
     if solver_type == SOLVER_EXACT:
         exact_info = estimate_solver_compute_info(
             length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT
         )
-        exact_eval = exact_info["estimated_seconds"] if exact_info["feasible"] else kw_eval
+        exact_eval = exact_info["estimated_seconds"] if exact_info["feasible"] else (0.001 * c_eff)
         est_sec = est_sec * 1.15 + min(subset_count, 16) * exact_eval
 
     formatted = _format_eval_duration(est_sec)
-    if subset_count > MAX_BNB_SUBSETS:
-        return {
-            "estimated_seconds": float(est_sec),
-            "formatted_time": formatted,
-            "headline": f"Search space too big (~{subset_count:,} combinations) for Branch-and-Bound",
-            "detail": (
-                f"Search space too big (~{subset_count:,} combinations) for Branch-and-Bound; "
-                f"switch Optimiser to Simulated Annealing."
-            ),
-            "feasible": False,
-            "subset_count": subset_count,
-        }
-
     display_fmt = formatted if formatted.startswith(("~", "<")) else f"~{formatted}"
-    headline = f"Estimated optimisation time for current layout: {display_fmt}"
+    is_slow = est_sec >= 60.0
+    if is_slow:
+        headline = f"Estimated optimisation time for current layout: {display_fmt} (will take a while)"
+    else:
+        headline = f"Estimated optimisation time for current layout: {display_fmt}"
+
     if nylium_type == WARPED:
-        detail = (
-            "Optimises using Crimson calculations "
-            "(native Warped Branch-and-Bound is planned)."
-        )
+        detail = "Optimises using Crimson calculations."
         if solver_type == SOLVER_LIGHT:
-            detail += " Uses Kirkwood search (Light isn't used for Branch-and-Bound)."
+            detail += " Uses Light search (fast; slightly less accurate when dispensers overlap)."
         elif solver_type == SOLVER_EXACT:
             detail += f" Verifies top layouts with {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
     else:
         if solver_type == SOLVER_LIGHT:
-            detail = "Branch-and-Bound uses Kirkwood math instead of Light for accuracy."
+            detail = "Light model enabled (fast Branch-and-Bound; slightly less accurate when dispensers overlap)."
         elif solver_type == SOLVER_EXACT:
             detail = (
                 f"Searches with Kirkwood, then checks top layouts with "
@@ -492,6 +487,9 @@ def estimate_optimiser_compute_info(
             )
         else:
             detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
+
+    if is_slow:
+        detail += " This will take a while — you can Pause or Cancel anytime, or use Simulated Annealing."
 
     return {
         "estimated_seconds": float(est_sec),

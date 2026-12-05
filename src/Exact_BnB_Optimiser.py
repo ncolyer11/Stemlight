@@ -18,6 +18,7 @@ from src.Assets.constants import (
     FOLIAGE_PER_BM,
     MAX_EXACT_COMPONENT_M,
     SOLVER_EXACT,
+    SOLVER_LIGHT,
     UNCLEARED,
     WARTS_PER_BM,
 )
@@ -150,12 +151,6 @@ def check_bnb_feasibility(L: PlayerlessCore) -> Tuple[bool, str]:
         )
 
     canon_count = count_canonical_subsets(L.size.length, L.size.width, L.num_disps)
-    if canon_count > MAX_BNB_SUBSETS:
-        return (
-            False,
-            f"Search space too large ({canon_count:,} canonical subsets exceeds "
-            f"cap {MAX_BNB_SUBSETS:,}); please use Simulated Annealing.",
-        )
     return True, f"Feasible ({canon_count:,} canonical subset(s))."
 
 
@@ -190,6 +185,23 @@ class _BoxState:
             self.p_ub.copy(),
             False,
         )
+
+
+class _LightBoxState:
+    """Interval bounds [Q_lb, Q_ub] for Light-IBP."""
+
+    __slots__ = ("q_lb", "q_ub", "is_exact")
+
+    def __init__(self, q_lb: np.ndarray, q_ub: np.ndarray, is_exact: bool = False):
+        self.q_lb = q_lb
+        self.q_ub = q_ub
+        self.is_exact = is_exact
+
+    def copy(self) -> "_LightBoxState":
+        if self.is_exact:
+            ql = self.q_lb.copy()
+            return _LightBoxState(ql, ql.copy(), True)
+        return _LightBoxState(self.q_lb.copy(), self.q_ub.copy(), False)
 
 
 def _eval_g_vec(
@@ -307,8 +319,10 @@ def _pe_step_bounds_vec(
     return np.minimum(lo_b, hi_b), hi_b
 
 
-class _KirkwoodGridEngine:
-    """General L x W Pairs + Kirkwood evaluator and interval-bound engine."""
+class _GridEngineBase:
+    """Shared geometry and multi-stage BnB upper-bound scaffolding."""
+
+    has_pair_state: bool = False
 
     def __init__(self, length: int, width: int):
         self.length = length
@@ -326,15 +340,242 @@ class _KirkwoodGridEngine:
         self.p_cell = p_cell
         self.s_cell = np.where(in_win, 1.0 - (1.0 - p_cell) ** 9, 0.0)
         self.p_diag = p_cell[0, 0]  # 9/81 = 1/9
-        self.m9_self = (1.0 - p_cell - self.p_diag) ** 9
+        self.s_diag = float(self.s_cell[0, 0])
 
         self.win_cells = [np.flatnonzero(in_win[d]) for d in range(self.n)]
         self.s_win = [self.s_cell[d, self.win_cells[d]] for d in range(self.n)]
+        self.win_centre_pos = [int(np.searchsorted(self.win_cells[d], d)) for d in range(self.n)]
         self.all_cells = np.arange(self.n, dtype=np.intp)
+
+    @staticmethod
+    def eval_box_fungi(st: Any) -> float:
+        return float(np.sum(1.0 - st.q_lb)) / 9.0
+
+    def run_1box_ub(
+        self, pref_st: Any, s_order: List[int], m: int, h: int, cycles: int
+    ) -> float:
+        if m - h <= 1:
+            return self.run_subset_dp(pref_st, s_order, m, h, cycles)
+        s1 = pref_st.copy()
+        self.fast_1box_tail_tight(s1, s_order, m, h, cycles)
+        return self.eval_box_fungi(s1)
+
+    def run_subset_dp(
+        self,
+        pref_st: Any,
+        s_order: List[int],
+        m: int,
+        h: int,
+        cycles: int,
+        req_u1: int = -1,
+        req_v1: int = -1,
+        req_u2: int = -1,
+        req_v2: int = -1,
+    ) -> float:
+        """2^R Subset-DP upper bound over remaining R = M - h dispensers."""
+        r_len = m - h
+        st = pref_st.copy()
+        n_mask = 1 << r_len
+        bu1 = (1 << (req_u1 - h)) if req_u1 >= h else -1
+        bv1 = (1 << (req_v1 - h)) if req_v1 >= h else -1
+        bu2 = (1 << (req_u2 - h)) if req_u2 >= h else -1
+        bv2 = (1 << (req_v2 - h)) if req_v2 >= h else -1
+
+        for c in range(cycles):
+            if c > 0:
+                for d in range(h):
+                    self.exact_step_box(s_order, m, d, st)
+            if r_len == 0:
+                continue
+            dp: List[Optional[Any]] = [None] * n_mask
+            dp[0] = st
+            for mask in range(n_mask - 1):
+                cur = dp[mask]
+                if cur is None:
+                    continue
+                for j in range(r_len):
+                    nj_bit = 1 << j
+                    if mask & nj_bit:
+                        continue
+                    if bu1 > 0 and bv1 > 0 and nj_bit == bv1 and not (mask & bu1):
+                        continue
+                    if bu2 > 0 and bv2 > 0 and nj_bit == bv2 and not (mask & bu2):
+                        continue
+                    nxt = cur.copy()
+                    self.exact_step_box(s_order, m, h + j, nxt)
+                    nmask = mask | nj_bit
+                    if dp[nmask] is None:
+                        dp[nmask] = nxt
+                    else:
+                        self.join_box(dp[nmask], nxt)
+            st = dp[n_mask - 1]
+
+        return self.eval_box_fungi(st)
+
+    def upper_bound_fast(
+        self,
+        pref_st: Any,
+        s_order: List[int],
+        m: int,
+        h: int,
+        cycles: int,
+        best_so_far: float,
+        allow_split: bool,
+    ) -> float:
+        """Multi-stage upper bound: 1-Box -> 2^R Subset-DP -> 1-Pair Split -> 2-Pair Split."""
+        r_len = m - h
+        if r_len >= 2:
+            f1 = self.run_1box_ub(pref_st, s_order, m, h, cycles)
+            if f1 < best_so_far - 1e-12 or r_len > 4 or h > 0:
+                return f1
+
+        ub = self.run_subset_dp(pref_st, s_order, m, h, cycles)
+        if not allow_split or ub < best_so_far - 1e-12 or r_len <= 2:
+            return ub
+
+        pe = []
+        for u in range(h, m):
+            su = s_order[u]
+            for v in range(u + 1, m):
+                s_val = float(self.s_cell[su, s_order[v]])
+                if s_val > 0.0:
+                    pe.append((s_val, u, v))
+        if not pe:
+            return ub
+        pe.sort(key=lambda item: item[0], reverse=True)
+
+        _, u0, v0 = pe[0]
+        u1 = self.run_subset_dp(pref_st, s_order, m, h, cycles, u0, v0)
+        if u1 >= best_so_far - 1e-12:
+            return ub
+        u2 = self.run_subset_dp(pref_st, s_order, m, h, cycles, v0, u0)
+        b1 = max(u1, u2)
+        if b1 < best_so_far - 1e-12 or len(pe) < 2 or r_len < 4 or h > 0:
+            return b1
+
+        _, u1p, v1p = pe[1]
+        b2 = 0.0
+        for s1 in (0, 1):
+            a1, b1p = (v0, u0) if s1 else (u0, v0)
+            for s2 in (0, 1):
+                a2, b2p = (v1p, u1p) if s2 else (u1p, v1p)
+                if a1 == b2p and b1p == a2:
+                    continue
+                v2 = self.run_subset_dp(pref_st, s_order, m, h, cycles, a1, b1p, a2, b2p)
+                if v2 >= best_so_far - 1e-12:
+                    return b1
+                b2 = max(b2, v2)
+        return b2
+
+
+class _LightGridEngine(_GridEngineBase):
+    """General L x W Light (uncorrelated) evaluator and sound interval-bound engine."""
+
+    has_pair_state = False
+
+    def __init__(self, length: int, width: int):
+        super().__init__(length, width)
+        self.one_m_sdiag = 1.0 - self.s_diag
+
+    def fresh_box(self, m: int) -> _LightBoxState:
+        ql = np.ones(self.n, dtype=np.float64)
+        return _LightBoxState(ql, ql.copy(), is_exact=True)
+
+    def eval_order(self, order: Tuple[int, ...], m: int, cycles: int) -> Tuple[float, float]:
+        """Exact Light model evaluation matching Fast_Dispenser_Distribution._crimson_foliage_grid."""
+        q = np.ones(self.n, dtype=np.float64)
+        bm = 0.0
+        one_m_sdiag = self.one_m_sdiag
+        for _ in range(cycles):
+            for td in order:
+                q_td = float(q[td])
+                bm += q_td
+                win = self.win_cells[td]
+                q[win] *= 1.0 - self.s_win[td] * q_td
+                q[td] = q_td * one_m_sdiag
+        return float(np.sum(1.0 - q)) / 9.0, bm
+
+    def eval_1cycle_leaf(
+        self, cur_order: List[int], m: int, st: _LightBoxState, pref_bm: float
+    ) -> Tuple[float, float]:
+        td_last = cur_order[m - 1]
+        q_td = float(st.q_lb[td_last])
+        raw_bm = pref_bm + q_td
+        win_last = self.win_cells[td_last]
+        q_fin = st.q_lb.copy()
+        q_fin[win_last] *= 1.0 - self.s_win[td_last] * q_td
+        q_fin[td_last] = q_td * self.one_m_sdiag
+        return float(np.sum(1.0 - q_fin)) / 9.0, raw_bm
+
+    def exact_step_box(self, s_order: List[int], m: int, d: int, st: _LightBoxState) -> None:
+        td = s_order[d]
+        win = self.win_cells[td]
+        sw = self.s_win[td]
+        one_m_sdiag = self.one_m_sdiag
+        if st.is_exact:
+            q_td = float(st.q_lb[td])
+            st.q_lb[win] *= 1.0 - sw * q_td
+            st.q_lb[td] = q_td * one_m_sdiag
+            st.q_ub = st.q_lb.copy()
+            return
+        ql_td = float(st.q_lb[td])
+        qu_td = float(st.q_ub[td])
+        st.q_lb[win] *= 1.0 - sw * qu_td
+        st.q_ub[win] *= 1.0 - sw * ql_td
+        st.q_lb[td] = ql_td * one_m_sdiag
+        st.q_ub[td] = qu_td * one_m_sdiag
+
+    @staticmethod
+    def join_box(dst: _LightBoxState, src: _LightBoxState) -> None:
+        np.minimum(dst.q_lb, src.q_lb, out=dst.q_lb)
+        np.maximum(dst.q_ub, src.q_ub, out=dst.q_ub)
+        dst.is_exact = False
+
+    def fast_1box_tail_tight(
+        self, st: _LightBoxState, s_order: List[int], m: int, prefix_eff: int, cycles: int
+    ) -> None:
+        """Order-independent sound 1-Box relaxation for Light across unordered tail."""
+        one_m_sdiag = self.one_m_sdiag
+        tail = s_order[prefix_eff:m]
+        for c in range(cycles):
+            if c > 0:
+                for d in range(prefix_eff):
+                    self.exact_step_box(s_order, m, d, st)
+            if prefix_eff >= m:
+                continue
+
+            st.is_exact = False
+            last_cycle = (c == cycles - 1)
+            b_qu = st.q_ub.copy()
+            b_ql = None if last_cycle else st.q_lb.copy()
+
+            for td in tail:
+                win = self.win_cells[td]
+                fac_l = 1.0 - self.s_win[td] * float(b_qu[td])
+                fac_l[self.win_centre_pos[td]] = one_m_sdiag
+                st.q_lb[win] *= fac_l
+
+            if not last_cycle:
+                for td in tail:
+                    win = self.win_cells[td]
+                    q_min_td = min(float(b_ql[td]), float(st.q_lb[td]) / one_m_sdiag)
+                    fac_u = 1.0 - self.s_win[td] * q_min_td
+                    fac_u[self.win_centre_pos[td]] = one_m_sdiag
+                    st.q_ub[win] *= fac_u
+
+
+class _KirkwoodGridEngine(_GridEngineBase):
+    """General L x W Pairs + Kirkwood evaluator and interval-bound engine."""
+
+    has_pair_state = True
+
+    def __init__(self, length: int, width: int):
+        super().__init__(length, width)
+        self.m9_self = (1.0 - self.p_cell - self.p_diag) ** 9
         # Precomputed (td, te, x) tensors for fast vectorized Kirkwood and 1-Box steps
-        self.alpha_all = 1.0 - (1.0 - (p_cell[:, None, :] + p_cell[:, :, None])) ** 9
-        self.m9_pair_scalar = (1.0 - self.p_diag - p_cell) ** 9
-        self.m9_pair_vec = (1.0 - p_cell[:, None, :] - p_cell[:, :, None]) ** 9
+        self.alpha_all = 1.0 - (1.0 - (self.p_cell[:, None, :] + self.p_cell[:, :, None])) ** 9
+        self.m9_pair_scalar = (1.0 - self.p_diag - self.p_cell) ** 9
+        self.m9_pair_vec = (1.0 - self.p_cell[:, None, :] - self.p_cell[:, :, None]) ** 9
         self._other_cache: dict[int, List[np.ndarray]] = {}
 
     def _other_indices(self, m: int) -> List[np.ndarray]:
@@ -349,7 +590,7 @@ class _KirkwoodGridEngine:
         pl = np.ones((m, self.n), dtype=np.float64)
         return _BoxState(ql, ql.copy(), pl, pl.copy(), is_exact=True)
 
-    def eval_kirkwood(self, order: Tuple[int, ...], m: int, cycles: int) -> Tuple[float, float]:
+    def eval_order(self, order: Tuple[int, ...], m: int, cycles: int) -> Tuple[float, float]:
         """Exact Pairs + Kirkwood evaluation for a concrete firing order (fungi, raw_bm)."""
         q = np.ones(self.n, dtype=np.float64)
         p_mat = np.ones((m, self.n), dtype=np.float64)
@@ -399,6 +640,18 @@ class _KirkwoodGridEngine:
 
         fungi = float(np.sum(1.0 - q)) / 9.0
         return fungi, bm
+
+    eval_kirkwood = eval_order
+
+    def eval_1cycle_leaf(
+        self, cur_order: List[int], m: int, st: _BoxState, pref_bm: float
+    ) -> Tuple[float, float]:
+        td_last = cur_order[m - 1]
+        raw_bm = pref_bm + float(st.q_lb[td_last])
+        win_last = self.win_cells[td_last]
+        q_fin = st.q_lb.copy()
+        q_fin[win_last] -= self.s_win[td_last] * st.p_lb[m - 1, win_last]
+        return float(np.sum(1.0 - q_fin)) / 9.0, raw_bm
 
     def exact_step_box(self, s_order: List[int], m: int, d: int, st: _BoxState) -> None:
         """Advance interval box state across one fixed dispenser firing."""
@@ -634,124 +887,7 @@ class _KirkwoodGridEngine:
                 st.p_lb[e, te] = st.q_lb[te]
                 st.p_ub[e, te] = st.q_ub[te]
 
-    def eval_box_fungi(self, st: _BoxState) -> float:
-        return float(np.sum(1.0 - st.q_lb)) / 9.0
-
-    def run_1box_ub(
-        self, pref_st: _BoxState, s_order: List[int], m: int, h: int, cycles: int
-    ) -> float:
-        if m - h <= 1:
-            return self.run_subset_dp(pref_st, s_order, m, h, cycles)
-        s1 = pref_st.copy()
-        self.fast_1box_tail_tight(s1, s_order, m, h, cycles)
-        return self.eval_box_fungi(s1)
-
-    def run_subset_dp(
-        self,
-        pref_st: _BoxState,
-        s_order: List[int],
-        m: int,
-        h: int,
-        cycles: int,
-        req_u1: int = -1,
-        req_v1: int = -1,
-        req_u2: int = -1,
-        req_v2: int = -1,
-    ) -> float:
-        """2^R Subset-DP upper bound over remaining R = M - h dispensers."""
-        r_len = m - h
-        st = pref_st.copy()
-        n_mask = 1 << r_len
-        bu1 = (1 << (req_u1 - h)) if req_u1 >= h else -1
-        bv1 = (1 << (req_v1 - h)) if req_v1 >= h else -1
-        bu2 = (1 << (req_u2 - h)) if req_u2 >= h else -1
-        bv2 = (1 << (req_v2 - h)) if req_v2 >= h else -1
-
-        for c in range(cycles):
-            if c > 0:
-                for d in range(h):
-                    self.exact_step_box(s_order, m, d, st)
-            if r_len == 0:
-                continue
-            dp: List[Optional[_BoxState]] = [None] * n_mask
-            dp[0] = st
-            for mask in range(n_mask - 1):
-                cur = dp[mask]
-                if cur is None:
-                    continue
-                for j in range(r_len):
-                    nj_bit = 1 << j
-                    if mask & nj_bit:
-                        continue
-                    if bu1 > 0 and bv1 > 0 and nj_bit == bv1 and not (mask & bu1):
-                        continue
-                    if bu2 > 0 and bv2 > 0 and nj_bit == bv2 and not (mask & bu2):
-                        continue
-                    nxt = cur.copy()
-                    self.exact_step_box(s_order, m, h + j, nxt)
-                    nmask = mask | nj_bit
-                    if dp[nmask] is None:
-                        dp[nmask] = nxt
-                    else:
-                        self.join_box(dp[nmask], nxt)
-            st = dp[n_mask - 1]  # type: ignore[assignment]
-
-        return self.eval_box_fungi(st)
-
-    def kirkwood_ub_fast(
-        self,
-        pref_st: _BoxState,
-        s_order: List[int],
-        m: int,
-        h: int,
-        cycles: int,
-        best_so_far: float,
-        allow_split: bool,
-    ) -> float:
-        """Multi-stage upper bound: 1-Box -> 2^R Subset-DP -> 1-Pair Split -> 2-Pair Split."""
-        r_len = m - h
-        if r_len >= 2:
-            f1 = self.run_1box_ub(pref_st, s_order, m, h, cycles)
-            if f1 < best_so_far - 1e-12 or r_len > 4 or h > 0:
-                return f1
-
-        ub = self.run_subset_dp(pref_st, s_order, m, h, cycles)
-        if not allow_split or ub < best_so_far - 1e-12 or r_len <= 2:
-            return ub
-
-        pe = []
-        for u in range(h, m):
-            su = s_order[u]
-            for v in range(u + 1, m):
-                s_val = float(self.s_cell[su, s_order[v]])
-                if s_val > 0.0:
-                    pe.append((s_val, u, v))
-        if not pe:
-            return ub
-        pe.sort(key=lambda item: item[0], reverse=True)
-
-        _, u0, v0 = pe[0]
-        u1 = self.run_subset_dp(pref_st, s_order, m, h, cycles, u0, v0)
-        if u1 >= best_so_far - 1e-12:
-            return ub
-        u2 = self.run_subset_dp(pref_st, s_order, m, h, cycles, v0, u0)
-        b1 = max(u1, u2)
-        if b1 < best_so_far - 1e-12 or len(pe) < 2 or r_len < 4 or h > 0:
-            return b1
-
-        _, u1p, v1p = pe[1]
-        b2 = 0.0
-        for s1 in (0, 1):
-            a1, b1p = (v0, u0) if s1 else (u0, v0)
-            for s2 in (0, 1):
-                a2, b2p = (v1p, u1p) if s2 else (u1p, v1p)
-                if a1 == b2p and b1p == a2:
-                    continue
-                v2 = self.run_subset_dp(pref_st, s_order, m, h, cycles, a1, b1p, a2, b2p)
-                if v2 >= best_so_far - 1e-12:
-                    return b1
-                b2 = max(b2, v2)
-        return b2
+    kirkwood_ub_fast = _GridEngineBase.upper_bound_fast
 
 
 def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float) -> bool:
@@ -859,9 +995,11 @@ def optimise_bnb(
 
     length, width, m, cycles = L.size.length, L.size.width, L.num_disps, L.cycles
     total_subsets = count_canonical_subsets(length, width, m)
-    engine = _KirkwoodGridEngine(length, width)
+    solver_type = getattr(L, "solver_type", None)
+    use_light = solver_type == SOLVER_LIGHT
+    engine: _GridEngineBase = _LightGridEngine(length, width) if use_light else _KirkwoodGridEngine(length, width)
     smap = _build_symmetry_maps(length, width)
-    use_exact_rescore = getattr(L, "solver_type", None) == SOLVER_EXACT and m <= MAX_EXACT_COMPONENT_M
+    use_exact_rescore = solver_type == SOLVER_EXACT and m <= MAX_EXACT_COMPONENT_M
 
     best_fungi = 0.0
     best_order: Optional[Tuple[int, ...]] = None
@@ -875,7 +1013,7 @@ def optimise_bnb(
         for sub in warm_list:
             if _wait_if_paused(pause_event, cancel_event):
                 break
-            f, raw_bm = engine.eval_kirkwood(sub, m, cycles)
+            f, raw_bm = engine.eval_order(sub, m, cycles)
             if _meets_bm(L, f, raw_bm) and f > best_fungi:
                 best_fungi = f
                 best_order = sub
@@ -887,7 +1025,7 @@ def optimise_bnb(
                 for j in range(i + 1, m):
                     cur[i], cur[j] = cur[j], cur[i]
                     cand = tuple(cur)
-                    f, raw_bm = engine.eval_kirkwood(cand, m, cycles)
+                    f, raw_bm = engine.eval_order(cand, m, cycles)
                     if _meets_bm(L, f, raw_bm) and f > best_fungi:
                         best_fungi = f
                         best_order = cand
@@ -923,7 +1061,7 @@ def optimise_bnb(
         s_list = list(sub)
 
         if m == 1:
-            f, raw_bm = engine.eval_kirkwood(sub, 1, cycles)
+            f, raw_bm = engine.eval_order(sub, 1, cycles)
             if _meets_bm(L, f, raw_bm) and f > best_fungi:
                 best_fungi = f
                 best_order = sub
@@ -933,30 +1071,25 @@ def optimise_bnb(
 
         # Root upper bound pruning
         threshold = best_fungi * prune_margin
-        root_ub = engine.kirkwood_ub_fast(fresh, s_list, m, 0, cycles, threshold, allow_split=True)
+        root_ub = engine.upper_bound_fast(fresh, s_list, m, 0, cycles, threshold, allow_split=True)
         if root_ub < threshold - 1e-12:
             return True
 
         cur_order = list(sub)
         first_choices = _stabilizer_first_choices(sub)
 
-        def dfs(h: int, st: _BoxState, pref_bm: float) -> None:
+        def dfs(h: int, st: Any, pref_bm: float) -> None:
             nonlocal best_fungi, best_order
             if _wait_if_paused(pause_event, cancel_event):
                 return
 
             if h >= m - 1:
-                # Only one permutation remains; evaluate exact Kirkwood leaf directly
+                # Only one permutation remains; evaluate leaf directly
                 leaf_order = tuple(cur_order)
                 if cycles == 1 and st.is_exact:
-                    td_last = cur_order[m - 1]
-                    raw_bm = pref_bm + float(st.q_lb[td_last])
-                    win_last = engine.win_cells[td_last]
-                    q_fin = st.q_lb.copy()
-                    q_fin[win_last] -= engine.s_win[td_last] * st.p_lb[m - 1, win_last]
-                    f = float(np.sum(1.0 - q_fin)) / 9.0
+                    f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                 else:
-                    f, raw_bm = engine.eval_kirkwood(leaf_order, m, cycles)
+                    f, raw_bm = engine.eval_order(leaf_order, m, cycles)
                 if _meets_bm(L, f, raw_bm):
                     if use_exact_rescore and f >= best_fungi * prune_margin - 1e-12:
                         candidate_orders.append((f, leaf_order))
@@ -967,7 +1100,7 @@ def optimise_bnb(
 
             if h > 0 and m - h > 2:
                 thr = best_fungi * prune_margin
-                ub = engine.kirkwood_ub_fast(
+                ub = engine.upper_bound_fast(
                     st, cur_order, m, h, cycles, thr, allow_split=(m - h <= 4)
                 )
                 if ub < thr - 1e-12:
@@ -980,7 +1113,7 @@ def optimise_bnb(
                 for idx in pos_candidates:
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
                     nxt_st = st.copy()
-                    if idx != h:
+                    if engine.has_pair_state and idx != h:
                         nxt_st.p_lb[[h, idx]] = nxt_st.p_lb[[idx, h]]
                         nxt_st.p_ub[[h, idx]] = nxt_st.p_ub[[idx, h]]
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
@@ -1007,7 +1140,7 @@ def optimise_bnb(
                         return
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
                     nxt_st = st.copy()
-                    if idx != h:
+                    if engine.has_pair_state and idx != h:
                         nxt_st.p_lb[[h, idx]] = nxt_st.p_lb[[idx, h]]
                         nxt_st.p_ub[[h, idx]] = nxt_st.p_ub[[idx, h]]
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])

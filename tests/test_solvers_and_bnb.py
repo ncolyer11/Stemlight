@@ -495,7 +495,7 @@ def test_estimate_optimiser_compute_info():
     assert set(bnb_zero_lt.keys()) == expected_keys
     assert bnb_zero_lt["feasible"] is True
     assert bnb_zero_lt["headline"] == "Place 1+ dispensers to see estimated optimisation time."
-    assert "always uses kirkwood math, not light" in bnb_zero_lt["detail"].lower()
+    assert "light math" in bnb_zero_lt["detail"].lower()
     _assert_no_jargon(bnb_zero_lt)
 
     # BnB allows M > 4 when canonical subset count <= MAX_BNB_SUBSETS
@@ -521,16 +521,16 @@ def test_estimate_optimiser_compute_info():
     assert bnb_kw["feasible"] is True and bnb_ex["feasible"] is True and bnb_lt["feasible"] is True
     assert bnb_kw["subset_count"] == len(generate_canonical_subsets(4, 3, 3))
     assert bnb_ex["subset_count"] == bnb_kw["subset_count"]
-    assert bnb_ex["estimated_seconds"] > bnb_kw["estimated_seconds"] > 0.0
+    assert bnb_ex["estimated_seconds"] > bnb_kw["estimated_seconds"] > bnb_lt["estimated_seconds"] > 0.0
     assert bnb_kw["headline"].startswith("Estimated optimisation time for current layout: ")
     assert "~~" not in bnb_kw["headline"]
-    assert "instead of light" in bnb_lt["detail"].lower()
+    assert "light model enabled" in bnb_lt["detail"].lower()
     assert "exact (2^n, very slow)" in bnb_ex["detail"].lower()
     _assert_no_jargon(bnb_kw)
     _assert_no_jargon(bnb_ex)
     _assert_no_jargon(bnb_lt)
 
-    # BnB on Warped notes Crimson calculations & model notes
+    # BnB on Warped notes Crimson calculations without repeating the planned note
     bnb_warped_ex = estimate_optimiser_compute_info(
         4, 4, 2, 1, nylium_type=WARPED, solver_type=SOLVER_EXACT, optimiser_mode=OPTIMISER_BNB
     )
@@ -538,20 +538,30 @@ def test_estimate_optimiser_compute_info():
         4, 4, 2, 1, nylium_type=WARPED, solver_type=SOLVER_LIGHT, optimiser_mode=OPTIMISER_BNB
     )
     assert "crimson" in bnb_warped_ex["detail"].lower()
+    assert "planned" not in bnb_warped_ex["detail"].lower()
+    assert "planned" not in bnb_warped_lt["detail"].lower()
     assert "exact (2^n, very slow)" in bnb_warped_ex["detail"].lower()
-    assert "light isn't used" in bnb_warped_lt["detail"].lower()
+    assert "uses light search" in bnb_warped_lt["detail"].lower()
     _assert_no_jargon(bnb_warped_ex)
     _assert_no_jargon(bnb_warped_lt)
 
-    # BnB on huge grid exceeds MAX_BNB_SUBSETS instantly via Burnside without enumerating
+    # BnB never blocks users on subset count — huge search warns "will take a while" + accurate estimate
     bnb_huge = estimate_optimiser_compute_info(
         11, 11, 5, 1, optimiser_mode=OPTIMISER_BNB
     )
-    assert bnb_huge["feasible"] is False
+    assert bnb_huge["feasible"] is True
     assert bnb_huge["subset_count"] > MAX_BNB_SUBSETS
+    assert bnb_huge["estimated_seconds"] >= 60.0
+    assert "will take a while" in bnb_huge["headline"].lower()
+    assert "will take a while" in bnb_huge["detail"].lower()
     assert "simulated annealing" in bnb_huge["detail"].lower()
-    assert "search space too big" in bnb_huge["detail"].lower()
     _assert_no_jargon(bnb_huge)
+
+    # Calibrated accuracy checks: realistic order-of-magnitude parity against measured BnB runs
+    est_4x3_c4 = estimate_optimiser_compute_info(4, 3, 3, 4, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB)
+    est_7x7_m3 = estimate_optimiser_compute_info(7, 7, 3, 1, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB)
+    assert 1.5 <= est_4x3_c4["estimated_seconds"] <= 8.0
+    assert 0.3 <= est_7x7_m3["estimated_seconds"] <= 3.0
 
     # SA mode hides estimated time and displays selected Foliage Model cleanly
     sa_light = estimate_optimiser_compute_info(
@@ -655,8 +665,8 @@ def test_bnb_feasibility_guards_and_infeasible_bm():
     assert check_bnb_feasibility(
         _make_core(1, 4, 4, disp_coords=[Dispenser(0, 0, 0, CLEARED)])
     )[0] is False
-    assert check_bnb_feasibility(_make_core(8, 20, 20))[0] is False
-    assert check_bnb_feasibility(_make_core(5, 11, 11))[0] is False
+    assert check_bnb_feasibility(_make_core(21, 4, 5))[0] is False  # > L*W
+    assert check_bnb_feasibility(_make_core(5, 11, 11))[0] is True  # never refused on subset count
     assert check_bnb_feasibility(_make_core(5, 4, 4))[0] is True
     assert check_bnb_feasibility(_make_core(5, 5, 5))[0] is True
 
@@ -1190,3 +1200,48 @@ def test_pause_resume_bnb_and_sa():
     )
     assert iters_det == 240
     assert len(sol_det) == 3 and energy_det > 0.0
+
+
+def test_bnb_light_native_parity_and_soundness():
+    """Verify native SOLVER_LIGHT BnB matches Light grid math, upper bounds, and brute force."""
+    from src.Exact_BnB_Optimiser import _LightGridEngine, _meets_bm
+
+    for length, width, m, cycles in [(3, 3, 3, 1), (4, 3, 3, 2)]:
+        eng = _LightGridEngine(length, width)
+        core = _make_core(m, length, width, cycles=cycles, solver_type=SOLVER_LIGHT)
+        best_disps, best_f, checked = optimise_bnb(core)
+
+        bf_best = 0.0
+        n = length * width
+        for sub in itertools.combinations(range(n), m):
+            st0 = eng.fresh_box(m)
+            ub0 = eng.upper_bound_fast(st0, list(sub), m, 0, cycles, 0.0, allow_split=True)
+            ub1_by_first = {}
+            for idx in range(m):
+                perm_start = list(sub)
+                perm_start[0], perm_start[idx] = perm_start[idx], perm_start[0]
+                st1 = eng.fresh_box(m)
+                eng.exact_step_box(perm_start, m, 0, st1)
+                ub1_by_first[perm_start[0]] = eng.run_1box_ub(st1, perm_start, m, 1, cycles)
+
+            for perm in itertools.permutations(sub):
+                f_eng, bm_eng = eng.eval_order(perm, m, cycles)
+                disps = [Dispenser(p // width, p % width, 0, UNCLEARED) for p in perm]
+                fg, bm_ref = calc_crimson_grid(
+                    length, width, disps, cycles, [], solver_type=SOLVER_LIGHT
+                )
+                f_ref = float(np.sum(fg)) / 9.0
+                assert f_eng == pytest.approx(f_ref, rel=1e-12, abs=1e-12)
+                assert bm_eng == pytest.approx(bm_ref, rel=1e-12, abs=1e-12)
+                assert f_eng <= ub0 + 1e-12
+                assert f_eng <= ub1_by_first[perm[0]] + 1e-12
+                if _meets_bm(core, f_ref, bm_ref) and f_ref > bf_best:
+                    bf_best = f_ref
+
+        assert checked == len(generate_canonical_subsets(length, width, m))
+        assert best_f == pytest.approx(bf_best, rel=1e-12, abs=1e-12)
+        fg_sol, bm_sol = calc_crimson_grid(
+            length, width, best_disps, cycles, [], solver_type=SOLVER_LIGHT
+        )
+        assert float(np.sum(fg_sol)) / 9.0 == pytest.approx(best_f, rel=1e-12, abs=1e-12)
+        assert _meets_bm(core, best_f, bm_sol)
