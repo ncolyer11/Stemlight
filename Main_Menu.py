@@ -1,12 +1,17 @@
-import math
 import multiprocessing
 import tkinter as tk
-import tkinter.font as font
 from tkinter import messagebox
 
-from src.Assets import colours
-from src.Assets.constants import RSF
-from src.Assets.helpers import ToolTip, set_title_and_icon
+from PIL import Image, ImageTk
+
+from src.Assets import colours, helpers
+from src.Assets.helpers import (
+    ToolTip,
+    get_ui_scale,
+    resource_path,
+    set_title_and_icon,
+    swap_window_menu,
+)
 
 from src import (
     Nether_Tree_Farm_Rates_Calculator,
@@ -17,149 +22,635 @@ from src import (
     Credits,
 )
 
-# TODO:
-# Convert *all* programs to use classes for their program structure and also ahh do more
-# refactoring using dataclasses like you done already with the playerless core tools frontend
-# add linting and some other github workflow or whatever
+BANNER_BG = "#120E1A"
+BANNER_CROP_BOX = (0, 160, 1280, 480)  # 4:1 crop around wordmark & warped fungus stem
+BANNER_ASPECT = 4.0
+CTRL_STATE_MASK = 0x0004
+CARD_DEFAULT_BG = colours.bg_widget
+CARD_HOVER_BG = "#3E3E3D"
+CARD_SUBTITLE_FG = "#C4C4C4"
 
-# Program class to cleanly store program data
+_LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
+
+
 class Program:
-    """A class to store program data."""
-    def __init__(self, id, program, label):
+    """Metadata for a tool entry shown on the Main Menu."""
+
+    def __init__(self, id, program, label, subtitle="", accent=colours.warped):
         self.id = id
         self.program = program
         self.label = label
-        self.description = program.__doc__
+        self.subtitle = subtitle
+        self.accent = accent
+        self.description = program.__doc__ or subtitle
 
-def main():
-    # Create main window
-    root = tk.Tk()
-    set_title_and_icon(root, "Main Menu")
 
-    root.configure(bg=colours.bg)
-    root.minsize(int(RSF*450), int(RSF*200))
-    # Place the menu just offset from the top left corner
-    root.geometry(f"+50+50")
-    root.update_idletasks()
-
-    main_font = font.Font(family='Segoe UI Semibold', size=int((RSF**1.765)*11))
-
-    programs = [
-        Program(1, Nether_Tree_Farm_Rates_Calculator, "Farm Rates & Efficiency"),
-        Program(2, Chart_Display, "Chart Viewer"),
-        Program(3, Playerless_Core_Tools_Frontend, "Playerless Core Tools"),
-        Program(4, Nether_Tree_Farm_Layout_Efficiency_Calculator, "VRM Decoder"),
-        Program(5, Trunk_Distribution_Calculator, "Trunk Distribution"),
-        Program(99, Credits, "Credits"),
+def build_programs():
+    """Return the ordered list of 6 Stemlight tools for the 2x3 menu grid."""
+    return [
+        Program(
+            1,
+            Nether_Tree_Farm_Rates_Calculator,
+            "Farm Rates & Efficiency",
+            "Hourly drops, bonemeal balance, and layout efficiency",
+            colours.warped,
+        ),
+        Program(
+            2,
+            Chart_Display,
+            "Chart Viewer",
+            "Reference heatmaps and nether fungus distributions",
+            colours.aqua_green,
+        ),
+        Program(
+            3,
+            Playerless_Core_Tools_Frontend,
+            "Playerless Core Tools",
+            "Dispenser layout solver, optimiser, and heatmap export",
+            colours.crimson,
+        ),
+        Program(
+            4,
+            Nether_Tree_Farm_Layout_Efficiency_Calculator,
+            "VRM Decoder",
+            "Analyse encoded .litematic layouts and VRM counts",
+            colours.dark_orange,
+        ),
+        Program(
+            5,
+            Trunk_Distribution_Calculator,
+            "Trunk Distribution",
+            "Stem yield and efficiency across harvested layers",
+            colours.dark_blue_grey,
+        ),
+        Program(
+            99,
+            Credits,
+            "Credits",
+            "Version details and project attribution",
+            colours.warped,
+        ),
     ]
 
-    cols = 2
-    rows = math.ceil(len(programs) / cols)
 
-    # Add background gradient
-    create_gradient(root, colours.menu_gradient[0], colours.menu_gradient[1], int(RSF*500), int(RSF*200), rows, cols)
-
-    # Create menu
-    toolbar = tk.Menu(root)
-    root.config(menu=toolbar)
-
-    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
-    toolbar.add_cascade(label="File", menu=file_menu)
-    file_menu.add_command(label="Exit", command=root.destroy)
-
-    # New Help menu
-    help_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
-    toolbar.add_cascade(label="Help", menu=help_menu)
-    help_menu.add_command(label="Module Not Found Error", command=show_help_message)
-
-    # Create buttons using a for loop
-    for i, program in enumerate(programs):
-        button = tk.Button(
-            root,
-            text=program.label,
-            command=lambda file=program.program: run_python_code(root, file),
-            bg=colours.bg,
-            fg=colours.fg,
-            font=main_font,
-            padx=5,
-            pady=5,
-            width=int((RSF**0.5)*22),
-            height=int((RSF**0.7)*2),
-            # state="disabled" # cool good to know
-        )
-        button.config(activebackground=button.cget("bg"))
-
-        # Create a tooltip for the button
-        tooltip = ToolTip(button, program.description)
+def resolve_card_click_action(button_num: int, event_state: int = 0):
+    """Map pointer click event to 'embedded', 'new_window', or None."""
+    if button_num == 2:
+        return "new_window"
+    if button_num == 1:
+        if int(event_state) & CTRL_STATE_MASK:
+            return "new_window"
+        return "embedded"
+    return None
 
 
-        # If it's the last button and it's the only one in its row, span it across all columns
-        if i == len(programs) - 1 and len(programs) % cols == 1:
-            button.grid(row=i // cols, column=0, columnspan=cols, padx=8, pady=5)
-        else:
-            button.grid(row=i // cols, column=i % cols, padx=8, pady=5)
+def load_cropped_banner(banner_path: str):
+    """Load and crop stemlight_banner.png to BANNER_CROP_BOX; return None on mock/failure."""
+    try:
+        img = Image.open(banner_path)
+        size = getattr(img, "size", None)
+        if not isinstance(size, tuple) or len(size) != 2:
+            return None
+        w, h = size
+        if not (isinstance(w, (int, float)) and isinstance(h, (int, float))):
+            return None
+        if w >= BANNER_CROP_BOX[2] and h >= BANNER_CROP_BOX[3]:
+            return img.crop(BANNER_CROP_BOX)
+        return img
+    except Exception:
+        return None
 
-    # Set equal weights to all rows in the grid
-    for j in range(cols):
-        root.grid_columnconfigure(j, weight=1)
-    for i in range((len(programs) + cols - 1) // cols):
-        root.grid_rowconfigure(i, weight=1)
 
-    root.mainloop()
+def compute_banner_dimensions(container_width: int, aspect_ratio: float = BANNER_ASPECT) -> tuple[int, int]:
+    """Compute target (width, height) for the cropped banner preserving aspect_ratio."""
+    target_w = max(1, int(container_width))
+    target_h = max(1, int(round(target_w / aspect_ratio)))
+    return target_w, target_h
 
-#########################
-### HELPERS & DISPLAY ###
-#########################
-def run_python_code(root, python_file):
-    python_file.start(root)
 
-def show_help_message():
+def clamp_window_geometry(req_w: int, req_h: int, screen_w: int, screen_h: int, x=None, y=None) -> str:
+    """Clamp requested window dimensions to 92% width / 90% height of the screen."""
+    max_w = max(320, int(screen_w * 0.92))
+    max_h = max(240, int(screen_h * 0.90))
+    w = min(max(1, int(req_w)), max_w)
+    h = min(max(1, int(req_h)), max_h)
+    if x is not None and y is not None:
+        clamped_x = max(0, min(int(x), max(0, screen_w - w - 16)))
+        clamped_y = max(0, min(int(y), max(0, screen_h - h - 40)))
+        return f"{w}x{h}+{clamped_x}+{clamped_y}"
+    return f"{w}x{h}"
+
+
+def show_navigation_help(parent=None):
+    """Show navigation controls for opening tools and returning to the Main Menu."""
+    title = "Controls & Navigation"
+    message = (
+        "Left-click any tool: Open inside the main window (\u2190 Back to Menu or Alt+Left to return)\n"
+        "Middle-click or Ctrl+Left-click any tool: Open in a separate window"
+    )
+    help_dialog = getattr(helpers, "show_help_dialog", None)
+    if callable(help_dialog):
+        help_dialog(title, message, parent=parent, width=580)
+        return
     messagebox.showinfo(
-        "Help",
-        "If you're experiencing a ModuleNotFoundError, try using VSCode and ensure that the following is in settings.json:\n\n"
-        "\"terminal.integrated.env.windows\": {\n"
-        "  \"PYTHONPATH\": \"${workspaceFolder}\"\n"
-        "}",
-        icon='question'
+        title,
+        message,
+        icon="info",
+        parent=parent,
     )
 
-def create_gradient(root, start_color, end_color, width, height, rows, cols):
-    # Create a canvas and grid it into the root window
-    canvas = tk.Canvas(root, width=width, height=height, borderwidth=0, highlightthickness=0)
-    canvas.grid(row=0, column=0, rowspan=rows, columnspan=cols, sticky="nsew")
 
-    # Configure grid weights to make the canvas fill the window
-    root.grid_rowconfigure(0, weight=1)
-    root.grid_columnconfigure(0, weight=1)
+class MainMenuApp:
+    """Single-window Stemlight Main Menu controller with Middle/Ctrl-click popups."""
 
-    # Create a vertical gradient from start_color to end_color
-    for y in range(height):
-        r = int(int(start_color[1:3], 16) * (height - y) / height + int(end_color[1:3], 16) * y / height)
-        g = int(int(start_color[3:5], 16) * (height - y) / height + int(end_color[3:5], 16) * y / height)
-        b = int(int(start_color[5:], 16) * (height - y) / height + int(end_color[5:], 16) * y / height)
-        color = "#{:02x}{:02x}{:02x}".format(r, g, b)
-        canvas.create_rectangle(0, y, width, y + 1, fill=color, outline="")
+    def __init__(self, root):
+        self.root = root
+        self.ui_scale = get_ui_scale(root)
+        self.programs = build_programs()
 
-    # Bind the <Configure> event to the root window and add a function to handle it
-    root.bind("<Configure>", lambda event: resize_canvas(event, canvas, start_color, end_color))
+        self.active_view = None
+        self.active_program = None
+        self.active_tool_menu = None
+        self.tool_host_frame = None
+        self._closing = False
 
-def resize_canvas(event, canvas, start_color, end_color):
-    # Get the new size of the window
-    width = event.width
-    height = event.height
+        try:
+            sw = int(self.root.winfo_screenwidth())
+            sh = int(self.root.winfo_screenheight())
+        except Exception:
+            sw, sh = 1920, 1080
+        if sw <= 1 or sh <= 1:
+            sw, sh = 1920, 1080
+        max_w = max(320, int(sw * 0.92))
+        max_h = max(240, int(sh * 0.90))
 
-    # Update the size of the canvas
-    canvas.config(width=width, height=height)
-    # Delete the existing gradient
-    canvas.delete("gradient")
+        self.menu_minsize = (
+            min(int(660 * self.ui_scale), max_w),
+            min(int(535 * self.ui_scale), max_h),
+        )
+        init_w = min(int(760 * self.ui_scale), max_w)
+        init_h = min(int(580 * self.ui_scale), max_h)
+        self.menu_geometry = clamp_window_geometry(init_w, init_h, sw, sh, x=50, y=50)
 
-    # Create a new gradient with the new size
-    for y in range(height):
-        r = int(int(start_color[1:3], 16) * (height - y) / height + int(end_color[1:3], 16) * y / height)
-        g = int(int(start_color[3:5], 16) * (height - y) / height + int(end_color[3:5], 16) * y / height)
-        b = int(int(start_color[5:], 16) * (height - y) / height + int(end_color[5:], 16) * y / height)
-        color = "#{:02x}{:02x}{:02x}".format(r, g, b)
-        canvas.create_rectangle(0, y, width, y + 1, fill=color, outline="", tags="gradient")
+        set_title_and_icon(self.root, "Main Menu")
+        self.root.configure(bg=colours.bg)
+        self.root.minsize(*self.menu_minsize)
+        self.root.geometry(self.menu_geometry)
+
+        # Main menu bar (preserved across embedded view swaps)
+        self.menu_bar = tk.Menu(self.root)
+        file_menu = tk.Menu(self.menu_bar, tearoff=0, font=("Segoe UI", 10))
+        self.menu_bar.add_cascade(label="File", menu=file_menu)
+        file_menu.add_command(label="Exit", command=self.on_close)
+
+        help_menu = tk.Menu(self.menu_bar, tearoff=0, font=("Segoe UI", 10))
+        self.menu_bar.add_cascade(label="Help", menu=help_menu)
+        help_menu.add_command(
+            label="Controls & Navigation",
+            command=lambda: show_navigation_help(self.root),
+        )
+        self.root.config(menu=self.menu_bar)
+
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.root.bind("<Alt-Left>", self._on_alt_left, add="+")
+        self.root.bind("<Destroy>", self._on_root_destroy, add="+")
+
+        self._banner_source = load_cropped_banner(resource_path("src/Images/stemlight_banner.png"))
+        self._banner_photo = None
+        self._banner_resize_after_id = None
+        self._last_banner_width = 0
+        self._tooltips = []
+
+        self.menu_frame = tk.Frame(self.root, bg=colours.bg)
+        self.menu_frame.pack(fill=tk.BOTH, expand=True)
+
+        self._build_banner(self.menu_frame, init_w)
+        self._build_card_grid(self.menu_frame)
+
+    def _build_banner(self, parent, initial_width: int):
+        banner_container = tk.Frame(parent, bg=BANNER_BG)
+        banner_container.pack(fill=tk.X, side=tk.TOP)
+
+        self.banner_label = tk.Label(
+            banner_container,
+            bg=BANNER_BG,
+            borderwidth=0,
+            highlightthickness=0,
+        )
+        self.banner_label.pack(fill=tk.X, expand=True)
+
+        divider = tk.Frame(parent, bg=colours.warped, height=2)
+        divider.pack(fill=tk.X, side=tk.TOP)
+
+        if self._banner_source is not None:
+            self._render_banner(initial_width)
+            banner_container.bind("<Configure>", self._on_banner_configure, add="+")
+        else:
+            self.banner_label.configure(
+                text="STEMLIGHT",
+                fg=colours.fg,
+                font=("Segoe UI Semibold", 22),
+                pady=max(12, int(18 * self.ui_scale)),
+            )
+
+    def _render_banner(self, width: int):
+        if self._banner_source is None:
+            return
+        try:
+            target_w, target_h = compute_banner_dimensions(width, BANNER_ASPECT)
+            resized = self._banner_source.resize((target_w, target_h), _LANCZOS)
+            photo = ImageTk.PhotoImage(resized)
+            self._banner_photo = photo
+            self.banner_label.configure(image=photo)
+            self._last_banner_width = target_w
+        except Exception:
+            pass
+
+    def _on_banner_configure(self, event):
+        width = getattr(event, "width", 0)
+        if not isinstance(width, int) or width <= 16:
+            return
+        if abs(width - self._last_banner_width) < 8:
+            return
+        if self._banner_resize_after_id is not None:
+            try:
+                self.root.after_cancel(self._banner_resize_after_id)
+            except Exception:
+                pass
+        self._banner_resize_after_id = self.root.after(40, lambda w=width: self._debounced_banner_resize(w))
+
+    def _debounced_banner_resize(self, width: int):
+        self._banner_resize_after_id = None
+        if self._closing:
+            return
+        try:
+            if self.banner_label.winfo_exists():
+                self._render_banner(width)
+        except Exception:
+            pass
+
+    def _build_card_grid(self, parent):
+        pad = max(8, int(round(12 * self.ui_scale)))
+        grid_frame = tk.Frame(parent, bg=colours.bg)
+        grid_frame.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad)
+
+        cols = 2
+        rows = (len(self.programs) + cols - 1) // cols
+        for c in range(cols):
+            grid_frame.grid_columnconfigure(c, weight=1, uniform="menu_cols")
+        for r in range(rows):
+            grid_frame.grid_rowconfigure(r, weight=1, uniform="menu_rows")
+
+        title_font = ("Segoe UI Semibold", 12)
+        subtitle_font = ("Segoe UI", 9)
+
+        for idx, program in enumerate(self.programs):
+            row = idx // cols
+            col = idx % cols
+
+            card = tk.Frame(
+                grid_frame,
+                bg=CARD_DEFAULT_BG,
+                relief=tk.RAISED,
+                bd=2,
+                highlightthickness=0,
+                cursor="hand2",
+                takefocus=1,
+            )
+            card.grid(row=row, column=col, padx=pad // 2, pady=max(4, pad // 2), sticky="nsew")
+
+            accent_bar = tk.Frame(
+                card,
+                bg=program.accent,
+                width=max(4, int(round(4 * self.ui_scale))),
+                highlightthickness=0,
+                bd=0,
+            )
+            accent_bar.pack(side=tk.LEFT, fill=tk.Y)
+
+            text_box = tk.Frame(card, bg=CARD_DEFAULT_BG, highlightthickness=0, bd=0)
+            text_box.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=pad, pady=pad)
+
+            title_lbl = tk.Label(
+                text_box,
+                text=program.label,
+                bg=CARD_DEFAULT_BG,
+                fg=colours.fg,
+                font=title_font,
+                anchor="w",
+                justify=tk.LEFT,
+            )
+            title_lbl.pack(fill=tk.X, anchor="w")
+
+            subtitle_lbl = tk.Label(
+                text_box,
+                text=program.subtitle,
+                bg=CARD_DEFAULT_BG,
+                fg=CARD_SUBTITLE_FG,
+                font=subtitle_font,
+                anchor="w",
+                justify=tk.LEFT,
+                wraplength=int(225 * self.ui_scale),
+            )
+            subtitle_lbl.pack(fill=tk.X, anchor="w", pady=(max(2, int(3 * self.ui_scale)), 0))
+
+            self._tooltips.append(ToolTip(card, program.description))
+            self._bind_card_interactions(
+                card,
+                [card, accent_bar, text_box, title_lbl, subtitle_lbl],
+                [card, text_box, title_lbl, subtitle_lbl],
+                program,
+            )
+
+    def _bind_card_interactions(self, card, interactive_widgets, hover_bg_widgets, program):
+        def _set_hover(active: bool):
+            bg = CARD_HOVER_BG if active else CARD_DEFAULT_BG
+            try:
+                if not active:
+                    card.configure(relief=tk.RAISED)
+                for widget in hover_bg_widgets:
+                    widget.configure(bg=bg)
+            except Exception:
+                pass
+
+        def _on_enter(_event):
+            _set_hover(True)
+
+        def _on_leave(_event):
+            try:
+                if self._pointer_inside_card(card):
+                    return
+            except Exception:
+                pass
+            _set_hover(False)
+
+        def _on_left_press(_event):
+            try:
+                card.configure(relief=tk.SUNKEN)
+            except Exception:
+                pass
+
+        def _on_left_release(event):
+            try:
+                card.configure(relief=tk.RAISED)
+            except Exception:
+                pass
+            if not self._pointer_inside_card(card):
+                return
+            action = resolve_card_click_action(1, getattr(event, "state", 0))
+            if action == "new_window":
+                self.open_new_window(program)
+            elif action == "embedded":
+                self.open_embedded(program)
+
+        def _on_middle_click(_event):
+            self.open_new_window(program)
+
+        def _on_activate_key(_event):
+            self.open_embedded(program)
+
+        for widget in interactive_widgets:
+            widget.bind("<Enter>", _on_enter, add="+")
+            widget.bind("<Leave>", _on_leave, add="+")
+            widget.bind("<ButtonPress-1>", _on_left_press, add="+")
+            widget.bind("<ButtonRelease-1>", _on_left_release, add="+")
+            widget.bind("<Button-2>", _on_middle_click, add="+")
+
+        card.bind("<FocusIn>", lambda _e: _set_hover(True), add="+")
+        card.bind("<FocusOut>", lambda _e: _set_hover(False), add="+")
+        card.bind("<Return>", _on_activate_key, add="+")
+        card.bind("<space>", _on_activate_key, add="+")
+
+    @staticmethod
+    def _pointer_inside_card(card) -> bool:
+        try:
+            w = card.winfo_width()
+            h = card.winfo_height()
+            if not (isinstance(w, int) and isinstance(h, int)) or w <= 1 or h <= 1:
+                return True
+            rx = card.winfo_pointerx() - card.winfo_rootx()
+            ry = card.winfo_pointery() - card.winfo_rooty()
+            return 0 <= rx <= w and 0 <= ry <= h
+        except Exception:
+            return True
+
+    def _build_embedded_fallback_menu(self):
+        menu = tk.Menu(self.root)
+        file_menu = tk.Menu(menu, tearoff=0, font=("Segoe UI", 10))
+        menu.add_cascade(label="File", menu=file_menu)
+        file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=self.back_to_menu)
+        file_menu.add_separator()
+        file_menu.add_command(label="Exit", command=self.on_close)
+        return menu
+
+    def open_new_window(self, program: Program):
+        """Launch a tool in its own standalone Toplevel window."""
+        program.program.start(self.root)
+
+    def _restore_menu_from_failed_mount(self):
+        """Clean up a half-mounted tool frame and restore the Main Menu."""
+        if self.tool_host_frame is not None:
+            try:
+                self.tool_host_frame.destroy()
+            except Exception:
+                pass
+            self.tool_host_frame = None
+
+        swap_window_menu(self.root, self.menu_bar, prev_menu=self.active_tool_menu)
+        self.active_tool_menu = None
+        self.active_view = None
+        self.active_program = None
+
+        set_title_and_icon(self.root, "Main Menu")
+        try:
+            self.root.minsize(*self.menu_minsize)
+            if self.menu_geometry:
+                self.root.geometry(self.menu_geometry)
+        except Exception:
+            pass
+
+        self.menu_frame.pack(fill=tk.BOTH, expand=True)
+        try:
+            self.root.focus_set()
+        except Exception:
+            pass
+
+    def open_embedded(self, program: Program):
+        """Open a tool inside the main window, swapping menus and geometry cleanly."""
+        if self.active_view is not None:
+            self.back_to_menu()
+
+        if not hasattr(program.program, "mount"):
+            program.program.start(self.root)
+            return
+
+        try:
+            geom = self.root.geometry()
+            if isinstance(geom, str) and "x" in geom:
+                self.menu_geometry = geom
+        except Exception:
+            pass
+
+        for tip in self._tooltips:
+            try:
+                tip.leave()
+            except Exception:
+                pass
+
+        self.menu_frame.pack_forget()
+        self.tool_host_frame = tk.Frame(self.root, bg=colours.bg)
+        self.tool_host_frame.pack(fill=tk.BOTH, expand=True)
+
+        view = None
+        try:
+            view = program.program.mount(
+                self.tool_host_frame,
+                host_window=self.root,
+                embedded=True,
+                on_back=self.back_to_menu,
+            )
+            if not isinstance(view, dict):
+                raise TypeError("Tool mount() must return a view dictionary.")
+
+            tool_menu = view.get("menu")
+            if tool_menu is None:
+                tool_menu = self._build_embedded_fallback_menu()
+            # Pass prev_menu=None so self.menu_bar is preserved for back_to_menu()
+            self.active_tool_menu = swap_window_menu(self.root, tool_menu, prev_menu=None)
+            self.active_view = view
+            self.active_program = program
+        except Exception as exc:
+            if isinstance(view, dict):
+                cleanup = view.get("cleanup")
+                if callable(cleanup):
+                    try:
+                        cleanup()
+                    except Exception:
+                        pass
+            self._restore_menu_from_failed_mount()
+            messagebox.showerror(
+                "Error",
+                f"Could not open {program.label}:\n{exc}",
+                parent=self.root,
+            )
+            try:
+                self.root.focus_set()
+            except Exception:
+                pass
+            return
+
+        set_title_and_icon(self.root, view.get("title", program.label))
+
+        try:
+            sw = self.root.winfo_screenwidth()
+            sh = self.root.winfo_screenheight()
+            max_w = max(320, int(sw * 0.92))
+            max_h = max(240, int(sh * 0.90))
+
+            minsize = view.get("minsize")
+            if minsize:
+                self.root.minsize(min(int(minsize[0]), max_w), min(int(minsize[1]), max_h))
+
+            size = view.get("size")
+            if size:
+                x = self.root.winfo_x()
+                y = self.root.winfo_y()
+                self.root.geometry(clamp_window_geometry(size[0], size[1], sw, sh, x=x, y=y))
+        except Exception:
+            pass
+
+    def back_to_menu(self):
+        """Return from an embedded tool view back to the Main Menu."""
+        if self.active_view is None:
+            return
+
+        cleanup = self.active_view.get("cleanup")
+        if callable(cleanup):
+            try:
+                cleanup()
+            except Exception:
+                pass
+
+        if self.tool_host_frame is not None:
+            try:
+                self.tool_host_frame.destroy()
+            except Exception:
+                pass
+            self.tool_host_frame = None
+
+        swap_window_menu(self.root, self.menu_bar, prev_menu=self.active_tool_menu)
+        self.active_tool_menu = None
+        self.active_view = None
+        self.active_program = None
+
+        set_title_and_icon(self.root, "Main Menu")
+        try:
+            self.root.minsize(*self.menu_minsize)
+            if self.menu_geometry:
+                self.root.geometry(self.menu_geometry)
+        except Exception:
+            pass
+
+        self.menu_frame.pack(fill=tk.BOTH, expand=True)
+        try:
+            self.root.focus_set()
+        except Exception:
+            pass
+
+    def _on_alt_left(self, _event=None):
+        if self.active_view is not None:
+            self.back_to_menu()
+            return "break"
+        return None
+
+    def _on_root_destroy(self, event=None):
+        if event is not None and getattr(event, "widget", None) is not self.root:
+            return
+        if self._closing:
+            return
+        self._closing = True
+        if self.active_view is not None:
+            cleanup = self.active_view.get("cleanup")
+            if callable(cleanup):
+                try:
+                    cleanup()
+                except Exception:
+                    pass
+            self.active_view = None
+
+    def on_close(self):
+        """Clean up active view and timers before destroying root."""
+        if self._closing:
+            return
+        self._closing = True
+
+        if self._banner_resize_after_id is not None:
+            try:
+                self.root.after_cancel(self._banner_resize_after_id)
+            except Exception:
+                pass
+            self._banner_resize_after_id = None
+
+        if self.active_view is not None:
+            cleanup = self.active_view.get("cleanup")
+            if callable(cleanup):
+                try:
+                    cleanup()
+                except Exception:
+                    pass
+            self.active_view = None
+
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
+
+
+def main():
+    root = tk.Tk()
+    MainMenuApp(root)
+    root.mainloop()
+
 
 if __name__ == "__main__":
     # Needed so the optimiser's worker processes work in a frozen (pyinstaller) windows build

@@ -1,158 +1,400 @@
 """A program that outputs the efficiency and VRM count information \nfor a given encoded ntf layout schematic file"""
 
 import os
+import queue
 import threading
 import tkinter as tk
-from tkinter import filedialog
-from tkinter import font
+from tkinter import filedialog, messagebox
 
 from src.Assets import colours
-from src.Assets.constants import RSF
-from src.Assets.helpers import set_title_and_icon
-from src.Assets.helpers import schem_layout_to_efficiency_and_vrms
+from src.Assets.helpers import (
+    create_view_header,
+    get_ui_scale,
+    place_window_safely,
+    schem_layout_to_efficiency_and_vrms,
+    set_title_and_icon,
+    swap_window_menu,
+)
 
-def start(root):
-    def set_dp(value, file_path):
-        dp.set(value)
-        output(file_path)
 
-    def output(file_path):
-        # Convert .litematic file to efficiency, and vrm type and quantity data
-        layout_values = schem_layout_to_efficiency_and_vrms(file_path)
-        avg_stems, avg_shroomlights, avg_wart_blocks, stem_E, shroomlight_E, wart_block_E, vrm0, vrm1, vrm2, vrm3 = \
-            layout_values[0], layout_values[1], layout_values[2], layout_values[3], layout_values[4], layout_values[5], \
-            layout_values[6], layout_values[7], layout_values[8], layout_values[9]
+def _unpack_layout_values(layout_values):
+    """Support both PlayerfulCoreOutput dataclasses and 10-element tuples."""
+    if hasattr(layout_values, "avg_stems"):
+        return (
+            layout_values.avg_stems,
+            layout_values.avg_shrooms,
+            layout_values.avg_warts,
+            layout_values.stems_effic,
+            layout_values.shrooms_effic,
+            layout_values.wb_per_fungus,
+            layout_values.vrm0s,
+            layout_values.vrm1s,
+            layout_values.vrm2s,
+            layout_values.vrm3s,
+        )
+    return tuple(layout_values[:10])
 
-        d_p = int(dp.get())
-        output_value_labels = [
-            round(avg_stems, d_p),
-            round(avg_shroomlights, d_p),
-            round(avg_wart_blocks, d_p),
-            f"{round(100 * stem_E, d_p)}%",
-            f"{round(100 * shroomlight_E, d_p)}%",
-            f"{round(100 * wart_block_E, d_p)}%",
-            round(vrm0, d_p),
-            round(vrm1, d_p),
-            round(vrm2, d_p),
-            round(vrm3, d_p)
-        ]
 
-        # update the output label values
-        for label_num in range(0, 6):
-            labels[label_num + 3]['text'] = output_value_labels[label_num]
+def mount(container, *, host_window, embedded=True, on_back=None):
+    """Mount the Layout Efficiency Calculator UI into `container`."""
+    ui_scale = get_ui_scale(container)
+    pad = max(6, int(round(10 * ui_scale)))
 
-        filename = os.path.basename(file_path)  # get the filename
-        name, extension = os.path.splitext(filename)  # split the filename into name and extension
-        labels[10].configure(text="Schematic: " + name)
+    container.configure(bg=colours.bg)
 
-        for label_num in range(0, 4):
-            vrm_labels[label_num + 4]['text'] = output_value_labels[label_num + 6]
+    if embedded or on_back is not None:
+        header = create_view_header(
+            container,
+            "Nether Tree Farm Layout Efficiency Calculator",
+            on_back=on_back,
+        )
+        header.pack(fill=tk.X, side=tk.TOP)
 
-    def select_file():
-        file_path = filedialog.askopenfilename()
-        child.lift()
-        if file_path:
-            threading.Thread(target=output, args=(file_path,)).start()
-            return file_path
+    is_alive = [True]
+    poll_job = [None]
+    dp = tk.IntVar(value=2)
+    last_result = {"file_path": None, "values": None}
 
-    child = tk.Toplevel(root)
-    set_title_and_icon(child, "Nether Tree Farm Layout Efficiency Calculator")
+    def cleanup():
+        is_alive[0] = False
+        if poll_job[0] is not None:
+            try:
+                container.after_cancel(poll_job[0])
+            except Exception:
+                pass
+            poll_job[0] = None
 
-    child.configure(bg=colours.bg)
+    def _close_host():
+        cleanup()
+        try:
+            if host_window.winfo_exists():
+                host_window.destroy()
+        except Exception:
+            pass
 
-    # Get the root window's position and size
-    root_x = root.winfo_x()
-    root_y = root.winfo_rooty()
-    root_height = root.winfo_height()
-
-    # Position the child window to the right of the root window
-    child.geometry(f"+{root_x}+{root_y + root_height}")
-
-    # Update the window so it actually appears in the correct position
-    child.update_idletasks()
-
-    dp = tk.StringVar(value="2")
-
-    toolbar = tk.Menu(child)
-    child.config(menu=toolbar)
-
-    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
+    toolbar = tk.Menu(host_window)
+    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
     toolbar.add_cascade(label="File", menu=file_menu)
-    file_menu.add_command(label="Exit", command=child.destroy)
+    if on_back is not None:
+        file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=on_back)
+        file_menu.add_separator()
+    file_menu.add_command(label="Exit", command=_close_host)
 
-    dp_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
+    dp_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
     toolbar.add_cascade(label="Decimal Places", menu=dp_menu)
 
+    def _render_result():
+        if not is_alive[0]:
+            return
+        try:
+            if not container.winfo_exists():
+                return
+        except Exception:
+            return
+        if last_result["values"] is None:
+            return
+
+        (
+            avg_stems,
+            avg_shroomlights,
+            avg_wart_blocks,
+            stem_e,
+            shroomlight_e,
+            wart_block_e,
+            vrm0,
+            vrm1,
+            vrm2,
+            vrm3,
+        ) = last_result["values"]
+
+        d_p = dp.get()
+        block_values = [
+            f"{round(avg_stems, d_p)}",
+            f"{round(avg_shroomlights, d_p)}",
+            f"{round(avg_wart_blocks, d_p)}",
+            f"{round(100 * stem_e, d_p)}%",
+            f"{round(100 * shroomlight_e, d_p)}%",
+            f"{round(100 * wart_block_e, d_p)}%",
+        ]
+        vrm_values = [
+            f"{round(vrm0, d_p)}",
+            f"{round(vrm1, d_p)}",
+            f"{round(vrm2, d_p)}",
+            f"{round(vrm3, d_p)}",
+        ]
+
+        for idx, val in enumerate(block_values):
+            block_value_labels[idx].configure(text=val)
+        for idx, val in enumerate(vrm_values):
+            vrm_value_labels[idx].configure(text=val)
+
+        filename = os.path.basename(last_result["file_path"] or "")
+        name, _ = os.path.splitext(filename)
+        schematic_label.configure(text=f"Schematic: {name}" if name else "Schematic: None")
+
+    def _set_dp(value):
+        dp.set(value)
+        if last_result["values"] is not None:
+            _render_result()
+
     for dp_row in range(1, 6):
-        dp_menu.add_radiobutton(label=str(dp_row).rjust(5), variable=dp, value=dp_row,
-                                command=lambda row=dp_row: set_dp(row, path.get()))
+        dp_menu.add_radiobutton(
+            label=str(dp_row).rjust(5),
+            variable=dp,
+            value=dp_row,
+            command=lambda row=dp_row: _set_dp(row),
+        )
 
-    main_font = font.Font(family='Segoe UI Semibold', size=int((RSF**1.765)*12))
-    output_font = font.Font(family='Segoe UI', size=int((RSF**1.765)*11))
-    subheading_font = font.Font(family='Segoe UI Semibold', size=int((RSF**1.765)*12))
+    body = tk.Frame(container, bg=colours.bg)
+    body.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad * 2)
 
-    button = tk.Button(child, text="Select Schematic", bg=colours.warped, font=main_font,
-                    command=lambda: path.set(select_file()))
-    button.grid(row=0, column=1, pady=15)
+    heading_font = ("Segoe UI Semibold", 11)
+    value_font = ("Segoe UI", 11)
+    button_font = ("Segoe UI Semibold", 11)
 
-    path = tk.StringVar()
+    def _apply_worker_success(file_path, raw_values):
+        if not is_alive[0]:
+            return
+        try:
+            if not container.winfo_exists():
+                return
+        except Exception:
+            return
+        last_result["file_path"] = file_path
+        last_result["values"] = _unpack_layout_values(raw_values)
+        select_button.configure(state=tk.NORMAL, text="Select Schematic")
+        _render_result()
 
-    labels = {}
-    # define block types
-    output_labels = [
-        "    Stems    ",
-        " Shroomlights" if RSF == 1 else " Shroomlights ",
-        " Wart Blocks "
-    ]
+    def _apply_worker_error(exc):
+        if not is_alive[0]:
+            return
+        try:
+            if not container.winfo_exists():
+                return
+        except Exception:
+            return
+        select_button.configure(state=tk.NORMAL, text="Select Schematic")
+        schematic_label.configure(text="Schematic: Failed to load")
+        messagebox.showerror(
+            "Schematic Error",
+            f"Could not analyse the selected schematic:\n{exc}",
+            parent=host_window,
+        )
 
-    for i, output_label in enumerate(output_labels):
-        label = tk.Label(child, text=output_label, bg=colours.dark_orange, fg=colours.fg, font=main_font)
-        label.grid(row=1, column=i)
-        labels[i] = label  # add the label to the dictionary with key 'i'
+    result_queue = queue.Queue()
 
-        value_label = tk.Label(child, text="", bg=colours.bg, fg=colours.fg, font=output_font)
-        value_label.grid(row=2, column=i)
-        labels[i + 3] = value_label  # add the output label to the dictionary with key 'i+3'
-        value_label = tk.Label(child, text="", bg=colours.bg, fg=colours.fg, font=output_font)
-        value_label.grid(row=3, column=i)
-        labels[i + 6] = value_label  # add the output label to the dictionary with key 'i+3'
+    def _poll_result():
+        poll_job[0] = None
+        if not is_alive[0]:
+            return
+        try:
+            item = result_queue.get_nowait()
+        except queue.Empty:
+            try:
+                if container.winfo_exists():
+                    poll_job[0] = container.after(60, _poll_result)
+            except Exception:
+                pass
+            return
+        kind, payload = item
+        if kind == "ok":
+            _apply_worker_success(*payload)
+        else:
+            _apply_worker_error(payload)
 
-    schematic_display = tk.Frame(child)
-    schematic_display.grid(row=7, column=1)
-    schematic_display.configure(bg=colours.bg)
+    def _analyse_file(file_path):
+        try:
+            raw_values = schem_layout_to_efficiency_and_vrms(file_path)
+            result_queue.put(("ok", (file_path, raw_values)))
+        except Exception as exc:
+            result_queue.put(("err", exc))
 
-    schematic_label = tk.Label(schematic_display, text="Schematic: ", bg=colours.bg, fg=colours.fg,
-                            font=main_font)
-    schematic_label.grid(row=0, column=0)
-    labels[10] = schematic_label
+    def select_file():
+        file_path = filedialog.askopenfilename(
+            parent=host_window,
+            title="Select Encoded Layout Schematic",
+            filetypes=[("Litematic files", "*.litematic"), ("All files", "*.*")],
+        )
+        try:
+            host_window.lift()
+        except Exception:
+            pass
+        if not file_path:
+            return
+        select_button.configure(state=tk.DISABLED, text="Analysing...")
+        schematic_label.configure(text=f"Analysing: {os.path.basename(file_path)}")
+        threading.Thread(target=_analyse_file, args=(file_path,), daemon=True).start()
+        try:
+            if container.winfo_exists():
+                poll_job[0] = container.after(60, _poll_result)
+        except Exception:
+            pass
 
-    vrm_labels = {}
+    top_row = tk.Frame(body, bg=colours.bg)
+    top_row.pack(fill=tk.X, pady=(0, pad))
 
-    # function to create a new 2x4 grid of values
-    vrms_labels = [
-        "vrm0's",
-        "vrm1's",
-        "vrm2's",
-        "vrm3's"
-    ]
+    select_button = tk.Button(
+        top_row,
+        text="Select Schematic",
+        bg=colours.warped,
+        fg="#111111",
+        activebackground="#00C4BF",
+        activeforeground="#111111",
+        relief=tk.RAISED,
+        bd=2,
+        highlightthickness=0,
+        padx=pad * 2,
+        pady=max(5, pad // 2),
+        font=button_font,
+        cursor="hand2",
+        command=select_file,
+    )
+    select_button.pack()
 
-    # create a new frame for the vrms grid
-    vrms_frame = tk.Frame(child)
-    vrms_frame.grid(row=6, column=0, columnspan=3)
-    vrms_frame.configure(bg=colours.bg)
+    # Block efficiency card
+    blocks_card = tk.Frame(
+        body,
+        bg=colours.off_black,
+        highlightbackground=colours.bg_widget,
+        highlightthickness=1,
+        padx=pad,
+        pady=pad,
+    )
+    blocks_card.pack(fill=tk.X, pady=(0, pad))
 
-    for j, val2 in enumerate(vrms_labels):
-        label2 = tk.Label(vrms_frame, text=val2, width=10, bg=colours.dark_blue_grey, fg=colours.fg, font=main_font)
-        label2.grid(row=0, column=j)
-        vrm_labels[j] = label2
+    block_headers = ["Stems", "Shroomlights", "Wart Blocks"]
+    block_value_labels = {}
 
-        label2 = tk.Label(vrms_frame, text="", bg=colours.bg, fg=colours.fg, font=output_font)
-        label2.grid(row=1, column=j)
-        vrm_labels[j + 4] = label2
+    for col_idx, title in enumerate(block_headers):
+        blocks_card.grid_columnconfigure(col_idx, weight=1, uniform="block_cols")
+        tk.Label(
+            blocks_card,
+            text=title,
+            bg=colours.dark_orange,
+            fg=colours.fg,
+            font=heading_font,
+            padx=pad,
+            pady=max(4, pad // 2),
+        ).grid(row=0, column=col_idx, padx=4, pady=(0, pad // 2), sticky="ew")
 
-    # try:
-    #     from ctypes import windll
-    #     windll.shcore.SetProcessDpiAwareness(1)
-    # except:
-    #     pass
-    child.mainloop()
+        avg_lbl = tk.Label(
+            blocks_card,
+            text="—",
+            bg=colours.off_black,
+            fg=colours.fg,
+            font=value_font,
+            pady=4,
+        )
+        avg_lbl.grid(row=1, column=col_idx, sticky="ew")
+        block_value_labels[col_idx] = avg_lbl
+
+        eff_lbl = tk.Label(
+            blocks_card,
+            text="—",
+            bg=colours.off_black,
+            fg=colours.fg,
+            font=value_font,
+            pady=4,
+        )
+        eff_lbl.grid(row=2, column=col_idx, sticky="ew")
+        block_value_labels[col_idx + 3] = eff_lbl
+
+    # VRM counts card
+    vrm_card = tk.Frame(
+        body,
+        bg=colours.off_black,
+        highlightbackground=colours.bg_widget,
+        highlightthickness=1,
+        padx=pad,
+        pady=pad,
+    )
+    vrm_card.pack(fill=tk.X, pady=(0, pad))
+
+    vrm_headers = ["VRM 0", "VRM 1", "VRM 2", "VRM 3"]
+    vrm_value_labels = {}
+
+    for col_idx, title in enumerate(vrm_headers):
+        vrm_card.grid_columnconfigure(col_idx, weight=1, uniform="vrm_cols")
+        tk.Label(
+            vrm_card,
+            text=title,
+            bg=colours.dark_blue_grey,
+            fg=colours.fg,
+            font=heading_font,
+            padx=pad,
+            pady=max(4, pad // 2),
+        ).grid(row=0, column=col_idx, padx=4, pady=(0, pad // 2), sticky="ew")
+
+        cnt_lbl = tk.Label(
+            vrm_card,
+            text="—",
+            bg=colours.off_black,
+            fg=colours.fg,
+            font=value_font,
+            pady=4,
+        )
+        cnt_lbl.grid(row=1, column=col_idx, sticky="ew")
+        vrm_value_labels[col_idx] = cnt_lbl
+
+    schematic_pill = tk.Frame(
+        body,
+        bg=colours.off_black,
+        highlightbackground=colours.bg_widget,
+        highlightthickness=1,
+        padx=pad,
+        pady=max(4, pad // 2),
+    )
+    schematic_pill.pack(fill=tk.X)
+
+    schematic_label = tk.Label(
+        schematic_pill,
+        text="Schematic: None",
+        bg=colours.off_black,
+        fg=colours.fg,
+        font=heading_font,
+    )
+    schematic_label.pack()
+
+    return {
+        "menu": toolbar,
+        "cleanup": cleanup,
+        "title": "Nether Tree Farm Layout Efficiency Calculator",
+        "size": (int(620 * ui_scale), int(430 * ui_scale)),
+        "minsize": (int(560 * ui_scale), int(395 * ui_scale)),
+    }
+
+
+def start(root, embedded=False, on_back=None):
+    """Open Layout Efficiency Calculator in a standalone Toplevel window."""
+    child = tk.Toplevel(root)
+    child.configure(bg=colours.bg)
+    view = mount(child, host_window=child, embedded=embedded, on_back=on_back)
+    set_title_and_icon(child, view["title"])
+    try:
+        sw = int(child.winfo_screenwidth())
+        sh = int(child.winfo_screenheight())
+    except Exception:
+        sw, sh = 1920, 1080
+    if sw <= 1 or sh <= 1:
+        sw, sh = 1920, 1080
+    max_w = max(1, int(sw * 0.92))
+    max_h = max(1, int(sh * 0.90))
+
+    if view.get("minsize"):
+        mw, mh = view["minsize"]
+        child.minsize(min(int(mw), max_w), min(int(mh), max_h))
+    if view.get("size"):
+        w, h = view["size"]
+        child.geometry(f"{min(int(w), max_w)}x{min(int(h), max_h)}")
+    swap_window_menu(child, view.get("menu"))
+
+    def _on_close():
+        try:
+            view["cleanup"]()
+        finally:
+            if child.winfo_exists():
+                child.destroy()
+
+    child.protocol("WM_DELETE_WINDOW", _on_close)
+    place_window_safely(child, root)
+    return child

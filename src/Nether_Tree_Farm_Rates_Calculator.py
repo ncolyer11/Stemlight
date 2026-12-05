@@ -1,324 +1,946 @@
 """A program that calculates the rates of a nether tree farm \nfrom basic info (dispensers, clock speed, etc) or an encoded ntf layout schematic file"""
 
 import os
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox
-import tkinter.font as font
+from urllib.parse import unquote, urlparse
 
-from src.Assets import colours as col, constants as const
-from src.Assets.constants import RSF
-from src.Assets.helpers import set_title_and_icon
-from src.Assets.helpers import schem_layout_to_rates_data
+from src.Assets import colours as col, constants as const, helpers
+from src.Assets.helpers import (
+    ToolTip,
+    create_view_header,
+    get_ui_scale,
+    place_window_safely,
+    schem_layout_to_rates_data,
+    set_title_and_icon,
+    swap_window_menu,
+)
 
-def start(root):
-    # Window padding
-    PAD = int(RSF*10)
-    # Non-linear scaling
-    NLS = 1.765
 
-    def set_dp(value):
-        dp.set(value)
-    
+def _as_bool(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    return str(value).strip().lower() in const.YES_OPTIONS
+
+
+def clamp_layer_value(value, min_layer: int = 1, max_layer: int = const.NT_MAX_HT) -> int:
+    """Clamp an integer layer value to [min_layer, max_layer]."""
+    return max(min_layer, min(max_layer, int(value)))
+
+
+def step_layer_var(
+    var,
+    delta: int,
+    min_layer: int = 1,
+    max_layer: int = const.NT_MAX_HT,
+) -> int:
+    """Adjust a layer StringVar by `delta` and clamp the result to [min_layer, max_layer]."""
+    try:
+        current = int(str(var.get()).strip())
+    except (TypeError, ValueError):
+        target = min_layer
+    else:
+        target = clamp_layer_value(current + delta, min_layer, max_layer)
+    var.set(str(target))
+    return target
+
+
+def _strip_wrapping_delimiters(text: str) -> str:
+    s = text.strip()
+    while len(s) >= 2 and (
+        (s[0] == "{" and s[-1] == "}")
+        or (s[0] == '"' and s[-1] == '"')
+        or (s[0] == "'" and s[-1] == "'")
+    ):
+        s = s[1:-1].strip()
+    return s
+
+
+def _normalise_dropped_path(raw: str) -> str:
+    s = _strip_wrapping_delimiters(str(raw))
+    if not s:
+        return ""
+    if s.lower().startswith("file://"):
+        parsed = urlparse(s)
+        path = unquote(parsed.path or "")
+        if parsed.netloc and parsed.netloc.lower() != "localhost":
+            path = f"//{parsed.netloc}{path}"
+        elif len(path) >= 3 and path[0] == "/" and path[2] == ":":
+            path = path[1:]
+        s = path
+    return s.strip()
+
+
+def _parse_dropped_paths(paths) -> list[str]:
+    """Parse dropped file paths from OS/Tcl strings or sequences into clean path strings."""
+    if paths is None:
+        return []
+    if isinstance(paths, str):
+        tokens = []
+        i = 0
+        n = len(paths)
+        while i < n:
+            while i < n and paths[i].isspace():
+                i += 1
+            if i >= n:
+                break
+            ch = paths[i]
+            if ch == "{":
+                depth = 1
+                j = i + 1
+                while j < n and depth > 0:
+                    if paths[j] == "{":
+                        depth += 1
+                    elif paths[j] == "}":
+                        depth -= 1
+                    j += 1
+                tokens.append(paths[i:j])
+                i = j
+            elif ch in ('"', "'"):
+                quote = ch
+                j = i + 1
+                while j < n and paths[j] != quote:
+                    j += 1
+                if j < n:
+                    j += 1
+                tokens.append(paths[i:j])
+                i = j
+            else:
+                j = i
+                while j < n and not paths[j].isspace():
+                    j += 1
+                tokens.append(paths[i:j])
+                i = j
+        raw_items = tokens
+    else:
+        raw_items = list(paths)
+
+    cleaned = []
+    for item in raw_items:
+        norm = _normalise_dropped_path(item)
+        if norm:
+            cleaned.append(norm)
+    return cleaned
+
+
+def _pick_litematic_path(cleaned_paths: list[str]) -> str | None:
+    """Return the first .litematic/.litematica path from `cleaned_paths`, or None."""
+    for path in cleaned_paths:
+        if path.lower().endswith((".litematic", ".litematica")):
+            return path
+    return None
+
+
+def _attach_tkdnd(widgets, on_drop_paths):
+    """Register `widgets` with optional tkinterdnd2 DND_FILES if installed and active."""
+    try:
+        from tkinterdnd2 import DND_FILES
+    except Exception:
+        return
+    for widget in widgets:
+        try:
+            if hasattr(widget, "drop_target_register") and hasattr(widget, "dnd_bind"):
+                widget.drop_target_register(DND_FILES)
+                widget.dnd_bind(
+                    "<<Drop>>",
+                    lambda event: (on_drop_paths(getattr(event, "data", "")), "break")[1],
+                )
+        except Exception:
+            pass
+
+
+def _attach_win32_drop_hook(widget, on_drop_paths, is_alive_fn):
+    """Attach a 64-bit-safe Win32 WM_DROPFILES hook to `widget`; return a cleanup callable."""
+    if sys.platform != "win32":
+        return lambda: None
+
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        hwnd_raw = widget.winfo_id()
+        if not isinstance(hwnd_raw, int) or hwnd_raw <= 0:
+            return lambda: None
+        hwnd = wintypes.HWND(hwnd_raw)
+
+        user32 = ctypes.windll.user32
+        shell32 = ctypes.windll.shell32
+
+        long_ptr_t = ctypes.c_ssize_t
+        wparam_t = ctypes.c_size_t
+        lparam_t = ctypes.c_ssize_t
+        wndproc_t = ctypes.WINFUNCTYPE(long_ptr_t, wintypes.HWND, wintypes.UINT, wparam_t, lparam_t)
+
+        get_wnd_long = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
+        set_wnd_long = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+        call_wnd_proc = user32.CallWindowProcW
+
+        get_wnd_long.argtypes = [wintypes.HWND, ctypes.c_int]
+        get_wnd_long.restype = long_ptr_t
+        set_wnd_long.argtypes = [wintypes.HWND, ctypes.c_int, long_ptr_t]
+        set_wnd_long.restype = long_ptr_t
+        call_wnd_proc.argtypes = [long_ptr_t, wintypes.HWND, wintypes.UINT, wparam_t, lparam_t]
+        call_wnd_proc.restype = long_ptr_t
+
+        shell32.DragAcceptFiles.argtypes = [wintypes.HWND, wintypes.BOOL]
+        shell32.DragAcceptFiles.restype = None
+        shell32.DragQueryFileW.argtypes = [wintypes.HANDLE, wintypes.UINT, wintypes.LPWSTR, wintypes.UINT]
+        shell32.DragQueryFileW.restype = wintypes.UINT
+        shell32.DragFinish.argtypes = [wintypes.HANDLE]
+        shell32.DragFinish.restype = None
+
+        GWLP_WNDPROC = -4
+        WM_DROPFILES = 0x0233
+
+        old_wndproc = get_wnd_long(hwnd, GWLP_WNDPROC)
+        if not old_wndproc:
+            return lambda: None
+
+        state = {"restored": False, "wndproc_ref": None}
+
+        def _wndproc(cb_hwnd, msg, wparam, lparam):
+            if msg == WM_DROPFILES:
+                hdrop = wintypes.HANDLE(wparam)
+                dropped = []
+                try:
+                    count = shell32.DragQueryFileW(hdrop, 0xFFFFFFFF, None, 0)
+                    for idx in range(count):
+                        length = shell32.DragQueryFileW(hdrop, idx, None, 0)
+                        if length > 0:
+                            buf = ctypes.create_unicode_buffer(length + 1)
+                            shell32.DragQueryFileW(hdrop, idx, buf, length + 1)
+                            dropped.append(buf.value)
+                finally:
+                    shell32.DragFinish(hdrop)
+                if dropped and is_alive_fn():
+                    try:
+                        widget.after(0, lambda p=dropped: on_drop_paths(p))
+                    except Exception:
+                        pass
+                return 0
+            return call_wnd_proc(old_wndproc, cb_hwnd, msg, wparam, lparam)
+
+        cb = wndproc_t(_wndproc)
+        state["wndproc_ref"] = cb
+        cb_addr = ctypes.cast(cb, ctypes.c_void_p).value
+        set_wnd_long(hwnd, GWLP_WNDPROC, long_ptr_t(cb_addr))
+        shell32.DragAcceptFiles(hwnd, True)
+
+        def _restore():
+            if state["restored"]:
+                return
+            state["restored"] = True
+            try:
+                set_wnd_long(hwnd, GWLP_WNDPROC, old_wndproc)
+            except Exception:
+                pass
+            try:
+                shell32.DragAcceptFiles(hwnd, False)
+            except Exception:
+                pass
+            state["wndproc_ref"] = None
+
+        return _restore
+    except Exception:
+        return lambda: None
+
+
+def compute_rates(
+    dispensers: float,
+    dispenser_period: float,
+    hat_period: float,
+    trunk_period: float,
+    trunk_height: int,
+    layer2_dispenser,
+    trunk_start: int,
+    infinite_dispensers,
+    schematic_path: str = "",
+) -> dict[str, float]:
+    """Compute hourly rates and efficiencies for a nether tree farm configuration.
+
+    Raises ValueError on invalid numeric bounds (such as period <= 0).
+    """
+    if dispenser_period <= 0:
+        raise ValueError("Dispenser fire period must be greater than 0.")
+    if hat_period <= 0 or trunk_period <= 0:
+        raise ValueError("Hat and trunk harvesting periods must be greater than 0.")
+    if dispensers < 0:
+        raise ValueError("Dispensers cannot be negative.")
+
+    has_layer2_dispenser = _as_bool(layer2_dispenser)
+    is_infinite = _as_bool(infinite_dispensers)
+
+    trunk_cycles = max(1.0, trunk_period / dispenser_period)
+    hat_cycles = max(1.0, hat_period / dispenser_period)
+
+    if is_infinite:
+        growth_chance = 1.0
+    else:
+        growth_chance = 1.0 - (1.0 - const.FUNG_GROWTH_CHANCE) ** dispensers
+
+    fungus = growth_chance * const.TICKS_PER_HR / dispenser_period
+    bm_used = (1.0 / const.FUNG_GROWTH_CHANCE + const.BM_FOR_CRMS_FUNG) * fungus
+
+    if schematic_path:
+        (
+            stems_per_cycle,
+            shrooms_per_cycle,
+            warts_per_cycle,
+            stem_eff,
+            shroom_eff,
+            wart_eff,
+        ) = schem_layout_to_rates_data(schematic_path, hat_cycles, trunk_cycles)
+    else:
+        shrooms_per_cycle = 0.0
+        warts_per_cycle = 0.0
+        shroom_eff = 0.0
+        wart_eff = 0.0
+
+        first = max(1, min(int(trunk_start), const.NT_MAX_HT))
+        second = max(1, min(int(trunk_height), const.NT_MAX_HT))
+        stems_per_cycle = 0.0
+        for layer in range(min(first, second) - 1, max(first, second)):
+            if has_layer2_dispenser and layer == 1:
+                continue
+            stems_per_cycle += const.CUML_TRUNK_DIST[layer]
+
+        if is_infinite or dispensers > 0:
+            stem_eff = stems_per_cycle / const.AVG_STEMS
+        else:
+            stem_eff = 0.0
+
+    if is_infinite:
+        stem_rates = fungus * stems_per_cycle
+        shroom_rates = fungus * shrooms_per_cycle
+        wart_rates = fungus * warts_per_cycle
+    else:
+        stem_rates = (fungus / trunk_cycles) * stems_per_cycle
+        shroom_rates = (fungus / hat_cycles) * shrooms_per_cycle
+        wart_rates = (fungus / hat_cycles) * warts_per_cycle
+
+    if schematic_path and has_layer2_dispenser and stem_rates > fungus:
+        stem_rates -= fungus
+
+    bm_produced = wart_rates / const.WARTS_PER_BM
+    bm_required = bm_used - bm_produced
+    total_rates = stem_rates + shroom_rates + wart_rates
+
+    return {
+        "stem_rates": stem_rates,
+        "shroom_rates": shroom_rates,
+        "wart_rates": wart_rates,
+        "fungus": fungus,
+        "bm_produced": bm_produced,
+        "bm_used": bm_used,
+        "bm_required": bm_required,
+        "stem_eff": stem_eff,
+        "shroom_eff": shroom_eff,
+        "wart_eff": wart_eff,
+        "total_rates": total_rates,
+    }
+
+
+def mount(container, *, host_window, embedded=True, on_back=None):
+    """Mount the Nether Tree Farm Rates Calculator UI into `container`."""
+    ui_scale = get_ui_scale(container)
+    pad = max(6, int(round(8 * ui_scale)))
+
+    container.configure(bg=col.bg)
+
+    if embedded or on_back is not None:
+        header = create_view_header(
+            container,
+            "Nether Tree Farm Rates Calculator",
+            on_back=on_back,
+        )
+        header.pack(fill=tk.X, side=tk.TOP)
+
+    main_font = ("Segoe UI", 10)
+    button_font = ("Segoe UI Semibold", 10)
+    subheading_font = ("Segoe UI Semibold", 11)
+    hint_font = ("Segoe UI", 9)
+
+    dp = tk.IntVar(value=1)
+    schematic_path_val = tk.StringVar(value="")
+    dispenser_val = tk.StringVar(value="3")
+    dispenser_period_val = tk.StringVar(value="4")
+    hat_period_val = tk.StringVar(value="4")
+    trunk_period_val = tk.StringVar(value="4")
+    trunk_height_val = tk.StringVar(value="1")
+    layer2_dispenser_val = tk.BooleanVar(value=False)
+    trunk_start_val = tk.StringVar(value="1")
+    infinite_dispenser_val = tk.BooleanVar(value=False)
+
+    last_rates = [None]
+    is_alive = [True]
+    dnd_hook_job = [None]
+    win32_restore_cbs = []
+
+    def cleanup():
+        is_alive[0] = False
+        if dnd_hook_job[0] is not None:
+            try:
+                container.after_cancel(dnd_hook_job[0])
+            except Exception:
+                pass
+            dnd_hook_job[0] = None
+        for restore_fn in win32_restore_cbs:
+            try:
+                restore_fn()
+            except Exception:
+                pass
+        win32_restore_cbs.clear()
+
+    def _close_host():
+        cleanup()
+        try:
+            if host_window.winfo_exists():
+                host_window.destroy()
+        except Exception:
+            pass
+
     def show_use_message():
-        """Provide some information to the user about how to use this tool"""
-        messagebox.showinfo(
-            "Information",
+        """Provide information about how to encode and import a schematic."""
+        title = "How to Use This Tool"
+        message = (
             "Schematics should be created and imported with the following format:\n"
             " - No VRM: Red concrete (a position such as the trunk region or any spot not 3 blocks above a pre-placed wart block).\n"
             " - VRM1: Dark blue concrete (1 block above a pre-placed wart block).\n"
             " - VRM2: Cyan concrete (2 blocks above a pre-placed wart block).\n"
             " - VRM3: Light blue concrete (3 blocks above a pre-placed wart block).\n\n"
-            
             "Note in some layouts there may be intermediary types of VRM which can generally be approximated by selecting the closest integer VRM.\n\n"
-            
-            "Once you've encoded all your layout with concrete, take a 7x7x27 tall schematic with the bottom face centred just above the base nylium block.",
-            icon='info'
+            "Once you've encoded all your layout with concrete, take a 7x7x27 tall schematic with the bottom face centred just above the base nylium block."
+        )
+        help_dialog = getattr(helpers, "show_help_dialog", None)
+        if callable(help_dialog):
+            help_dialog(title, message, parent=host_window, width=580)
+            return
+        messagebox.showinfo(
+            title,
+            message,
+            icon="info",
+            parent=host_window,
         )
 
-    def calculate(dispenser_value, dispenser_period_value, hat_period_value, trunk_period_value,
-                trunk_height_value, layer2_dispenser_value, trunk_start_value,
-                infinite_dispenser_value):
-        # Dispenser, trunk and hat cycles
-        trunk_cycles = max(1, trunk_period_value / dispenser_period_value)
-        hat_cycles = max(1, hat_period_value / dispenser_period_value)
-
-        # Fungus growth chance per cycle and used per hour
-        if infinite_dispenser_value.lower() in const.YES_OPTIONS:
-            growth_chance = 1
-        else:
-            growth_chance = 1 - (1 - const.FUNG_GROWTH_CHANCE) ** dispenser_value
-        
-        # Assuming the layer 1 stem is cleared by a separate circuit that syncs with the dispensers
-        fungus = growth_chance * const.TICKS_PER_HR / dispenser_period_value
-
-        # Convert .litematic file to rates, and efficiency data
-        layout_values = schem_layout_to_rates_data(
-            schematic_path_val.get(), hat_cycles, trunk_cycles)
-        stems_per_cycle, shrooms_per_cycle, warts_per_cycle, stem_eff, shroom_eff, wart_eff = \
-            layout_values[0], layout_values[1], layout_values[2], layout_values[3], layout_values[4], layout_values[5]
-
-        # Upper bound bonemeal used per hour
-        # (fraction is the bonemeal required to produce 1 crimson fungus)
-        bm_used = (1 / const.FUNG_GROWTH_CHANCE + const.BM_FOR_CRMS_FUNG) * fungus
-
-        # Stems, shroomlights and wart blocks produced per hour
-        # If custom layout isn't input, default to number input for trunk properties
-        # (as opposed to gathering trunk harvesting data from the layout.litematic file)
-        if schematic_path_val.get() in ['']:
-            stems_per_cycle = 0
-            # Clamping range
-            first = max(0, min(trunk_start_value, const.NT_MAX_HT))
-            second = max(0, min(trunk_height_value, const.NT_MAX_HT))
-            for layer in range(min(first, second) - 1, max(first, second)):
-                if layer2_dispenser_value.lower() in const.YES_OPTIONS and layer == 1:
-                    continue
-                stems_per_cycle += const.CUML_TRUNK_DIST[layer]
-            # No dispensers --> no trees grown bud
-            if dispenser_value > 0:
-                stem_eff = stems_per_cycle / const.AVG_STEMS
-            else:
-                stem_eff = 0
-
-        if infinite_dispenser_value.lower() in const.YES_OPTIONS:
-            stem_rates = fungus * stems_per_cycle
-            shroom_rates = fungus * shrooms_per_cycle
-            wart_rates = fungus * warts_per_cycle
-        else:
-            stem_rates = fungus / trunk_cycles * stems_per_cycle
-            shroom_rates = fungus / hat_cycles * shrooms_per_cycle 
-            wart_rates = fungus / hat_cycles * warts_per_cycle
-
-        # Bone meal produced per hour from just wart blocks.
-        # It takes 137/17 (~8.05882352941) wart blocks to make 1 bonemeal
-        bm_produced = wart_rates / const.WARTS_PER_BM
-
-        # Bone meal required per hour
-        bm_required = bm_used - bm_produced
-
-        # Accounts for stems obstructed by a second dispenser, including the edge case of
-        # harvesting only layer 1 stems
-        if layer2_dispenser_value.lower() in const.YES_OPTIONS and stem_rates > fungus:
-            stem_rates -= fungus
-
-        # Total production of the farm per hour
-        total_rates = stem_rates + shroom_rates + wart_rates
-
-        d_p = int(dp.get())
-        output_value_labels = [
-            f"{round(stem_rates, d_p)}",
-            f"{round(shroom_rates, d_p)}",
-            f"{round(wart_rates, d_p)}",
-            f"{round(fungus, d_p)}",
-            f"{round(bm_produced, d_p)}",
-            f"{round(bm_used, d_p)}",
-            f"{round(bm_required, d_p)}",
-            f"{round(100 * stem_eff, d_p)}%",
-            f"{round(100 * shroom_eff, d_p)}%",
-            f"{round(100 * wart_eff, d_p)}%",
-            f"{round(total_rates, d_p)}"
-        ]
-
-        # Update the output label values
-        for label_num in range(0, 11):
-            labels[label_num + 16]['text'] = output_value_labels[label_num]
-
-    # Define a function to update both the string variable and the menu label
-    def update_string_and_menu():
-        schematic_path_val.set(open_file_explorer())
-        filename2 = os.path.basename(schematic_path_val.get())  # get the filename
-        name2, extension2 = os.path.splitext(filename2)  # split the filename into name and extension
-        name2 = f"Selected schematic: '{name2}'"
-        toolbar.entryconfig(4, label=name2)
-
-    def open_file_explorer():
-        file_path = filedialog.askopenfilename()
-        child.lift()
-        print(file_path)
-        return file_path
-
-    child = tk.Toplevel(root)
-    set_title_and_icon(child, "Nether Tree Farm Rates Calculator")
-
-    child.configure(bg=col.bg)
-    child.minsize(int((RSF**1.68)*620), int((RSF**1.3)*515))
-
-    # Get the root window's position and size
-    root_x = root.winfo_x()
-    root_y = root.winfo_y()
-    root_width = root.winfo_width()
-
-    # Position the child window to the right of the root window
-    child.geometry(f"+{root_x + root_width}+{root_y}")
-
-    # Call update_idletasks to make sure widgets have been created
-    child.update_idletasks()
-
-    main_font = font.Font(family='Segoe UI', size=int((RSF**NLS)*11))
-    button_font = font.Font(family='Segoe UI Semibold', size=int((RSF**NLS)*11))
-    subheading_font = font.Font(family='Segoe UI Semibold', size=int((RSF**NLS)*12))
-
-    dp = tk.StringVar(value="1")
-
-    toolbar = tk.Menu(child)
-    child.config(menu=toolbar)
-
-    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
+    toolbar = tk.Menu(host_window)
+    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
     toolbar.add_cascade(label="File", menu=file_menu)
-    file_menu.add_command(label="Exit", command=child.destroy)
-    
-    help_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
-    toolbar.add_cascade(label="Help", menu=help_menu)
-    help_menu.add_command(label="How to Use this Tool", command=show_use_message)
+    if on_back is not None:
+        file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=on_back)
+        file_menu.add_separator()
+    file_menu.add_command(label="Exit", command=_close_host)
 
-    dp_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
+    help_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    toolbar.add_cascade(label="Help", menu=help_menu)
+    help_menu.add_command(label="How to Use This Tool", command=show_use_message)
+
+    dp_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
     toolbar.add_cascade(label="Decimal Places", menu=dp_menu)
 
+    output_specs = [
+        ("Stems/h", "stem_rates", False),
+        ("Shrooms/h", "shroom_rates", False),
+        ("Wart Blocks/h", "wart_rates", False),
+        ("Fungus Used/h", "fungus", False),
+        ("Bonemeal Produced/h", "bm_produced", False),
+        ("Bonemeal Used/h", "bm_used", False),
+        ("Bonemeal Required/h", "bm_required", False),
+        ("Stem Efficiency", "stem_eff", True),
+        ("Shroomlight Efficiency", "shroom_eff", True),
+        ("Wart Block Efficiency", "wart_eff", True),
+        ("Total Drops/h", "total_rates", False),
+    ]
+    output_value_labels = {}
+
+    def _render_rates():
+        if last_rates[0] is None:
+            return
+        try:
+            d_p = int(dp.get())
+        except (TypeError, ValueError):
+            d_p = 1
+        rates = last_rates[0]
+        for _, key, is_pct in output_specs:
+            val = rates[key] * 100.0 if is_pct else rates[key]
+            text = f"{round(val, d_p)}" + ("%" if is_pct else "")
+            output_value_labels[key].configure(text=text)
+
+    def _set_dp(value):
+        dp.set(value)
+        _render_rates()
+
     for dp_row in range(1, 6):
-        dp_menu.add_radiobutton(label=str(dp_row).rjust(5), variable=dp, value=dp_row,
-                                command=lambda row=dp_row: set_dp(row))
+        dp_menu.add_radiobutton(
+            label=str(dp_row).rjust(5),
+            variable=dp,
+            value=dp_row,
+            command=lambda row=dp_row: _set_dp(row),
+        )
 
-    # Create a string variable to display
-    schematic_path_val = tk.StringVar(value='')
+    body = tk.Frame(container, bg=col.bg)
+    body.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad * 2)
+    body.grid_columnconfigure(0, weight=1)
+    body.grid_columnconfigure(1, weight=1)
+    body.grid_rowconfigure(0, weight=1)
 
-    # Create a third menu to display the string variable
-    third_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
-    filename = os.path.basename(schematic_path_val.get())  # get the filename
-    name, extension = os.path.splitext(filename)  # split the filename into name and extension
-    name = f"Selected schematic: '{name}'"
-    toolbar.add_cascade(label=name, menu=third_menu)
+    # Left card: inputs
+    inputs_card = tk.Frame(
+        body,
+        bg=col.off_black,
+        highlightbackground=col.bg_widget,
+        highlightthickness=1,
+        padx=pad * 2,
+        pady=pad * 2,
+    )
+    inputs_card.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
 
-    # Create a dictionary to store the labels
-    labels = {}
+    # Right card: outputs
+    outputs_card = tk.Frame(
+        body,
+        bg=col.off_black,
+        highlightbackground=col.bg_widget,
+        highlightthickness=1,
+        padx=pad * 2,
+        pady=pad * 2,
+    )
+    outputs_card.grid(row=0, column=1, sticky="nsew", padx=(pad, 0))
+    outputs_card.grid_columnconfigure(0, weight=1)
+    outputs_card.grid_columnconfigure(1, weight=0)
 
-    # Define the labels for each entry box
-    input_labels = [
-        "Dispensers",
-        "Dispenser Fire Period (gt)",
-        "Hat Harvesting Period (gt)",
-        "Trunk Harvesting Period (gt)",
-        "Trunk Harvesting Top Layer",
-        "Advanced Options",
-        "Layer 2 Dispenser",
-        "Trunk Harvesting Bottom Layer",
-        "Infinite Dispensers"
-    ]
+    def _build_layer_stepper(parent, var):
+        stepper = tk.Frame(parent, bg=col.off_black)
+        btn_kwargs = {
+            "bg": col.bg_widget,
+            "fg": col.fg,
+            "activebackground": "#454544",
+            "activeforeground": col.fg,
+            "relief": tk.RAISED,
+            "bd": 2,
+            "highlightthickness": 0,
+            "width": 2,
+            "padx": 4,
+            "pady": 1,
+            "font": button_font,
+            "cursor": "hand2",
+        }
 
-    # Create the labels for outputs
-    output_labels = [
-        "Stems/h",
-        "Shrooms/h",
-        "Wart Blocks/h",
-        "Fungus Used/h",
-        "Bonemeal Produced/h",
-        "Bonemeal Used/h",
-        "Bonemeal Required/h",
-        "Stem Efficiency",
-        "Shroomlight Efficiency",
-        "Wart Block Efficiency",
-        "Total Drops/h"
-    ]
+        def _on_layer_change():
+            if not schematic_path_val.get():
+                _run_calculate(silent_error=True)
 
-    # Create the entry boxes and labels for inputs
-    for i, label_text in enumerate(input_labels):
-        if i != 5:
-            # Create a label for the entry box
-            label = tk.Label(child, text=label_text, bg=col.bg, fg=col.fg, font=main_font)
-            label.grid(row=i, column=0, padx=PAD, pady=PAD, sticky="W")
+        def _adjust(delta):
+            step_layer_var(var, delta, 1, const.NT_MAX_HT)
+            _on_layer_change()
 
-            # Create an entry box for the number
-            entry = tk.Entry(child, width=PAD)
-            entry.grid(row=i, column=1, padx=PAD, pady=PAD)
+        def _commit_entry(_event=None):
+            raw = str(var.get()).strip()
+            try:
+                parsed = int(raw)
+            except ValueError:
+                return
+            clamped = clamp_layer_value(parsed, 1, const.NT_MAX_HT)
+            if str(clamped) != raw:
+                var.set(str(clamped))
+            _on_layer_change()
+
+        minus_btn = tk.Button(stepper, text="-", command=lambda: _adjust(-1), **btn_kwargs)
+        entry = tk.Entry(
+            stepper,
+            width=4,
+            justify=tk.CENTER,
+            bg=col.bg_widget,
+            fg=col.fg,
+            insertbackground=col.fg,
+            relief=tk.FLAT,
+            highlightthickness=0,
+            font=main_font,
+            textvariable=var,
+        )
+        plus_btn = tk.Button(stepper, text="+", command=lambda: _adjust(1), **btn_kwargs)
+
+        minus_btn.pack(side=tk.LEFT)
+        entry.pack(side=tk.LEFT, padx=3, fill=tk.Y)
+        plus_btn.pack(side=tk.LEFT)
+
+        entry.bind("<FocusOut>", _commit_entry, add="+")
+        entry.bind("<Return>", _commit_entry, add="+")
+        return stepper
+
+    def _make_entry(row_idx, label_text, var, unit_text="", is_stepper=False):
+        tk.Label(inputs_card, text=label_text, bg=col.off_black, fg=col.fg, font=main_font).grid(
+            row=row_idx, column=0, padx=(0, pad), pady=pad // 2, sticky="w"
+        )
+        if is_stepper:
+            widget = _build_layer_stepper(inputs_card, var)
         else:
-            label = tk.Label(child, bg=col.bg, fg=col.fg, font=main_font)
-            label.grid(row=i, column=0, padx=PAD, pady=PAD)
+            widget = tk.Entry(
+                inputs_card,
+                width=12,
+                bg=col.bg_widget,
+                fg=col.fg,
+                insertbackground=col.fg,
+                relief=tk.FLAT,
+                font=main_font,
+                textvariable=var,
+            )
+        widget.grid(row=row_idx, column=1, padx=pad // 2, pady=pad // 2, sticky="w")
+        if unit_text:
+            tk.Label(inputs_card, text=unit_text, bg=col.off_black, fg="#A0A0A0", font=hint_font).grid(
+                row=row_idx, column=2, padx=(0, pad // 2), pady=pad // 2, sticky="w"
+            )
+        return widget
 
-        # Store the label in the dictionary for later use
-        labels[i + 1] = label
+    _make_entry(0, "Dispensers", dispenser_val)
+    _make_entry(1, "Dispenser Fire Period", dispenser_period_val, "gt")
+    _make_entry(2, "Hat Harvesting Period", hat_period_val, "gt")
+    _make_entry(3, "Trunk Harvesting Period", trunk_period_val, "gt")
+    _make_entry(4, "Trunk Harvesting Top Layer", trunk_height_val, f"layers 1-{const.NT_MAX_HT}", is_stepper=True)
 
-    # Schematic file input button
-    schematic_path = tk.Button(child, text="Encoded Layout .litematic", bg=col.warped, font=button_font,
-                            command=lambda: update_string_and_menu())
-    schematic_path.grid(row=len(input_labels), column=0, padx=PAD, pady=PAD)
+    advanced_label = tk.Label(
+        inputs_card,
+        text=" Advanced Options ",
+        bg=col.dark_orange,
+        fg=col.fg,
+        font=subheading_font,
+    )
+    advanced_label.grid(row=5, column=0, columnspan=3, padx=0, pady=(pad, pad // 2), sticky="w")
 
-    # Create a button to calculate the outputs
-    calculate_button = tk.Button(child, text="Calculate!", font=button_font,
-                                command=lambda: calculate(dispenser_val.get(), 
-                                                        dispenser_period_val.get(),
-                                                        hat_period_val.get(),
-                                                        trunk_period_val.get(),
-                                                        trunk_height_val.get(),
-                                                        layer2_dispenser_val.get(),
-                                                        trunk_start_val.get(), 
-                                                        infinite_dispenser_val.get())
-                                if dispenser_period_val.get() > 0 else print(
-                                    "Please enter a non-zero value for dispenser period"),
-                                bg=col.crimson)
-    calculate_button.grid(row=len(input_labels), column=1, padx=PAD, pady=PAD)
+    tk.Label(inputs_card, text="Layer 2 Dispenser", bg=col.off_black, fg=col.fg, font=main_font).grid(
+        row=6, column=0, padx=(0, pad), pady=pad // 2, sticky="w"
+    )
+    tk.Checkbutton(
+        inputs_card,
+        text="Enabled",
+        variable=layer2_dispenser_val,
+        bg=col.off_black,
+        fg=col.fg,
+        selectcolor=col.bg_widget,
+        activebackground=col.off_black,
+        activeforeground=col.fg,
+        highlightthickness=0,
+        font=main_font,
+    ).grid(row=6, column=1, columnspan=2, padx=pad // 2, pady=pad // 2, sticky="w")
 
-    # Create a dictionary to store the labels
-    labels = {}
-    for k, label_text2 in enumerate(output_labels):
-        label2 = tk.Label(child, text=label_text2, bg=col.bg, fg=col.fg, font=main_font)
-        label2.grid(row=k, column=2, padx=PAD, pady=PAD, sticky="W")
-        labels[k] = label2
+    _make_entry(7, "Trunk Harvesting Bottom Layer", trunk_start_val, f"layers 1-{const.NT_MAX_HT}", is_stepper=True)
 
-        output = tk.Label(child, text="", bg=col.bg, fg=col.fg, font=button_font)
-        output.grid(row=k, column=3, padx=PAD, pady=PAD)
-        labels[k + 16] = output
+    tk.Label(inputs_card, text="Infinite Dispensers", bg=col.off_black, fg=col.fg, font=main_font).grid(
+        row=8, column=0, padx=(0, pad), pady=pad // 2, sticky="w"
+    )
+    tk.Checkbutton(
+        inputs_card,
+        text="Enabled",
+        variable=infinite_dispenser_val,
+        bg=col.off_black,
+        fg=col.fg,
+        selectcolor=col.bg_widget,
+        activebackground=col.off_black,
+        activeforeground=col.fg,
+        highlightthickness=0,
+        font=main_font,
+    ).grid(row=8, column=1, columnspan=2, padx=pad // 2, pady=pad // 2, sticky="w")
 
-    # Create entry widgets and link them to the variables
-    dispenser_val = tk.DoubleVar(value=3)
-    dispenser_entry = tk.Entry(child, width=PAD, bg=col.bg_widget, fg=col.fg, font=main_font,
-                            textvariable=dispenser_val)
-    dispenser_entry.grid(row=0, column=1, padx=PAD, pady=PAD)
+    # Selected schematic dark pill + Clear button
+    pill_frame = tk.Frame(
+        inputs_card,
+        bg=col.bg,
+        highlightbackground=col.bg_widget,
+        highlightthickness=1,
+        padx=pad,
+        pady=max(4, pad // 2),
+        cursor="hand2",
+    )
+    pill_frame.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(pad, pad // 2))
+    pill_frame.grid_columnconfigure(0, weight=1)
 
-    dispenser_period_val = tk.DoubleVar(value=4)
-    dispenser_period_entry = tk.Entry(child, width=PAD, bg=col.bg_widget, fg=col.fg, font=main_font,
-                                        textvariable=dispenser_period_val)
-    dispenser_period_entry.grid(row=1, column=1, padx=PAD, pady=PAD)
+    schematic_pill_label = tk.Label(
+        pill_frame,
+        text="Schematic: None (drop or click .litematic)",
+        bg=col.bg,
+        fg="#C8C8C8",
+        font=hint_font,
+        anchor="w",
+        cursor="hand2",
+    )
+    schematic_pill_label.grid(row=0, column=0, sticky="ew")
+    ToolTip(schematic_pill_label, "Click to browse or drop a .litematic layout schematic here.")
 
-    hat_period_val = tk.DoubleVar(value=4)
-    hat_period_entry = tk.Entry(child, width=PAD, bg=col.bg_widget, fg=col.fg, font=main_font,
-                                textvariable=hat_period_val)
-    hat_period_entry.grid(row=2, column=1, padx=PAD, pady=PAD)
+    def _update_schematic_pill():
+        path = schematic_path_val.get()
+        if path:
+            base = os.path.splitext(os.path.basename(path))[0]
+            schematic_pill_label.configure(text=f"Schematic: {base}", fg=col.fg)
+            clear_btn.configure(state=tk.NORMAL)
+        else:
+            schematic_pill_label.configure(
+                text="Schematic: None (drop or click .litematic)",
+                fg="#C8C8C8",
+            )
+            clear_btn.configure(state=tk.DISABLED)
 
-    trunk_period_val = tk.DoubleVar(value=4)
-    trunk_period_entry = tk.Entry(child, width=PAD, bg=col.bg_widget, fg=col.fg, font=main_font,
-                                    textvariable=trunk_period_val)
-    trunk_period_entry.grid(row=3, column=1, padx=PAD, pady=PAD)
+    def _clear_schematic():
+        schematic_path_val.set("")
+        _update_schematic_pill()
+        _run_calculate(silent_error=True)
 
-    trunk_height_val = tk.IntVar(value=1)
-    trunk_height_entry = tk.Entry(child, width=PAD, bg=col.bg_widget, fg=col.fg, font=main_font,
-                                textvariable=trunk_height_val)
-    trunk_height_entry.grid(row=4, column=1, padx=PAD, pady=PAD)
+    clear_btn = tk.Button(
+        pill_frame,
+        text="Clear",
+        command=_clear_schematic,
+        bg=col.bg_widget,
+        fg=col.fg,
+        activebackground="#454544",
+        activeforeground=col.fg,
+        disabledforeground="#777777",
+        relief=tk.RAISED,
+        bd=2,
+        highlightthickness=0,
+        padx=pad,
+        pady=2,
+        font=hint_font,
+        cursor="hand2",
+        state=tk.DISABLED,
+    )
+    clear_btn.grid(row=0, column=1, padx=(pad, 0))
 
-    # Creating the 'Advanced Options:' subheading
-    advanced_label = tk.Label(child, text=" Advanced Options: ", bg=col.dark_orange, fg=col.fg,
-                            font=subheading_font)
-    advanced_label.grid(row=5, column=0, padx=PAD, pady=PAD, sticky="W")
+    def _select_schematic():
+        file_path = filedialog.askopenfilename(
+            parent=host_window,
+            title="Select Encoded Layout Schematic",
+            filetypes=[("Litematic files", "*.litematic"), ("All files", "*.*")],
+        )
+        try:
+            host_window.lift()
+        except Exception:
+            pass
+        if not file_path:
+            return
+        schematic_path_val.set(file_path)
+        _update_schematic_pill()
+        _run_calculate(silent_error=False)
 
-    layer2_dispenser_val = tk.StringVar(value='0')
-    layer2_dispenser_entry = tk.Entry(child, width=PAD, bg=col.bg_widget, fg=col.fg, font=main_font,
-                                    textvariable=layer2_dispenser_val)
-    layer2_dispenser_entry.grid(row=6, column=1, padx=PAD, pady=PAD)
+    def _accept_dropped_schematic_paths(paths):
+        cleaned = _parse_dropped_paths(paths)
+        if not cleaned:
+            return False
+        chosen = _pick_litematic_path(cleaned)
+        if not chosen:
+            messagebox.showerror(
+                "Invalid File",
+                "Please drop a .litematic schematic file.",
+                parent=host_window,
+            )
+            return False
+        schematic_path_val.set(chosen)
+        _update_schematic_pill()
+        _run_calculate(silent_error=False)
+        return True
 
-    credit_label = tk.Label(child, text="Made by ncolyer", bg=col.bg_widget, fg=col.fg, font=main_font)
-    credit_label.grid(row=len(input_labels) + 1, column=0, padx=PAD, pady=PAD)
+    def _on_pill_enter(_event=None):
+        try:
+            pill_frame.configure(highlightbackground=col.warped)
+        except Exception:
+            pass
 
-    trunk_start_val = tk.IntVar(value=1)
-    trunk_start_entry = tk.Entry(child, width=PAD, bg=col.bg_widget, fg=col.fg, font=main_font,
-                                textvariable=trunk_start_val)
-    trunk_start_entry.grid(row=7, column=1, padx=PAD, pady=PAD)
+    def _on_pill_leave(_event=None):
+        try:
+            pill_frame.configure(highlightbackground=col.bg_widget)
+        except Exception:
+            pass
 
-    infinite_dispenser_val = tk.StringVar(value='0')
-    infinite_dispenser_entry = tk.Entry(child, width=PAD, bg=col.bg_widget, fg=col.fg, font=main_font,
-                                        textvariable=infinite_dispenser_val)
-    infinite_dispenser_entry.grid(row=8, column=1, padx=PAD, pady=PAD)
+    for clickable in (pill_frame, schematic_pill_label):
+        clickable.bind("<Button-1>", lambda _e: _select_schematic(), add="+")
+        clickable.bind("<Enter>", _on_pill_enter, add="+")
+        clickable.bind("<Leave>", _on_pill_leave, add="+")
 
-    # try:
-    #     from ctypes import windll
-    #     windll.shcore.SetProcessDpiAwareness(1)
-    # except:
-    #     pass
-    child.mainloop()
-    
+    _attach_tkdnd([container, pill_frame, schematic_pill_label], _accept_dropped_schematic_paths)
+
+    def _install_win32_hooks():
+        dnd_hook_job[0] = None
+        if not is_alive[0]:
+            return
+        for target_widget in (container, pill_frame):
+            restore_fn = _attach_win32_drop_hook(
+                target_widget,
+                _accept_dropped_schematic_paths,
+                lambda: is_alive[0],
+            )
+            win32_restore_cbs.append(restore_fn)
+
+    if sys.platform == "win32":
+        try:
+            dnd_hook_job[0] = container.after(50, _install_win32_hooks)
+        except Exception:
+            pass
+
+    def _run_calculate(silent_error=False):
+        try:
+            dispensers = float(dispenser_val.get().strip())
+            disp_period = float(dispenser_period_val.get().strip())
+            hat_period = float(hat_period_val.get().strip())
+            trunk_period = float(trunk_period_val.get().strip())
+            trunk_height = int(trunk_height_val.get().strip())
+            trunk_start = int(trunk_start_val.get().strip())
+        except (ValueError, TypeError, AttributeError):
+            if not silent_error:
+                messagebox.showwarning(
+                    "Invalid Input",
+                    "Please enter valid numeric values for all fields.",
+                    parent=host_window,
+                )
+            return
+
+        try:
+            rates = compute_rates(
+                dispensers=dispensers,
+                dispenser_period=disp_period,
+                hat_period=hat_period,
+                trunk_period=trunk_period,
+                trunk_height=trunk_height,
+                layer2_dispenser=bool(layer2_dispenser_val.get()),
+                trunk_start=trunk_start,
+                infinite_dispensers=bool(infinite_dispenser_val.get()),
+                schematic_path=schematic_path_val.get(),
+            )
+        except ValueError as exc:
+            if not silent_error:
+                messagebox.showwarning("Invalid Input", str(exc), parent=host_window)
+            return
+        except Exception as exc:
+            if not silent_error:
+                messagebox.showerror(
+                    "Calculation Error",
+                    f"Could not calculate rates:\n{exc}",
+                    parent=host_window,
+                )
+            return
+
+        last_rates[0] = rates
+        _render_rates()
+
+    btn_row = tk.Frame(inputs_card, bg=col.off_black)
+    btn_row.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(pad, 0))
+    btn_row.grid_columnconfigure(0, weight=1)
+    btn_row.grid_columnconfigure(1, weight=1)
+
+    schematic_btn = tk.Button(
+        btn_row,
+        text="Encoded Layout .litematic",
+        bg=col.warped,
+        fg="#111111",
+        activebackground="#00C4BF",
+        activeforeground="#111111",
+        relief=tk.RAISED,
+        bd=2,
+        highlightthickness=0,
+        padx=pad,
+        pady=max(5, pad // 2),
+        font=button_font,
+        cursor="hand2",
+        command=_select_schematic,
+    )
+    schematic_btn.grid(row=0, column=0, padx=(0, pad // 2), sticky="ew")
+
+    calculate_btn = tk.Button(
+        btn_row,
+        text="Calculate!",
+        bg=col.crimson,
+        fg="#111111",
+        activebackground="#E03C3C",
+        activeforeground="#111111",
+        relief=tk.RAISED,
+        bd=2,
+        highlightthickness=0,
+        padx=pad,
+        pady=max(5, pad // 2),
+        font=button_font,
+        cursor="hand2",
+        command=lambda: _run_calculate(silent_error=False),
+    )
+    calculate_btn.grid(row=0, column=1, padx=(pad // 2, 0), sticky="ew")
+
+    tk.Label(
+        outputs_card,
+        text="Estimated Farm Output",
+        bg=col.off_black,
+        fg=col.fg,
+        font=subheading_font,
+    ).grid(row=0, column=0, columnspan=2, pady=(0, pad), sticky="w")
+
+    for idx, (label_text, key, _) in enumerate(output_specs, start=1):
+        tk.Label(
+            outputs_card,
+            text=label_text,
+            bg=col.off_black,
+            fg=col.fg,
+            font=main_font,
+        ).grid(row=idx, column=0, padx=(0, pad), pady=max(3, pad // 2), sticky="w")
+
+        val_lbl = tk.Label(
+            outputs_card,
+            text="0",
+            bg=col.off_black,
+            fg=col.fg,
+            font=button_font,
+            anchor="e",
+        )
+        val_lbl.grid(row=idx, column=1, pady=max(3, pad // 2), sticky="e")
+        output_value_labels[key] = val_lbl
+
+    tk.Label(
+        outputs_card,
+        text="Made by ncolyer",
+        bg=col.off_black,
+        fg="#8C8C8C",
+        font=hint_font,
+    ).grid(row=len(output_specs) + 1, column=0, columnspan=2, pady=(pad, 0), sticky="e")
+
+    # Auto-calculate initial defaults on mount
+    _run_calculate(silent_error=True)
+
+    return {
+        "menu": toolbar,
+        "cleanup": cleanup,
+        "title": "Nether Tree Farm Rates Calculator",
+        "size": (int(840 * ui_scale), int(540 * ui_scale)),
+        "minsize": (int(740 * ui_scale), int(510 * ui_scale)),
+        "accept_dropped_schematic_paths": _accept_dropped_schematic_paths,
+    }
+
+
+def start(root, embedded=False, on_back=None):
+    """Open the Nether Tree Farm Rates Calculator in a standalone Toplevel window."""
+    child = tk.Toplevel(root)
+    child.configure(bg=col.bg)
+    view = mount(child, host_window=child, embedded=embedded, on_back=on_back)
+    set_title_and_icon(child, view["title"])
+    try:
+        sw = int(child.winfo_screenwidth())
+        sh = int(child.winfo_screenheight())
+    except Exception:
+        sw, sh = 1920, 1080
+    if sw <= 1 or sh <= 1:
+        sw, sh = 1920, 1080
+    max_w = max(1, int(sw * 0.92))
+    max_h = max(1, int(sh * 0.90))
+
+    if view.get("minsize"):
+        mw, mh = view["minsize"]
+        child.minsize(min(int(mw), max_w), min(int(mh), max_h))
+    if view.get("size"):
+        w, h = view["size"]
+        child.geometry(f"{min(int(w), max_w)}x{min(int(h), max_h)}")
+    swap_window_menu(child, view.get("menu"))
+
+    def _on_close():
+        try:
+            view["cleanup"]()
+        finally:
+            if child.winfo_exists():
+                child.destroy()
+
+    child.protocol("WM_DELETE_WINDOW", _on_close)
+    place_window_safely(child, root)
+    return child

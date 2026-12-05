@@ -1,73 +1,147 @@
 """Shows credits"""
 
-import ctypes
 import tkinter as tk
-from tkinter import ttk
 
 from src.Assets import colours
-from src.Assets.constants import RSF
+from src.Assets.helpers import (
+    create_view_header,
+    get_ui_scale,
+    place_window_safely,
+    set_title_and_icon,
+    swap_window_menu,
+)
 from src.Assets.version import version
-from src.Assets.helpers import resource_path, set_title_and_icon
 
 
-def start(root):
+def mount(container, *, host_window, embedded=True, on_back=None):
+    """Mount the Credits view into `container`."""
+    ui_scale = get_ui_scale(container)
+    pad = max(8, int(round(12 * ui_scale)))
+
+    container.configure(bg=colours.bg)
+
+    if embedded or on_back is not None:
+        header = create_view_header(container, "Credits", on_back=on_back)
+        header.pack(fill=tk.X, side=tk.TOP)
+
+    body = tk.Frame(container, bg=colours.bg)
+    body.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad * 2)
+
+    stack = tk.Frame(body, bg=colours.bg)
+    stack.pack(expand=True)
+
+    title_lbl = tk.Label(
+        stack,
+        text="Stemlight",
+        bg=colours.dark_orange,
+        fg="#111111",
+        font=("Segoe UI Semibold", 20),
+        justify=tk.CENTER,
+        padx=pad * 2,
+        pady=pad,
+    )
+    title_lbl.pack(pady=(0, pad * 2))
+
+    version_text = f"Version:{version}" if str(version).startswith(" ") else f"Version: {version}"
     credits_text = (
         "Created: May 11, 2023\n"
-        f"Version:{version}\n"
+        f"{version_text}\n"
         "Made by: ncolyer"
     )
+    details_lbl = tk.Label(
+        stack,
+        text=credits_text,
+        bg=colours.menu_gradient[1],
+        fg="#111111",
+        font=("Segoe UI Semibold", 13),
+        justify=tk.CENTER,
+        padx=pad * 2,
+        pady=pad,
+    )
+    details_lbl.pack(pady=(0, pad))
 
-    # Create the main window
+    esc_bind_id = [None]
+
+    def _close_host(event=None):
+        if embedded and on_back is not None:
+            on_back()
+            return
+        cleanup()
+        try:
+            if host_window.winfo_exists():
+                host_window.destroy()
+        except Exception:
+            pass
+
+    if not (embedded and on_back is not None):
+        action_btn = tk.Button(
+            stack,
+            text="Close (Esc)",
+            command=_close_host,
+            bg=colours.bg_widget,
+            fg=colours.fg,
+            activebackground="#444443",
+            activeforeground=colours.fg,
+            relief=tk.RAISED,
+            bd=2,
+            highlightthickness=0,
+            padx=pad,
+            pady=max(4, pad // 3),
+            font=("Segoe UI Semibold", 10),
+            cursor="hand2",
+        )
+        action_btn.pack(pady=(pad, 0))
+        esc_bind_id[0] = host_window.bind("<Escape>", _close_host, add="+")
+
+    def cleanup():
+        if esc_bind_id[0] is not None:
+            try:
+                if host_window.winfo_exists():
+                    host_window.unbind("<Escape>", esc_bind_id[0])
+            except Exception:
+                pass
+            esc_bind_id[0] = None
+
+    return {
+        "menu": None,
+        "cleanup": cleanup,
+        "title": "Credits",
+        "size": (int(420 * ui_scale), int(340 * ui_scale)),
+        "minsize": (int(360 * ui_scale), int(300 * ui_scale)),
+    }
+
+
+def start(root, embedded=False, on_back=None):
+    """Open Credits in a standalone Toplevel window."""
     child = tk.Toplevel(root)
-    set_title_and_icon(child, "Credits")
-
-    # Set the window size
-    # window_width = int(RSF*275)
-    # window_height = int(RSF*250)
-    # child.geometry(f"{window_width}x{window_height}")
-
     child.configure(bg=colours.bg)
+    view = mount(child, host_window=child, embedded=embedded, on_back=on_back)
+    set_title_and_icon(child, view["title"])
+    try:
+        sw = int(child.winfo_screenwidth())
+        sh = int(child.winfo_screenheight())
+    except Exception:
+        sw, sh = 1920, 1080
+    if sw <= 1 or sh <= 1:
+        sw, sh = 1920, 1080
+    max_w = max(1, int(sw * 0.92))
+    max_h = max(1, int(sh * 0.90))
 
-    # Get the actual screen's width and height
-    screen_width = child.winfo_screenwidth()
-    screen_height = child.winfo_screenheight()
-    try: 
-        user32 = ctypes.windll.user32
-        screen_width = user32.GetSystemMetrics(0)
-        screen_height = user32.GetSystemMetrics(1)
-    except (AttributeError, OSError):
-        pass
+    if view.get("minsize"):
+        mw, mh = view["minsize"]
+        child.minsize(min(int(mw), max_w), min(int(mh), max_h))
+    if view.get("size"):
+        w, h = view["size"]
+        child.geometry(f"{min(int(w), max_w)}x{min(int(h), max_h)}")
+    swap_window_menu(child, view.get("menu"))
 
-    # Calculate the position to center the child window
-    center_x = screen_width // 2 - child.winfo_reqwidth()
-    center_y = screen_height // 2 - child.winfo_reqheight()
-    
-    # Position the child window in the center of the screen
-    child.geometry(f"+{center_x}+{center_y}")
-    
-    # Call update_idletasks to make sure widgets have been created
-    child.update_idletasks()
+    def _on_close():
+        try:
+            view["cleanup"]()
+        finally:
+            if child.winfo_exists():
+                child.destroy()
 
-    # Style for the text
-    style = ttk.Style(child)
-    style.configure("TLabel", font=("Segoe UI Semibold", int(RSF*14)), padding=(5, 5), background=colours.dark_orange)
-    style.configure("Title.TLabel", font=("Segoe UI Semibold", int(RSF*20)), padding=(5, 5))
-
-    # Create and place a title label
-    title_label = ttk.Label(child, text="Stemlight", justify="center", style="Title.TLabel")
-    title_label.grid(row=0, column=0, padx=10, pady=10)
-
-    # Create and place a label for the credits text
-    label = ttk.Label(child, text=credits_text, justify="center", style="TLabel", background=colours.menu_gradient[1])
-    label.grid(row=1, column=0, padx=10, pady=int(RSF*30))
-
-    # Center the content in the window
-    child.columnconfigure(0, weight=1)
-    child.rowconfigure(0, weight=1)
-
-    # try:
-    #     from ctypes import windll
-    #     windll.shcore.SetProcessDpiAwareness(1)
-    # except:
-    #     pass
-    child.mainloop()
+    child.protocol("WM_DELETE_WINDOW", _on_close)
+    place_window_safely(child, root)
+    return child
