@@ -409,7 +409,7 @@ class PlayerlessCoreToolsApp:
         self._last_progress_item: Optional[tuple] = None
         self._last_dist_data: Optional[PlayerlessCoreOutput] = None
         self._last_eval_ms: Optional[float] = None
-        self._warped_notice_hidden = False
+        self._warped_notice_hidden = bool(self._get_pref("hide_warped_notice", False))
         self._grid_zoom: float = 1.0
         self._dp_value: int = DEFAULT_DP
 
@@ -418,6 +418,7 @@ class PlayerlessCoreToolsApp:
         self.grid_states: List[List[int]] = []
         self._base_pil_tiles: Dict[str, Optional[Image.Image]] = {}
         self._tile_photo_cache: Dict[Tuple, object] = {}
+        self._badge_rects: Dict[Tuple[int, int], Tuple[int, int, int, int]] = {}
         self._fallback_photos: Dict[str, object] = {}
         self._keep_images: List[object] = []
         self._utility_buttons: List[tk.Button] = []
@@ -442,6 +443,9 @@ class PlayerlessCoreToolsApp:
         self.cycles_var = tk.StringVar(value=str(self.L.cycles))
         self.wb_readout_var = tk.StringVar(value=f"{self.L.wb_per_fungus:.1f}")
         self.dp_var = tk.IntVar(value=self._dp_value)
+        self.show_warped_notice_var = tk.BooleanVar(
+            value=not bool(self._get_pref("hide_warped_notice", False))
+        )
         self.grid_zoom_var = tk.StringVar(value=f"{int(round(self._grid_zoom * 100))}%")
 
         self.solver_key_var = tk.StringVar(value=self._normalize_solver(self.L.solver_type))
@@ -472,6 +476,25 @@ class PlayerlessCoreToolsApp:
             self._destroy_bind_id = self.container.bind("<Destroy>", self._on_container_destroy, add="+")
         except Exception:
             self._destroy_bind_id = None
+
+    def _get_pref(self, key: str, default=None):
+        """Read a persistent preference via helpers.get_preference if available."""
+        fn = getattr(_helpers_mod, "get_preference", None)
+        if callable(fn):
+            try:
+                return fn(key, default)
+            except Exception:
+                pass
+        return default
+
+    def _save_pref(self, key: str, value) -> None:
+        """Persist a preference via helpers.save_preference if available."""
+        fn = getattr(_helpers_mod, "save_preference", None)
+        if callable(fn):
+            try:
+                fn(key, value)
+            except Exception:
+                pass
 
     def _font_scale(self) -> float:
         fn = getattr(_helpers_mod, "get_font_scale_factor", None)
@@ -748,8 +771,7 @@ class PlayerlessCoreToolsApp:
                 pass
         return None
 
-    @staticmethod
-    def _composite_order_badge(tile_img: Image.Image, order_num: int, tile_px: int) -> Image.Image:
+    def _composite_order_badge(self, tile_img: Image.Image, order_num: int, tile_px: int) -> Image.Image:
         img = tile_img.copy()
         draw = ImageDraw.Draw(img)
         text = str(order_num)
@@ -771,6 +793,7 @@ class PlayerlessCoreToolsApp:
         y1 = tile_px - 1
         x0 = max(0, x1 - bw)
         y0 = max(0, y1 - bh)
+        self._badge_rects[(tile_px, int(order_num))] = (x0, y0, x1, y1)
         draw.rectangle([(x0, y0), (x1, y1)], fill=(16, 16, 18, 235), outline=(95, 95, 100, 255))
         draw.text((x0 + pad_x - ox, y0 + pad_y - oy), text, fill=(248, 248, 248, 255), font=font_obj)
         return img
@@ -847,6 +870,13 @@ class PlayerlessCoreToolsApp:
                 value=dp,
                 command=lambda d=dp: self.set_decimal_places(d),
             )
+
+        config_menu.add_separator()
+        config_menu.add_checkbutton(
+            label="Show Warped Notice",
+            variable=self.show_warped_notice_var,
+            command=self._toggle_show_warped_notice_pref,
+        )
 
         help_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
         toolbar.add_cascade(label="Help", menu=help_menu)
@@ -1155,43 +1185,57 @@ class PlayerlessCoreToolsApp:
             fg="#F5B089",
             font=self._scaled_font("Segoe UI Semibold", 9),
             anchor="w",
-            wraplength=int(round(360 * self.ui_scale)),
         ).pack(side=tk.LEFT)
-        self.warped_hide_btn = tk.Button(
-            notice_hdr,
-            text="Hide",
-            command=self._hide_warped_notice,
-            bg=colours.bg_widget,
-            fg=colours.fg,
-            activebackground="#444443",
-            activeforeground=colours.fg,
-            relief=tk.RAISED,
-            bd=2,
-            highlightthickness=0,
-            font=self._scaled_font("Segoe UI", 8),
-            padx=self._pad(6),
-            pady=0,
-            cursor="hand2",
+
+        def _make_notice_btn(label: str, cmd, padx_right: int = 0) -> tk.Button:
+            btn = tk.Button(
+                notice_hdr,
+                text=label,
+                command=cmd,
+                bg=colours.bg_widget,
+                fg=colours.fg,
+                activebackground="#444443",
+                activeforeground=colours.fg,
+                relief=tk.RAISED,
+                bd=2,
+                highlightthickness=0,
+                font=self._scaled_font("Segoe UI", 8),
+                padx=self._pad(6),
+                pady=0,
+                cursor="hand2",
+            )
+            btn.pack(side=tk.RIGHT, padx=(0, padx_right))
+            self._utility_buttons.append(btn)
+            return btn
+
+        self.warped_hide_btn = _make_notice_btn("Hide", self._hide_warped_notice)
+        self.warped_dont_show_btn = _make_notice_btn(
+            "Don't show again",
+            self._dont_show_warped_notice_again,
+            padx_right=self._pad(4),
         )
-        self.warped_hide_btn.pack(side=tk.RIGHT)
-        self._utility_buttons.append(self.warped_hide_btn)
 
         self.warped_notice_body_lbl = tk.Label(
             self.warped_notice_frame,
             text=(
-                "Simulated Annealing runs native Warped evaluation (it just takes a bit longer versus Crimson), "
-                "while Branch-and-Bound evaluates with Crimson calculations. "
-                "Crimson produces more fungi for a vast majority of multi-dispenser/multi-cycle layouts. "
-                "Native Warped optimisation for Kirkwood is planned."
+                "Simulated Annealing runs native Warped (just takes a bit longer vs Crimson); BnB uses Crimson. "
+                "Crimson produces more fungi for a vast majority of multi-dispenser/multi-cycle layouts; native Warped Kirkwood planned."
             ),
             bg=CARD_BG,
             fg=MUTED_FG,
             font=self._scaled_font("Segoe UI", 8),
-            wraplength=int(round(430 * self.ui_scale)),
+            wraplength=int(round(610 * self.ui_scale)),
             justify=tk.LEFT,
             anchor="w",
         )
         self.warped_notice_body_lbl.pack(fill=tk.X, pady=(self._pad(2), 0))
+        self.warped_notice_frame.bind(
+            "<Configure>",
+            lambda e: self.warped_notice_body_lbl.configure(
+                wraplength=max(int(round(320 * self.ui_scale)), int(e.width) - self._pad(18))
+            ),
+            add="+",
+        )
 
         # Action & Progress Card
         action_card = tk.Frame(self.left_pane, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1)
@@ -1222,10 +1266,11 @@ class PlayerlessCoreToolsApp:
             btn_row,
             text="Pause",
             command=self.toggle_pause_optimisation,
-            bg=colours.bg_widget,
-            fg=DISABLED_FG,
-            activebackground="#444443",
-            activeforeground=colours.fg,
+            bg="#222220",
+            fg="#585856",
+            disabledforeground="#585856",
+            activebackground="#358CE6",
+            activeforeground=BTN_DARK_FG,
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
@@ -1262,6 +1307,7 @@ class PlayerlessCoreToolsApp:
             command=self.export_heatmaps,
             bg=colours.aqua_green,
             fg=BTN_DARK_FG,
+            disabledforeground=BTN_DARK_FG,
             activebackground="#009574",
             activeforeground=BTN_DARK_FG,
             relief=tk.RAISED,
@@ -1902,6 +1948,17 @@ class PlayerlessCoreToolsApp:
         self._warped_notice_hidden = True
         self.warped_notice_frame.grid_remove()
 
+    def _dont_show_warped_notice_again(self):
+        self._hide_warped_notice()
+        self._save_pref("hide_warped_notice", True)
+        self.show_warped_notice_var.set(False)
+
+    def _toggle_show_warped_notice_pref(self):
+        show = bool(self.show_warped_notice_var.get())
+        self._save_pref("hide_warped_notice", not show)
+        self._warped_notice_hidden = not show
+        self._refresh_nylium_labels_and_notice()
+
     def _update_optimiser_controls_state(self):
         is_sa = self.L.optimiser_mode == OPTIMISER_SA
         if is_sa:
@@ -1930,22 +1987,17 @@ class PlayerlessCoreToolsApp:
             blocked_blocks=self.L.blocked_blocks,
         )
         est_opt_fn = getattr(_backend_mod, "estimate_optimiser_compute_info", None) or estimate_optimiser_compute_info
-        opt_info = None
-        if callable(est_opt_fn):
-            try:
-                opt_info = est_opt_fn(
-                    length=self.L.size.length,
-                    width=self.L.size.width,
-                    num_disps=self.L.num_disps,
-                    cycles=self.L.cycles,
-                    nylium_type=self.L.nylium_type,
-                    solver_type=self.L.solver_type,
-                    optimiser_mode=self.L.optimiser_mode,
-                    run_time=int(self.L.run_time),
-                    blocked_blocks=self.L.blocked_blocks,
-                )
-            except Exception:
-                opt_info = None
+        opt_info = est_opt_fn(
+            length=self.L.size.length,
+            width=self.L.size.width,
+            num_disps=self.L.num_disps,
+            cycles=self.L.cycles,
+            nylium_type=self.L.nylium_type,
+            solver_type=self.L.solver_type,
+            optimiser_mode=self.L.optimiser_mode,
+            run_time=int(self.L.run_time),
+            blocked_blocks=self.L.blocked_blocks,
+        )
 
         if not solver_info.get("feasible", True):
             self.solver_est_headline_var.set(solver_info["headline"])
@@ -1958,7 +2010,8 @@ class PlayerlessCoreToolsApp:
             detail = solver_info.get("warning") or opt_info["detail"]
             self.solver_est_headline_var.set(headline)
             self.solver_est_detail_var.set(detail)
-            if not opt_info.get("feasible", True) or solver_info.get("warning"):
+            is_slow = (opt_info.get("estimated_seconds") or 0.0) >= 60.0
+            if not opt_info.get("feasible", True) or solver_info.get("warning") or is_slow:
                 self.est_headline_lbl.config(fg=colours.dark_orange)
             else:
                 self.est_headline_lbl.config(fg=colours.aqua_green)
@@ -2536,9 +2589,27 @@ class PlayerlessCoreToolsApp:
             return self.set_cleared_or_blocked(row, col)
         if self.grid_states[row][col] == 1 and self.L.num_disps >= 2:
             tile_px = self._compute_tile_size(self.L.size.length, self.L.size.width)
-            ev_x = getattr(event, "x", 0)
-            ev_y = getattr(event, "y", 0)
-            if ev_x >= tile_px * 0.52 and ev_y >= tile_px * 0.52:
+            ordered_coords = sorted(self.L.disp_coords, key=lambda d: d.timestamp)
+            order_num = next(
+                (idx + 1 for idx, d in enumerate(ordered_coords) if (d.row, d.col) == (row, col)),
+                None,
+            )
+            rect = self._badge_rects.get((tile_px, order_num)) if order_num is not None else None
+            if rect is not None:
+                x0, y0, _x1, _y1 = rect
+            else:
+                x0 = max(0, tile_px - 18)
+                y0 = max(0, tile_px - 18)
+            try:
+                bw = btn.winfo_width()
+                bh = btn.winfo_height()
+            except Exception:
+                bw, bh = tile_px, tile_px
+            off_x = max(0.0, (bw - tile_px) / 2.0) if isinstance(bw, (int, float)) and bw > tile_px else 0.0
+            off_y = max(0.0, (bh - tile_px) / 2.0) if isinstance(bh, (int, float)) and bh > tile_px else 0.0
+            img_x = getattr(event, "x", 0) - off_x
+            img_y = getattr(event, "y", 0) - off_y
+            if img_x >= x0 and img_y >= y0:
                 self._open_dispenser_order_menu(event, row, col)
                 return "break"
         self.add_dispenser(row, col)
@@ -2795,6 +2866,44 @@ class PlayerlessCoreToolsApp:
 
     # --- Asynchronous Optimisation with Progress Bar & Cancellation ---
 
+    def _configure_pause_button(self, mode: str):
+        """Apply consistent raised styling to Pause/Resume across idle, active, and paused states."""
+        if mode == "active":
+            self.pause_button.configure(
+                state=tk.NORMAL,
+                text="Pause",
+                bg="#4DA6FF",
+                fg=BTN_DARK_FG,
+                activebackground="#358CE6",
+                activeforeground=BTN_DARK_FG,
+                relief=tk.RAISED,
+                bd=2,
+                cursor="hand2",
+            )
+        elif mode == "paused":
+            self.pause_button.configure(
+                state=tk.NORMAL,
+                text="Resume",
+                bg=colours.aqua_green,
+                fg=BTN_DARK_FG,
+                activebackground="#009574",
+                activeforeground=BTN_DARK_FG,
+                relief=tk.RAISED,
+                bd=2,
+                cursor="hand2",
+            )
+        else:
+            self.pause_button.configure(
+                state=tk.DISABLED,
+                text="Pause",
+                bg="#222220",
+                fg="#585856",
+                disabledforeground="#585856",
+                relief=tk.RAISED,
+                bd=2,
+                cursor="arrow",
+            )
+
     def _set_running_ui_state(self, running: bool):
         self._is_optimising = running
         ctrl_state = tk.DISABLED if running else tk.NORMAL
@@ -2849,15 +2958,14 @@ class PlayerlessCoreToolsApp:
             self._refresh_rt_unit_buttons()
 
         if running:
-            self.pause_button.configure(
-                state=tk.NORMAL,
-                text="Pause",
-                bg=colours.bg_widget,
-                fg=colours.fg,
-                relief=tk.RAISED,
-                bd=2,
-                cursor="hand2",
+            self.heatmap_button.configure(
+                state=tk.DISABLED,
+                bg="#222220",
+                fg=DISABLED_FG,
+                disabledforeground=DISABLED_FG,
+                cursor="arrow",
             )
+            self._configure_pause_button("active")
             self.cancel_button.configure(
                 state=tk.NORMAL,
                 bg=colours.dark_orange,
@@ -2868,15 +2976,14 @@ class PlayerlessCoreToolsApp:
                 cursor="hand2",
             )
         else:
-            self.pause_button.configure(
-                state=tk.DISABLED,
-                text="Pause",
-                bg=colours.bg_widget,
-                fg=DISABLED_FG,
-                relief=tk.RAISED,
-                bd=2,
-                cursor="arrow",
+            self.heatmap_button.configure(
+                state=tk.NORMAL,
+                bg=colours.aqua_green,
+                fg=BTN_DARK_FG,
+                disabledforeground=BTN_DARK_FG,
+                cursor="hand2",
             )
+            self._configure_pause_button("idle")
             self.cancel_button.configure(
                 state=tk.DISABLED,
                 bg=colours.bg_widget,
@@ -2888,9 +2995,7 @@ class PlayerlessCoreToolsApp:
 
     @staticmethod
     def _viable_coords_layout(L_opt: PlayerlessCore, chosen_mode: str) -> PlayerlessCore:
-        """Match output_viable_coords solver to BnB's Kirkwood search when Light was selected."""
-        if chosen_mode == OPTIMISER_BNB and L_opt.solver_type == SOLVER_LIGHT:
-            return replace(L_opt, solver_type=SOLVER_KIRKWOOD)
+        """Return the optimised layout for viable-placement enumeration."""
         return L_opt
 
     @staticmethod
@@ -3111,7 +3216,7 @@ class PlayerlessCoreToolsApp:
                 self._pause_started_at = None
             self._is_paused = False
             self._pause_event.clear()
-            self.pause_button.configure(text="Pause")
+            self._configure_pause_button("active")
             if self._last_progress_item is not None:
                 pct, text = self._format_progress_status(self._last_progress_item)
                 self.progress_pct_var.set(pct)
@@ -3122,7 +3227,7 @@ class PlayerlessCoreToolsApp:
             self._pause_started_at = time.monotonic()
             self._is_paused = True
             self._pause_event.set()
-            self.pause_button.configure(text="Resume")
+            self._configure_pause_button("paused")
             if self._last_progress_item is not None:
                 pct, text = self._format_progress_status(self._last_progress_item)
                 self.progress_pct_var.set(pct)
@@ -3139,7 +3244,7 @@ class PlayerlessCoreToolsApp:
             self._is_paused = False
             self._pause_started_at = None
             self.progress_text_var.set("Cancelling optimisation...")
-            self.pause_button.configure(state=tk.DISABLED, text="Pause", cursor="arrow")
+            self._configure_pause_button("idle")
             self.cancel_button.configure(state=tk.DISABLED, cursor="arrow")
 
     def _poll_optimise_queue(self):
@@ -3213,19 +3318,14 @@ class PlayerlessCoreToolsApp:
             if self.L.nylium_type == WARPED and mode == OPTIMISER_BNB
             else ""
         )
-        bnb_light_tail = (
-            f" (BnB searched via {SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD].split(' (')[0]})"
-            if mode == OPTIMISER_BNB and self.L.solver_type == SOLVER_LIGHT
-            else ""
-        )
         if was_cancelled:
             self.progress_text_var.set(
-                f"Cancelled after {count:,} layouts — applied best found ({best_val:.5f}){bnb_light_tail}{warped_tail}"
+                f"Cancelled after {count:,} layouts — applied best found ({best_val:.5f}){warped_tail}"
             )
         else:
             mode_name = "BnB" if mode == OPTIMISER_BNB else "SA"
             self.progress_text_var.set(
-                f"{mode_name} complete: {count:,} layouts checked, best {best_val:.5f}{bnb_light_tail}{warped_tail}"
+                f"{mode_name} complete: {count:,} layouts checked, best {best_val:.5f}{warped_tail}"
             )
             if alt_count is not None:
                 self.print_viable_coords(alt_count, unique_layouts=unique_layouts, optimal_fungi=best_val)

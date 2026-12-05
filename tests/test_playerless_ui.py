@@ -61,6 +61,7 @@ def _patch_headless_tk(monkeypatch):
     monkeypatch.setattr(pct_ui.tk, "StringVar", lambda value="": _FakeVar(value))
     monkeypatch.setattr(pct_ui.tk, "DoubleVar", lambda value=0.0: _FakeVar(value))
     monkeypatch.setattr(pct_ui.tk, "IntVar", lambda value=0: _FakeVar(value))
+    monkeypatch.setattr(pct_ui.tk, "BooleanVar", lambda value=False: _FakeVar(bool(value)))
     monkeypatch.setattr(pct_ui.tk, "Frame", wf)
     monkeypatch.setattr(pct_ui.tk, "Label", wf)
     monkeypatch.setattr(pct_ui.tk, "Button", wf)
@@ -129,7 +130,7 @@ def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatc
 
         app.select_solver(SOLVER_LIGHT)
         assert app.L.solver_type == SOLVER_LIGHT
-        assert "kirkwood" in app.solver_est_detail_var.get().lower()
+        assert "light math" in app.solver_est_detail_var.get().lower()
 
         # 3. Switching optimiser mode enables SA Run Time note vs BnB note
         app.select_optimiser_mode(OPTIMISER_SA)
@@ -569,8 +570,8 @@ def test_bnb_with_light_solver_uses_kirkwood_for_viable_coords_and_status(monkey
         app.optimise()
         app._poll_optimise_queue()
 
-        assert captured_viable_solvers == [SOLVER_KIRKWOOD]
-        assert "(BnB searched via Kirkwood)" in app.progress_text_var.get()
+        assert captured_viable_solvers == [SOLVER_LIGHT]
+        assert "BnB complete: 10 layouts checked" in app.progress_text_var.get()
     finally:
         view["cleanup"]()
 
@@ -681,14 +682,14 @@ def test_warped_notice_persistent_hide_and_updated_copy(monkeypatch):
     app = view["app"]
     try:
         body_text = app.warped_notice_body_lbl.cget("text")
-        assert "Simulated Annealing runs native Warped evaluation" in body_text
-        assert "(it just takes a bit longer versus Crimson)" in body_text
-        assert "Branch-and-Bound evaluates with Crimson calculations" in body_text
+        assert "Simulated Annealing runs native Warped" in body_text
+        assert "(just takes a bit longer vs Crimson)" in body_text
+        assert "BnB uses Crimson" in body_text
         assert "Crimson produces more fungi for a vast majority of multi-dispenser/multi-cycle layouts" in body_text
-        assert "Native Warped optimisation for Kirkwood is planned." in body_text
+        assert "native Warped Kirkwood planned." in body_text
         assert "99%" not in body_text
         assert "two dispenser sets" not in body_text.lower()
-        assert app.warped_notice_body_lbl.cget("wraplength") <= 440
+        assert app.warped_notice_body_lbl.cget("wraplength") >= 580
 
         app.update_nylium_type(WARPED)
         assert app.warped_notice_frame.grid.call_count == 1
@@ -1349,5 +1350,220 @@ def test_unique_layouts_gallery_2500_layouts_paginated_composite(monkeypatch):
         assert len(gallery._keep_images) == 24
         assert "Page 2 / 105 (#25\u2013#48 of 2,500)" == gallery._page_var.get()
         assert gallery._prev_btn.cget("state") == pct_ui.tk.NORMAL
+    finally:
+        view["cleanup"]()
+
+
+def test_warped_notice_dont_show_again_and_config_menu_reshow(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    prefs = {}
+    monkeypatch.setattr(
+        pct_ui._helpers_mod,
+        "get_preference",
+        lambda key, default=None: prefs.get(key, default),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        pct_ui._helpers_mod,
+        "save_preference",
+        lambda key, value: prefs.__setitem__(key, value),
+        raising=False,
+    )
+
+    container1 = _make_widget_factory()()
+    host1 = _make_widget_factory()()
+    host1.winfo_fpixels.return_value = 96.0
+    host1.winfo_screenwidth.return_value = 1920
+    host1.winfo_screenheight.return_value = 1080
+
+    view1 = pct_ui.mount(container1, host_window=host1, embedded=True, on_back=lambda: None)
+    app1 = view1["app"]
+    try:
+        assert app1.warped_dont_show_btn.cget("relief") == pct_ui.tk.RAISED
+        assert app1.warped_dont_show_btn.cget("bd") == 2
+        assert app1.show_warped_notice_var.get() is True
+
+        check_calls = [
+            call.kwargs
+            for call in app1._config_menu.add_checkbutton.call_args_list
+            if call.kwargs.get("label") == "Show Warped Notice"
+        ]
+        assert len(check_calls) == 1
+        assert check_calls[0]["variable"] is app1.show_warped_notice_var
+
+        app1.update_nylium_type(WARPED)
+        assert app1.warped_notice_frame.grid.call_count == 1
+
+        # Clicking "Don't show again" hides notice, persists preference, and unchecks Config menu item
+        app1.warped_dont_show_btn.cget("command")()
+        assert prefs.get("hide_warped_notice") is True
+        assert app1._warped_notice_hidden is True
+        assert app1.show_warped_notice_var.get() is False
+        app1.warped_notice_frame.grid_remove.assert_called()
+    finally:
+        view1["cleanup"]()
+
+    # Fresh mount respects saved hide_warped_notice=True even on Warped
+    container2 = _make_widget_factory()()
+    host2 = _make_widget_factory()()
+    host2.winfo_fpixels.return_value = 96.0
+    host2.winfo_screenwidth.return_value = 1920
+    host2.winfo_screenheight.return_value = 1080
+
+    view2 = pct_ui.mount(container2, host_window=host2, embedded=True, on_back=lambda: None)
+    app2 = view2["app"]
+    try:
+        assert app2._warped_notice_hidden is True
+        assert app2.show_warped_notice_var.get() is False
+        app2.update_nylium_type(WARPED)
+        app2.warped_notice_frame.grid.assert_not_called()
+
+        # Re-enabling via Config -> Show Warped Notice persists False and displays immediately on Warped
+        app2.show_warped_notice_var.set(True)
+        app2._toggle_show_warped_notice_pref()
+        assert prefs.get("hide_warped_notice") is False
+        assert app2._warped_notice_hidden is False
+        assert app2.warped_notice_frame.grid.call_count == 1
+
+        # Unchecking Config -> Show Warped Notice persists True and hides immediately
+        app2.show_warped_notice_var.set(False)
+        app2._toggle_show_warped_notice_pref()
+        assert prefs.get("hide_warped_notice") is True
+        assert app2._warped_notice_hidden is True
+        app2.warped_notice_frame.grid_remove.assert_called()
+    finally:
+        view2["cleanup"]()
+
+
+def test_dispenser_corner_badge_exact_hitbox_excludes_nearby_clicks(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.disp_coords = [
+            Dispenser(0, 0, 1.0, pct_ui.UNCLEARED),
+            Dispenser(1, 1, 2.0, pct_ui.CLEARED),
+        ]
+        app.L.num_disps = 2
+        app.rebuild_grid()
+
+        tile_px = app._compute_tile_size(app.L.size.length, app.L.size.width)
+        assert (tile_px, 1) in app._badge_rects
+        x0, y0, _x1, _y1 = app._badge_rects[(tile_px, 1)]
+        assert x0 > tile_px * 0.52
+        assert y0 > tile_px * 0.52
+
+        order_calls = []
+        orig_open = app._open_dispenser_order_menu
+        monkeypatch.setattr(
+            app,
+            "_open_dispenser_order_menu",
+            lambda ev, r, c: (order_calls.append((r, c)), orig_open(ev, r, c)),
+        )
+
+        # Simulate a real bd=1 button (tile_px + 2 total width/height -> 1px border offset)
+        btn = app.grid_buttons[0][0]
+        btn.winfo_width.return_value = tile_px + 2
+        btn.winfo_height.return_value = tile_px + 2
+
+        # Click 3px left of rendered badge -> toggles/removes dispenser instead of opening order menu
+        ev_left = SimpleNamespace(x=(x0 - 3) + 1, y=(y0 + 2) + 1, x_root=200, y_root=200, state=0)
+        app._on_tile_left_release(ev_left, 0, 0, btn)
+        assert order_calls == []
+        assert app.grid_states[0][0] == 0
+
+        # Re-add dispenser at (0, 0) and click 3px above rendered badge -> removes dispenser
+        app.add_dispenser(0, 0)
+        assert app.grid_states[0][0] == 1
+        btn = app.grid_buttons[0][0]
+        btn.winfo_width.return_value = tile_px + 2
+        btn.winfo_height.return_value = tile_px + 2
+        ev_above = SimpleNamespace(x=(x0 + 2) + 1, y=(y0 - 3) + 1, x_root=200, y_root=200, state=0)
+        app._on_tile_left_release(ev_above, 0, 0, btn)
+        assert order_calls == []
+        assert app.grid_states[0][0] == 0
+
+        # Re-add dispenser at (0, 0) and click strictly inside rendered badge -> opens order picker
+        app.add_dispenser(0, 0)
+        assert app.grid_states[0][0] == 1
+        btn = app.grid_buttons[0][0]
+        btn.winfo_width.return_value = tile_px + 2
+        btn.winfo_height.return_value = tile_px + 2
+        ev_inside = SimpleNamespace(x=(x0 + 2) + 1, y=(y0 + 2) + 1, x_root=200, y_root=200, state=0)
+        app._on_tile_left_release(ev_inside, 0, 0, btn)
+        assert order_calls == [(0, 0)]
+        assert app.grid_states[0][0] == 1
+        assert app._order_popup_win is not None
+    finally:
+        view["cleanup"]()
+
+
+def test_heatmap_disabled_contrast_and_pause_resume_colours(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        # Idle initial states
+        assert app.heatmap_button.cget("bg") == pct_ui.colours.aqua_green
+        assert app.heatmap_button.cget("fg") == pct_ui.BTN_DARK_FG
+        assert app.heatmap_button.cget("disabledforeground") == pct_ui.BTN_DARK_FG
+        assert app.pause_button.cget("state") == pct_ui.tk.DISABLED
+        assert app.pause_button.cget("bg") == "#222220"
+        assert app.pause_button.cget("fg") == "#585856"
+        assert app.pause_button.cget("disabledforeground") == "#585856"
+
+        import threading
+        app._pause_event = threading.Event()
+        app._cancel_event = threading.Event()
+        app._set_running_ui_state(True)
+
+        # Running: Export Heatmap switches to dark disabled styling; Pause uses sky blue
+        assert app.heatmap_button.cget("state") == pct_ui.tk.DISABLED
+        assert app.heatmap_button.cget("bg") == "#222220"
+        assert app.heatmap_button.cget("fg") == pct_ui.DISABLED_FG
+        assert app.heatmap_button.cget("disabledforeground") == pct_ui.DISABLED_FG
+        assert app.pause_button.cget("state") == pct_ui.tk.NORMAL
+        assert app.pause_button.cget("text") == "Pause"
+        assert app.pause_button.cget("bg") == "#4DA6FF"
+        assert app.pause_button.cget("fg") == pct_ui.BTN_DARK_FG
+        assert app.pause_button.cget("activebackground") == "#358CE6"
+        assert app.pause_button.cget("activeforeground") == pct_ui.BTN_DARK_FG
+
+        # Paused: Resume uses aqua_green with dark text
+        app.toggle_pause_optimisation()
+        assert app.pause_button.cget("text") == "Resume"
+        assert app.pause_button.cget("bg") == pct_ui.colours.aqua_green
+        assert app.pause_button.cget("fg") == pct_ui.BTN_DARK_FG
+        assert app.pause_button.cget("activebackground") == "#009574"
+        assert app.pause_button.cget("activeforeground") == pct_ui.BTN_DARK_FG
+
+        # Resumed: back to sky blue Pause
+        app.toggle_pause_optimisation()
+        assert app.pause_button.cget("text") == "Pause"
+        assert app.pause_button.cget("bg") == "#4DA6FF"
+        assert app.pause_button.cget("fg") == pct_ui.BTN_DARK_FG
+
+        # Finished/idle: Export Heatmap restored to aqua_green; Pause restored to dark inactive
+        app._set_running_ui_state(False)
+        assert app.heatmap_button.cget("state") == pct_ui.tk.NORMAL
+        assert app.heatmap_button.cget("bg") == pct_ui.colours.aqua_green
+        assert app.heatmap_button.cget("fg") == pct_ui.BTN_DARK_FG
+        assert app.heatmap_button.cget("disabledforeground") == pct_ui.BTN_DARK_FG
+        assert app.pause_button.cget("state") == pct_ui.tk.DISABLED
+        assert app.pause_button.cget("bg") == "#222220"
+        assert app.pause_button.cget("fg") == "#585856"
+        assert app.pause_button.cget("disabledforeground") == "#585856"
     finally:
         view["cleanup"]()
