@@ -8,9 +8,11 @@ from PIL import Image, ImageTk
 
 from src.Assets import colours
 from src.Assets.helpers import (
+    ClickMenuBar,
     ToolTip,
     bind_canvas_mousewheel,
     create_view_header,
+    get_font_scale_factor,
     get_ui_scale,
     open_file,
     place_window_safely,
@@ -309,7 +311,15 @@ def _prompt_save_copy(source_path: str, parent_window, *, angle: int = 0) -> Non
         )
 
 
-def mount(container, *, host_window, embedded=True, on_back=None):
+def _chart_font(base_pt: int, weight: str | None = None) -> tuple[str, int]:
+    """Return a Segoe UI font tuple scaled by the active global font scale factor."""
+    size = max(7, int(round(base_pt * get_font_scale_factor())))
+    if weight:
+        return (f"Segoe UI {weight}", size)
+    return ("Segoe UI", size)
+
+
+def mount(container, *, host_window, embedded=True, on_back=None, saved_state=None):
     """Mount the Photo-Library Chart Viewer UI into `container`."""
     ui_scale = get_ui_scale(container)
     pad = max(6, int(round(10 * ui_scale)))
@@ -322,11 +332,37 @@ def mount(container, *, host_window, embedded=True, on_back=None):
 
     open_popups = []
     all_filenames = list(IMAGE_FILES.keys())
+
+    initial_cat = "All"
+    initial_query = ""
+    initial_selected = all_filenames[0] if all_filenames else None
+    if isinstance(saved_state, dict):
+        restored_cat = saved_state.get("selected_cat", saved_state.get("category"))
+        if restored_cat in CATEGORIES:
+            initial_cat = restored_cat
+        restored_query = saved_state.get("search_query", saved_state.get("query", ""))
+        if isinstance(restored_query, str) and restored_query.strip() != "Filter charts...":
+            initial_query = restored_query
+
+    initial_visible = filter_charts(initial_cat, initial_query)
+    if isinstance(saved_state, dict):
+        restored_sel = saved_state.get("selected_path", saved_state.get("selected"))
+        if isinstance(restored_sel, str) and restored_sel:
+            candidate = restored_sel if restored_sel in IMAGE_FILES else os.path.basename(restored_sel)
+            if candidate in initial_visible:
+                initial_selected = candidate
+            else:
+                initial_selected = initial_visible[0] if initial_visible else None
+        else:
+            initial_selected = initial_visible[0] if initial_visible else None
+    else:
+        initial_selected = initial_visible[0] if initial_visible else None
+
     state = {
-        "category": "All",
-        "query": "",
-        "selected": all_filenames[0] if all_filenames else None,
-        "visible": list(all_filenames),
+        "category": initial_cat,
+        "query": initial_query,
+        "selected": initial_selected,
+        "visible": list(initial_visible),
     }
 
     def _close_host():
@@ -399,7 +435,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="",
         bg=colours.off_black,
         fg=colours.fg,
-        font=("Segoe UI Semibold", 13),
+        font=_chart_font(13, "Semibold"),
         justify=tk.LEFT,
         anchor="w",
         wraplength=preview_wrap,
@@ -414,7 +450,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="",
         bg=colours.dark_blue_grey,
         fg=colours.fg,
-        font=("Segoe UI Semibold", 9),
+        font=_chart_font(9, "Semibold"),
         padx=max(6, int(round(8 * ui_scale))),
         pady=2,
     )
@@ -425,7 +461,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="",
         bg=colours.off_black,
         fg="#B8B8B8",
-        font=("Segoe UI", 9),
+        font=_chart_font(9),
     )
     preview_dims_lbl.pack(side=tk.RIGHT)
 
@@ -441,7 +477,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         preview_img_frame,
         bg=colours.bg,
         fg="#B8B8B8",
-        font=("Segoe UI", 10),
+        font=_chart_font(10),
         cursor="hand2",
     )
     preview_img_lbl.pack(padx=max(4, pad // 2), pady=max(4, pad // 2))
@@ -458,7 +494,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="Notes",
         bg=colours.off_black,
         fg=colours.warped,
-        font=("Segoe UI Semibold", 9),
+        font=_chart_font(9, "Semibold"),
         anchor="w",
     )
     notes_heading.pack(fill=tk.X, pady=(0, 3))
@@ -468,7 +504,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="",
         bg=colours.off_black,
         fg=colours.fg,
-        font=("Segoe UI", 10),
+        font=_chart_font(10),
         justify=tk.LEFT,
         anchor="nw",
         wraplength=preview_wrap,
@@ -508,7 +544,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         highlightthickness=0,
         padx=max(8, int(round(10 * ui_scale))),
         pady=max(4, int(round(5 * ui_scale))),
-        font=("Segoe UI Semibold", 10),
+        font=_chart_font(10, "Semibold"),
         cursor="hand2",
     )
     open_window_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, max(4, pad // 2)))
@@ -526,7 +562,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         highlightthickness=0,
         padx=max(8, int(round(10 * ui_scale))),
         pady=max(4, int(round(5 * ui_scale))),
-        font=("Segoe UI Semibold", 10),
+        font=_chart_font(10, "Semibold"),
         cursor="hand2",
     )
     save_copy_btn.pack(side=tk.LEFT)
@@ -643,7 +679,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
             text="",
             bg=colours.off_black,
             fg="#D0D0D0",
-            font=("Segoe UI", 9),
+            font=_chart_font(9),
             anchor="e",
         )
         status_lbl.pack(side=tk.RIGHT, padx=8, pady=3)
@@ -828,16 +864,16 @@ def mount(container, *, host_window, embedded=True, on_back=None):
             _remove_popup()
             _release_popup_resources()
 
-        # Menu Bar
-        popup_menu = tk.Menu(new_window)
-        popup_file_menu = tk.Menu(popup_menu, tearoff=0, font=("Segoe UI", 10))
+        # Menu Bar (click-only)
+        popup_menu = ClickMenuBar(new_window)
+        popup_file_menu = tk.Menu(popup_menu.frame, tearoff=0, font=_chart_font(10))
         popup_menu.add_cascade(label="File", menu=popup_file_menu)
         popup_file_menu.add_command(label="Save Copy As...", accelerator="Ctrl+S", command=_save_popup_copy)
         popup_file_menu.add_command(label="Open in System Viewer", command=_open_in_system_viewer)
         popup_file_menu.add_separator()
         popup_file_menu.add_command(label="Close Viewer", accelerator="Esc", command=_close_popup)
 
-        popup_view_menu = tk.Menu(popup_menu, tearoff=0, font=("Segoe UI", 10))
+        popup_view_menu = tk.Menu(popup_menu.frame, tearoff=0, font=_chart_font(10))
         popup_menu.add_cascade(label="View", menu=popup_view_menu)
         popup_view_menu.add_command(label="Previous Chart", accelerator="Left", command=_prev_chart)
         popup_view_menu.add_command(label="Next Chart", accelerator="Right", command=_next_chart)
@@ -848,7 +884,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         popup_view_menu.add_command(label="Actual Size 100%", accelerator="1", command=_zoom_actual)
         popup_view_menu.add_command(label="Rotate 90\u00b0 CW", accelerator="R", command=_rotate_cw)
 
-        new_window.config(menu=popup_menu)
+        swap_window_menu(new_window, popup_menu)
 
         # Control Bar Buttons
         ctrl_btn_style = {
@@ -861,7 +897,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
             "highlightthickness": 0,
             "padx": max(6, int(round(8 * ui_scale))),
             "pady": 2,
-            "font": ("Segoe UI Semibold", 9),
+            "font": _chart_font(9, "Semibold"),
             "cursor": "hand2",
         }
         for label_text, cmd in (
@@ -1019,7 +1055,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     card_pad = max(4, int(round(4 * ui_scale)))
     grid_pad = max(4, int(round(5 * ui_scale)))
     cell_width = thumb_w + (card_pad * 2) + (grid_pad * 2) + 2
-    caption_font = ("Segoe UI Semibold", 9)
+    caption_font = _chart_font(9, "Semibold")
 
     for filename, details in IMAGE_FILES.items():
         path = resolve_chart_path(filename)
@@ -1102,7 +1138,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="No charts match the active category or search filter.",
         bg=colours.bg,
         fg="#B8B8B8",
-        font=("Segoe UI", 11),
+        font=_chart_font(11),
         pady=pad * 2,
     )
 
@@ -1159,13 +1195,13 @@ def mount(container, *, host_window, embedded=True, on_back=None):
 
     # Populate Top Filter & Search Toolbar
     cat_buttons = {}
-    search_var = tk.StringVar(value="")
+    search_var = tk.StringVar(value=initial_query)
     count_lbl = tk.Label(
         filter_bar,
         text="",
         bg=colours.off_black,
         fg="#B8B8B8",
-        font=("Segoe UI", 9),
+        font=_chart_font(9),
     )
 
     def _update_category_button_styles():
@@ -1233,7 +1269,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
             highlightthickness=0,
             padx=max(4, int(round(6 * ui_scale))),
             pady=2,
-            font=("Segoe UI Semibold", 9),
+            font=_chart_font(9, "Semibold"),
             cursor="hand2",
         )
         btn.pack(side=tk.LEFT, padx=(0, 4))
@@ -1249,7 +1285,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="Filter:",
         bg=colours.off_black,
         fg=colours.fg,
-        font=("Segoe UI Semibold", 9),
+        font=_chart_font(9, "Semibold"),
     )
     search_lbl.pack(side=tk.LEFT, padx=(0, 4))
 
@@ -1271,7 +1307,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         bd=0,
         highlightthickness=0,
         width=16,
-        font=("Segoe UI", 9),
+        font=_chart_font(9),
     )
     search_entry.pack(side=tk.LEFT, padx=6, pady=3)
 
@@ -1280,7 +1316,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="Filter charts...",
         bg=colours.bg,
         fg="#888888",
-        font=("Segoe UI", 9),
+        font=_chart_font(9),
         cursor="xterm",
     )
 
@@ -1301,7 +1337,8 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     _sync_placeholder()
 
     def _on_search_change(*_args):
-        state["query"] = search_var.get()
+        raw_q = search_var.get()
+        state["query"] = "" if raw_q == "Filter charts..." else raw_q
         _sync_placeholder()
         _apply_filters()
 
@@ -1333,12 +1370,12 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         highlightthickness=0,
         padx=6,
         pady=1,
-        font=("Segoe UI", 9),
+        font=_chart_font(9),
         cursor="hand2",
     )
     clear_btn.pack(side=tk.LEFT, padx=(4, 0))
 
-    # Window Menus
+    # Window Menus (click-only)
     def _show_help():
         show_help_dialog(
             "Chart Viewer Help",
@@ -1357,11 +1394,11 @@ def mount(container, *, host_window, embedded=True, on_back=None):
                 "\u2022 Esc: Close viewer"
             ),
             parent=host_window,
-            width=580,
+            width=600,
         )
 
-    toolbar = tk.Menu(host_window)
-    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    toolbar = ClickMenuBar(host_window)
+    file_menu = tk.Menu(toolbar.frame, tearoff=0, font=_chart_font(10))
     toolbar.add_cascade(label="File", menu=file_menu)
     file_menu.add_command(label="Open Selected Chart", accelerator="Enter", command=_open_selected_chart)
     file_menu.add_command(label="Save Selected Copy...", command=_save_selected_chart)
@@ -1371,14 +1408,14 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         file_menu.add_separator()
     file_menu.add_command(label="Exit", command=_close_host)
 
-    view_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    view_menu = tk.Menu(toolbar.frame, tearoff=0, font=_chart_font(10))
     toolbar.add_cascade(label="View", menu=view_menu)
     for cat_name in CATEGORIES:
         view_menu.add_command(label=f"Category: {cat_name}", command=lambda c=cat_name: _set_category(c))
     view_menu.add_separator()
     view_menu.add_command(label="Clear Filters", command=_clear_filters)
 
-    help_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    help_menu = tk.Menu(toolbar.frame, tearoff=0, font=_chart_font(10))
     toolbar.add_cascade(label="Help", menu=help_menu)
     help_menu.add_command(label="Chart Viewer Shortcuts", command=_show_help)
 
@@ -1417,9 +1454,20 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         thumb_photos.clear()
         preview_photo_ref[0] = None
 
+    def _get_state():
+        query = state["query"]
+        if not isinstance(query, str) or query.strip() == "Filter charts...":
+            query = ""
+        return {
+            "selected_cat": state["category"],
+            "search_query": query,
+            "selected_path": state["selected"],
+        }
+
     return {
         "menu": toolbar,
         "cleanup": cleanup,
+        "get_state": _get_state,
         "title": "Chart Viewer",
         "size": (int(1160 * ui_scale), int(760 * ui_scale)),
         "minsize": (int(880 * ui_scale), int(580 * ui_scale)),

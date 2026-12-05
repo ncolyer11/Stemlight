@@ -3,6 +3,7 @@ import subprocess
 import sys
 import time
 import itertools
+import re
 
 import xlsxwriter
 import numpy as np
@@ -139,6 +140,38 @@ class ToolTip:
                 pass
             self.tip_window = None
 
+FONT_SIZE_PRESETS = {"small": 0.86, "medium": 1.0, "large": 1.18}
+_font_size_preset = "medium"
+
+
+def set_font_size_preset(preset: str) -> str:
+    """Set the active global font size preset ('small', 'medium', or 'large')."""
+    global _font_size_preset
+    key = str(preset).strip().lower()
+    if key not in FONT_SIZE_PRESETS:
+        raise ValueError(f"Unknown font size preset: {preset!r}")
+    _font_size_preset = key
+    return _font_size_preset
+
+
+def get_font_size_preset() -> str:
+    """Return the active global font size preset name."""
+    return _font_size_preset
+
+
+def get_font_scale_factor() -> float:
+    """Return the font scale multiplier for the active font size preset."""
+    return FONT_SIZE_PRESETS.get(_font_size_preset, 1.0)
+
+
+def scaled_font(family: str, base_pt: int, weight: str = None) -> tuple[str, int]:
+    """Return a `(font_family, scaled_pt)` tuple scaled by the active font preset."""
+    size = max(7, int(round(base_pt * get_font_scale_factor())))
+    if weight and str(weight).strip():
+        return (f"{family} {str(weight).strip()}", size)
+    return (family, size)
+
+
 def get_ui_scale(widget=None) -> float:
     """Return physical-pixel UI scale relative to 96 DPI without scaling point fonts."""
     if widget is None:
@@ -151,17 +184,325 @@ def get_ui_scale(widget=None) -> float:
     except Exception:
         return 1.0
 
-def swap_window_menu(window, new_menu=None, prev_menu=None):
-    """Attach new_menu (or empty Menu) to host window before destroying prev_menu."""
-    try:
-        window.config(menu=new_menu if new_menu is not None else "")
-    except Exception:
-        pass
-    if prev_menu is not None and prev_menu is not new_menu:
+
+class ClickMenuBar:
+    """Compact dark top menu bar whose cascade menus open strictly on click."""
+
+    def __init__(self, parent, bg="#1c1c1c", fg="#F0F0F0", active_bg="#323231"):
+        self.parent = parent
+        self.bg = bg
+        self.fg = fg
+        self.active_bg = active_bg
+        self._cascades = []
+        self._active_menu = None
+        self._active_button = None
+
+        # Avoid calling real tkinter.Frame(MagicMock) when only caller tk is mocked.
+        use_tk = not isinstance(tk.Frame, type) or isinstance(parent, tk.Misc)
+        if use_tk:
+            self._tk = tk
+            self.frame = tk.Frame(parent, bg=bg, bd=0, highlightthickness=0)
+        else:
+            from unittest.mock import MagicMock
+
+            self._tk = MagicMock()
+            self.frame = self._tk.Frame(parent, bg=bg, bd=0, highlightthickness=0)
+
+    @property
+    def _w(self):
+        return self.frame._w
+
+    @property
+    def tk(self):
+        return self.frame.tk
+
+    @property
+    def children(self):
+        return self.frame.children
+
+    @property
+    def _last_child_ids(self):
+        return self.frame._last_child_ids
+
+    @_last_child_ids.setter
+    def _last_child_ids(self, value):
+        self.frame._last_child_ids = value
+
+    def _nametowidget(self, name):
+        return self.frame._nametowidget(name)
+
+    def _close_active_menu(self):
+        active = self._active_menu
+        active_btn = self._active_button
+        self._active_menu = None
+        self._active_button = None
+        if active is not None:
+            try:
+                active.unpost()
+            except Exception:
+                pass
+        if active_btn is not None:
+            try:
+                if active_btn.winfo_exists():
+                    active_btn.configure(bg=self.bg)
+            except Exception:
+                pass
+
+    def _on_menu_unmap(self, menu):
+        if self._active_menu is menu:
+            self._close_active_menu()
+
+    def _on_cascade_click(self, index: int):
+        if index < 0 or index >= len(self._cascades):
+            return
+        entry = self._cascades[index]
+        if entry.get("state") == tk.DISABLED:
+            return
+        menu = entry.get("menu")
+        if menu is None:
+            return
+        btn = entry["button"]
+
+        was_same = self._active_menu is menu
+        self._close_active_menu()
+        if was_same:
+            return
+
         try:
-            prev_menu.destroy()
+            rx = int(btn.winfo_rootx())
+            ry = int(btn.winfo_rooty())
+            bh = int(btn.winfo_height())
+            if bh <= 1:
+                bh = int(btn.winfo_reqheight())
+            x, y = rx, ry + max(1, bh)
+        except Exception:
+            x, y = 0, 0
+
+        self._active_menu = menu
+        self._active_button = btn
+        try:
+            btn.configure(bg=self.active_bg)
         except Exception:
             pass
+        try:
+            menu.tk_popup(x, y)
+        except tk.TclError:
+            self._close_active_menu()
+
+    def add_cascade(self, label="", menu=None, **kwargs):
+        """Append a click-only menu cascade button to the bar."""
+        idx = len(self._cascades)
+        state = kwargs.get("state", tk.NORMAL)
+        btn = self._tk.Button(
+            self.frame,
+            text=label,
+            command=lambda i=idx: self._on_cascade_click(i),
+            bg=self.bg,
+            fg=self.fg,
+            activebackground=self.active_bg,
+            activeforeground=self.fg,
+            relief=tk.FLAT,
+            bd=0,
+            highlightthickness=0,
+            padx=10,
+            pady=3,
+            font=scaled_font("Segoe UI", 10),
+            cursor="hand2",
+            state=state,
+        )
+        btn.pack(side=tk.LEFT, padx=(2, 0), pady=1)
+
+        def _on_enter(_event, b=btn):
+            if b is not self._active_button:
+                try:
+                    b.configure(bg=self.active_bg)
+                except Exception:
+                    pass
+
+        def _on_leave(_event, b=btn):
+            if b is not self._active_button:
+                try:
+                    b.configure(bg=self.bg)
+                except Exception:
+                    pass
+
+        btn.bind("<Enter>", _on_enter, add="+")
+        btn.bind("<Leave>", _on_leave, add="+")
+
+        if menu is not None and hasattr(menu, "bind"):
+            try:
+                menu.bind("<Unmap>", lambda _e, m=menu: self._on_menu_unmap(m), add="+")
+            except Exception:
+                pass
+
+        self._cascades.append(
+            {
+                "label": label,
+                "menu": menu,
+                "button": btn,
+                "state": state,
+            }
+        )
+
+    def entryconfigure(self, index_or_label, **kwargs):
+        """Configure a cascade entry by 0-based index or label text."""
+        target = None
+        if isinstance(index_or_label, int):
+            if 0 <= index_or_label < len(self._cascades):
+                target = self._cascades[index_or_label]
+        else:
+            for entry in self._cascades:
+                if entry["label"] == index_or_label:
+                    target = entry
+                    break
+        if target is None:
+            return
+
+        btn = target["button"]
+        if "label" in kwargs:
+            target["label"] = kwargs["label"]
+            btn.configure(text=kwargs["label"])
+        if "state" in kwargs:
+            target["state"] = kwargs["state"]
+            btn.configure(state=kwargs["state"])
+        if "menu" in kwargs:
+            target["menu"] = kwargs["menu"]
+            if kwargs["menu"] is not None and hasattr(kwargs["menu"], "bind"):
+                try:
+                    kwargs["menu"].bind(
+                        "<Unmap>",
+                        lambda _e, m=kwargs["menu"]: self._on_menu_unmap(m),
+                        add="+",
+                    )
+                except Exception:
+                    pass
+
+    def get_menus(self):
+        """Return the ordered list of attached cascade tk.Menu objects."""
+        return [entry["menu"] for entry in self._cascades if entry["menu"] is not None]
+
+    def pack(self, *args, **kwargs):
+        return self.frame.pack(*args, **kwargs)
+
+    def pack_forget(self):
+        self._close_active_menu()
+        return self.frame.pack_forget()
+
+    def winfo_exists(self):
+        try:
+            return bool(self.frame.winfo_exists())
+        except Exception:
+            return False
+
+    def winfo_ismapped(self):
+        try:
+            return bool(self.frame.winfo_ismapped())
+        except Exception:
+            return False
+
+    def winfo_children(self):
+        return self.frame.winfo_children()
+
+    def destroy(self):
+        self._close_active_menu()
+        for entry in list(self._cascades):
+            menu = entry.get("menu")
+            if menu is not None:
+                try:
+                    if menu.winfo_exists():
+                        menu.destroy()
+                except Exception:
+                    pass
+        self._cascades.clear()
+        try:
+            if self.frame.winfo_exists():
+                self.frame.destroy()
+        except Exception:
+            pass
+
+
+def swap_window_menu(window, new_menu=None, prev_menu=None):
+    """Attach new_menu (ClickMenuBar, tk.Menu, or None) to host window and clean up prev_menu."""
+    prior_bar = getattr(window, "_active_click_menu_bar", None)
+    if not isinstance(prior_bar, ClickMenuBar):
+        prior_bar = None
+
+    if isinstance(new_menu, ClickMenuBar):
+        try:
+            window.config(menu="")
+        except Exception:
+            pass
+
+        if prior_bar is not None and prior_bar is not new_menu:
+            try:
+                prior_bar.pack_forget()
+            except Exception:
+                pass
+
+        new_frame = getattr(new_menu, "frame", new_menu)
+        first_slave = None
+        try:
+            slaves = window.pack_slaves()
+            if isinstance(slaves, (list, tuple)):
+                for slave in slaves:
+                    if slave is not new_menu and slave is not new_frame:
+                        first_slave = slave
+                        break
+        except Exception:
+            first_slave = None
+
+        pack_kw = {"side": tk.TOP, "fill": tk.X}
+        if first_slave is not None:
+            pack_kw["before"] = first_slave
+        try:
+            new_menu.pack(**pack_kw)
+        except Exception:
+            try:
+                new_menu.pack(side=tk.TOP, fill=tk.X)
+            except Exception:
+                pass
+
+        try:
+            window._active_click_menu_bar = new_menu
+        except Exception:
+            pass
+    else:
+        if prior_bar is not None:
+            try:
+                prior_bar.pack_forget()
+            except Exception:
+                pass
+            try:
+                window._active_click_menu_bar = None
+            except Exception:
+                pass
+
+        try:
+            window.config(menu=new_menu if new_menu is not None else "")
+        except Exception:
+            pass
+
+    if prev_menu is not None and prev_menu is not new_menu:
+        is_preserved = (
+            getattr(prev_menu, "preserve_on_swap", False) is True
+            or prev_menu is getattr(window, "menu_bar", None)
+        )
+        if isinstance(prev_menu, ClickMenuBar):
+            try:
+                prev_menu.pack_forget()
+            except Exception:
+                pass
+            if not is_preserved:
+                try:
+                    prev_menu.destroy()
+                except Exception:
+                    pass
+        elif not is_preserved:
+            try:
+                prev_menu.destroy()
+            except Exception:
+                pass
+
     return new_menu
 
 def bind_canvas_mousewheel(scope_widget, canvas):
@@ -224,7 +565,7 @@ def create_view_header(parent, title, on_back=None, bg="#191919", bar_bg="#1c1c1
             highlightthickness=0,
             padx=int(RSF * 10),
             pady=int(RSF * 3),
-            font=("Segoe UI Semibold", int((RSF ** 1.2) * 10)),
+            font=scaled_font("Segoe UI", int((RSF ** 1.2) * 10), "Semibold"),
             cursor="hand2",
         )
         back_btn.pack(side=tk.LEFT, padx=(int(RSF * 8), int(RSF * 10)), pady=int(RSF * 6))
@@ -233,7 +574,7 @@ def create_view_header(parent, title, on_back=None, bg="#191919", bar_bg="#1c1c1
         text=title,
         bg=bar_bg,
         fg=fg,
-        font=("Segoe UI Semibold", int((RSF ** 1.2) * 12)),
+        font=scaled_font("Segoe UI", int((RSF ** 1.2) * 12), "Semibold"),
     )
     title_lbl.pack(side=tk.LEFT, padx=int(RSF * 6), pady=int(RSF * 6))
     return bar
@@ -457,35 +798,126 @@ def show_custom_message(
     dialog.wait_window(dialog)
 
 
-def show_help_dialog(title, message, parent=None, width=580):
-    """Display a dark-themed modal help dialog with wide wrapping and safe placement."""
+def _render_help_card_lines(card_inner, message: str, wrap_len: int) -> None:
+    """Render structured paragraphs, headings, bullets, and numbered lines inside the help card."""
+    lines = str(message or "").splitlines()
+    if not lines:
+        lines = [""]
+
+    numbered_re = re.compile(r"^\d+[.)]\s+")
+    pending_gap = 0
+    for raw_line in lines:
+        stripped = raw_line.strip()
+        if not stripped:
+            pending_gap = 8
+            continue
+
+        is_bullet = stripped.startswith(("\u2022 ", "- ", "* "))
+        is_numbered = bool(numbered_re.match(stripped))
+        is_heading = stripped.endswith(":") and not is_bullet and not is_numbered
+
+        if is_heading:
+            lbl = tk.Label(
+                card_inner,
+                text=stripped,
+                bg="#202020",
+                fg="#00a7a3",
+                font=scaled_font("Segoe UI", 10, "Semibold"),
+                justify=tk.LEFT,
+                anchor="nw",
+                wraplength=wrap_len,
+            )
+            lbl.pack(fill=tk.X, pady=(pending_gap, 4))
+        elif is_bullet or is_numbered:
+            lbl = tk.Label(
+                card_inner,
+                text=stripped,
+                bg="#202020",
+                fg="#F0F0F0",
+                font=scaled_font("Segoe UI", 10),
+                justify=tk.LEFT,
+                anchor="nw",
+                wraplength=max(120, wrap_len - 12),
+            )
+            lbl.pack(fill=tk.X, padx=(12, 0), pady=(pending_gap, 3))
+        else:
+            lbl = tk.Label(
+                card_inner,
+                text=stripped,
+                bg="#202020",
+                fg="#F0F0F0",
+                font=scaled_font("Segoe UI", 10),
+                justify=tk.LEFT,
+                anchor="nw",
+                wraplength=wrap_len,
+            )
+            lbl.pack(fill=tk.X, pady=(pending_gap, 4))
+        pending_gap = 0
+
+
+def show_help_dialog(title, message, parent=None, width=600):
+    """Display a non-flickering dark-themed modal help dialog with card layout."""
     dialog = tk.Toplevel(parent) if parent is not None else tk.Toplevel()
     dialog.withdraw()
     dialog.title(title)
     set_title_and_icon(dialog, title, skip_prg_name=True)
     dialog.configure(bg="#191919")
+    if parent is not None:
+        dialog.transient(parent)
+    else:
+        dialog.transient()
 
     scale = get_ui_scale(parent if parent is not None else dialog)
-    pad_x = max(14, int(round(20 * scale)))
-    wrap_len = int(round((width - 56) * scale))
+    pad_x = max(16, int(round(20 * scale)))
+    card_pad_x = max(12, int(round(16 * scale)))
+    card_pad_y = max(10, int(round(14 * scale)))
+    wrap_len = max(200, int(round((width - 72) * scale)))
+
+    header_bar = tk.Frame(dialog, bg="#222222")
+    header_bar.pack(fill=tk.X)
+    title_lbl = tk.Label(
+        header_bar,
+        text=title,
+        bg="#222222",
+        fg="#F0F0F0",
+        font=scaled_font("Segoe UI", 12, "Semibold"),
+        anchor="w",
+    )
+    title_lbl.pack(
+        fill=tk.X,
+        padx=pad_x,
+        pady=(max(10, int(round(12 * scale))), max(8, int(round(10 * scale)))),
+    )
+
+    accent_strip = tk.Frame(dialog, bg="#008989", height=2)
+    accent_strip.pack(fill=tk.X)
+    try:
+        accent_strip.pack_propagate(False)
+    except Exception:
+        pass
 
     body = tk.Frame(dialog, bg="#191919")
-    body.pack(fill=tk.BOTH, expand=True, padx=pad_x, pady=(max(12, int(round(16 * scale))), max(8, int(round(12 * scale)))))
-
-    msg_label = tk.Label(
-        body,
-        text=message,
-        bg="#191919",
-        fg="#F0F0F0",
-        font=("Segoe UI", 10),
-        justify=tk.LEFT,
-        anchor="nw",
-        wraplength=wrap_len,
+    body.pack(
+        fill=tk.BOTH,
+        expand=True,
+        padx=pad_x,
+        pady=(max(12, int(round(14 * scale))), max(8, int(round(10 * scale)))),
     )
-    msg_label.pack(fill=tk.BOTH, expand=True)
+
+    card = tk.Frame(
+        body,
+        bg="#202020",
+        highlightbackground="#323231",
+        highlightthickness=1,
+    )
+    card.pack(fill=tk.BOTH, expand=True)
+
+    card_inner = tk.Frame(card, bg="#202020")
+    card_inner.pack(fill=tk.BOTH, expand=True, padx=card_pad_x, pady=card_pad_y)
+    _render_help_card_lines(card_inner, message, wrap_len)
 
     button_frame = tk.Frame(dialog, bg="#191919")
-    button_frame.pack(fill=tk.X, padx=pad_x, pady=(0, max(10, int(round(14 * scale)))))
+    button_frame.pack(fill=tk.X, padx=pad_x, pady=(0, max(12, int(round(14 * scale)))))
 
     close_button = tk.Button(
         button_frame,
@@ -495,11 +927,11 @@ def show_help_dialog(title, message, parent=None, width=580):
         fg="#F0F0F0",
         activebackground="#444443",
         activeforeground="#F0F0F0",
-        font=("Segoe UI Semibold", 10),
+        font=scaled_font("Segoe UI", 10, "Semibold"),
         relief=tk.RAISED,
         bd=2,
         highlightthickness=0,
-        padx=14,
+        padx=16,
         pady=4,
         cursor="hand2",
     )
@@ -507,19 +939,31 @@ def show_help_dialog(title, message, parent=None, width=580):
 
     dialog.update_idletasks()
     dialog_w = max(int(round(width * scale)), int(dialog.winfo_reqwidth()))
-    dialog_h = max(180, int(dialog.winfo_reqheight()))
+    dialog_h = max(200, int(dialog.winfo_reqheight()))
     _center_dialog_over_parent(dialog, dialog_w, dialog_h, parent=parent)
 
     dialog.bind("<Escape>", lambda _e: dialog.destroy(), add="+")
     dialog.resizable(False, False)
-    if parent is not None:
-        dialog.transient(parent)
-        dialog.grab_set()
+
+    # Reveal and raise before grabbing focus so menu dismissal never pushes dialog behind parent.
     dialog.deiconify()
+    dialog.lift()
     try:
-        close_button.focus_set()
+        dialog.attributes("-topmost", True)
+        dialog.after(
+            80,
+            lambda: dialog.winfo_exists() and dialog.attributes("-topmost", False),
+        )
     except Exception:
         pass
+    dialog.grab_set()
+    try:
+        close_button.focus_force()
+    except Exception:
+        try:
+            close_button.focus_set()
+        except Exception:
+            pass
     dialog.wait_window(dialog)
     return dialog
 

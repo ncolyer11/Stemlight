@@ -583,7 +583,7 @@ def test_chart_help_uses_show_help_dialog_and_helpers_help_dialog(monkeypatch):
     help_spy.assert_called_once()
     assert help_spy.call_args.args[0] == "Chart Viewer Help"
     assert help_spy.call_args.kwargs.get("parent") is root
-    assert help_spy.call_args.kwargs.get("width") == 580
+    assert help_spy.call_args.kwargs.get("width") == 600
     view["cleanup"]()
 
     # Exercise helpers.show_help_dialog directly
@@ -598,16 +598,45 @@ def test_chart_help_uses_show_help_dialog_and_helpers_help_dialog(monkeypatch):
     parent.winfo_width.return_value = 1000
     parent.winfo_height.return_value = 700
 
-    dlg = helpers.show_help_dialog("Help Title", "Detailed help text", parent=parent, width=580)
+    dlg = helpers.show_help_dialog(
+        "Help Title",
+        "Section:\n\u2022 Bullet item\n1. Numbered step\n\nDetailed help text",
+        parent=parent,
+    )
     dlg.configure.assert_called_with(bg="#191919")
     dlg.transient.assert_called_once_with(parent)
     dlg.grab_set.assert_called_once()
     assert "<Escape>" in dlg._test_bindings
 
-    lbl_call = helpers_tk.Label.call_args
-    assert lbl_call.kwargs.get("bg") == "#191919"
-    assert lbl_call.kwargs.get("fg") == "#F0F0F0"
-    assert lbl_call.kwargs.get("wraplength") == 524
+    # Verify deiconify() -> lift() -> grab_set() stacking order
+    call_names = [c[0] for c in dlg.mock_calls]
+    for req in ("withdraw", "transient", "update_idletasks", "deiconify", "lift", "grab_set", "wait_window"):
+        assert req in call_names
+    assert (
+        call_names.index("deiconify")
+        < call_names.index("lift")
+        < call_names.index("grab_set")
+        < call_names.index("wait_window")
+    )
+
+    frame_bgs = [c.kwargs.get("bg") for c in helpers_tk.Frame.call_args_list]
+    assert "#222222" in frame_bgs
+    assert "#008989" in frame_bgs
+    assert "#202020" in frame_bgs
+
+    card_frames = [c.kwargs for c in helpers_tk.Frame.call_args_list if c.kwargs.get("bg") == "#202020"]
+    assert any(
+        kw.get("highlightbackground") == "#323231" and kw.get("highlightthickness") == 1
+        for kw in card_frames
+    )
+
+    label_calls = helpers_tk.Label.call_args_list
+    assert label_calls[0].kwargs.get("bg") == "#222222"
+    assert label_calls[0].kwargs.get("text") == "Help Title"
+    body_lbl = label_calls[-1]
+    assert body_lbl.kwargs.get("bg") == "#202020"
+    assert body_lbl.kwargs.get("fg") == "#F0F0F0"
+    assert body_lbl.kwargs.get("wraplength") == 528
 
     btn_call = helpers_tk.Button.call_args
     assert btn_call.kwargs.get("text") == "Close"
@@ -731,3 +760,193 @@ def test_tooltip_show_tip_withdraws_updates_and_deiconifies(monkeypatch):
     gx, gy = (int(v) for v in geom2.lstrip("+").split("+"))
     assert gx <= 1920 - 600 - 8
     assert gy <= 1080 - 400 - 8
+
+
+def test_font_size_presets_and_scaled_font_chart_labels(monkeypatch):
+    assert helpers.FONT_SIZE_PRESETS == {"small": 0.86, "medium": 1.0, "large": 1.18}
+    orig_preset = helpers.get_font_size_preset()
+    try:
+        helpers.set_font_size_preset("medium")
+        assert helpers.get_font_size_preset() == "medium"
+        assert helpers.get_font_scale_factor() == pytest.approx(1.0)
+        assert helpers.scaled_font("Segoe UI", 10) == ("Segoe UI", 10)
+        assert helpers.scaled_font("Segoe UI", 10, "Semibold") == ("Segoe UI Semibold", 10)
+
+        helpers.set_font_size_preset("small")
+        assert helpers.get_font_size_preset() == "small"
+        assert helpers.get_font_scale_factor() == pytest.approx(0.86)
+        assert helpers.scaled_font("Segoe UI", 10) == ("Segoe UI", 9)
+        assert helpers.scaled_font("Segoe UI", 7) == ("Segoe UI", 7)
+
+        helpers.set_font_size_preset("large")
+        assert helpers.get_font_size_preset() == "large"
+        assert helpers.get_font_scale_factor() == pytest.approx(1.18)
+        assert helpers.scaled_font("Segoe UI", 10) == ("Segoe UI", 12)
+        assert helpers.scaled_font("Segoe UI", 13, "Semibold") == ("Segoe UI Semibold", 15)
+
+        with pytest.raises(ValueError):
+            helpers.set_font_size_preset("giant")
+
+        # Verify Chart_Display labels/notes respect get_font_scale_factor()
+        fake_tk = _mock_chart_display_tk(monkeypatch)
+        root = fake_tk.Tk()
+        container = fake_tk.Frame(root)
+        view = Chart_Display.mount(container, host_window=root, embedded=True, on_back=lambda: None)
+        label_fonts = [c.kwargs.get("font") for c in fake_tk.Label.call_args_list if "font" in c.kwargs]
+        assert ("Segoe UI Semibold", 15) in label_fonts
+        assert ("Segoe UI", 12) in label_fonts
+        view["cleanup"]()
+    finally:
+        helpers.set_font_size_preset(orig_preset)
+
+
+def test_click_menu_bar_click_only_and_swap_window_menu(monkeypatch):
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(helpers, "tk", fake_tk)
+
+    root = fake_tk.Tk()
+    other_child = fake_tk.Frame(root)
+    root.pack_slaves.return_value = [other_child]
+
+    created_buttons = []
+    orig_btn = fake_tk.Button.side_effect
+    fake_tk.Button.side_effect = lambda *a, **kw: (created_buttons.append(orig_btn(*a, **kw)) or created_buttons[-1])
+
+    bar = helpers.ClickMenuBar(root)
+    m_file = fake_tk.Menu(bar.frame, tearoff=0)
+    m_view = fake_tk.Menu(bar.frame, tearoff=0)
+    m_help = fake_tk.Menu(bar.frame, tearoff=0)
+
+    bar.add_cascade(label="File", menu=m_file)
+    bar.add_cascade(label="View", menu=m_view)
+    bar.add_cascade(label="Help", menu=m_help)
+
+    assert bar.get_menus() == [m_file, m_view, m_help]
+    assert len(created_buttons) == 3
+    for btn in created_buttons:
+        assert btn._test_kwargs.get("relief") == fake_tk.FLAT
+        assert btn._test_kwargs.get("bg") == "#1c1c1c"
+        assert btn._test_kwargs.get("fg") == "#F0F0F0"
+
+    btn_file, btn_view, btn_help = created_buttons
+
+    # Hovering sibling buttons never opens a popup menu
+    for btn in (btn_file, btn_view, btn_help):
+        for fn in btn._test_bindings.get("<Enter>", []):
+            fn(SimpleNamespace())
+    m_file.tk_popup.assert_not_called()
+    m_view.tk_popup.assert_not_called()
+    m_help.tk_popup.assert_not_called()
+
+    # Clicking File opens m_file via tk_popup
+    btn_file.winfo_rootx.return_value = 100
+    btn_file.winfo_rooty.return_value = 40
+    btn_file.winfo_height.return_value = 24
+    btn_file._test_kwargs["command"]()
+    m_file.tk_popup.assert_called_once_with(100, 64)
+
+    # Hovering View while File is open still never opens View
+    for fn in btn_view._test_bindings.get("<Enter>", []):
+        fn(SimpleNamespace())
+    m_view.tk_popup.assert_not_called()
+    m_file.unpost.assert_not_called()
+
+    # Clicking View while File is open unposts File first, then opens View
+    btn_view.winfo_rootx.return_value = 155
+    btn_view.winfo_rooty.return_value = 40
+    btn_view.winfo_height.return_value = 24
+    btn_view._test_kwargs["command"]()
+    m_file.unpost.assert_called_once()
+    m_view.tk_popup.assert_called_once_with(155, 64)
+
+    # entryconfigure updates label and disabled state
+    bar.entryconfigure("Help", label="Info", state=fake_tk.DISABLED)
+    btn_help.configure.assert_any_call(text="Info")
+    btn_help.configure.assert_any_call(state=fake_tk.DISABLED)
+
+    # swap_window_menu packs ClickMenuBar before first slave and clears native menu
+    main_bar = helpers.ClickMenuBar(root)
+    main_bar.preserve_on_swap = True
+    helpers.swap_window_menu(root, main_bar)
+    root.config.assert_called_with(menu="")
+    main_bar.frame.pack.assert_called_with(side=fake_tk.TOP, fill=fake_tk.X, before=other_child)
+
+    # Swapping to tool ClickMenuBar hides preserved main_bar without destroying it
+    helpers.swap_window_menu(root, bar, prev_menu=None)
+    main_bar.frame.pack_forget.assert_called_once()
+    main_bar.frame.destroy.assert_not_called()
+    bar.frame.pack.assert_called_with(side=fake_tk.TOP, fill=fake_tk.X, before=other_child)
+
+    # Swapping back to main_bar destroys tool ClickMenuBar cleanly
+    helpers.swap_window_menu(root, main_bar, prev_menu=bar)
+    bar.frame.pack_forget.assert_called()
+    bar.frame.destroy.assert_called_once()
+
+    # Plain tk.Menu compatibility in swap_window_menu
+    plain_menu = fake_tk.Menu(root)
+    plain_tool = fake_tk.Menu(root)
+    helpers.swap_window_menu(root, plain_tool, prev_menu=None)
+    root.config.assert_called_with(menu=plain_tool)
+    helpers.swap_window_menu(root, plain_menu, prev_menu=plain_tool)
+    plain_tool.destroy.assert_called_once()
+    root.config.assert_called_with(menu=plain_menu)
+
+
+def test_chart_display_saved_state_and_click_menu_bar(monkeypatch):
+    fake_tk = _mock_chart_display_tk(monkeypatch)
+    root = fake_tk.Tk()
+    container = fake_tk.Frame(root)
+
+    view = Chart_Display.mount(container, host_window=root, embedded=True, on_back=lambda: None)
+    assert isinstance(view["menu"], helpers.ClickMenuBar)
+    ctrl = view["controller"]
+
+    target_chart = "trunk_and_hat_height_pair_probabilities.png"
+    ctrl["set_category"]("Growth & Heights")
+    ctrl["set_query"]("trunk")
+    ctrl["select_chart"](target_chart)
+
+    saved = view["get_state"]()
+    assert saved == {
+        "selected_cat": "Growth & Heights",
+        "search_query": "trunk",
+        "selected_path": target_chart,
+    }
+    view["cleanup"]()
+
+    # Reopen with saved_state restores category, query, visible list, and selection
+    container2 = fake_tk.Frame(root)
+    view2 = Chart_Display.mount(
+        container2,
+        host_window=root,
+        embedded=True,
+        on_back=lambda: None,
+        saved_state=saved,
+    )
+    ctrl2 = view2["controller"]
+    assert ctrl2["state"]["category"] == "Growth & Heights"
+    assert ctrl2["state"]["query"] == "trunk"
+    assert ctrl2["state"]["selected"] == target_chart
+    assert target_chart in ctrl2["state"]["visible"]
+    assert view2["get_state"]() == saved
+    view2["cleanup"]()
+
+    # Placeholder query is ignored cleanly
+    container3 = fake_tk.Frame(root)
+    view3 = Chart_Display.mount(
+        container3,
+        host_window=root,
+        embedded=True,
+        on_back=lambda: None,
+        saved_state={
+            "selected_cat": "Spread & Rates",
+            "search_query": "Filter charts...",
+            "selected_path": "crimson_fungus_distribution_5x5_dispenser.png",
+        },
+    )
+    assert view3["get_state"]() == {
+        "selected_cat": "Spread & Rates",
+        "search_query": "",
+        "selected_path": "crimson_fungus_distribution_5x5_dispenser.png",
+    }
+    view3["cleanup"]()
