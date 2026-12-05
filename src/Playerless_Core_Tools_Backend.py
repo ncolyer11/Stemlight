@@ -1,6 +1,5 @@
 """A program that helps calculate the optimal position to place n dispensers on a custom size grid of nylium"""
 
-import math
 import time
 import itertools
 from typing import List, Optional, Tuple
@@ -11,14 +10,14 @@ from src.Assets.constants import (
     AVG_BM_TO_GROW_FUNG, BLOCK_TYPES, CLEARED, CRIMSON, CRMS_FUNG_CHANCE, DEFAULT_OPTIMISER,
     DEFAULT_SOLVER, FOLIAGE_COLLECTION_EFFIC, FOLIAGE_PER_BM, MAX_EXACT_COMPONENT_M,
     NETHER_FOLIAGE_SEL_CACHE, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD, OPTIMISER_BNB, OPTIMISER_SA,
-    SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT, TWISTING_SEL_CHANCE, UNCLEARED, WARPED,
-    WARP_FUNG_CHANCE, WARTS_PER_BM
+    SOLVER_DISPLAY_NAMES, SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT, TWISTING_SEL_CHANCE,
+    UNCLEARED, WARPED, WARP_FUNG_CHANCE, WARTS_PER_BM
 )
 from src.Assets.heatmap_loader import heatmap_array_xyz
 from src.Assets.data_classes import (
     Dimensions, Dispenser, PlayerlessCore, PlayerlessCoreDistOutput, PlayerlessCoreOutput
 )
-from src.Exact_BnB_Optimiser import MAX_BNB_SUBSETS, generate_canonical_subsets
+from src.Exact_BnB_Optimiser import MAX_BNB_SUBSETS, count_canonical_subsets
 from src.Fast_Dispenser_Distribution import (
     _collect_active_cells,
     _extract_disp_specs,
@@ -223,29 +222,28 @@ def estimate_solver_compute_info(
     warped_note = ""
     if nylium_type == WARPED:
         warped_note = (
-            " Warped evaluator uses native Warped foliage math; "
-            "optimisation uses Crimson mechanics."
+            " Uses native Warped calculations; optimisation uses Crimson calculations."
         )
 
     if num_disps <= 0:
         if solver_type == SOLVER_LIGHT:
-            headline = "Light (Baseline)"
+            headline = "Light (Fast)"
             detail = (
                 "Place dispensers on the grid to see timing. "
-                "Light is the fastest uncorrelated baseline (1x)."
+                "Light is the fastest baseline model (1x)."
             )
         elif solver_type == SOLVER_KIRKWOOD:
             headline = "Kirkwood (Recommended)"
             detail = (
                 "Place dispensers on the grid to see timing. "
-                "Kirkwood is ~5-30x slower per eval than Light."
+                "Kirkwood is ~5-30x slower than Light."
             )
         else:
-            headline = "Exact (Overlapping Groups)"
+            headline = SOLVER_DISPLAY_NAMES[SOLVER_EXACT]
             detail = (
-                f"Place dispensers on the grid to see timing. Exact is exact on overlapping "
-                f"groups up to {MAX_EXACT_COMPONENT_M} dispensers (exponential in group size; "
-                f"~2-10x slower than Light for small groups)."
+                f"Place dispensers on the grid to see timing. Exact solves clusters of up to "
+                f"{MAX_EXACT_COMPONENT_M} dispensers (exponential in cluster size; "
+                f"~2-10x slower than Light for small clusters)."
             )
         return {
             "estimated_seconds": 0.0,
@@ -287,53 +285,52 @@ def estimate_solver_compute_info(
     if nylium_type == WARPED:
         est_sec = c_eff * m_eff * (4.0e-5 + 2.5e-7 * length * width)
         formatted = _format_eval_duration(est_sec)
-        headline = f"Warped ({formatted}/eval)"
+        headline = f"Native Warped ({formatted})"
         detail = (
-            "Warped evaluator uses native Warped foliage math; "
-            "optimisation uses Crimson mechanics."
+            "Uses native Warped calculations; optimisation uses Crimson calculations."
         )
     elif solver_type == SOLVER_LIGHT:
         est_sec = 2.0e-5 + c_eff * m_eff * 1.1e-5
         formatted = _format_eval_duration(est_sec)
-        headline = f"Light ({formatted}/eval)"
-        detail = "Fastest uncorrelated baseline (1x speed)."
+        headline = f"Light ({formatted})"
+        detail = "Fastest baseline model (1x speed)."
     elif solver_type == SOLVER_KIRKWOOD:
         est_sec = 8.0e-5 + c_eff * m_eff * (
             9.0e-5 + 1.2e-7 * max(1, m_eff - 1) * max(1, active_cells)
         )
         formatted = _format_eval_duration(est_sec)
-        headline = f"Kirkwood ({formatted}/eval)"
+        headline = f"Kirkwood ({formatted})"
         detail = (
-            f"Evaluates {num_components} overlapping group(s) "
-            f"(largest group of {max_comp_m}); ~5-30x slower than Light."
+            f"Covers {num_components} cluster(s) "
+            f"(largest cluster of {max_comp_m}); ~5-30x slower than Light."
         )
     else:  # SOLVER_EXACT
         if max_comp_m > MAX_EXACT_COMPONENT_M:
             feasible = False
             est_sec = c_eff * sum(mc * (1 << min(mc, 24)) for mc in comp_sizes) * 3.8e-6
-            formatted = f"Group too large ({max_comp_m} > {MAX_EXACT_COMPONENT_M})"
-            headline = f"Exact limit exceeded (group size {max_comp_m})"
+            formatted = f"Cluster too large ({max_comp_m} > {MAX_EXACT_COMPONENT_M})"
+            headline = f"Exact limit exceeded (cluster size {max_comp_m})"
             warning = (
-                f"An overlapping group has {max_comp_m} dispensers, exceeding the limit of "
+                f"A cluster has {max_comp_m} dispensers, exceeding the limit of "
                 f"{MAX_EXACT_COMPONENT_M}. Use Kirkwood or spread dispensers apart."
             )
             detail = (
-                f"Largest overlapping group has {max_comp_m} dispensers "
+                f"Largest cluster has {max_comp_m} dispensers "
                 f"(limit {MAX_EXACT_COMPONENT_M})."
             )
         else:
             work_units = sum(mc * (1 << mc) for mc in comp_sizes)
             est_sec = 5.0e-5 + c_eff * (m_eff * 5.0e-5 + work_units * 3.8e-6)
             formatted = _format_eval_duration(est_sec)
-            headline = f"Exact ({formatted}/eval)"
+            headline = f"Exact ({formatted})"
             detail = (
-                f"Exact across {num_components} overlapping group(s) "
-                f"(largest group of {max_comp_m} <= {MAX_EXACT_COMPONENT_M})."
+                f"Exact across {num_components} cluster(s) "
+                f"(largest cluster of {max_comp_m} <= {MAX_EXACT_COMPONENT_M})."
             )
             if est_sec >= 0.5:
                 warning = (
-                    f"Exact evaluation is moderately slow ({formatted}/eval) "
-                    f"for group size {max_comp_m}."
+                    f"Exact calculation is moderately slow ({formatted}) "
+                    f"for cluster size {max_comp_m}."
                 )
 
     return {
@@ -369,24 +366,24 @@ def estimate_optimiser_compute_info(
         raise ValueError(f"Unknown solver_type: {solver_type!r}")
 
     if optimiser_mode == OPTIMISER_SA:
-        rt = max(1, int(run_time))
-        est_sec = float(rt)
-        formatted = f"~{rt}s"
-        headline = f"Simulated Annealing ({formatted})"
         if nylium_type == WARPED:
-            detail = "Evaluates using native Warped mechanics (slower iterations)."
+            headline = "Foliage Model: Native Warped"
+            detail = "Uses native Warped calculations (it just takes a bit longer versus Crimson)."
         elif solver_type == SOLVER_LIGHT:
-            detail = "Evaluates using Crimson mechanics with Light model (fastest iterations)."
+            headline = "Foliage Model: Light (Fast)"
+            detail = "Fastest updates; slightly less accurate when dispensers overlap."
         elif solver_type == SOLVER_KIRKWOOD:
-            detail = "Evaluates using Crimson mechanics with Kirkwood model."
+            headline = "Foliage Model: Kirkwood"
+            detail = "Captures multi-dispenser overlap correlations accurately."
         else:
+            headline = f"Foliage Model: {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}"
             detail = (
-                f"Evaluates using Crimson mechanics with Exact model "
-                f"(falls back to Kirkwood above {MAX_EXACT_COMPONENT_M} overlapping dispensers)."
+                f"100% exact foliage math (falls back to Kirkwood if a cluster "
+                f"exceeds {MAX_EXACT_COMPONENT_M} dispensers)."
             )
         return {
-            "estimated_seconds": est_sec,
-            "formatted_time": formatted,
+            "estimated_seconds": None,
+            "formatted_time": "",
             "headline": headline,
             "detail": detail,
             "feasible": True,
@@ -395,37 +392,44 @@ def estimate_optimiser_compute_info(
 
     # OPTIMISER_BNB
     if num_disps <= 0:
+        if solver_type == SOLVER_LIGHT:
+            detail = (
+                "Branch-and-Bound finds the guaranteed best layout using Kirkwood math. "
+                "Note: Branch-and-Bound always uses Kirkwood math, not Light."
+            )
+        elif solver_type == SOLVER_EXACT:
+            detail = (
+                f"Branch-and-Bound finds the guaranteed best layout by searching with "
+                f"Kirkwood and checking top layouts with {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
+            )
+        else:
+            detail = "Branch-and-Bound finds the guaranteed best layout using the Kirkwood model."
+        if nylium_type == WARPED:
+            detail += (
+                " Optimises using Crimson calculations "
+                "(native Warped Branch-and-Bound is planned)."
+            )
         return {
             "estimated_seconds": 0.0,
             "formatted_time": "0.00 ms",
-            "headline": "Branch-and-Bound (place 1-4 dispensers)",
-            "detail": "Place 1-4 dispensers on the grid to estimate Branch-and-Bound runtime.",
+            "headline": "Place 1+ dispensers to see estimated optimisation time.",
+            "detail": detail,
             "feasible": True,
             "subset_count": 0,
-        }
-
-    if num_disps > 4:
-        return {
-            "estimated_seconds": None,
-            "formatted_time": "N/A",
-            "headline": "BnB limit: max 4 dispensers",
-            "detail": "Branch-and-Bound supports 1–4 dispensers; switch Optimiser to Simulated Annealing for 5+.",
-            "feasible": False,
-            "subset_count": None,
         }
 
     if blocked_blocks:
         return {
             "estimated_seconds": None,
             "formatted_time": "N/A",
-            "headline": "BnB unavailable with blocked blocks",
+            "headline": "Branch-and-Bound unavailable with blocked blocks",
             "detail": "Branch-and-Bound does not support blocked blocks; switch Optimiser to Simulated Annealing.",
             "feasible": False,
             "subset_count": None,
         }
 
     n_cells = max(0, int(length)) * max(0, int(width))
-    if num_disps > n_cells:
+    if length < 1 or width < 1 or num_disps > n_cells:
         return {
             "estimated_seconds": None,
             "formatted_time": "N/A",
@@ -435,18 +439,16 @@ def estimate_optimiser_compute_info(
             "subset_count": 0,
         }
 
-    nsym = 8 if length == width else 4
-    total_comb = math.comb(n_cells, num_disps)
-    lower_bound_canon = math.ceil(total_comb / nsym)
-    if n_cells <= 225 and lower_bound_canon <= MAX_BNB_SUBSETS:
-        subset_count = len(generate_canonical_subsets(length, width, num_disps))
-    else:
-        subset_count = lower_bound_canon
+    subset_count = count_canonical_subsets(length, width, num_disps)
 
     kw_eval = estimate_solver_compute_info(
         length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_KIRKWOOD
     )["estimated_seconds"]
-    prune_factor = {1: 1.0, 2: 0.65, 3: 1.1, 4: 2.4}.get(int(num_disps), 2.4)
+    base_prune = {1: 1.0, 2: 0.65, 3: 1.1, 4: 2.4}
+    prune_factor = base_prune.get(
+        int(num_disps),
+        min(64.0, 2.4 * (1.8 ** max(0, int(num_disps) - 4))),
+    )
     est_sec = subset_count * kw_eval * prune_factor
     if solver_type == SOLVER_EXACT:
         exact_info = estimate_solver_compute_info(
@@ -460,27 +462,36 @@ def estimate_optimiser_compute_info(
         return {
             "estimated_seconds": float(est_sec),
             "formatted_time": formatted,
-            "headline": f"BnB search too large ({subset_count:,} layouts)",
+            "headline": f"Search space too big (~{subset_count:,} combinations) for Branch-and-Bound",
             "detail": (
-                f"{subset_count:,} unique layouts exceeds the {MAX_BNB_SUBSETS:,} "
-                f"Branch-and-Bound cap; switch Optimiser to Simulated Annealing."
+                f"Search space too big (~{subset_count:,} combinations) for Branch-and-Bound; "
+                f"switch Optimiser to Simulated Annealing."
             ),
             "feasible": False,
             "subset_count": subset_count,
         }
 
     display_fmt = formatted if formatted.startswith(("~", "<")) else f"~{formatted}"
-    headline = f"Branch-and-Bound ({display_fmt})"
+    headline = f"Estimated optimisation time for current layout: {display_fmt}"
     if nylium_type == WARPED:
-        if solver_type == SOLVER_EXACT:
-            detail = "Searches using Crimson mechanics; Kirkwood search with Exact rescoring."
-        else:
-            detail = "Searches using Crimson mechanics; Kirkwood model."
+        detail = (
+            "Optimises using Crimson calculations "
+            "(native Warped Branch-and-Bound is planned)."
+        )
+        if solver_type == SOLVER_LIGHT:
+            detail += " Uses Kirkwood search (Light isn't used for Branch-and-Bound)."
+        elif solver_type == SOLVER_EXACT:
+            detail += f" Verifies top layouts with {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
     else:
-        if solver_type == SOLVER_EXACT:
-            detail = f"Evaluates {subset_count:,} unique layouts via Kirkwood search with Exact rescoring."
+        if solver_type == SOLVER_LIGHT:
+            detail = "Branch-and-Bound uses Kirkwood math instead of Light for accuracy."
+        elif solver_type == SOLVER_EXACT:
+            detail = (
+                f"Searches with Kirkwood, then checks top layouts with "
+                f"{SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
+            )
         else:
-            detail = f"Evaluates {subset_count:,} unique layouts using Kirkwood model."
+            detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
 
     return {
         "estimated_seconds": float(est_sec),
@@ -597,43 +608,74 @@ def generate_transformations(coords, s: Dimensions):
     # Remove duplicate permutations to lower computation time
     return remove_duplicates(perms)
 
-def _canonical_d4_layout_key(
-    placements, length: int, width: int
-) -> Tuple[Tuple[int, int, int], ...]:
-    """Return the canonical D4 (square) or D2 (rectangular) orbit key for a firing-ordered layout."""
-    pts = []
+def _normalize_placements(placements) -> List[Tuple[int, int, int]]:
+    """Normalize dispenser placements to ``[(row, col, cleared), ...]`` in firing order."""
+    pts: List[Tuple[int, int, int]] = []
     for pos in placements:
         if hasattr(pos, "row"):
             pts.append((int(pos.row), int(pos.col), int(pos.cleared)))
         else:
             pts.append((int(pos[0]), int(pos[1]), int(pos[2]) if len(pos) > 2 else int(UNCLEARED)))
+    return pts
+
+
+def _align_and_key_d4(
+    pts: List[Tuple[int, int, int]], length: int, width: int
+) -> Tuple[Tuple[Tuple[int, int, int], ...], list]:
+    """Return ``(canonical_ordered_key, aligned_placements)`` under D4/D2 symmetry.
+
+    ``canonical_ordered_key`` deduplicates D4/D2-equivalent firing-ordered layouts, while
+    ``aligned_placements`` applies the first symmetry transform that minimises the
+    unordered ``(row, col, cleared)`` geometry so differing firing orders share one orientation.
+    """
+    if not pts:
+        return (), []
 
     sym_count = 8 if length == width else 4
-    best_key: Optional[Tuple[Tuple[int, int, int], ...]] = None
+    l_max = length - 1
+    w_max = width - 1
+    best_ordered_key: Optional[Tuple[Tuple[int, int, int], ...]] = None
+    best_geom_key: Optional[Tuple[Tuple[int, int, int], ...]] = None
+    best_aligned: Optional[List[Tuple[int, int, int]]] = None
+
     for sym_id in range(sym_count):
-        transformed = []
-        for r, c, cs in pts:
-            if sym_id == 0:
-                nr, nc = r, c
-            elif sym_id == 1:
-                nr, nc = length - 1 - r, c
-            elif sym_id == 2:
-                nr, nc = r, width - 1 - c
-            elif sym_id == 3:
-                nr, nc = length - 1 - r, width - 1 - c
-            elif sym_id == 4:
-                nr, nc = c, r
-            elif sym_id == 5:
-                nr, nc = c, length - 1 - r
-            elif sym_id == 6:
-                nr, nc = width - 1 - c, r
-            else:
-                nr, nc = width - 1 - c, length - 1 - r
-            transformed.append((nr, nc, cs))
-        key = tuple(transformed)
-        if best_key is None or key < best_key:
-            best_key = key
-    return best_key if best_key is not None else ()
+        if sym_id == 0:
+            transformed = pts
+        elif sym_id == 1:
+            transformed = [(l_max - r, c, cs) for r, c, cs in pts]
+        elif sym_id == 2:
+            transformed = [(r, w_max - c, cs) for r, c, cs in pts]
+        elif sym_id == 3:
+            transformed = [(l_max - r, w_max - c, cs) for r, c, cs in pts]
+        elif sym_id == 4:
+            transformed = [(c, r, cs) for r, c, cs in pts]
+        elif sym_id == 5:
+            transformed = [(c, l_max - r, cs) for r, c, cs in pts]
+        elif sym_id == 6:
+            transformed = [(w_max - c, r, cs) for r, c, cs in pts]
+        else:
+            transformed = [(w_max - c, l_max - r, cs) for r, c, cs in pts]
+
+        ordered_key = tuple(transformed)
+        if best_ordered_key is None or ordered_key < best_ordered_key:
+            best_ordered_key = ordered_key
+
+        geom_key = tuple(sorted(transformed))
+        if best_geom_key is None or geom_key < best_geom_key:
+            best_geom_key = geom_key
+            best_aligned = transformed
+
+    aligned_list = [[r, c, cs] for r, c, cs in (best_aligned if best_aligned is not None else pts)]
+    return best_ordered_key if best_ordered_key is not None else (), aligned_list
+
+
+def _canonical_d4_layout_key(
+    placements, length: int, width: int
+) -> Tuple[Tuple[int, int, int], ...]:
+    """Return the canonical D4 (square) or D2 (rectangular) orbit key for a firing-ordered layout."""
+    pts = _normalize_placements(placements)
+    ordered_key, _ = _align_and_key_d4(pts, length, width)
+    return ordered_key
 
 
 def filter_unique_d4_layouts(
@@ -642,17 +684,19 @@ def filter_unique_d4_layouts(
 ) -> List[Tuple[float, float, list]]:
     """Remove D4 (square) or D2 (rectangular) symmetry duplicates from layout metrics.
 
-    Preserves cleared status and relative firing-order sequence when canonicalising so
-    genuinely distinct firing orders stay unique, returning entries in their original order.
+    Aligns layouts sharing the same physical block geometry (up to symmetry) to one canonical
+    board orientation so entries differing only in firing order orient identically, while
+    preserving cleared status and deduplicating symmetry-equivalent firing orders in O(N) time.
     """
     seen = set()
     unique: List[Tuple[float, float, list]] = []
-    for entry in metrics:
-        _, _, placements = entry
-        key = _canonical_d4_layout_key(placements, size.length, size.width)
+    length, width = size.length, size.width
+    for fungi, bm, placements in metrics:
+        pts = _normalize_placements(placements)
+        key, aligned = _align_and_key_d4(pts, length, width)
         if key not in seen:
             seen.add(key)
-            unique.append(entry)
+            unique.append((fungi, bm, aligned))
     return unique
 
 
@@ -709,6 +753,7 @@ def export_alt_placements(size: Dimensions, metrics, optimal_value, worst_value,
                           blocked_blocks) -> int:
     """Write the sorted list to a file"""
     num_alt_placements = len(metrics)
+    blocked_set = {(int(r), int(c)) for r, c in blocked_blocks}
     with open("Alternate Dispenser Placements.txt", "w") as f:
         f.write(f"Number of alternate placements: {num_alt_placements}\n")
         lost_f = optimal_value - worst_value
@@ -716,30 +761,26 @@ def export_alt_placements(size: Dimensions, metrics, optimal_value, worst_value,
         lost_f = round(lost_f, 5)
         f.write(f"Max efficiency loss without caring about order: {worst_loss}% ({lost_f} fungi/cycle)\n\n")
         for i, (total_des_fungi, bm_for_prod, placements) in enumerate(metrics, start=1):
-            coords = [[pos[0], pos[1]] for pos in placements]
-            coords_str = '['
-            for j, (row, col) in enumerate(coords):
-                if [row, col, CLEARED] in placements:
-                    coords_str += '{' + str(row) + ', ' + str(col) + '}'
-                else:
-                    coords_str += '[' + str(row) + ', ' + str(col) + ']'
-                
-                if j != len(coords) - 1:
-                    coords_str += ', '
-                else:
-                    coords_str += ']'
-                
+            pos_map = {}
+            coords_parts = []
+            for j, pos in enumerate(placements, start=1):
+                r, c = int(pos[0]), int(pos[1])
+                cs = int(pos[2]) if len(pos) > 2 else int(UNCLEARED)
+                pos_map.setdefault((r, c), (j, cs))
+                coords_parts.append(f"{{{r}, {c}}}" if cs == CLEARED else f"[{r}, {c}]")
+            coords_str = "[" + ", ".join(coords_parts) + "]"
+
             f.write(f"#{i}:\n")
             f.write(f"Desired Fungi: {round(total_des_fungi, 5)}\n"
                     f"Bone Meal Used: {round(bm_for_prod, 5)}\n")
             f.write(f"Coords: {coords_str}\n")
             for row in range(size.length):
                 for col in range(size.width):
-                    if [row, col, UNCLEARED] in placements:
-                        f.write(f"[{coords.index([row, col]) + 1}]")
-                    elif [row, col, CLEARED] in placements:
-                        f.write("{" + str(coords.index([row, col]) + 1) + "}")
-                    elif (row, col) in blocked_blocks:
+                    info = pos_map.get((row, col))
+                    if info is not None:
+                        order_idx, cs = info
+                        f.write(f"{{{order_idx}}}" if cs == CLEARED else f"[{order_idx}]")
+                    elif (row, col) in blocked_set:
                         f.write("[/]")
                     else:
                         f.write("[ ]")

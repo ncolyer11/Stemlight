@@ -25,12 +25,15 @@ from src.Assets.constants import (
 )
 from src.Assets.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src.Exact_BnB_Optimiser import (
+    MAX_BNB_SUBSETS,
     _KirkwoodGridEngine,
     _eval_g_vec,
     _meets_bm,
     _pe_step_bounds_vec,
     check_bnb_feasibility,
+    count_canonical_subsets,
     generate_canonical_subsets,
+    iter_canonical_subsets,
     optimise_bnb,
 )
 from src.Fast_Dispenser_Distribution import (
@@ -389,14 +392,20 @@ def _assert_no_jargon(info: dict) -> None:
         assert "m_comp" not in low
         assert "pairs +" not in low
         assert "component" not in low
+        assert "overlapping group" not in low
+        assert "mechanics" not in low
+        assert "/eval" not in low
+        assert "eval:" not in low
 
 
 def test_solver_display_names_clean():
     assert SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD] == "Kirkwood (Recommended)"
-    assert SOLVER_DISPLAY_NAMES[SOLVER_EXACT] == "Exact (Overlapping Groups)"
+    assert SOLVER_DISPLAY_NAMES[SOLVER_EXACT] == "Exact (2^N, Very Slow)"
+    assert SOLVER_DISPLAY_NAMES[SOLVER_LIGHT] == "Light (Uncorrelated Fast)"
     for label in SOLVER_DISPLAY_NAMES.values():
         assert "pairs +" not in label.lower()
         assert "component" not in label.lower()
+        assert "overlapping group" not in label.lower()
 
 
 def test_estimate_solver_compute_info_zero_dispensers():
@@ -410,7 +419,6 @@ def test_estimate_solver_compute_info_zero_dispensers():
         assert info["warning"] == ""
         _assert_no_jargon(info)
 
-    # Distinct comparisons vs Light for all 3 solvers
     details = {s: info["detail"] for s, info in infos.items()}
     assert len(set(details.values())) == 3
     assert "baseline" in details[SOLVER_LIGHT].lower()
@@ -455,7 +463,7 @@ def test_estimate_solver_compute_info_nonzero_and_guards():
     assert str(MAX_EXACT_COMPONENT_M) in info_bad["warning"]
     _assert_no_jargon(info_bad)
 
-    # Warped notes Warped evaluator + Crimson optimisation mechanics
+    # Warped notes native Warped calculations + Crimson optimisation calculations
     info_warped = estimate_solver_compute_info(
         5, 5, 0, 2, nylium_type=WARPED, solver_type=SOLVER_KIRKWOOD
     )
@@ -481,65 +489,96 @@ def test_estimate_optimiser_compute_info():
     }
 
     # BnB with 0 dispensers
-    bnb_zero = estimate_optimiser_compute_info(
-        5, 5, 0, 1, optimiser_mode=OPTIMISER_BNB
+    bnb_zero_lt = estimate_optimiser_compute_info(
+        5, 5, 0, 1, solver_type=SOLVER_LIGHT, optimiser_mode=OPTIMISER_BNB
     )
-    assert set(bnb_zero.keys()) == expected_keys
-    assert bnb_zero["feasible"] is True
-    assert "1-4" in bnb_zero["detail"] or "1–4" in bnb_zero["detail"]
+    assert set(bnb_zero_lt.keys()) == expected_keys
+    assert bnb_zero_lt["feasible"] is True
+    assert bnb_zero_lt["headline"] == "Place 1+ dispensers to see estimated optimisation time."
+    assert "always uses kirkwood math, not light" in bnb_zero_lt["detail"].lower()
+    _assert_no_jargon(bnb_zero_lt)
 
-    # BnB with > 4 dispensers -> infeasible with SA guidance
-    bnb_over = estimate_optimiser_compute_info(
-        5, 5, 5, 1, optimiser_mode=OPTIMISER_BNB
+    # BnB allows M > 4 when canonical subset count <= MAX_BNB_SUBSETS
+    bnb_m5 = estimate_optimiser_compute_info(
+        5, 5, 5, 1, nylium_type=CRIMSON, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB
     )
-    assert bnb_over["feasible"] is False
-    assert bnb_over["headline"] == "BnB limit: max 4 dispensers"
-    assert "simulated annealing" in bnb_over["detail"].lower()
-    assert bnb_over["subset_count"] is None
+    assert bnb_m5["feasible"] is True
+    assert bnb_m5["subset_count"] == count_canonical_subsets(5, 5, 5)
+    assert bnb_m5["headline"].startswith("Estimated optimisation time for current layout: ")
+    assert "~~" not in bnb_m5["headline"]
+    _assert_no_jargon(bnb_m5)
 
-    # BnB with 1-4 dispensers -> canonical subset count & Exact rescore overhead
+    # BnB with 1+ dispensers -> canonical subset count & Exact rescore overhead
     bnb_kw = estimate_optimiser_compute_info(
         4, 3, 3, 2, nylium_type=CRIMSON, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB
     )
     bnb_ex = estimate_optimiser_compute_info(
         4, 3, 3, 2, nylium_type=CRIMSON, solver_type=SOLVER_EXACT, optimiser_mode=OPTIMISER_BNB
     )
-    assert bnb_kw["feasible"] is True and bnb_ex["feasible"] is True
+    bnb_lt = estimate_optimiser_compute_info(
+        4, 3, 3, 2, nylium_type=CRIMSON, solver_type=SOLVER_LIGHT, optimiser_mode=OPTIMISER_BNB
+    )
+    assert bnb_kw["feasible"] is True and bnb_ex["feasible"] is True and bnb_lt["feasible"] is True
     assert bnb_kw["subset_count"] == len(generate_canonical_subsets(4, 3, 3))
     assert bnb_ex["subset_count"] == bnb_kw["subset_count"]
     assert bnb_ex["estimated_seconds"] > bnb_kw["estimated_seconds"] > 0.0
-    assert bnb_kw["headline"].startswith("Branch-and-Bound (")
+    assert bnb_kw["headline"].startswith("Estimated optimisation time for current layout: ")
     assert "~~" not in bnb_kw["headline"]
+    assert "instead of light" in bnb_lt["detail"].lower()
+    assert "exact (2^n, very slow)" in bnb_ex["detail"].lower()
+    _assert_no_jargon(bnb_kw)
+    _assert_no_jargon(bnb_ex)
+    _assert_no_jargon(bnb_lt)
 
-    # BnB on Warped notes Crimson mechanics & Exact rescoring
+    # BnB on Warped notes Crimson calculations & model notes
     bnb_warped_ex = estimate_optimiser_compute_info(
         4, 4, 2, 1, nylium_type=WARPED, solver_type=SOLVER_EXACT, optimiser_mode=OPTIMISER_BNB
     )
+    bnb_warped_lt = estimate_optimiser_compute_info(
+        4, 4, 2, 1, nylium_type=WARPED, solver_type=SOLVER_LIGHT, optimiser_mode=OPTIMISER_BNB
+    )
     assert "crimson" in bnb_warped_ex["detail"].lower()
-    assert "exact" in bnb_warped_ex["detail"].lower()
+    assert "exact (2^n, very slow)" in bnb_warped_ex["detail"].lower()
+    assert "light isn't used" in bnb_warped_lt["detail"].lower()
+    _assert_no_jargon(bnb_warped_ex)
+    _assert_no_jargon(bnb_warped_lt)
 
-    # BnB on huge grid exceeds MAX_BNB_SUBSETS without enumerating all combinations
+    # BnB on huge grid exceeds MAX_BNB_SUBSETS instantly via Burnside without enumerating
     bnb_huge = estimate_optimiser_compute_info(
-        20, 20, 4, 1, optimiser_mode=OPTIMISER_BNB
+        11, 11, 5, 1, optimiser_mode=OPTIMISER_BNB
     )
     assert bnb_huge["feasible"] is False
-    assert bnb_huge["subset_count"] > 25000
+    assert bnb_huge["subset_count"] > MAX_BNB_SUBSETS
+    assert "simulated annealing" in bnb_huge["detail"].lower()
+    assert "search space too big" in bnb_huge["detail"].lower()
+    _assert_no_jargon(bnb_huge)
 
-    # SA mode on Crimson & Warped
-    sa_crimson = estimate_optimiser_compute_info(
+    # SA mode hides estimated time and displays selected Foliage Model cleanly
+    sa_light = estimate_optimiser_compute_info(
+        6, 6, 5, 2, nylium_type=CRIMSON, solver_type=SOLVER_LIGHT, optimiser_mode=OPTIMISER_SA, run_time=9
+    )
+    sa_kirkwood = estimate_optimiser_compute_info(
         6, 6, 5, 2, nylium_type=CRIMSON, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_SA, run_time=9
     )
-    assert sa_crimson["feasible"] is True
-    assert sa_crimson["estimated_seconds"] == 9.0
-    assert sa_crimson["headline"] == "Simulated Annealing (~9s)"
-    assert sa_crimson["subset_count"] is None
-    assert "crimson" in sa_crimson["detail"].lower()
-
+    sa_exact = estimate_optimiser_compute_info(
+        6, 6, 5, 2, nylium_type=CRIMSON, solver_type=SOLVER_EXACT, optimiser_mode=OPTIMISER_SA, run_time=9
+    )
     sa_warped = estimate_optimiser_compute_info(
         6, 6, 5, 2, nylium_type=WARPED, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_SA, run_time=7
     )
-    assert sa_warped["feasible"] is True
-    assert sa_warped["estimated_seconds"] == 7.0
+    for sa_info in (sa_light, sa_kirkwood, sa_exact, sa_warped):
+        assert sa_info["feasible"] is True
+        assert sa_info["estimated_seconds"] is None
+        assert sa_info["formatted_time"] == ""
+        assert sa_info["subset_count"] is None
+        _assert_no_jargon(sa_info)
+
+    assert sa_light["headline"] == "Foliage Model: Light (Fast)"
+    assert "kirkwood" not in sa_light["headline"].lower()
+    assert "kirkwood" not in sa_light["detail"].lower()
+    assert sa_kirkwood["headline"] == "Foliage Model: Kirkwood"
+    assert sa_exact["headline"] == "Foliage Model: Exact (2^N, Very Slow)"
+    assert sa_warped["headline"] == "Foliage Model: Native Warped"
     assert "warped" in sa_warped["detail"].lower()
 
 
@@ -610,12 +649,16 @@ def test_bnb_cancellation_and_warped_evaluates_crimson():
 
 
 def test_bnb_feasibility_guards_and_infeasible_bm():
+    assert MAX_BNB_SUBSETS == 250000
     assert check_bnb_feasibility(_make_core(0, 4, 4))[0] is False
     assert check_bnb_feasibility(_make_core(2, 4, 4, blocked=[(0, 0)]))[0] is False
     assert check_bnb_feasibility(
         _make_core(1, 4, 4, disp_coords=[Dispenser(0, 0, 0, CLEARED)])
     )[0] is False
     assert check_bnb_feasibility(_make_core(8, 20, 20))[0] is False
+    assert check_bnb_feasibility(_make_core(5, 11, 11))[0] is False
+    assert check_bnb_feasibility(_make_core(5, 4, 4))[0] is True
+    assert check_bnb_feasibility(_make_core(5, 5, 5))[0] is True
 
     # Unreachable BM sustainability returns empty list
     infeasible_core = _make_core(2, 4, 3, wb_per_fungus=1)
@@ -623,6 +666,41 @@ def test_bnb_feasibility_guards_and_infeasible_bm():
     assert sol == []
     assert best_f == 0.0
     assert checked > 0
+
+
+def test_burnside_canonical_subset_count_and_streaming_parity():
+    for length, width in [(1, 1), (1, 4), (2, 2), (2, 3), (3, 3), (4, 3), (4, 4), (4, 5)]:
+        n = length * width
+        for m in range(0, min(n, 6) + 2):
+            expected = generate_canonical_subsets(length, width, m)
+            assert count_canonical_subsets(length, width, m) == len(expected)
+            assert list(iter_canonical_subsets(length, width, m)) == expected
+
+    # Large 11x11 M=5 count runs instantaneously without enumerating 198M combinations
+    t0 = time.perf_counter()
+    c_11_5 = count_canonical_subsets(11, 11, 5)
+    dt = time.perf_counter() - t0
+    assert c_11_5 > 24_000_000
+    assert dt < 0.1
+
+
+def test_bnb_runs_m5_without_artificial_cap():
+    # Exact match against brute force on 3x3 M=5
+    core_3x3 = _make_core(5, 3, 3, cycles=1, solver_type=SOLVER_KIRKWOOD)
+    expected_f, _ = _brute_force_canonical_kirkwood(3, 3, 5, 1)
+    sol_3, best_f_3, checked_3 = optimise_bnb(core_3x3)
+    assert len(sol_3) == 5
+    assert checked_3 == count_canonical_subsets(3, 3, 5)
+    assert best_f_3 == pytest.approx(expected_f, rel=1e-12, abs=1e-12)
+
+    # 4x4 M=5 runs cleanly and matches Kirkwood grid evaluator
+    core_4x4 = _make_core(5, 4, 4, cycles=1, solver_type=SOLVER_KIRKWOOD)
+    sol_4, best_f_4, checked_4 = optimise_bnb(core_4x4)
+    assert len(sol_4) == 5
+    assert checked_4 == count_canonical_subsets(4, 4, 5)
+    fg_4, _ = calc_crimson_grid(4, 4, sol_4, 1, [], solver_type=SOLVER_KIRKWOOD)
+    assert np.sum(fg_4) / 9.0 == pytest.approx(best_f_4, rel=1e-12, abs=1e-12)
+    assert best_f_4 > 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -942,17 +1020,42 @@ def test_filter_unique_d4_layouts_square_rectangular_and_firing_orders():
     assert len(metrics_sq) == 8 * len(unique_sq)
     assert len(unique_sq) >= 1
 
-    # Distinct firing orders on same asymmetric coordinates must remain distinct
+    # Distinct firing orders on same or rotated asymmetric coordinates align identically
     m_orders = [
         (1.0, 2.0, [[0, 1, UNCLEARED], [1, 2, UNCLEARED]]),
         (0.99, 2.0, [[1, 2, UNCLEARED], [0, 1, UNCLEARED]]),
         # D4 90-degree rotation of the first entry: (r, c) -> (c, 4 - r)
         (1.0, 2.0, [[1, 4, UNCLEARED], [2, 3, UNCLEARED]]),
+        # D4 90-degree rotation of the second entry -> distinct firing order, rotated board
+        (0.98, 2.0, [[2, 3, UNCLEARED], [1, 4, UNCLEARED]]),
     ]
     uniq_orders = filter_unique_d4_layouts(m_orders, Dimensions(5, 5))
     assert len(uniq_orders) == 2
     assert uniq_orders[0][2] == [[0, 1, UNCLEARED], [1, 2, UNCLEARED]]
     assert uniq_orders[1][2] == [[1, 2, UNCLEARED], [0, 1, UNCLEARED]]
+    assert sorted(map(tuple, uniq_orders[0][2])) == sorted(map(tuple, uniq_orders[1][2]))
+
+    # Rotated first entry aligns both firing orders to the same canonical board geometry
+    m_rot_first = [
+        (1.0, 2.0, [[1, 4, UNCLEARED], [2, 3, UNCLEARED]]),
+        (0.99, 2.0, [[1, 2, UNCLEARED], [0, 1, UNCLEARED]]),
+    ]
+    uniq_rot = filter_unique_d4_layouts(m_rot_first, Dimensions(5, 5))
+    assert len(uniq_rot) == 2
+    assert uniq_rot[0][2] == [[0, 1, UNCLEARED], [1, 2, UNCLEARED]]
+    assert uniq_rot[1][2] == [[1, 2, UNCLEARED], [0, 1, UNCLEARED]]
+
+    # Symmetric 4-corner geometry: D4-equivalent firing orders collapse while distinct ones share coords
+    m_sym_corners = [
+        (1.0, 2.0, [[0, 0, UNCLEARED], [0, 4, UNCLEARED], [4, 4, UNCLEARED], [4, 0, UNCLEARED]]),
+        # 90-deg rotation of clockwise order -> D4 duplicate
+        (1.0, 2.0, [[0, 4, UNCLEARED], [4, 4, UNCLEARED], [4, 0, UNCLEARED], [0, 0, UNCLEARED]]),
+        # Diagonal-first firing order -> genuinely distinct firing order on identical corners
+        (0.99, 2.0, [[4, 4, UNCLEARED], [0, 0, UNCLEARED], [0, 4, UNCLEARED], [4, 0, UNCLEARED]]),
+    ]
+    uniq_corners = filter_unique_d4_layouts(m_sym_corners, Dimensions(5, 5))
+    assert len(uniq_corners) == 2
+    assert sorted(map(tuple, uniq_corners[0][2])) == sorted(map(tuple, uniq_corners[1][2]))
 
     # Cleared status differences are NOT collapsed across symmetry
     m_cleared = [
@@ -973,6 +1076,19 @@ def test_filter_unique_d4_layouts_square_rectangular_and_firing_orders():
     ]
     uniq_rect = filter_unique_d4_layouts(m_rect, Dimensions(4, 6))
     assert len(uniq_rect) == 2
+
+    # Fast O(N) deduplication on 4,000+ layouts finishes in milliseconds
+    base_4 = [[0, 1, UNCLEARED], [1, 5, UNCLEARED], [4, 8, UNCLEARED], [7, 2, UNCLEARED]]
+    many_metrics = [
+        (1.0, 2.0, list(perm))
+        for _ in range(200)
+        for perm in itertools.permutations(base_4)
+    ]
+    t0 = time.perf_counter()
+    uniq_many = filter_unique_d4_layouts(many_metrics, Dimensions(9, 9))
+    dt = time.perf_counter() - t0
+    assert len(uniq_many) == 24
+    assert dt < 0.5
 
 
 def test_pause_resume_bnb_and_sa():

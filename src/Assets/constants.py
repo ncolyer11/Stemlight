@@ -20,7 +20,7 @@ DEFAULT_SOLVER = SOLVER_KIRKWOOD
 MAX_EXACT_COMPONENT_M = 14
 SOLVER_DISPLAY_NAMES = {
     SOLVER_KIRKWOOD: "Kirkwood (Recommended)",
-    SOLVER_EXACT: "Exact (Overlapping Groups)",
+    SOLVER_EXACT: "Exact (2^N, Very Slow)",
     SOLVER_LIGHT: "Light (Uncorrelated Fast)",
 }
 

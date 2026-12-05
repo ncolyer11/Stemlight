@@ -7,7 +7,7 @@ bounds) to arbitrary rectangular (L, W) unblocked uncleared platforms.
 
 import math
 import time
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
@@ -24,7 +24,7 @@ from src.Assets.constants import (
 from src.Assets.data_classes import Dispenser, PlayerlessCore
 from src.Fast_Dispenser_Distribution import calc_crimson_grid
 
-MAX_BNB_SUBSETS = 25000
+MAX_BNB_SUBSETS = 250000
 NULL_TIME = 0
 
 
@@ -48,32 +48,81 @@ def _build_symmetry_maps(length: int, width: int) -> List[List[int]]:
     return smap
 
 
-def generate_canonical_subsets(length: int, width: int, m: int) -> List[Tuple[int, ...]]:
-    """Generate all D4/D2 canonical M-element dispenser subsets on an L x W grid."""
+def _fixed_m_subsets(c1: int, c2: int, c4: int, target: int) -> int:
+    """Count subsets of size ``target`` invariant under a permutation with (c1, c2, c4) cycles."""
+    total = 0
+    for k4 in range(min(c4, target // 4) + 1):
+        w4 = math.comb(c4, k4)
+        rem4 = target - 4 * k4
+        for k2 in range(min(c2, rem4 // 2) + 1):
+            rem2 = rem4 - 2 * k2
+            if rem2 <= c1:
+                total += w4 * math.comb(c2, k2) * math.comb(c1, rem2)
+    return total
+
+
+def count_canonical_subsets(length: int, width: int, m: int) -> int:
+    """Exact count of D4 (square) or D2 (rectangular) canonical M-element subsets via Burnside's lemma."""
+    if length <= 0 or width <= 0 or m <= 0:
+        return 0
     n = length * width
-    if m <= 0 or m > n:
-        return []
+    if m > n:
+        return 0
+    target = min(m, n - m)
+    if target == 0:
+        return 1
+
+    # Cycle counts (c1, c2, c4) for each symmetry element in D2 (or D4 when square).
+    cycle_structs: List[Tuple[int, int, int]] = [
+        (n, 0, 0),  # identity
+        (c1_v := (width if length % 2 else 0), (n - c1_v) // 2, 0),  # vertical flip
+        (c1_h := (length if width % 2 else 0), (n - c1_h) // 2, 0),  # horizontal flip
+        (c1_r := (1 if (length % 2 and width % 2) else 0), (n - c1_r) // 2, 0),  # 180 rotation
+    ]
+    if length == width:
+        diag_pairs = length * (length - 1) // 2
+        c1_90 = length % 2
+        c4_90 = (n - c1_90) // 4
+        cycle_structs.extend([
+            (length, diag_pairs, 0),  # main-diagonal flip
+            (c1_90, 0, c4_90),        # 90 rotation
+            (c1_90, 0, c4_90),        # 270 rotation
+            (length, diag_pairs, 0),  # anti-diagonal flip
+        ])
+
+    total_fixed = sum(_fixed_m_subsets(c1, c2, c4, target) for c1, c2, c4 in cycle_structs)
+    return total_fixed // len(cycle_structs)
+
+
+def iter_canonical_subsets(length: int, width: int, m: int) -> Iterator[Tuple[int, ...]]:
+    """Lazily yield all D4/D2 canonical M-element dispenser subsets on an L x W grid."""
+    n = length * width
+    if length <= 0 or width <= 0 or m <= 0 or m > n:
+        return
     smap = _build_symmetry_maps(length, width)
     non_id_maps = smap[1:]
-    res: List[Tuple[int, ...]] = []
     comb = [0] * m
 
-    def gen(start: int, depth: int) -> None:
+    def gen(start: int, depth: int) -> Iterator[Tuple[int, ...]]:
         if depth == m:
             comb_t = tuple(comb)
             for sym in non_id_maps:
                 mapped = tuple(sorted(sym[idx] for idx in comb))
                 if mapped < comb_t:
                     return
-            res.append(comb_t)
+            yield comb_t
             return
         limit = n - (m - depth)
         for i in range(start, limit + 1):
             comb[depth] = i
-            gen(i + 1, depth + 1)
+            yield from gen(i + 1, depth + 1)
 
-    gen(0, 0)
-    return res
+    yield from gen(0, 0)
+
+
+def generate_canonical_subsets(length: int, width: int, m: int) -> List[Tuple[int, ...]]:
+    """Generate all D4/D2 canonical M-element dispenser subsets on an L x W grid."""
+    return list(iter_canonical_subsets(length, width, m))
 
 
 def check_bnb_feasibility(L: PlayerlessCore) -> Tuple[bool, str]:
@@ -100,24 +149,14 @@ def check_bnb_feasibility(L: PlayerlessCore) -> Tuple[bool, str]:
             "please use Simulated Annealing.",
         )
 
-    total_comb = math.comb(n_cells, L.num_disps)
-    nsym = 8 if L.size.length == L.size.width else 4
-    lower_bound_canon = math.ceil(total_comb / nsym)
-    if lower_bound_canon > MAX_BNB_SUBSETS:
+    canon_count = count_canonical_subsets(L.size.length, L.size.width, L.num_disps)
+    if canon_count > MAX_BNB_SUBSETS:
         return (
             False,
-            f"Search space too large (~{lower_bound_canon:,} canonical subsets exceeds "
+            f"Search space too large ({canon_count:,} canonical subsets exceeds "
             f"cap {MAX_BNB_SUBSETS:,}); please use Simulated Annealing.",
         )
-
-    canon_subsets = generate_canonical_subsets(L.size.length, L.size.width, L.num_disps)
-    if len(canon_subsets) > MAX_BNB_SUBSETS:
-        return (
-            False,
-            f"Search space too large ({len(canon_subsets):,} canonical subsets exceeds "
-            f"cap {MAX_BNB_SUBSETS:,}); please use Simulated Annealing.",
-        )
-    return True, f"Feasible ({len(canon_subsets):,} canonical subset(s))."
+    return True, f"Feasible ({canon_count:,} canonical subset(s))."
 
 
 class _BoxState:
@@ -184,10 +223,10 @@ def _opt_over_qxe_vec(
     qxe_l: np.ndarray,
     qxe_u: np.ndarray,
     qxd: np.ndarray,
-    qed: float,
+    qed: Any,
     qx: np.ndarray,
-    qte: float,
-    qtd: float,
+    qte: Any,
+    qtd: Any,
     is_max: bool,
 ) -> np.ndarray:
     """Extremise g over qxe in [qxe_l, qxe_u] across all 6 breakpoint candidates in one batch."""
@@ -219,7 +258,10 @@ def _opt_over_qxe_vec(
     valid[4] = rho_n1 & (cands[4] >= qxe_l) & (cands[4] <= qxe_u)
     valid[5] = rho_n1 & (cands[5] >= qxe_l) & (cands[5] <= qxe_u)
 
-    g_vals = _eval_g_vec(alpha[None, :], cands, qxd[None, :], qed, qx[None, :], qte, qtd)
+    qed_b = qed[None, :] if isinstance(qed, np.ndarray) else qed
+    qte_b = qte[None, :] if isinstance(qte, np.ndarray) else qte
+    qtd_b = qtd[None, :] if isinstance(qtd, np.ndarray) else qtd
+    g_vals = _eval_g_vec(alpha[None, :], cands, qxd[None, :], qed_b, qx[None, :], qte_b, qtd_b)
     if is_max:
         g_vals = np.where(valid, g_vals, -np.inf)
         return np.max(g_vals, axis=0)
@@ -233,14 +275,14 @@ def _pe_step_bounds_vec(
     qxe_u: np.ndarray,
     qxd_l: np.ndarray,
     qxd_u: np.ndarray,
-    qed_l: float,
-    qed_u: float,
+    qed_l: Any,
+    qed_u: Any,
     qx_l: np.ndarray,
     qx_u: np.ndarray,
-    qte_l: float,
-    qte_u: float,
-    qtd_l: float,
-    qtd_u: float,
+    qte_l: Any,
+    qte_u: Any,
+    qtd_l: Any,
+    qtd_u: Any,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Sound interval bounds for P[e][x] step across vector x."""
     hi_b = _opt_over_qxe_vec(alpha, qxe_l, qxe_u, qxd_l, qed_l, qx_u, qte_u, qtd_u, True)
@@ -248,7 +290,7 @@ def _pe_step_bounds_vec(
     denom_l = qx_l * (qte_l * qtd_l)
     denom_u = qx_u * (qte_u * qtd_u)
     straddle = (denom_l <= 1e-15) & (denom_u > 1e-15)
-    if np.any(straddle):
+    if straddle.any():
         lo_zero = np.maximum(
             0.0,
             np.maximum(
@@ -289,6 +331,18 @@ class _KirkwoodGridEngine:
         self.win_cells = [np.flatnonzero(in_win[d]) for d in range(self.n)]
         self.s_win = [self.s_cell[d, self.win_cells[d]] for d in range(self.n)]
         self.all_cells = np.arange(self.n, dtype=np.intp)
+        # Precomputed (td, te, x) tensors for fast vectorized Kirkwood and 1-Box steps
+        self.alpha_all = 1.0 - (1.0 - (p_cell[:, None, :] + p_cell[:, :, None])) ** 9
+        self.m9_pair_scalar = (1.0 - self.p_diag - p_cell) ** 9
+        self.m9_pair_vec = (1.0 - p_cell[:, None, :] - p_cell[:, :, None]) ** 9
+        self._other_cache: dict[int, List[np.ndarray]] = {}
+
+    def _other_indices(self, m: int) -> List[np.ndarray]:
+        cached = self._other_cache.get(m)
+        if cached is None:
+            cached = [np.array([e for e in range(m) if e != d], dtype=np.intp) for d in range(m)]
+            self._other_cache[m] = cached
+        return cached
 
     def fresh_box(self, m: int) -> _BoxState:
         ql = np.ones(self.n, dtype=np.float64)
@@ -301,11 +355,11 @@ class _KirkwoodGridEngine:
         p_mat = np.ones((m, self.n), dtype=np.float64)
         bm = 0.0
 
-        p_cell = self.p_cell
-        s_cell = self.s_cell
         m9_self = self.m9_self
-        p_td = self.p_diag
+        alpha_all = self.alpha_all
+        m9_pair_scalar = self.m9_pair_scalar
         ord_arr = np.asarray(order, dtype=np.intp)
+        other_list = self._other_indices(m)
 
         for _ in range(cycles):
             for d in range(m):
@@ -320,38 +374,28 @@ class _KirkwoodGridEngine:
                 p_mat[d] = m9_self[td] * p0[d]
                 p_mat[d, td] = q[td]
 
-                for e in range(m):
-                    if e == d:
-                        continue
-                    te = int(ord_arr[e])
-                    pte = float(p_cell[td, te])
-                    idx = self.all_cells if pte > 0.0 else win
-
-                    qx = q0[idx]
-                    qte = float(q0[te])
+                if m > 1:
+                    oi = other_list[d]
+                    te_arr = ord_arr[oi]
+                    qxe = p0[oi]
+                    qxd = p0[d][None, :]
+                    qed = p0[oi, td][:, None]
+                    qte = q0[te_arr][:, None]
                     qtd = float(q0[td])
-                    qxe = p0[e, idx]
-                    qxd = p0[d, idx]
-                    qed = float(p0[e, td])
+                    qx = q0[None, :]
 
                     denom = qx * (qte * qtd)
                     pos = denom > 1e-15
-                    raw = np.zeros_like(qxe)
-                    np.divide(qxe * qxd * qed, denom, out=raw, where=pos)
+                    raw = np.where(pos, (qxe * qxd * qed) / np.where(pos, denom, 1.0), 0.0)
                     lo = np.maximum(
                         0.0,
-                        np.maximum(
-                            qxe + qxd - qx,
-                            np.maximum(qxe + qed - qte, qxd + qed - qtd),
-                        ),
+                        np.maximum(qxe + qxd - qx, np.maximum(qxe + qed - qte, qxd + qed - qtd)),
                     )
                     hi = np.minimum(qxe, np.minimum(qxd, qed))
                     kap = np.clip(raw, lo, hi)
-                    alpha = 1.0 - (1.0 - (p_cell[td, idx] + pte)) ** 9
-                    p_mat[e, idx] = qxe - alpha * kap
-
-                    p_mat[e, td] = ((1.0 - p_td - pte) ** 9) * p0[e, td]
-                    p_mat[e, te] = q[te]
+                    p_mat[oi] = qxe - alpha_all[td, te_arr] * kap
+                    p_mat[oi, td] = m9_pair_scalar[td, te_arr] * p0[oi, td]
+                    p_mat[oi, te_arr] = q[te_arr]
 
         fungi = float(np.sum(1.0 - q)) / 9.0
         return fungi, bm
@@ -360,6 +404,7 @@ class _KirkwoodGridEngine:
         """Advance interval box state across one fixed dispenser firing."""
         td = s_order[d]
         win = self.win_cells[td]
+        other_list = self._other_indices(m)
         if st.is_exact:
             q0 = st.q_lb.copy()
             p0 = st.p_lb.copy()
@@ -367,39 +412,28 @@ class _KirkwoodGridEngine:
             st.p_lb[d] = self.m9_self[td] * p0[d]
             st.p_lb[d, td] = st.q_lb[td]
 
-            p_td = self.p_diag
-            p_cell = self.p_cell
-            for e in range(m):
-                if e == d:
-                    continue
-                te = s_order[e]
-                pte = float(p_cell[td, te])
-                idx = self.all_cells if pte > 0.0 else win
-
-                qx = q0[idx]
-                qte = float(q0[te])
+            if m > 1:
+                oi = other_list[d]
+                te_arr = np.asarray([s_order[e] for e in oi], dtype=np.intp)
+                qxe = p0[oi]
+                qxd = p0[d][None, :]
+                qed = p0[oi, td][:, None]
+                qte = q0[te_arr][:, None]
                 qtd = float(q0[td])
-                qxe = p0[e, idx]
-                qxd = p0[d, idx]
-                qed = float(p0[e, td])
+                qx = q0[None, :]
 
                 denom = qx * (qte * qtd)
                 pos = denom > 1e-15
-                raw = np.zeros_like(qxe)
-                np.divide(qxe * qxd * qed, denom, out=raw, where=pos)
+                raw = np.where(pos, (qxe * qxd * qed) / np.where(pos, denom, 1.0), 0.0)
                 lo = np.maximum(
                     0.0,
-                    np.maximum(
-                        qxe + qxd - qx,
-                        np.maximum(qxe + qed - qte, qxd + qed - qtd),
-                    ),
+                    np.maximum(qxe + qxd - qx, np.maximum(qxe + qed - qte, qxd + qed - qtd)),
                 )
                 hi = np.minimum(qxe, np.minimum(qxd, qed))
                 kap = np.clip(raw, lo, hi)
-                alpha = 1.0 - (1.0 - (p_cell[td, idx] + pte)) ** 9
-                st.p_lb[e, idx] = qxe - alpha * kap
-                st.p_lb[e, td] = ((1.0 - p_td - pte) ** 9) * p0[e, td]
-                st.p_lb[e, te] = st.q_lb[te]
+                st.p_lb[oi] = qxe - self.alpha_all[td, te_arr] * kap
+                st.p_lb[oi, td] = self.m9_pair_scalar[td, te_arr] * p0[oi, td]
+                st.p_lb[oi, te_arr] = st.q_lb[te_arr]
 
             st.q_ub = st.q_lb.copy()
             st.p_ub = st.p_lb.copy()
@@ -439,46 +473,56 @@ class _KirkwoodGridEngine:
         st.p_lb[d, td] = st.q_lb[td]
         st.p_ub[d, td] = st.q_ub[td]
 
-        p_td = self.p_diag
-        for e in range(m):
-            if e == d:
-                continue
-            te = s_order[e]
-            pte = float(self.p_cell[td, te])
-            idx = self.all_cells if pte > 0.0 else win
-            alpha = 1.0 - (1.0 - (self.p_cell[td, idx] + pte)) ** 9
+        if m > 1:
+            oi = other_list[d]
+            te_arr = np.asarray([s_order[e] for e in oi], dtype=np.intp)
+            n_cells = self.n
+            m1 = m - 1
+            alpha_b = self.alpha_all[td, te_arr].ravel()
+            qxe_l_b = old.p_lb[oi].ravel()
+            qxe_u_b = old.p_ub[oi].ravel()
+            qxd_l_b = np.broadcast_to(old.p_lb[d][None, :], (m1, n_cells)).ravel()
+            qxd_u_b = np.broadcast_to(old.p_ub[d][None, :], (m1, n_cells)).ravel()
+            qed_l_b = np.broadcast_to(old.p_lb[oi, td][:, None], (m1, n_cells)).ravel()
+            qed_u_b = np.broadcast_to(old.p_ub[oi, td][:, None], (m1, n_cells)).ravel()
+            qx_l_b = np.broadcast_to(old.q_lb[None, :], (m1, n_cells)).ravel()
+            qx_u_b = np.broadcast_to(old.q_ub[None, :], (m1, n_cells)).ravel()
+            qte_l_b = np.broadcast_to(old.q_lb[te_arr][:, None], (m1, n_cells)).ravel()
+            qte_u_b = np.broadcast_to(old.q_ub[te_arr][:, None], (m1, n_cells)).ravel()
 
-            lb, ub = _pe_step_bounds_vec(
-                alpha,
-                old.p_lb[e, idx],
-                old.p_ub[e, idx],
-                old.p_lb[d, idx],
-                old.p_ub[d, idx],
-                float(old.p_lb[e, td]),
-                float(old.p_ub[e, td]),
-                old.q_lb[idx],
-                old.q_ub[idx],
-                float(old.q_lb[te]),
-                float(old.q_ub[te]),
+            lb_flat, ub_flat = _pe_step_bounds_vec(
+                alpha_b,
+                qxe_l_b,
+                qxe_u_b,
+                qxd_l_b,
+                qxd_u_b,
+                qed_l_b,
+                qed_u_b,
+                qx_l_b,
+                qx_u_b,
+                qte_l_b,
+                qte_u_b,
                 float(old.q_lb[td]),
                 float(old.q_ub[td]),
             )
-            ub = np.minimum(ub, np.minimum(st.q_ub[idx], st.q_ub[te]))
-            lb = np.minimum(lb, ub)
-            st.p_lb[e, idx] = lb
-            st.p_ub[e, idx] = ub
-
-            m_td_te = (1.0 - p_td - pte) ** 9
-            st.p_lb[e, td] = m_td_te * float(old.p_lb[e, td])
-            st.p_ub[e, td] = min(
-                m_td_te * float(old.p_ub[e, td]),
-                float(st.q_ub[td]),
-                float(st.q_ub[te]),
+            ub = np.minimum(
+                ub_flat.reshape(m1, n_cells),
+                np.minimum(st.q_ub[None, :], st.q_ub[te_arr][:, None]),
             )
-            st.p_lb[e, td] = min(st.p_lb[e, td], st.p_ub[e, td])
+            lb = np.minimum(lb_flat.reshape(m1, n_cells), ub)
+            st.p_lb[oi] = lb
+            st.p_ub[oi] = ub
 
-            st.p_lb[e, te] = st.q_lb[te]
-            st.p_ub[e, te] = st.q_ub[te]
+            m_td_te = self.m9_pair_scalar[td, te_arr]
+            p_td_lb = m_td_te * old.p_lb[oi, td]
+            p_td_ub = np.minimum(
+                m_td_te * old.p_ub[oi, td],
+                np.minimum(float(st.q_ub[td]), st.q_ub[te_arr]),
+            )
+            st.p_lb[oi, td] = np.minimum(p_td_lb, p_td_ub)
+            st.p_ub[oi, td] = p_td_ub
+            st.p_lb[oi, te_arr] = st.q_lb[te_arr]
+            st.p_ub[oi, te_arr] = st.q_ub[te_arr]
 
     @staticmethod
     def join_box(dst: _BoxState, src: _BoxState) -> None:
@@ -502,19 +546,19 @@ class _KirkwoodGridEngine:
 
             st.is_exact = False
             b = st.copy()
-            p_end_all_lb = np.empty((m, self.n), dtype=np.float64)
-            for e in range(m):
-                te = s_order[e]
-                p = b.p_lb[e].copy()
-                for td in tail:
-                    p *= (1.0 - self.p_cell[td] - float(self.p_cell[td, te])) ** 9
-                p_end_all_lb[e] = p
-
             s_tail = self.s_cell[tail]
             prod_all = np.prod(1.0 - s_tail, axis=0)
             q_mul = b.q_lb.copy()
             q_sub = b.q_lb.copy()
-            qu = b.q_ub.copy()
+            last_cycle = (c == cycles - 1)
+            qu = None if last_cycle else b.q_ub.copy()
+            p_end_all_lb = None
+            if not last_cycle:
+                s_arr = np.asarray(s_order, dtype=np.intp)
+                tail_arr = s_arr[prefix_eff:m]
+                p_end_all_lb = b.p_lb.copy() * np.prod(
+                    self.m9_pair_vec[np.ix_(tail_arr, s_arr)], axis=0
+                )
 
             for d in range(prefix_eff, m):
                 sd = s_order[d]
@@ -522,11 +566,12 @@ class _KirkwoodGridEngine:
                 f0 = 1.0 - float(self.s_cell[sd, sd])
                 q_mul[sd] *= f0
                 q_sub[sd] *= f0
-                qu[sd] *= f0
+                if not last_cycle:
+                    qu[sd] *= f0
 
                 nz = s_d > 0.0
                 nz[sd] = False
-                if np.any(nz):
+                if nz.any():
                     s_nz = s_d[nz]
                     q_excl = b.q_lb[nz] * (prod_all[nz] / (1.0 - s_nz))
                     pos = q_excl > 1e-15
@@ -537,9 +582,12 @@ class _KirkwoodGridEngine:
                     )
                     q_mul[nz] *= 1.0 - s_nz * c_ub
                     q_sub[nz] -= s_nz * b.p_ub[d, nz]
-                    qu[nz] -= s_nz * p_end_all_lb[d, nz]
+                    if not last_cycle:
+                        qu[nz] -= s_nz * p_end_all_lb[d, nz]
 
             st.q_lb = np.maximum(q_mul, q_sub)
+            if last_cycle:
+                continue
             st.q_ub = np.maximum(st.q_lb, qu)
 
             for e in range(m):
@@ -664,7 +712,7 @@ class _KirkwoodGridEngine:
         r_len = m - h
         if r_len >= 2:
             f1 = self.run_1box_ub(pref_st, s_order, m, h, cycles)
-            if f1 < best_so_far - 1e-12 or r_len > 6:
+            if f1 < best_so_far - 1e-12 or r_len > 4 or h > 0:
                 return f1
 
         ub = self.run_subset_dp(pref_st, s_order, m, h, cycles)
@@ -730,6 +778,65 @@ def _wait_if_paused(pause_event: Any, cancel_event: Any) -> bool:
     return bool(cancel_event is not None and cancel_event.is_set())
 
 
+def _warm_start_subsets(
+    length: int, width: int, m: int, smap: List[List[int]]
+) -> List[Tuple[int, ...]]:
+    """Build up to 8 spread-out canonical placements for fast initial BnB pruning."""
+    n = length * width
+    if m <= 1 or n <= m:
+        return []
+    rows = [idx // width for idx in range(n)]
+    cols = [idx % width for idx in range(n)]
+    cov = [
+        (min(r + 2, length - 1) - max(r - 2, 0) + 1)
+        * (min(c + 2, width - 1) - max(c - 2, 0) + 1)
+        for r, c in zip(rows, cols)
+    ]
+
+    seed_coords = [
+        (length // 2, width // 2),
+        (min(2, length - 1), min(2, width - 1)),
+        (min(1, length - 1), min(1, width - 1)),
+        (0, 0),
+        (0, width // 2),
+        (length // 2, 0),
+        (0, width - 1),
+        (length - 1, 0),
+    ]
+    seen_seeds = set()
+    seeds: List[int] = []
+    for sr, sc in seed_coords:
+        idx = sr * width + sc
+        if idx not in seen_seeds:
+            seen_seeds.add(idx)
+            seeds.append(idx)
+
+    warm: List[Tuple[int, ...]] = []
+    seen_warm = set()
+    for s0 in seeds:
+        chosen = [s0]
+        chosen_set = {s0}
+        while len(chosen) < m:
+            best_idx = -1
+            best_score = (-1, -1)
+            for idx in range(n):
+                if idx in chosen_set:
+                    continue
+                r, c = rows[idx], cols[idx]
+                min_d = min(abs(r - rows[ch]) + abs(c - cols[ch]) for ch in chosen)
+                score = (min_d, cov[idx])
+                if score > best_score:
+                    best_score = score
+                    best_idx = idx
+            chosen.append(best_idx)
+            chosen_set.add(best_idx)
+        canon = min(tuple(sorted(sym[idx] for idx in chosen)) for sym in smap)
+        if canon not in seen_warm:
+            seen_warm.add(canon)
+            warm.append(canon)
+    return warm
+
+
 def optimise_bnb(
     L: PlayerlessCore,
     progress_callback: Optional[Callable[[int, int, float, int], None]] = None,
@@ -751,8 +858,7 @@ def optimise_bnb(
         raise ValueError(reason)
 
     length, width, m, cycles = L.size.length, L.size.width, L.num_disps, L.cycles
-    canon_subsets = generate_canonical_subsets(length, width, m)
-    total_subsets = len(canon_subsets)
+    total_subsets = count_canonical_subsets(length, width, m)
     engine = _KirkwoodGridEngine(length, width)
     smap = _build_symmetry_maps(length, width)
     use_exact_rescore = getattr(L, "solver_type", None) == SOLVER_EXACT and m <= MAX_EXACT_COMPONENT_M
@@ -763,35 +869,32 @@ def optimise_bnb(
     checked_subsets = 0
     candidate_orders: List[Tuple[float, Tuple[int, ...]]] = []
 
-    # Quick warm-start: evaluate a few well-spaced subsets (preferring spread-out placements)
-    # so pruning becomes tight immediately.
+    # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
     if total_subsets > 1:
-        def _spread_score(sub: Tuple[int, ...]) -> float:
-            pts = [(idx // width, idx % width) for idx in sub]
-            if len(pts) <= 1:
-                return 0.0
-            min_d = min(
-                abs(pts[i][0] - pts[j][0]) + abs(pts[i][1] - pts[j][1])
-                for i in range(len(pts))
-                for j in range(i + 1, len(pts))
-            )
-            return float(min_d)
-
-        warm_indices = sorted(
-            range(total_subsets),
-            key=lambda i: _spread_score(canon_subsets[i]),
-            reverse=True,
-        )[: min(8, total_subsets)]
-        for wi in warm_indices:
+        warm_list = _warm_start_subsets(length, width, m, smap)
+        for sub in warm_list:
             if _wait_if_paused(pause_event, cancel_event):
                 break
-            sub = canon_subsets[wi]
             f, raw_bm = engine.eval_kirkwood(sub, m, cycles)
             if _meets_bm(L, f, raw_bm) and f > best_fungi:
                 best_fungi = f
                 best_order = sub
                 if use_exact_rescore:
                     candidate_orders.append((f, sub))
+        if best_order is not None and m >= 3 and not _wait_if_paused(pause_event, cancel_event):
+            cur = list(best_order)
+            for i in range(m):
+                for j in range(i + 1, m):
+                    cur[i], cur[j] = cur[j], cur[i]
+                    cand = tuple(cur)
+                    f, raw_bm = engine.eval_kirkwood(cand, m, cycles)
+                    if _meets_bm(L, f, raw_bm) and f > best_fungi:
+                        best_fungi = f
+                        best_order = cand
+                        if use_exact_rescore:
+                            candidate_orders.append((f, cand))
+                    else:
+                        cur[i], cur[j] = cur[j], cur[i]
 
     prune_margin = 0.98 if use_exact_rescore else 1.0
     last_cb_time = time.perf_counter()
@@ -837,7 +940,7 @@ def optimise_bnb(
         cur_order = list(sub)
         first_choices = _stabilizer_first_choices(sub)
 
-        def dfs(h: int, st: _BoxState) -> None:
+        def dfs(h: int, st: _BoxState, pref_bm: float) -> None:
             nonlocal best_fungi, best_order
             if _wait_if_paused(pause_event, cancel_event):
                 return
@@ -845,7 +948,15 @@ def optimise_bnb(
             if h >= m - 1:
                 # Only one permutation remains; evaluate exact Kirkwood leaf directly
                 leaf_order = tuple(cur_order)
-                f, raw_bm = engine.eval_kirkwood(leaf_order, m, cycles)
+                if cycles == 1 and st.is_exact:
+                    td_last = cur_order[m - 1]
+                    raw_bm = pref_bm + float(st.q_lb[td_last])
+                    win_last = engine.win_cells[td_last]
+                    q_fin = st.q_lb.copy()
+                    q_fin[win_last] -= engine.s_win[td_last] * st.p_lb[m - 1, win_last]
+                    f = float(np.sum(1.0 - q_fin)) / 9.0
+                else:
+                    f, raw_bm = engine.eval_kirkwood(leaf_order, m, cycles)
                 if _meets_bm(L, f, raw_bm):
                     if use_exact_rescore and f >= best_fungi * prune_margin - 1e-12:
                         candidate_orders.append((f, leaf_order))
@@ -854,7 +965,7 @@ def optimise_bnb(
                         best_order = leaf_order
                 return
 
-            if h > 0:
+            if h > 0 and m - h > 2:
                 thr = best_fungi * prune_margin
                 ub = engine.kirkwood_ub_fast(
                     st, cur_order, m, h, cycles, thr, allow_split=(m - h <= 4)
@@ -863,7 +974,7 @@ def optimise_bnb(
                     return
 
             pos_candidates = first_choices if h == 0 else range(h, m)
-            # Build children and order by 1-Box / Subset-DP upper bound descending when branching
+            # Build children and order by 1-Box upper bound descending when branching
             if h < m - 2:
                 children = []
                 for idx in pos_candidates:
@@ -872,22 +983,23 @@ def optimise_bnb(
                     if idx != h:
                         nxt_st.p_lb[[h, idx]] = nxt_st.p_lb[[idx, h]]
                         nxt_st.p_ub[[h, idx]] = nxt_st.p_ub[[idx, h]]
+                    nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
                     thr = best_fungi * prune_margin
                     c_ub = engine.run_1box_ub(nxt_st, cur_order, m, h + 1, cycles)
                     if c_ub >= thr - 1e-12:
-                        children.append((c_ub, cur_order[h], nxt_st))
+                        children.append((c_ub, cur_order[h], nxt_st, nxt_bm))
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
 
                 children.sort(key=lambda item: item[0], reverse=True)
-                for c_ub, picked_cell, nxt_st in children:
+                for c_ub, picked_cell, nxt_st, nxt_bm in children:
                     if _wait_if_paused(pause_event, cancel_event):
                         return
                     if c_ub < best_fungi * prune_margin - 1e-12:
                         break
                     swap_i = cur_order.index(picked_cell, h)
                     cur_order[h], cur_order[swap_i] = cur_order[swap_i], cur_order[h]
-                    dfs(h + 1, nxt_st)
+                    dfs(h + 1, nxt_st, nxt_bm)
                     cur_order[h], cur_order[swap_i] = cur_order[swap_i], cur_order[h]
             else:
                 for idx in pos_candidates:
@@ -898,14 +1010,15 @@ def optimise_bnb(
                     if idx != h:
                         nxt_st.p_lb[[h, idx]] = nxt_st.p_lb[[idx, h]]
                         nxt_st.p_ub[[h, idx]] = nxt_st.p_ub[[idx, h]]
+                    nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
-                    dfs(h + 1, nxt_st)
+                    dfs(h + 1, nxt_st, nxt_bm)
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
 
-        dfs(0, fresh)
+        dfs(0, fresh, 0.0)
         return False
 
-    for sub in canon_subsets:
+    for sub in iter_canonical_subsets(length, width, m):
         if _wait_if_paused(pause_event, cancel_event):
             break
         if _search_subset(sub):
