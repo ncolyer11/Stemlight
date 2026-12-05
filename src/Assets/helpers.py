@@ -1,4 +1,6 @@
+import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -140,6 +142,79 @@ class ToolTip:
                 pass
             self.tip_window = None
 
+def _fallback_preferences_path() -> Path:
+    """Return the fallback per-user preferences file path in the home directory."""
+    return Path.home() / ".stemlight_prefs.json"
+
+
+def _preferences_path() -> Path:
+    """Return the cross-session JSON preferences file path for the current OS."""
+    try:
+        if os.name == "nt" or sys.platform.startswith("win"):
+            appdata = os.environ.get("APPDATA", "").strip()
+            if appdata:
+                return Path(appdata) / "Stemlight" / "preferences.json"
+            return Path.home() / "AppData" / "Roaming" / "Stemlight" / "preferences.json"
+
+        xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+        config_dir = Path(xdg_cfg) if xdg_cfg else (Path.home() / ".config")
+        primary = config_dir / "Stemlight" / "preferences.json"
+        fallback = _fallback_preferences_path()
+        if (config_dir.exists() and not config_dir.is_dir()) or (
+            fallback.exists() and not primary.exists()
+        ):
+            return fallback
+        return primary
+    except Exception:
+        return Path(".stemlight_prefs.json")
+
+
+def load_preferences() -> dict:
+    """Load persisted user preferences from JSON, returning {} on error."""
+    try:
+        path = _preferences_path()
+        if not path.is_file():
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return dict(data) if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def get_preference(key: str, default=None):
+    """Return a persisted preference value for *key*, or *default* if absent."""
+    return load_preferences().get(key, default)
+
+
+def save_preference(key: str, value) -> dict:
+    """Persist *key* = *value* to JSON safely and return the updated preferences dict."""
+    prefs = load_preferences()
+    prefs[key] = value
+    try:
+        payload = json.dumps(prefs, indent=2, sort_keys=True)
+    except Exception:
+        return prefs
+
+    candidates = []
+    try:
+        primary = _preferences_path()
+        candidates.append(primary)
+        fallback = _fallback_preferences_path()
+        if fallback not in candidates:
+            candidates.append(fallback)
+    except Exception:
+        pass
+
+    for path in candidates:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(payload, encoding="utf-8")
+            break
+        except Exception:
+            continue
+    return prefs
+
+
 FONT_SIZE_PRESETS = {"small": 0.86, "medium": 1.0, "large": 1.18}
 _font_size_preset = "medium"
 
@@ -188,6 +263,14 @@ def get_ui_scale(widget=None) -> float:
 class ClickMenuBar:
     """Compact dark top menu bar whose cascade menus open strictly on click."""
 
+    _POPUP_BG = "#242424"
+    _POPUP_BORDER = "#454544"
+    _POPUP_SEP = "#3A3A38"
+    _POPUP_HOVER_BG = "#008989"
+    _POPUP_FG = "#F0F0F0"
+    _POPUP_MUTED_FG = "#6E6E6C"
+    _POPUP_ACCEL_FG = "#B0B0AE"
+
     def __init__(self, parent, bg="#1c1c1c", fg="#F0F0F0", active_bg="#323231"):
         self.parent = parent
         self.bg = bg
@@ -196,6 +279,9 @@ class ClickMenuBar:
         self._cascades = []
         self._active_menu = None
         self._active_button = None
+        self._popup_stack = []
+        self._dismiss_bindings = []
+        self._custom_popups_enabled = None
 
         # Avoid calling real tkinter.Frame(MagicMock) when only caller tk is mocked.
         use_tk = not isinstance(tk.Frame, type) or isinstance(parent, tk.Misc)
@@ -207,6 +293,18 @@ class ClickMenuBar:
 
             self._tk = MagicMock()
             self.frame = self._tk.Frame(parent, bg=bg, bd=0, highlightthickness=0)
+
+        try:
+            self.frame.bind("<Destroy>", lambda _e: self._close_active_menu(), add="+")
+        except Exception:
+            pass
+
+    @property
+    def master(self):
+        return self.frame.master
+
+    def _root(self):
+        return self.frame._root()
 
     @property
     def _w(self):
@@ -231,11 +329,166 @@ class ClickMenuBar:
     def _nametowidget(self, name):
         return self.frame._nametowidget(name)
 
+    def __getattr__(self, name):
+        return getattr(self.frame, name)
+
+    @property
+    def _popup_windows(self):
+        return [entry["window"] for entry in self._popup_stack]
+
+    def _should_use_custom_popups(self) -> bool:
+        if self._custom_popups_enabled is not None:
+            return bool(self._custom_popups_enabled)
+        widget_cls = getattr(self._tk, "Widget", None)
+        return (
+            isinstance(widget_cls, type)
+            and self._tk is tk
+            and isinstance(self.frame, widget_cls)
+        )
+
+    @staticmethod
+    def _safe_menu_cget(menu, idx: int, option: str, default=""):
+        try:
+            return menu.entrycget(idx, option)
+        except Exception:
+            return default
+
+    @staticmethod
+    def _menu_var_matches(menu, var_name, expected) -> bool:
+        if not var_name:
+            return False
+        try:
+            current = menu.getvar(var_name)
+        except Exception:
+            return False
+        if current == expected:
+            return True
+        if isinstance(current, bool):
+            exp_str = str(expected).strip().lower()
+            if exp_str in ("1", "true", "yes", "on"):
+                return current is True
+            if exp_str in ("0", "false", "no", "off"):
+                return current is False
+            return ("1" if current else "0") == str(expected)
+        if isinstance(expected, bool):
+            cur_str = str(current).strip().lower()
+            if cur_str in ("1", "true", "yes", "on"):
+                return expected is True
+            if cur_str in ("0", "false", "no", "off"):
+                return expected is False
+            return str(current) == ("1" if expected else "0")
+        return str(current) == str(expected)
+
+    def _widget_in_subtree(self, widget, root_widget) -> bool:
+        if widget is None or root_widget is None:
+            return False
+        if widget is root_widget:
+            return True
+
+        misc_cls = getattr(tk, "Misc", None)
+        if isinstance(misc_cls, type) and isinstance(widget, misc_cls) and isinstance(root_widget, misc_cls):
+            try:
+                if widget.winfo_toplevel() is not root_widget.winfo_toplevel():
+                    return False
+            except Exception:
+                pass
+            cur = widget
+            for _ in range(64):
+                if cur is None:
+                    break
+                if cur is root_widget:
+                    return True
+                cur = getattr(cur, "master", None)
+            return False
+
+        cur = widget
+        seen = set()
+        for _ in range(16):
+            if cur is None or id(cur) in seen:
+                break
+            seen.add(id(cur))
+            if cur is root_widget:
+                return True
+            parent = getattr(cur, "_test_parent", None)
+            if parent is None:
+                master = getattr(cur, "master", None)
+                if master is not None and type(master).__name__ != "MagicMock":
+                    parent = master
+            cur = parent
+        return False
+
+    def _is_event_inside_menu_ui(self, event) -> bool:
+        widget = getattr(event, "widget", None)
+        if widget is None:
+            return False
+        if self._widget_in_subtree(widget, self.frame):
+            return True
+        for entry in self._popup_stack:
+            if self._widget_in_subtree(widget, entry.get("window")):
+                return True
+        return False
+
+    def _on_toplevel_click(self, event=None):
+        if not self._popup_stack and self._active_menu is None:
+            return
+        if self._is_event_inside_menu_ui(event):
+            return
+        self._close_active_menu()
+
+    def _on_escape_key(self, _event=None):
+        if self._popup_stack or self._active_menu is not None:
+            self._close_active_menu()
+
+    def _bind_dismiss_handlers(self):
+        if self._dismiss_bindings:
+            return
+        try:
+            top = self.frame.winfo_toplevel()
+        except Exception:
+            top = None
+        if top is None:
+            return
+        for seq, handler in (("<Button-1>", self._on_toplevel_click), ("<Escape>", self._on_escape_key)):
+            try:
+                funcid = top.bind(seq, handler, add="+")
+                self._dismiss_bindings.append((top, seq, funcid))
+            except Exception:
+                pass
+
+    def _unbind_dismiss_handlers(self):
+        for target, seq, funcid in self._dismiss_bindings:
+            try:
+                if target.winfo_exists():
+                    target.unbind(seq, funcid)
+            except Exception:
+                pass
+        self._dismiss_bindings.clear()
+
+    def _close_popups_from(self, min_level: int = 0):
+        kept = []
+        to_close = []
+        for entry in self._popup_stack:
+            if entry.get("level", 0) >= min_level:
+                to_close.append(entry)
+            else:
+                kept.append(entry)
+        self._popup_stack = kept
+        for entry in reversed(to_close):
+            win = entry.get("window")
+            if win is not None:
+                try:
+                    if win.winfo_exists():
+                        win.destroy()
+                except Exception:
+                    pass
+
     def _close_active_menu(self):
         active = self._active_menu
         active_btn = self._active_button
         self._active_menu = None
         self._active_button = None
+        self._unbind_dismiss_handlers()
+        self._close_popups_from(0)
         if active is not None:
             try:
                 active.unpost()
@@ -249,14 +502,312 @@ class ClickMenuBar:
                 pass
 
     def _on_menu_unmap(self, menu):
-        if self._active_menu is menu:
+        if self._active_menu is menu and not self._popup_stack:
             self._close_active_menu()
+
+    def _open_submenu_for_row(self, row_widget, parent_popup, sub_menu, sub_level: int):
+        if sub_menu is None:
+            return
+        for entry in self._popup_stack:
+            if entry.get("level") == sub_level and entry.get("menu") is sub_menu:
+                return
+        try:
+            px = int(parent_popup.winfo_rootx())
+            pw = int(parent_popup.winfo_width())
+            if pw <= 1:
+                pw = int(parent_popup.winfo_reqwidth())
+            ry = int(row_widget.winfo_rooty())
+            sx = px + max(1, pw) - 2
+            sy = ry - 2
+        except Exception:
+            sx, sy = 0, 0
+        self._render_popup_menu(
+            sub_menu,
+            sx,
+            sy,
+            level=sub_level,
+            parent_popup=parent_popup,
+        )
+
+    def _render_popup_menu(self, menu, x: int, y: int, level: int = 0, parent_popup=None):
+        """Render *menu* entries inside a dark borderless Toplevel positioned at (*x*, *y*)."""
+        self._close_popups_from(level)
+        if menu is None:
+            return None
+        try:
+            end_idx = menu.index("end")
+        except Exception:
+            return None
+        if end_idx is None:
+            return None
+
+        popup = self._tk.Toplevel(self.frame)
+        try:
+            popup.withdraw()
+        except Exception:
+            pass
+        try:
+            popup.overrideredirect(True)
+        except Exception:
+            pass
+        try:
+            popup.configure(
+                bg=self._POPUP_BG,
+                highlightbackground=self._POPUP_BORDER,
+                highlightthickness=1,
+            )
+        except Exception:
+            pass
+        try:
+            popup.attributes("-topmost", True)
+        except Exception:
+            pass
+        try:
+            popup.bind("<Escape>", lambda _e: self._close_active_menu(), add="+")
+        except Exception:
+            pass
+
+        x_fill = getattr(self._tk, "X", "x")
+        both_fill = getattr(self._tk, "BOTH", "both")
+        left_side = getattr(self._tk, "LEFT", "left")
+        right_side = getattr(self._tk, "RIGHT", "right")
+
+        container = self._tk.Frame(popup, bg=self._POPUP_BG, bd=0, highlightthickness=0)
+        container.pack(fill=both_fill, expand=True, pady=3)
+
+        item_font = scaled_font("Segoe UI", 10)
+        small_font = scaled_font("Segoe UI", 9)
+
+        for idx in range(int(end_idx) + 1):
+            try:
+                item_type = str(menu.type(idx) or "command")
+            except Exception:
+                continue
+            if item_type == "tearoff":
+                continue
+            if item_type == "separator":
+                sep = self._tk.Frame(
+                    container,
+                    bg=self._POPUP_SEP,
+                    height=1,
+                    bd=0,
+                    highlightthickness=0,
+                )
+                sep.pack(fill=x_fill, padx=6, pady=4)
+                continue
+
+            label = str(self._safe_menu_cget(menu, idx, "label", "") or "")
+            state = str(self._safe_menu_cget(menu, idx, "state", "normal") or "normal").lower()
+            is_disabled = state == "disabled"
+            accel = str(self._safe_menu_cget(menu, idx, "accelerator", "") or "")
+
+            indicator = ""
+            if item_type == "radiobutton":
+                var_name = self._safe_menu_cget(menu, idx, "variable", "")
+                val = self._safe_menu_cget(menu, idx, "value", label)
+                if self._menu_var_matches(menu, var_name, val):
+                    indicator = "\u25cf"
+            elif item_type == "checkbutton":
+                var_name = self._safe_menu_cget(menu, idx, "variable", "")
+                on_val = self._safe_menu_cget(menu, idx, "onvalue", "1")
+                if self._menu_var_matches(menu, var_name, on_val):
+                    indicator = "\u2713"
+
+            submenu = None
+            right_text = accel
+            if item_type == "cascade":
+                right_text = "\u25b8"
+                sub_ref = self._safe_menu_cget(menu, idx, "menu", "")
+                if sub_ref:
+                    if hasattr(sub_ref, "index") and hasattr(sub_ref, "type"):
+                        submenu = sub_ref
+                    else:
+                        try:
+                            submenu = menu._nametowidget(sub_ref)
+                        except Exception:
+                            submenu = None
+
+            base_fg = self._POPUP_MUTED_FG if is_disabled else self._POPUP_FG
+            base_right_fg = self._POPUP_MUTED_FG if is_disabled else (
+                self._POPUP_FG if item_type == "cascade" else self._POPUP_ACCEL_FG
+            )
+
+            row = self._tk.Frame(
+                container,
+                bg=self._POPUP_BG,
+                bd=0,
+                highlightthickness=0,
+                cursor="" if is_disabled else "hand2",
+            )
+            row.pack(fill=x_fill)
+
+            ind_lbl = self._tk.Label(
+                row,
+                text=indicator,
+                width=2,
+                anchor="center",
+                bg=self._POPUP_BG,
+                fg=base_fg,
+                font=small_font,
+                bd=0,
+                highlightthickness=0,
+            )
+            ind_lbl.pack(side=left_side, padx=(6, 2), pady=4)
+
+            text_lbl = self._tk.Label(
+                row,
+                text=label,
+                anchor="w",
+                bg=self._POPUP_BG,
+                fg=base_fg,
+                font=item_font,
+                bd=0,
+                highlightthickness=0,
+            )
+            text_lbl.pack(side=left_side, fill=x_fill, expand=True, padx=(0, 14), pady=4)
+
+            row_widgets = [row, ind_lbl, text_lbl]
+            right_lbl = None
+            if right_text:
+                right_lbl = self._tk.Label(
+                    row,
+                    text=right_text,
+                    anchor="e",
+                    bg=self._POPUP_BG,
+                    fg=base_right_fg,
+                    font=item_font if item_type == "cascade" else small_font,
+                    bd=0,
+                    highlightthickness=0,
+                )
+                right_lbl.pack(side=right_side, padx=(8, 10), pady=4)
+                row_widgets.append(right_lbl)
+
+            if is_disabled:
+                def _on_disabled_enter(_event=None, cur_lvl=level):
+                    self._close_popups_from(cur_lvl + 1)
+
+                for w in row_widgets:
+                    w.bind("<Enter>", _on_disabled_enter, add="+")
+                    w.bind("<Button-1>", lambda _e: "break", add="+")
+                continue
+
+            def _apply_hover(
+                hovered: bool,
+                r=row,
+                il=ind_lbl,
+                tl=text_lbl,
+                rl=right_lbl,
+                orig_fg=base_fg,
+                orig_rfg=base_right_fg,
+            ):
+                bg_col = self._POPUP_HOVER_BG if hovered else self._POPUP_BG
+                fg_col = "#FFFFFF" if hovered else orig_fg
+                rfg_col = "#F0F0F0" if hovered else orig_rfg
+                for widget in (r, il, tl):
+                    try:
+                        widget.configure(bg=bg_col)
+                    except Exception:
+                        pass
+                for lbl in (il, tl):
+                    try:
+                        lbl.configure(fg=fg_col)
+                    except Exception:
+                        pass
+                if rl is not None:
+                    try:
+                        rl.configure(bg=bg_col, fg=rfg_col)
+                    except Exception:
+                        pass
+
+            def _on_row_enter(
+                _event=None,
+                r=row,
+                p=popup,
+                sm=submenu,
+                it=item_type,
+                cur_lvl=level,
+                hover_fn=_apply_hover,
+            ):
+                hover_fn(True)
+                if it == "cascade" and sm is not None:
+                    self._open_submenu_for_row(r, p, sm, cur_lvl + 1)
+                else:
+                    self._close_popups_from(cur_lvl + 1)
+
+            def _on_row_leave(_event=None, hover_fn=_apply_hover):
+                hover_fn(False)
+
+            def _on_row_click(
+                _event=None,
+                r=row,
+                p=popup,
+                sm=submenu,
+                it=item_type,
+                cur_lvl=level,
+                m=menu,
+                i=idx,
+            ):
+                if it == "cascade" and sm is not None:
+                    self._open_submenu_for_row(r, p, sm, cur_lvl + 1)
+                    return "break"
+                self._close_active_menu()
+                try:
+                    m.invoke(i)
+                except Exception:
+                    pass
+                return "break"
+
+            for w in row_widgets:
+                w.bind("<Enter>", _on_row_enter, add="+")
+                w.bind("<Leave>", _on_row_leave, add="+")
+                w.bind("<Button-1>", _on_row_click, add="+")
+
+        try:
+            popup.update_idletasks()
+        except Exception:
+            pass
+
+        try:
+            req_w = int(popup.winfo_reqwidth())
+            req_h = int(popup.winfo_reqheight())
+        except Exception:
+            req_w, req_h = 180, 120
+        pop_w = max(160, req_w)
+        pop_h = max(1, req_h)
+
+        try:
+            sw = int(popup.winfo_screenwidth())
+            sh = int(popup.winfo_screenheight())
+        except Exception:
+            sw, sh = 1920, 1080
+
+        pos_x = int(x)
+        pos_y = int(y)
+        if parent_popup is not None and pos_x + pop_w > sw - 4:
+            try:
+                pos_x = int(parent_popup.winfo_rootx()) - pop_w + 2
+            except Exception:
+                pass
+
+        pos_x = max(4, min(pos_x, max(4, sw - pop_w - 4)))
+        pos_y = max(4, min(pos_y, max(4, sh - pop_h - 4)))
+        try:
+            popup.geometry(f"{pop_w}x{pop_h}+{pos_x}+{pos_y}")
+            popup.deiconify()
+            popup.lift()
+        except Exception:
+            pass
+
+        self._popup_stack.append({"window": popup, "menu": menu, "level": level})
+        if level == 0:
+            self._bind_dismiss_handlers()
+        return popup
 
     def _on_cascade_click(self, index: int):
         if index < 0 or index >= len(self._cascades):
             return
         entry = self._cascades[index]
-        if entry.get("state") == tk.DISABLED:
+        if str(entry.get("state", "normal")).lower() == "disabled":
             return
         menu = entry.get("menu")
         if menu is None:
@@ -284,6 +835,13 @@ class ClickMenuBar:
             btn.configure(bg=self.active_bg)
         except Exception:
             pass
+
+        if self._should_use_custom_popups():
+            rendered = self._render_popup_menu(menu, x, y, level=0)
+            if rendered is None:
+                self._close_active_menu()
+            return
+
         try:
             menu.tk_popup(x, y)
         except tk.TclError:

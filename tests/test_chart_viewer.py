@@ -950,3 +950,276 @@ def test_chart_display_saved_state_and_click_menu_bar(monkeypatch):
         "selected_path": "crimson_fungus_distribution_5x5_dispenser.png",
     }
     view3["cleanup"]()
+
+
+def test_preferences_load_get_save_and_error_resilience(monkeypatch, tmp_path):
+    # POSIX path resolution and fallback when ~/.config is not a directory
+    monkeypatch.setattr(helpers.os, "name", "posix")
+    monkeypatch.setattr(helpers.sys, "platform", "linux")
+    monkeypatch.setattr(helpers.Path, "home", lambda: tmp_path)
+
+    posix_path = helpers._preferences_path()
+    assert posix_path == tmp_path / ".config" / "Stemlight" / "preferences.json"
+
+    # Empty / absent preferences file returns defaults safely
+    assert helpers.load_preferences() == {}
+    assert helpers.get_preference("font_size", "medium") == "medium"
+
+    # Save and reload preferences across calls
+    updated = helpers.save_preference("font_size", "large")
+    assert updated == {"font_size": "large"}
+    assert posix_path.is_file()
+    assert helpers.get_preference("font_size") == "large"
+
+    updated = helpers.save_preference("decimal_places", 4)
+    assert updated == {"font_size": "large", "decimal_places": 4}
+    assert helpers.load_preferences() == {"font_size": "large", "decimal_places": 4}
+
+    # Corrupted JSON never crashes load/get/save
+    posix_path.write_text("{corrupted json", encoding="utf-8")
+    assert helpers.load_preferences() == {}
+    assert helpers.get_preference("font_size", "medium") == "medium"
+    recovered = helpers.save_preference("font_size", "small")
+    assert recovered == {"font_size": "small"}
+    assert helpers.load_preferences() == {"font_size": "small"}
+
+    # Non-dict JSON payload is ignored cleanly
+    posix_path.write_text("[1, 2, 3]", encoding="utf-8")
+    assert helpers.load_preferences() == {}
+
+    # Fallback to ~/.stemlight_prefs.json when ~/.config is a file
+    posix_path.unlink()
+    posix_path.parent.rmdir()
+    (tmp_path / ".config").rmdir()
+    (tmp_path / ".config").write_text("blocker", encoding="utf-8")
+    assert helpers._preferences_path() == tmp_path / ".stemlight_prefs.json"
+    helpers.save_preference("theme", "dark")
+    assert (tmp_path / ".stemlight_prefs.json").is_file()
+    assert helpers.get_preference("theme") == "dark"
+
+    # Windows %APPDATA% path resolution
+    appdata_dir = tmp_path / "AppData" / "Roaming"
+    monkeypatch.setattr(helpers.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(appdata_dir))
+    assert helpers._preferences_path() == appdata_dir / "Stemlight" / "preferences.json"
+
+    # Read-only / unwritable filesystem never crashes save_preference
+    ro_path = tmp_path / "readonly" / "prefs.json"
+    monkeypatch.setattr(helpers, "_preferences_path", lambda: ro_path)
+    monkeypatch.setattr(
+        helpers.Path,
+        "write_text",
+        lambda *_a, **_kw: (_ for _ in ()).throw(PermissionError("read-only")),
+    )
+    res = helpers.save_preference("safe_key", 123)
+    assert res == {"safe_key": 123}
+
+
+def test_click_menu_bar_dark_popup_introspection_submenus_and_dismiss(monkeypatch):
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(helpers, "tk", fake_tk)
+
+    class _FakeMenu:
+        def __init__(self, vars_map=None, submenus=None):
+            self.entries = []
+            self.vars_map = vars_map if vars_map is not None else {}
+            self.submenus = submenus if submenus is not None else {}
+            self.invoked = []
+            self.unpost_calls = 0
+
+        def add_entry(self, item_type, **opts):
+            self.entries.append((item_type, opts))
+
+        def index(self, what):
+            if what == "end":
+                return len(self.entries) - 1 if self.entries else None
+            return int(what)
+
+        def type(self, idx):
+            return self.entries[idx][0]
+
+        def entrycget(self, idx, opt):
+            return self.entries[idx][1].get(opt, "")
+
+        def getvar(self, var_name):
+            return self.vars_map[var_name]
+
+        def _nametowidget(self, name):
+            return self.submenus[name]
+
+        def invoke(self, idx):
+            self.invoked.append(idx)
+
+        def bind(self, *_a, **_kw):
+            return "menu_bind"
+
+        def unpost(self):
+            self.unpost_calls += 1
+
+        def winfo_exists(self):
+            return True
+
+        def destroy(self):
+            pass
+
+    created_toplevels = []
+    orig_tl = fake_tk.Toplevel.side_effect
+    fake_tk.Toplevel.side_effect = lambda *a, **kw: (
+        created_toplevels.append(orig_tl(*a, **kw)) or created_toplevels[-1]
+    )
+
+    created_frames = []
+    orig_frame = fake_tk.Frame.side_effect
+    fake_tk.Frame.side_effect = lambda *a, **kw: (
+        created_frames.append(orig_frame(*a, **kw)) or created_frames[-1]
+    )
+
+    created_labels = []
+    orig_lbl = fake_tk.Label.side_effect
+    fake_tk.Label.side_effect = lambda *a, **kw: (
+        created_labels.append(orig_lbl(*a, **kw)) or created_labels[-1]
+    )
+
+    created_buttons = []
+    orig_btn = fake_tk.Button.side_effect
+    fake_tk.Button.side_effect = lambda *a, **kw: (
+        created_buttons.append(orig_btn(*a, **kw)) or created_buttons[-1]
+    )
+
+    root = fake_tk.Tk()
+    outside_widget = fake_tk.Frame(root)
+    bar = helpers.ClickMenuBar(root)
+    bar._custom_popups_enabled = True
+    bar.frame.winfo_toplevel.return_value = root
+
+    shared_vars = {"model_var": "b", "auto_var": True}
+    sub_menu = _FakeMenu(vars_map=shared_vars)
+    sub_menu.add_entry("radiobutton", label="Alpha", variable="model_var", value="a")
+    sub_menu.add_entry("radiobutton", label="Beta", variable="model_var", value="b")
+
+    m_file = _FakeMenu(vars_map=shared_vars)
+    m_file.add_entry("command", label="Open", accelerator="Ctrl+O", state="normal")
+    m_file.add_entry("separator")
+    m_file.add_entry("command", label="Locked", state="disabled")
+
+    m_cfg = _FakeMenu(vars_map=shared_vars, submenus={".sub_model": sub_menu})
+    m_cfg.add_entry("cascade", label="Model", menu=".sub_model")
+    m_cfg.add_entry("checkbutton", label="Auto Save", variable="auto_var", onvalue="1")
+
+    m_help = _FakeMenu()
+    m_help.add_entry("command", label="About")
+
+    bar.add_cascade(label="File", menu=m_file)
+    bar.add_cascade(label="Config", menu=m_cfg)
+    bar.add_cascade(label="Help", menu=m_help)
+
+    btn_file, btn_cfg, btn_help = created_buttons
+    btn_file.winfo_rootx.return_value = 40
+    btn_file.winfo_rooty.return_value = 20
+    btn_file.winfo_height.return_value = 24
+    btn_cfg.winfo_rootx.return_value = 95
+    btn_cfg.winfo_rooty.return_value = 20
+    btn_cfg.winfo_height.return_value = 24
+
+    # 1. Click File -> renders dark borderless popup positioned at (40, 44)
+    btn_file._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 1
+    file_pop = bar._popup_windows[0]
+    file_pop.overrideredirect.assert_called_with(True)
+    file_pop.configure.assert_called_with(
+        bg="#242424", highlightbackground="#454544", highlightthickness=1
+    )
+    geom_arg = file_pop.geometry.call_args.args[0]
+    assert geom_arg.endswith("+40+44")
+
+    # Verify separator frame, accelerator label, and disabled muted fg
+    assert any(
+        f._test_kwargs.get("bg") == "#3A3A38" and f._test_kwargs.get("height") == 1
+        for f in created_frames
+    )
+    assert any(l._test_kwargs.get("text") == "Ctrl+O" for l in created_labels)
+    locked_lbl = next(l for l in created_labels if l._test_kwargs.get("text") == "Locked")
+    assert locked_lbl._test_kwargs.get("fg") == "#6E6E6C"
+
+    # Clicking disabled item does not dismiss popup or invoke entry
+    for fn in locked_lbl._test_bindings["<Button-1>"]:
+        fn(SimpleNamespace())
+    assert len(bar._popup_windows) == 1
+    assert m_file.invoked == []
+
+    # 2. Hovering Config / Help while File is open never opens them
+    for btn in (btn_cfg, btn_help):
+        for fn in btn._test_bindings.get("<Enter>", []):
+            fn(SimpleNamespace())
+    assert bar._active_menu is m_file
+    assert len(bar._popup_windows) == 1
+
+    # 3. Clicking Config while File is open switches directly in ONE click
+    btn_cfg._test_kwargs["command"]()
+    assert bar._active_menu is m_cfg
+    assert len(bar._popup_windows) == 1
+    file_pop.destroy.assert_called()
+
+    # Inspect Config popup: cascade arrow ▸ and selected checkbutton ✓
+    cfg_pop = bar._popup_windows[0]
+    assert any(l._test_kwargs.get("text") == "\u25b8" for l in created_labels)
+    assert any(l._test_kwargs.get("text") == "\u2713" for l in created_labels)
+
+    # Hovering/clicking cascade item opens submenu Toplevel with ● / "" indicators
+    model_lbl = next(l for l in created_labels if l._test_kwargs.get("text") == "Model")
+    for fn in model_lbl._test_bindings["<Enter>"]:
+        fn(SimpleNamespace())
+    assert len(bar._popup_windows) == 2
+    sub_pop = bar._popup_windows[1]
+    assert any(l._test_kwargs.get("text") == "\u25cf" for l in created_labels)
+
+    # Clicking Beta in submenu closes all popups FIRST, then invokes menu.invoke(1)
+    beta_lbl = next(l for l in created_labels if l._test_kwargs.get("text") == "Beta")
+    for fn in beta_lbl._test_bindings["<Button-1>"]:
+        fn(SimpleNamespace())
+    assert len(bar._popup_windows) == 0
+    assert bar._active_menu is None
+    cfg_pop.destroy.assert_called()
+    sub_pop.destroy.assert_called()
+    assert sub_menu.invoked == [1]
+
+    # 4. Clicking File then File again toggles it closed cleanly
+    btn_file._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 1
+    btn_file._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 0
+    assert bar._active_menu is None
+
+    # 5. Outside-click on root dismisses popups, while click inside bar or popup does not
+    btn_file._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 1
+    click_handlers = root._test_bindings.get("<Button-1>", [])
+    assert click_handlers
+    # Click on bar button should NOT prematurely dismiss
+    click_handlers[-1](SimpleNamespace(widget=btn_file))
+    assert len(bar._popup_windows) == 1
+    # Click outside menu bar & popup Toplevels closes popups
+    click_handlers[-1](SimpleNamespace(widget=outside_widget))
+    assert len(bar._popup_windows) == 0
+    assert bar._active_menu is None
+
+    # 6. Escape closes open popups and pack_forget/destroy clean up bindings
+    btn_help._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 1
+    esc_handlers = root._test_bindings.get("<Escape>", [])
+    assert esc_handlers
+    esc_handlers[-1](SimpleNamespace())
+    assert len(bar._popup_windows) == 0
+
+    btn_help._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 1
+    bar.pack_forget()
+    assert len(bar._popup_windows) == 0
+    assert bar._dismiss_bindings == []
+    root.unbind.assert_called()
+
+    btn_help._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 1
+    bar.destroy()
+    assert len(bar._popup_windows) == 0
+    assert bar._dismiss_bindings == []
