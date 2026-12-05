@@ -115,26 +115,27 @@ def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatc
     app = view["app"]
 
     try:
-        # 1. Default Crimson + Kirkwood + BnB with 0 dispensers gives speed comparison vs Light
+        # 1. Default Crimson + Kirkwood + BnB with 0 dispensers gives clear BnB guidance
         assert app.L.nylium_type == CRIMSON
         assert app.L.solver_type == SOLVER_KIRKWOOD
-        assert "light" in app.solver_est_detail_var.get().lower() or "baseline" in app.solver_est_detail_var.get().lower()
+        assert "kirkwood" in app.solver_est_detail_var.get().lower()
         assert "ignores run time" in app.run_time_note_var.get().lower()
 
         # 2. Switching solvers updates compute estimate & L.solver_type
         app.select_solver(SOLVER_EXACT)
         assert app.L.solver_type == SOLVER_EXACT
         assert app.solver_label_var.get() == SOLVER_DISPLAY_NAMES[SOLVER_EXACT]
-        assert "exponential" in app.solver_est_detail_var.get().lower() or "light" in app.solver_est_detail_var.get().lower()
+        assert "2^n" in app.solver_est_detail_var.get().lower() or "exact" in app.solver_est_detail_var.get().lower()
 
         app.select_solver(SOLVER_LIGHT)
         assert app.L.solver_type == SOLVER_LIGHT
-        assert "baseline" in app.solver_est_headline_var.get().lower() or "baseline" in app.solver_est_detail_var.get().lower()
+        assert "kirkwood" in app.solver_est_detail_var.get().lower()
 
         # 3. Switching optimiser mode enables SA Run Time note vs BnB note
         app.select_optimiser_mode(OPTIMISER_SA)
         assert app.L.optimiser_mode == OPTIMISER_SA
         assert app.optimiser_label_var.get() == OPTIMISER_DISPLAY_NAMES[OPTIMISER_SA]
+        assert "light" in app.solver_est_headline_var.get().lower()
         assert "timed cooling" in app.run_time_note_var.get().lower()
 
         app.select_optimiser_mode(OPTIMISER_BNB)
@@ -650,12 +651,13 @@ def test_terminology_headers_legend_and_solver_display_names(monkeypatch):
     app = view["app"]
     try:
         assert SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD] == "Kirkwood (Recommended)"
-        assert SOLVER_DISPLAY_NAMES[SOLVER_EXACT] == "Exact (Overlapping Groups)"
+        assert SOLVER_DISPLAY_NAMES[SOLVER_EXACT] == "Exact (2^N, Very Slow)"
         assert SOLVER_DISPLAY_NAMES[SOLVER_LIGHT] == "Light (Uncorrelated Fast)"
 
         assert card_titles == ["Parameters & Model", "Outputs", "Block Stats"]
         assert app.legend_lbl.cget("text") == (
-            "Left-click: Dispenser   •   Right-click: Inspect Block   •   Middle (or Ctrl+click): Cleared / Blocked"
+            "Left-click: Dispenser   •   Right-click: Inspect Block\n"
+            "Middle (or Ctrl+click): Cleared / Blocked"
         )
 
         # Config menu uses Foliage Model & Decimal Places
@@ -680,6 +682,7 @@ def test_warped_notice_persistent_hide_and_updated_copy(monkeypatch):
     try:
         body_text = app.warped_notice_body_lbl.cget("text")
         assert "Simulated Annealing runs native Warped evaluation" in body_text
+        assert "(it just takes a bit longer versus Crimson)" in body_text
         assert "Branch-and-Bound evaluates with Crimson calculations" in body_text
         assert "Crimson produces more fungi for a vast majority of multi-dispenser/multi-cycle layouts" in body_text
         assert "Native Warped optimisation for Kirkwood is planned." in body_text
@@ -847,10 +850,10 @@ def test_bnb_compute_estimate_and_evals_readout_no_jargon(monkeypatch):
         detail = app.solver_est_detail_var.get()
         combined = (headline + " " + detail).lower()
 
-        assert "branch-and-bound" in headline.lower()
-        assert "eval:" in headline.lower()
+        assert "estimated optimisation time for current layout:" in headline.lower()
+        assert "eval:" not in headline.lower()
         assert "last calc: 1 eval" in app.evals_status_var.get().lower()
-        for jargon in ("active cell", "component", "m_comp="):
+        for jargon in ("active cell", "component", "cluster", "m_comp="):
             assert jargon not in combined
     finally:
         view["cleanup"]()
@@ -921,21 +924,21 @@ def test_dispenser_corner_badge_click_opens_menu_and_swaps_order(monkeypatch):
         app.L.num_disps = 3
         app.rebuild_grid()
 
-        # Bottom-right corner click opens 1..M popup menu
+        # Bottom-right corner click opens custom borderless 1..M popover
         btn = app.grid_buttons[0][0]
         btn.winfo_width.return_value = 54
         btn.winfo_height.return_value = 54
         ev = SimpleNamespace(x=45, y=45, x_root=200, y_root=200, state=0)
         app._on_tile_left_release(ev, 0, 0, btn)
-        assert app._order_popup_menu is not None
-        assert app._order_popup_menu.add_command.call_count == 3
-        app._order_popup_menu.tk_popup.assert_called_once_with(200, 200)
+        assert app._order_popup_win is not None
+        app._order_popup_win.overrideredirect.assert_called_with(True)
+        assert list(app._order_popup_buttons.keys()) == [1, 2, 3]
 
-        # Picking target order 3 swaps timestamps between (0, 0) and (2, 2)
-        app.swap_dispenser_order(0, 0, 3)
+        # Clicking button 3 runs swap_dispenser_order FIRST and closes the popover
+        app._order_popup_buttons[3].cget("command")()
         ordered = [(d.row, d.col) for d in sorted(app.L.disp_coords, key=lambda d: d.timestamp)]
         assert ordered == [(2, 2), (1, 1), (0, 0)]
-        assert app._order_popup_menu is None
+        assert app._order_popup_win is None
     finally:
         view["cleanup"]()
 
@@ -967,8 +970,8 @@ def test_unique_layouts_gallery_modal_and_third_popup_button(monkeypatch):
 
         gallery = captured["extra_button_command"]()
         assert gallery is not None
-        # Should have cached tile photos for all 2 unique layouts (2 * 25 cells)
-        assert len(gallery._keep_images) == 50
+        # Each card uses ONE composite Pillow board image rather than rows * cols label widgets
+        assert len(gallery._keep_images) == 2
     finally:
         view["cleanup"]()
 
@@ -999,5 +1002,352 @@ def test_help_dialogs_use_wide_show_help_dialog_with_fallback(monkeypatch):
         monkeypatch.setattr(pct_ui.messagebox, "showinfo", lambda t, m, **kw: mb_calls.append((t, m)))
         app.show_info_message()
         assert len(mb_calls) == 1
+    finally:
+        view["cleanup"]()
+
+
+def test_max_side_len_11_and_taller_default_window(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    assert pct_ui.MAX_SIDE_LEN == 11
+
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert view["size"] == (1080, 835)
+        assert view["minsize"] == (880, 580)
+        app.length_var.set("20")
+        app.width_var.set("15")
+        app._on_dimension_edit()
+        assert app.L.size.length == 11
+        assert app.L.size.width == 11
+    finally:
+        view["cleanup"]()
+
+    # Smaller screen still clamps height inside 0.90 * sh
+    small_root = _make_widget_factory()()
+    small_root.winfo_fpixels.return_value = 96.0
+    small_root.winfo_x.return_value = 0
+    small_root.winfo_y.return_value = 0
+    small_child = _make_widget_factory()()
+    small_child.winfo_fpixels.return_value = 96.0
+    small_child.winfo_screenwidth.return_value = 1366
+    small_child.winfo_screenheight.return_value = 768
+    monkeypatch.setattr(pct_ui.tk, "Toplevel", lambda *a, **kw: small_child)
+    small_view = pct_ui.start(small_root)
+    try:
+        small_view["app"].host_window.geometry.assert_called_with(f"1080x{int(768 * 0.90)}")
+    finally:
+        small_view["cleanup"]()
+
+
+def test_grid_zoom_controls_and_ctrl_mousewheel(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert app._grid_zoom == pytest.approx(1.0)
+        assert app.grid_zoom_var.get() == "100%"
+        assert app._compute_tile_size(5, 5) == 54
+
+        app.zoom_in_btn.cget("command")()
+        assert app._grid_zoom == pytest.approx(1.1)
+        assert app.grid_zoom_var.get() == "110%"
+        assert app._compute_tile_size(5, 5) == 59
+
+        # Ctrl+MouseWheel zoom in & out (Windows delta and X11 Button-4/5)
+        app._on_grid_ctrl_wheel(SimpleNamespace(delta=120))
+        assert app._grid_zoom == pytest.approx(1.2)
+        app._on_grid_ctrl_wheel(SimpleNamespace(num=5, delta=0))
+        assert app._grid_zoom == pytest.approx(1.1)
+
+        # Clamped to 0.5..2.0
+        app.set_grid_zoom(0.1)
+        assert app._grid_zoom == pytest.approx(0.5)
+        assert app.grid_zoom_var.get() == "50%"
+        assert app._compute_tile_size(5, 5) == 27
+
+        app.set_grid_zoom(5.0)
+        assert app._grid_zoom == pytest.approx(2.0)
+        assert app.grid_zoom_var.get() == "200%"
+        assert app._compute_tile_size(5, 5) == 108
+
+        # Clicking percentage resets to 100%
+        app.zoom_reset_btn.cget("command")()
+        assert app._grid_zoom == pytest.approx(1.0)
+        assert app.grid_zoom_var.get() == "100%"
+    finally:
+        view["cleanup"]()
+
+
+def test_fixed_middle_divider_and_debounced_bc_slider(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.workspace.grid_columnconfigure.assert_any_call(0, weight=1, minsize=460)
+        app.workspace.grid_columnconfigure.assert_any_call(1, weight=0, minsize=395)
+        assert app.right_outer.cget("width") == 395
+        app.right_outer.grid_propagate.assert_called_with(False)
+        assert app.progress_label.cget("wraplength") == 440
+
+        recalc_calls = []
+        monkeypatch.setattr(app, "recalculate_all", lambda: recalc_calls.append(1))
+        host.after.reset_mock()
+
+        app._on_bc_slider_change("85")
+        assert app.L.blast_chamber_effic == pytest.approx(0.85)
+        assert app.bc_effic_label_var.get() == "85%"
+        assert recalc_calls == []
+        assert any(call.args[0] == 60 for call in host.after.call_args_list)
+
+        # ButtonRelease-1 flushes the debounced recalc immediately
+        app._flush_bc_recalculate()
+        assert len(recalc_calls) == 1
+        assert app._bc_recalc_job is None
+    finally:
+        view["cleanup"]()
+
+
+def test_max_rt_slider_60_disabled_contrast_and_sa_estimate_updates_live(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert pct_ui.MAX_RT_SLIDER == 60
+        assert app.run_time_slider.cget("to") == 60
+
+        # Disabled BnB contrast for s / min / hr
+        for ubtn in app.rt_unit_buttons.values():
+            assert ubtn.cget("state") == pct_ui.tk.DISABLED
+            assert ubtn.cget("bg") == "#222220"
+            assert ubtn.cget("fg") == "#585856"
+            assert ubtn.cget("disabledforeground") == "#585856"
+
+        # SA supports 1..60 for s, min, hr and hides optimisation time estimate
+        app.select_optimiser_mode(OPTIMISER_SA)
+        app.set_rt(45)
+        assert app.run_time_label_var.get() == "45 s"
+        app.set_rt(45 * 60)
+        assert app.run_time_label_var.get() == "45 min"
+        app.set_rt(45 * 3600)
+        assert app.run_time_label_var.get() == "45 hr"
+
+        # Switching Light / Kirkwood / Exact updates estimate box IMMEDIATELY before idle recalc
+        recalc_calls = []
+        monkeypatch.setattr(app, "_schedule_idle_recalculate", lambda: recalc_calls.append("idle"))
+        app.select_solver(SOLVER_LIGHT, defer_recalc=True)
+        assert "light" in app.solver_est_headline_var.get().lower()
+        assert "~" not in app.solver_est_headline_var.get()
+        assert recalc_calls == ["idle"]
+
+        app.select_solver(SOLVER_EXACT, defer_recalc=True)
+        assert "exact" in app.solver_est_headline_var.get().lower()
+        assert "~" not in app.solver_est_headline_var.get()
+
+        app.update_nylium_type(WARPED)
+        assert "(it just takes a bit longer versus Crimson)" in app.solver_est_detail_var.get()
+    finally:
+        view["cleanup"]()
+
+
+def test_order_popup_multicolumn_layout_and_no_unmap_race(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.disp_coords = [
+            Dispenser(r, c, float(i + 1), pct_ui.UNCLEARED)
+            for i, (r, c) in enumerate(
+                [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)]
+            )
+        ]
+        app.L.num_disps = 9
+        app.rebuild_grid()
+
+        btn = app.grid_buttons[0][0]
+        btn.winfo_width.return_value = 54
+        btn.winfo_height.return_value = 54
+        ev = SimpleNamespace(x=45, y=45, x_root=300, y_root=300, state=0)
+        app._on_tile_left_release(ev, 0, 0, btn)
+
+        popup = app._order_popup_win
+        assert popup is not None
+        bound_seqs = [call.args[0] for call in popup.bind.call_args_list]
+        assert "<Unmap>" not in bound_seqs
+        assert "<FocusOut>" not in bound_seqs
+        assert list(app._order_popup_buttons.keys()) == list(range(1, 10))
+
+        # 9 dispensers split symmetrically into 3x3 columns rather than 9 tall rows
+        grid_coords = [
+            (b.grid.call_args.kwargs["row"], b.grid.call_args.kwargs["column"])
+            for b in app._order_popup_buttons.values()
+        ]
+        assert max(r for r, _ in grid_coords) == 2
+        assert max(c for _, c in grid_coords) == 2
+
+        app._order_popup_buttons[5].cget("command")()
+        ordered = [(d.row, d.col) for d in sorted(app.L.disp_coords, key=lambda d: d.timestamp)]
+        assert ordered[4] == (0, 0)
+        assert ordered[0] == (1, 1)
+        assert app._order_popup_win is None
+    finally:
+        view["cleanup"]()
+
+
+def test_state_persistence_get_state_and_saved_state_roundtrip(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view1 = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app1 = view1["app"]
+    try:
+        app1.L.size = Dimensions(7, 9)
+        app1.L.cycles = 4
+        app1.rebuild_grid()
+        app1.add_dispenser(1, 2, cleared=True)
+        app1.add_dispenser(3, 4, cleared=False)
+        app1.set_cleared_or_blocked(0, 0)
+        app1.L.wb_per_fungus = 88.5
+        app1.set_bce(0.85)
+        app1.select_optimiser_mode(OPTIMISER_SA)
+        app1.set_rt(120)
+        app1.select_solver(SOLVER_LIGHT)
+        app1.set_decimal_places(4)
+        app1.update_nylium_type(WARPED)
+        app1._hide_warped_notice()
+        app1.set_grid_zoom(1.4)
+
+        saved = view1["get_state"]()
+    finally:
+        view1["cleanup"]()
+
+    container2 = _make_widget_factory()()
+    host2 = _make_widget_factory()()
+    host2.winfo_fpixels.return_value = 96.0
+    host2.winfo_screenwidth.return_value = 1920
+    host2.winfo_screenheight.return_value = 1080
+    view2 = pct_ui.mount(container2, host_window=host2, embedded=True, on_back=lambda: None, saved_state=saved)
+    app2 = view2["app"]
+    try:
+        assert (app2.L.size.length, app2.L.size.width) == (7, 9)
+        assert app2.L.cycles == 4
+        assert app2.L.nylium_type == WARPED
+        assert app2.L.num_disps == 2
+        assert [(d.row, d.col, d.cleared) for d in app2.L.disp_coords] == [(1, 2, CLEARED), (3, 4, pct_ui.UNCLEARED)]
+        assert app2.L.blocked_blocks == [(0, 0)]
+        assert app2.L.wb_per_fungus == pytest.approx(88.5)
+        assert app2.L.blast_chamber_effic == pytest.approx(0.85)
+        assert app2.L.run_time == 120
+        assert app2.L.solver_type == SOLVER_LIGHT
+        assert app2.L.optimiser_mode == OPTIMISER_SA
+        assert app2.dp_var.get() == 4
+        assert app2._warped_notice_hidden is True
+        assert app2._grid_zoom == pytest.approx(1.4)
+        assert app2.grid_zoom_var.get() == "140%"
+        app2.warped_notice_frame.grid.assert_not_called()
+    finally:
+        view2["cleanup"]()
+
+
+def test_click_menubar_font_scale_and_help_after_unwind(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    monkeypatch.setattr(pct_ui._helpers_mod, "get_font_scale_factor", lambda: 1.25)
+    monkeypatch.setattr(
+        pct_ui._helpers_mod,
+        "scaled_font",
+        lambda fam, pt, *w: (f"{fam} {w[0]}" if w else fam, int(round(pt * 1.25))),
+    )
+
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert isinstance(app.menu_bar, pct_ui._helpers_mod.ClickMenuBar)
+        assert app.legend_lbl.cget("font")[1] == 11
+        assert app.optimise_button.cget("font")[1] == 12
+
+        # When host_window is a real tk.Misc, _show_help schedules via after(15, ...)
+        real_misc = MagicMock(spec=pct_ui.tk.Misc)
+        app.host_window = real_misc
+        app.show_info_message()
+        real_misc.after.assert_called_once()
+        assert real_misc.after.call_args.args[0] == 15
+    finally:
+        view["cleanup"]()
+
+
+def test_unique_layouts_gallery_2500_layouts_paginated_composite(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.size = Dimensions(5, 5)
+        app.L.num_disps = 2
+        layouts = [
+            (3.14, 1.0, [[(i // 5) % 5, i % 5, pct_ui.UNCLEARED], [(i + 1) % 5, (i + 2) % 5, pct_ui.CLEARED]])
+            for i in range(2500)
+        ]
+
+        gallery = app.show_unique_layouts_gallery(layouts, optimal_fungi=3.14)
+        assert gallery._page_size == 24
+        assert gallery._total_pages == 105
+        assert len(gallery._page_cards) == 24
+        assert len(gallery._keep_images) == 24
+        assert "Page 1 / 105 (#1\u2013#24 of 2,500)" == gallery._page_var.get()
+        assert gallery._prev_btn.cget("state") == pct_ui.tk.DISABLED
+        assert gallery._next_btn.cget("state") == pct_ui.tk.NORMAL
+
+        # Navigate to Page 2
+        gallery._next_btn.cget("command")()
+        assert gallery._current_page() == 1
+        assert len(gallery._page_cards) == 24
+        assert len(gallery._keep_images) == 24
+        assert "Page 2 / 105 (#25\u2013#48 of 2,500)" == gallery._page_var.get()
+        assert gallery._prev_btn.cget("state") == pct_ui.tk.NORMAL
     finally:
         view["cleanup"]()

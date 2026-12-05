@@ -75,11 +75,12 @@ import src.Assets.helpers as _helpers_mod
 
 DEFAULT_RUN_TIME = 7
 DEFAULT_SIDE_LEN = 5
-MAX_SIDE_LEN = 20
+MAX_SIDE_LEN = 11
 SLIDER_MAX_CYCLES = 20
 MAX_CYCLES = 20
-MAX_RT_SLIDER = 30
+MAX_RT_SLIDER = 60
 DEFAULT_DP = 2
+GALLERY_PAGE_SIZE = 24
 _RT_UNIT_SECONDS = {"s": 1, "min": 60, "hr": 3600}
 _RT_UNITS = ("s", "min", "hr")
 DP = 5
@@ -137,7 +138,7 @@ def parse_efficiency_label(label: str) -> float:
 
 
 def decompose_run_time(seconds: int) -> Tuple[int, str]:
-    """Choose a fitting (1..30 value, unit) pair for a duration in seconds."""
+    """Choose a fitting (1..60 value, unit) pair for a duration in seconds."""
     sec = max(1, int(seconds))
     if sec >= 3600 and sec % 3600 == 0 and sec // 3600 <= MAX_RT_SLIDER:
         return sec // 3600, "hr"
@@ -374,6 +375,7 @@ class PlayerlessCoreToolsApp:
         host_window=None,
         embedded: bool = False,
         on_back: Optional[Callable[[], None]] = None,
+        saved_state: Optional[dict] = None,
     ):
         self.container = container
         self.host_window = host_window if host_window is not None else container
@@ -391,6 +393,7 @@ class PlayerlessCoreToolsApp:
 
         # Background scheduling & optimisation worker state
         self.update_job = None
+        self._bc_recalc_job = None
         self._poll_job = None
         self._worker_thread: Optional[threading.Thread] = None
         self._cancel_event: Optional[threading.Event] = None
@@ -407,6 +410,8 @@ class PlayerlessCoreToolsApp:
         self._last_dist_data: Optional[PlayerlessCoreOutput] = None
         self._last_eval_ms: Optional[float] = None
         self._warped_notice_hidden = False
+        self._grid_zoom: float = 1.0
+        self._dp_value: int = DEFAULT_DP
 
         # Grid button matrix & tile image cache
         self.grid_buttons: List[List[tk.Button]] = []
@@ -420,17 +425,24 @@ class PlayerlessCoreToolsApp:
         self._config_menu = None
         self._font_badge = None
         self._order_popup_menu: Optional[tk.Menu] = None
+        self._order_popup_win: Optional[tk.Toplevel] = None
+        self._order_popup_buttons: Dict[int, tk.Button] = {}
         self._order_popup_unbind = None
         self._unbind_mousewheel = None
+        self._unbind_grid_zoom_wheel = None
         self._unbind_right_mousewheel = None
         self._destroy_bind_id = None
+
+        # Restore optional saved state before building reactive vars and widgets
+        self._apply_saved_state(saved_state)
 
         # Reactive Tk variables
         self.length_var = tk.StringVar(value=str(self.L.size.length))
         self.width_var = tk.StringVar(value=str(self.L.size.width))
         self.cycles_var = tk.StringVar(value=str(self.L.cycles))
         self.wb_readout_var = tk.StringVar(value=f"{self.L.wb_per_fungus:.1f}")
-        self.dp_var = tk.IntVar(value=DEFAULT_DP)
+        self.dp_var = tk.IntVar(value=self._dp_value)
+        self.grid_zoom_var = tk.StringVar(value=f"{int(round(self._grid_zoom * 100))}%")
 
         self.solver_key_var = tk.StringVar(value=self._normalize_solver(self.L.solver_type))
         self.solver_label_var = tk.StringVar(value=SOLVER_DISPLAY_NAMES[self.solver_key_var.get()])
@@ -460,6 +472,137 @@ class PlayerlessCoreToolsApp:
             self._destroy_bind_id = self.container.bind("<Destroy>", self._on_container_destroy, add="+")
         except Exception:
             self._destroy_bind_id = None
+
+    def _font_scale(self) -> float:
+        fn = getattr(_helpers_mod, "get_font_scale_factor", None)
+        if callable(fn):
+            try:
+                val = float(fn())
+                if val > 0:
+                    return val
+            except Exception:
+                pass
+        return 1.0
+
+    def _scaled_font(self, family: str, size: int, *styles):
+        fn = getattr(_helpers_mod, "scaled_font", None)
+        if callable(fn):
+            try:
+                res = fn(family, size, *styles)
+                if isinstance(res, tuple):
+                    return res
+            except TypeError:
+                try:
+                    res = fn((family, size, *styles) if styles else (family, size))
+                    if isinstance(res, tuple):
+                        return res
+                except Exception:
+                    pass
+            except Exception:
+                pass
+        scaled_size = max(7, int(round(size * self._font_scale())))
+        return (family, scaled_size, *styles) if styles else (family, scaled_size)
+
+    def _apply_saved_state(self, saved_state: Optional[dict]):
+        """Restore layout parameters and UI preferences from a saved state dict."""
+        if not isinstance(saved_state, dict):
+            return
+        raw_size = saved_state.get("size")
+        if isinstance(raw_size, Dimensions):
+            rows, cols = raw_size.length, raw_size.width
+        elif isinstance(raw_size, (tuple, list)) and len(raw_size) >= 2:
+            rows, cols = raw_size[0], raw_size[1]
+        elif isinstance(raw_size, dict):
+            rows = raw_size.get("length", self.L.size.length)
+            cols = raw_size.get("width", self.L.size.width)
+        else:
+            rows, cols = self.L.size.length, self.L.size.width
+        rows = max(1, min(MAX_SIDE_LEN, int(rows)))
+        cols = max(1, min(MAX_SIDE_LEN, int(cols)))
+        self.L.size = Dimensions(rows, cols)
+
+        if "cycles" in saved_state and saved_state["cycles"] is not None:
+            self.L.cycles = max(1, min(SLIDER_MAX_CYCLES, int(saved_state["cycles"])))
+        if "nylium_type" in saved_state and saved_state["nylium_type"] is not None:
+            self.L.nylium_type = WARPED if int(saved_state["nylium_type"]) == WARPED else CRIMSON
+        if "wb_per_fungus" in saved_state and saved_state["wb_per_fungus"] is not None:
+            self.L.wb_per_fungus = max(20.0, min(120.0, round(float(saved_state["wb_per_fungus"]), 1)))
+        if "blast_chamber_effic" in saved_state and saved_state["blast_chamber_effic"] is not None:
+            self.L.blast_chamber_effic = max(0.0, min(1.0, float(saved_state["blast_chamber_effic"])))
+        if "run_time" in saved_state and saved_state["run_time"] is not None:
+            self.L.run_time = max(1, int(saved_state["run_time"]))
+        if "solver_type" in saved_state:
+            self.L.solver_type = self._normalize_solver(saved_state["solver_type"])
+        if "optimiser_mode" in saved_state:
+            self.L.optimiser_mode = self._normalize_optimiser(saved_state["optimiser_mode"])
+
+        if "blocked_blocks" in saved_state and saved_state["blocked_blocks"] is not None:
+            self.L.blocked_blocks = [
+                (int(b[0]), int(b[1]))
+                for b in saved_state["blocked_blocks"]
+                if isinstance(b, (tuple, list)) and len(b) >= 2 and 0 <= int(b[0]) < rows and 0 <= int(b[1]) < cols
+            ]
+
+        if "disp_coords" in saved_state and saved_state["disp_coords"] is not None:
+            restored_disps = []
+            base_ts = time.time()
+            for idx, item in enumerate(saved_state["disp_coords"]):
+                if isinstance(item, Dispenser):
+                    d = item.copy()
+                elif isinstance(item, dict):
+                    d = Dispenser(
+                        int(item["row"]),
+                        int(item["col"]),
+                        float(item.get("timestamp", base_ts + idx * 1e-4)),
+                        int(item.get("cleared", UNCLEARED)),
+                    )
+                elif isinstance(item, (tuple, list)) and len(item) >= 4:
+                    d = Dispenser(int(item[0]), int(item[1]), float(item[2]), int(item[3]))
+                elif isinstance(item, (tuple, list)) and len(item) >= 2:
+                    clr = int(item[2]) if len(item) >= 3 else UNCLEARED
+                    d = Dispenser(int(item[0]), int(item[1]), base_ts + idx * 1e-4, clr)
+                else:
+                    continue
+                if 0 <= d.row < rows and 0 <= d.col < cols:
+                    restored_disps.append(d)
+            restored_disps.sort(key=lambda d: d.timestamp)
+            self.L.disp_coords = restored_disps
+            self.L.num_disps = len(restored_disps)
+
+        if "dp" in saved_state and saved_state["dp"] is not None:
+            self._dp_value = max(1, min(5, int(saved_state["dp"])))
+        if "_warped_notice_hidden" in saved_state or "warped_notice_hidden" in saved_state:
+            hidden_val = saved_state.get("_warped_notice_hidden", saved_state.get("warped_notice_hidden"))
+            self._warped_notice_hidden = bool(hidden_val)
+        if "_grid_zoom" in saved_state or "grid_zoom" in saved_state:
+            zoom_val = saved_state.get("_grid_zoom", saved_state.get("grid_zoom"))
+            if zoom_val is not None:
+                self._grid_zoom = round(max(0.5, min(2.0, float(zoom_val))), 2)
+
+    def get_state(self) -> dict:
+        """Return a serialisable snapshot of layout parameters and UI preferences."""
+        try:
+            dp = max(1, min(5, int(self.dp_var.get())))
+        except Exception:
+            dp = self._dp_value
+        return {
+            "size": (int(self.L.size.length), int(self.L.size.width)),
+            "cycles": int(self.L.cycles),
+            "nylium_type": int(self.L.nylium_type),
+            "disp_coords": [
+                (int(d.row), int(d.col), float(d.timestamp), int(d.cleared))
+                for d in self.L.disp_coords
+            ],
+            "blocked_blocks": [(int(b[0]), int(b[1])) for b in self.L.blocked_blocks],
+            "wb_per_fungus": float(self.L.wb_per_fungus),
+            "blast_chamber_effic": float(self.L.blast_chamber_effic),
+            "run_time": int(self.L.run_time),
+            "solver_type": self._normalize_solver(self.L.solver_type),
+            "optimiser_mode": self._normalize_optimiser(self.L.optimiser_mode),
+            "dp": dp,
+            "_warped_notice_hidden": bool(self._warped_notice_hidden),
+            "_grid_zoom": float(self._grid_zoom),
+        }
 
     def _on_container_destroy(self, event=None):
         if event is None or getattr(event, "widget", None) is self.container:
@@ -540,12 +683,27 @@ class PlayerlessCoreToolsApp:
         except Exception:
             pass
 
-    def _compute_tile_size(self, rows: int, cols: int) -> int:
+    def _base_tile_size(self, rows: int, cols: int) -> int:
         span = max(rows, cols)
         if span <= MAX_NATIVE_TILE_GRID:
             return NATIVE_TILE_PX
         avail = int(round(424 * self.ui_scale))
         return max(MIN_TILE_PX, min(NATIVE_TILE_PX, avail // span))
+
+    def _compute_tile_size(self, rows: int, cols: int) -> int:
+        base_px = self._base_tile_size(rows, cols)
+        zoom = max(0.5, min(2.0, float(getattr(self, "_grid_zoom", 1.0))))
+        return max(16, int(round(base_px * zoom)))
+
+    def _get_pil_tile(self, tile_kind: str, tile_px: int, order_num: Optional[int] = None) -> Optional[Image.Image]:
+        """Return a Pillow RGBA sprite for tile_kind at tile_px (with optional order badge)."""
+        base = self._base_pil_tiles.get(tile_kind)
+        if base is None:
+            return None
+        tile_img = base.resize((tile_px, tile_px), _NEAREST)
+        if order_num is not None:
+            tile_img = self._composite_order_badge(tile_img, order_num, tile_px)
+        return tile_img
 
     def _get_tile_photo(self, tile_kind: str, tile_px: int, order_num: Optional[int] = None):
         key = (tile_kind, tile_px, order_num)
@@ -618,10 +776,32 @@ class PlayerlessCoreToolsApp:
         return img
 
     def _build_menu(self):
-        toolbar = tk.Menu(self.host_window)
-        menu_font = ("Segoe UI", 10)
+        menu_font = self._scaled_font("Segoe UI", 10)
+        click_menu_cls = getattr(_helpers_mod, "ClickMenuBar", None)
+        toolbar = None
+        used_click_menu = False
+        if callable(click_menu_cls):
+            try:
+                toolbar = click_menu_cls(
+                    self.host_window,
+                    bg=CARD_BG,
+                    fg=colours.fg,
+                    active_bg=colours.bg_widget,
+                )
+                used_click_menu = True
+            except TypeError:
+                try:
+                    toolbar = click_menu_cls(self.host_window)
+                    used_click_menu = True
+                except Exception:
+                    toolbar = None
+            except Exception:
+                toolbar = None
+        if toolbar is None:
+            toolbar = tk.Menu(self.host_window)
 
-        file_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
+        menu_master = self.host_window if used_click_menu else toolbar
+        file_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
         toolbar.add_cascade(label="File", menu=file_menu)
         if self.on_back is not None:
             file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=self.on_back)
@@ -635,7 +815,7 @@ class PlayerlessCoreToolsApp:
             command=self._handle_file_exit,
         )
 
-        config_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
+        config_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
         toolbar.add_cascade(label="Config", menu=config_menu)
 
         solver_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
@@ -668,7 +848,7 @@ class PlayerlessCoreToolsApp:
                 command=lambda d=dp: self.set_decimal_places(d),
             )
 
-        help_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
+        help_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
         toolbar.add_cascade(label="Help", menu=help_menu)
         help_menu.add_command(label="What's this Tool For?", command=self.show_info_message)
         help_menu.add_command(label="How to Use this Tool", command=self.show_use_message)
@@ -700,7 +880,7 @@ class PlayerlessCoreToolsApp:
             text=title,
             bg=accent,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
             anchor="w",
             padx=self._pad(10),
             pady=self._pad(5),
@@ -740,7 +920,7 @@ class PlayerlessCoreToolsApp:
                 relief=tk.RAISED,
                 bd=2,
                 highlightthickness=0,
-                font=("Segoe UI Semibold", 9),
+                font=self._scaled_font("Segoe UI Semibold", 9),
                 padx=self._pad(9),
                 pady=self._pad(3),
                 cursor="hand2",
@@ -749,11 +929,12 @@ class PlayerlessCoreToolsApp:
             setattr(self, attr_name, btn)
             self._utility_buttons.append(btn)
 
-        # Two-column workspace container
+        # Two-column workspace container (fixed non-elastic right pane width so divider never shifts)
+        right_w = int(round(395 * self.ui_scale))
         self.workspace = tk.Frame(self.container, bg=colours.bg)
         self.workspace.pack(fill=tk.BOTH, expand=True, padx=self._pad(8), pady=(0, self._pad(8)))
-        self.workspace.grid_columnconfigure(0, weight=3, minsize=int(round(470 * self.ui_scale)))
-        self.workspace.grid_columnconfigure(1, weight=2, minsize=int(round(370 * self.ui_scale)))
+        self.workspace.grid_columnconfigure(0, weight=1, minsize=int(round(460 * self.ui_scale)))
+        self.workspace.grid_columnconfigure(1, weight=0, minsize=right_w)
         self.workspace.grid_rowconfigure(0, weight=1)
 
         self._build_left_pane()
@@ -779,7 +960,7 @@ class PlayerlessCoreToolsApp:
             1,
             MAX_SIDE_LEN,
             self._on_dimension_edit,
-            tooltip_text="Nylium platform length (1-20 blocks).",
+            tooltip_text="Nylium platform length (1-11 blocks).",
         )
         self.col_spin = self._make_stepper(
             dims_row,
@@ -788,7 +969,7 @@ class PlayerlessCoreToolsApp:
             1,
             MAX_SIDE_LEN,
             self._on_dimension_edit,
-            tooltip_text="Nylium platform width (1-20 blocks).",
+            tooltip_text="Nylium platform width (1-11 blocks).",
         )
         self.cycles_spin = self._make_stepper(
             dims_row,
@@ -811,7 +992,7 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             padx=self._pad(10),
             pady=self._pad(3),
             cursor="hand2",
@@ -829,7 +1010,7 @@ class PlayerlessCoreToolsApp:
             text="Nylium Platform:",
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
         ).pack(side=tk.LEFT, padx=(0, self._pad(10)))
 
         self.warped_lbl = tk.Label(
@@ -837,7 +1018,7 @@ class PlayerlessCoreToolsApp:
             text="Warped",
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
             cursor="hand2",
         )
         self.warped_lbl.pack(side=tk.LEFT, padx=(0, self._pad(6)))
@@ -857,13 +1038,13 @@ class PlayerlessCoreToolsApp:
             text="Crimson",
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
             cursor="hand2",
         )
         self.crimson_lbl.pack(side=tk.LEFT, padx=(self._pad(6), self._pad(10)))
         self.crimson_lbl.bind("<Button-1>", lambda _e: self._set_nylium_and_refresh(CRIMSON))
 
-        # Grid viewport card with H/V scrollbars for large grids (up to 20x20)
+        # Grid viewport card with H/V scrollbars for grids up to 11x11
         grid_card = tk.Frame(
             self.left_pane,
             bg=CARD_BG,
@@ -894,17 +1075,67 @@ class PlayerlessCoreToolsApp:
         self.grid_holder.bind("<Configure>", self._on_grid_content_configure)
         self.grid_canvas.bind("<Configure>", self._center_grid_in_canvas)
         self._unbind_mousewheel = bind_canvas_mousewheel(grid_card, self.grid_canvas)
+        self._unbind_grid_zoom_wheel = self._bind_grid_zoom_wheel(self.grid_canvas)
+
+        grid_footer = tk.Frame(grid_card, bg=CARD_BG)
+        grid_footer.grid(row=2, column=0, columnspan=2, sticky="ew")
 
         self.legend_lbl = tk.Label(
-            grid_card,
-            text="Left-click: Dispenser   \u2022   Right-click: Inspect Block   \u2022   Middle (or Ctrl+click): Cleared / Blocked",
+            grid_footer,
+            text="Left-click: Dispenser   \u2022   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked",
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI", 9),
+            font=self._scaled_font("Segoe UI", 9),
             wraplength=int(round(440 * self.ui_scale)),
             pady=self._pad(4),
         )
-        self.legend_lbl.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self.legend_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        zoom_box = tk.Frame(grid_footer, bg=CARD_BG)
+        zoom_box.pack(side=tk.RIGHT, padx=(self._pad(4), self._pad(6)), pady=self._pad(3))
+        zoom_btn_kwargs = dict(
+            bg=colours.bg_widget,
+            fg=colours.fg,
+            activebackground="#444443",
+            activeforeground=colours.fg,
+            relief=tk.RAISED,
+            bd=2,
+            highlightthickness=0,
+            font=self._scaled_font("Segoe UI Semibold", 8),
+            pady=1,
+            cursor="hand2",
+        )
+        self.zoom_out_btn = tk.Button(
+            zoom_box,
+            text="-",
+            width=2,
+            padx=self._pad(2),
+            command=lambda: self._adjust_grid_zoom(-0.1),
+            **zoom_btn_kwargs,
+        )
+        self.zoom_out_btn.pack(side=tk.LEFT, padx=1)
+        self.zoom_reset_btn = tk.Button(
+            zoom_box,
+            textvariable=self.grid_zoom_var,
+            width=5,
+            padx=self._pad(3),
+            command=lambda: self.set_grid_zoom(1.0),
+            **zoom_btn_kwargs,
+        )
+        self.zoom_reset_btn.pack(side=tk.LEFT, padx=1)
+        self.zoom_in_btn = tk.Button(
+            zoom_box,
+            text="+",
+            width=2,
+            padx=self._pad(2),
+            command=lambda: self._adjust_grid_zoom(0.1),
+            **zoom_btn_kwargs,
+        )
+        self.zoom_in_btn.pack(side=tk.LEFT, padx=1)
+        self._utility_buttons.extend([self.zoom_out_btn, self.zoom_reset_btn, self.zoom_in_btn])
+        ToolTip(self.zoom_out_btn, "Zoom grid out (or Ctrl+MouseWheel down).")
+        ToolTip(self.zoom_reset_btn, "Reset grid zoom to 100%.")
+        ToolTip(self.zoom_in_btn, "Zoom grid in (or Ctrl+MouseWheel up).")
 
         # Warped inline notice (compact fixed-width strip in row 2 ONLY when Nylium == WARPED)
         self.warped_notice_frame = tk.Frame(
@@ -922,7 +1153,7 @@ class PlayerlessCoreToolsApp:
             text="Warped Nylium Optimisation Note",
             bg=CARD_BG,
             fg="#F5B089",
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             anchor="w",
             wraplength=int(round(360 * self.ui_scale)),
         ).pack(side=tk.LEFT)
@@ -937,7 +1168,7 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=("Segoe UI", 8),
+            font=self._scaled_font("Segoe UI", 8),
             padx=self._pad(6),
             pady=0,
             cursor="hand2",
@@ -948,14 +1179,14 @@ class PlayerlessCoreToolsApp:
         self.warped_notice_body_lbl = tk.Label(
             self.warped_notice_frame,
             text=(
-                "Simulated Annealing runs native Warped evaluation (just takes a bit longer), "
+                "Simulated Annealing runs native Warped evaluation (it just takes a bit longer versus Crimson), "
                 "while Branch-and-Bound evaluates with Crimson calculations. "
                 "Crimson produces more fungi for a vast majority of multi-dispenser/multi-cycle layouts. "
                 "Native Warped optimisation for Kirkwood is planned."
             ),
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI", 8),
+            font=self._scaled_font("Segoe UI", 8),
             wraplength=int(round(430 * self.ui_scale)),
             justify=tk.LEFT,
             anchor="w",
@@ -980,7 +1211,7 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
             padx=self._pad(14),
             pady=self._pad(5),
             cursor="hand2",
@@ -998,7 +1229,7 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
             padx=self._pad(12),
             pady=self._pad(5),
             state=tk.DISABLED,
@@ -1017,7 +1248,7 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
             padx=self._pad(12),
             pady=self._pad(5),
             state=tk.DISABLED,
@@ -1036,7 +1267,7 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
             padx=self._pad(12),
             pady=self._pad(5),
             cursor="hand2",
@@ -1061,7 +1292,9 @@ class PlayerlessCoreToolsApp:
             textvariable=self.progress_text_var,
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI", 9),
+            font=self._scaled_font("Segoe UI", 9),
+            wraplength=int(round(440 * self.ui_scale)),
+            justify=tk.LEFT,
             anchor="w",
             pady=self._pad(2),
         )
@@ -1084,7 +1317,7 @@ class PlayerlessCoreToolsApp:
             text=label_text,
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI", 9),
+            font=self._scaled_font("Segoe UI", 9),
         )
         lbl.pack(side=tk.LEFT, padx=(0, self._pad(4)))
 
@@ -1107,7 +1340,7 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             padx=0,
             pady=0,
             cursor="hand2",
@@ -1128,7 +1361,7 @@ class PlayerlessCoreToolsApp:
             relief=tk.FLAT,
             highlightbackground=CARD_BORDER,
             highlightthickness=1,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
         )
         entry.pack(side=tk.LEFT, padx=self._pad(2))
         entry.bind("<Return>", lambda _e: callback())
@@ -1169,8 +1402,11 @@ class PlayerlessCoreToolsApp:
         )
 
     def _build_right_pane(self):
-        self.right_outer = tk.Frame(self.workspace, bg=colours.bg)
+        right_w = int(round(395 * self.ui_scale))
+        self.right_outer = tk.Frame(self.workspace, bg=colours.bg, width=right_w)
+        self.right_outer.configure(width=right_w)
         self.right_outer.grid(row=0, column=1, sticky="nsew")
+        self.right_outer.grid_propagate(False)
         self.right_outer.grid_rowconfigure(0, weight=1)
         self.right_outer.grid_columnconfigure(0, weight=1)
 
@@ -1205,7 +1441,7 @@ class PlayerlessCoreToolsApp:
             text="Wart Blocks / Fungus",
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
         )
         wb_lbl.pack(side=tk.LEFT)
         ToolTip(
@@ -1218,7 +1454,7 @@ class PlayerlessCoreToolsApp:
             textvariable=self.wb_readout_var,
             bg=colours.bg_widget,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             padx=self._pad(8),
             pady=self._pad(1),
         ).pack(side=tk.RIGHT)
@@ -1241,7 +1477,7 @@ class PlayerlessCoreToolsApp:
             text="Blast Chamber Eff.",
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
         )
         bc_lbl.pack(side=tk.LEFT)
         ToolTip(
@@ -1254,7 +1490,7 @@ class PlayerlessCoreToolsApp:
             textvariable=self.bc_effic_label_var,
             bg=colours.bg_widget,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             padx=self._pad(8),
             pady=self._pad(1),
         )
@@ -1268,6 +1504,7 @@ class PlayerlessCoreToolsApp:
             command=self._on_bc_slider_change,
         )
         self.bc_effic_slider.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(6)))
+        self.bc_effic_slider.bind("<ButtonRelease-1>", self._flush_bc_recalculate, add="+")
         self.bc_effic_slider.bind("<Double-Button-1>", self._reset_bc_slider)
 
         # Foliage Model Dropdown
@@ -1276,7 +1513,7 @@ class PlayerlessCoreToolsApp:
             text="Foliage Model",
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI", 9),
+            font=self._scaled_font("Segoe UI", 9),
             anchor="w",
         ).grid(row=4, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
         self.solver_combo = ttk.Combobox(
@@ -1297,7 +1534,7 @@ class PlayerlessCoreToolsApp:
             textvariable=self.solver_est_headline_var,
             bg=colours.bg,
             fg=colours.aqua_green,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             wraplength=int(round(295 * self.ui_scale)),
             anchor="w",
             justify=tk.LEFT,
@@ -1308,7 +1545,7 @@ class PlayerlessCoreToolsApp:
             textvariable=self.solver_est_detail_var,
             bg=colours.bg,
             fg=MUTED_FG,
-            font=("Segoe UI", 8),
+            font=self._scaled_font("Segoe UI", 8),
             wraplength=int(round(295 * self.ui_scale)),
             anchor="w",
             justify=tk.LEFT,
@@ -1319,7 +1556,7 @@ class PlayerlessCoreToolsApp:
             textvariable=self.evals_status_var,
             bg=colours.bg,
             fg=MUTED_FG,
-            font=("Segoe UI", 8),
+            font=self._scaled_font("Segoe UI", 8),
             wraplength=int(round(295 * self.ui_scale)),
             anchor="w",
             justify=tk.LEFT,
@@ -1332,7 +1569,7 @@ class PlayerlessCoreToolsApp:
             text="Optimiser",
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI", 9),
+            font=self._scaled_font("Segoe UI", 9),
             anchor="w",
         ).grid(row=6, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
         self.optimiser_combo = ttk.Combobox(
@@ -1345,7 +1582,7 @@ class PlayerlessCoreToolsApp:
         self.optimiser_combo.grid(row=6, column=1, sticky="ew", pady=self._pad(3))
         self.optimiser_combo.bind("<<ComboboxSelected>>", self._on_optimiser_combo_change)
 
-        # Run Time Slider (1..30) + [ s | min | hr ] unit selector (enabled for Simulated Annealing)
+        # Run Time Slider (1..60) + [ s | min | hr ] unit selector (enabled for Simulated Annealing)
         rt_head = tk.Frame(params_body, bg=CARD_BG)
         rt_head.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(self._pad(3), 0))
         self.rt_title_lbl = tk.Label(
@@ -1353,7 +1590,7 @@ class PlayerlessCoreToolsApp:
             text="SA Run Time",
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             anchor="w",
         )
         self.rt_title_lbl.pack(side=tk.LEFT)
@@ -1362,7 +1599,7 @@ class PlayerlessCoreToolsApp:
             textvariable=self.run_time_label_var,
             bg=colours.bg_widget,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             padx=self._pad(8),
             pady=self._pad(1),
         )
@@ -1390,11 +1627,11 @@ class PlayerlessCoreToolsApp:
                 fg=colours.fg,
                 activebackground="#444443",
                 activeforeground=colours.fg,
-                disabledforeground=DISABLED_FG,
+                disabledforeground="#585856",
                 relief=tk.RAISED,
                 bd=2,
                 highlightthickness=0,
-                font=("Segoe UI Semibold", 8),
+                font=self._scaled_font("Segoe UI Semibold", 8),
                 padx=self._pad(6),
                 pady=1,
                 cursor="hand2",
@@ -1407,7 +1644,7 @@ class PlayerlessCoreToolsApp:
             textvariable=self.run_time_note_var,
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI", 8),
+            font=self._scaled_font("Segoe UI", 8),
             wraplength=int(round(295 * self.ui_scale)),
             anchor="w",
             justify=tk.LEFT,
@@ -1425,7 +1662,7 @@ class PlayerlessCoreToolsApp:
             text="Total:",
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             anchor="w",
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, self._pad(1)))
 
@@ -1434,7 +1671,7 @@ class PlayerlessCoreToolsApp:
             text="Bone Meal:",
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI Semibold", 9),
+            font=self._scaled_font("Segoe UI Semibold", 9),
             anchor="w",
         ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(self._pad(5), self._pad(1)))
 
@@ -1449,10 +1686,10 @@ class PlayerlessCoreToolsApp:
             (6, 8, "Net Bone Meal", True),
         ]
         for idx, grid_row, name, is_bold in grouped_output_specs:
-            lbl_font = ("Segoe UI Semibold", 9) if is_bold else ("Segoe UI", 9)
+            lbl_font = self._scaled_font("Segoe UI Semibold", 9) if is_bold else self._scaled_font("Segoe UI", 9)
             top_pad = self._pad(5) if is_bold else self._pad(1)
             lbl = tk.Label(out_body, text=name, bg=CARD_BG, fg=colours.fg, font=lbl_font, anchor="w")
-            val = tk.Label(out_body, text="0.00", bg=CARD_BG, fg=colours.fg, font=("Segoe UI Semibold", 9), anchor="e")
+            val = tk.Label(out_body, text="0.00", bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
             lbl.grid(row=grid_row, column=0, sticky="w", pady=top_pad)
             val.grid(row=grid_row, column=1, sticky="e", pady=top_pad, padx=(self._pad(10), 0))
             self.D.output_label[idx] = lbl
@@ -1488,7 +1725,7 @@ class PlayerlessCoreToolsApp:
             text="Right-click any tile in the grid to inspect block & dispenser stats.",
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI", 9),
+            font=self._scaled_font("Segoe UI", 9),
             wraplength=int(round(295 * self.ui_scale)),
             anchor="w",
             justify=tk.LEFT,
@@ -1497,8 +1734,8 @@ class PlayerlessCoreToolsApp:
 
         self._block_rows: List[Tuple[tk.Label, tk.Label]] = []
         for idx in range(7):
-            lbl = tk.Label(blk_body, text="", bg=CARD_BG, fg=colours.fg, font=("Segoe UI", 9), anchor="w")
-            val = tk.Label(blk_body, text="", bg=CARD_BG, fg=colours.fg, font=("Segoe UI Semibold", 9), anchor="e")
+            lbl = tk.Label(blk_body, text="", bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI", 9), anchor="w")
+            val = tk.Label(blk_body, text="", bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
             lbl.grid(row=idx + 1, column=0, sticky="w", pady=self._pad(1))
             val.grid(row=idx + 1, column=1, sticky="e", pady=self._pad(1), padx=(self._pad(10), 0))
             lbl.grid_remove()
@@ -1529,6 +1766,66 @@ class PlayerlessCoreToolsApp:
             self.grid_canvas.configure(scrollregion=self.grid_canvas.bbox("all"))
         except Exception:
             pass
+
+    def set_grid_zoom(self, zoom: float):
+        """Set grid tile zoom factor (0.5x..2.0x) and rebuild crisp MC tiles."""
+        clamped = round(max(0.5, min(2.0, float(zoom))), 2)
+        self._grid_zoom = clamped
+        self.grid_zoom_var.set(f"{int(round(clamped * 100))}%")
+        self._refresh_grid_tile_images()
+        self._center_grid_in_canvas()
+
+    def _adjust_grid_zoom(self, delta: float):
+        self.set_grid_zoom(self._grid_zoom + delta)
+
+    def _on_grid_ctrl_wheel(self, event=None):
+        if event is None:
+            return "break"
+        num = getattr(event, "num", None)
+        delta = getattr(event, "delta", 0)
+        if num == 4 or delta > 0:
+            self._adjust_grid_zoom(0.1)
+        elif num == 5 or delta < 0:
+            self._adjust_grid_zoom(-0.1)
+        return "break"
+
+    def _bind_grid_zoom_wheel(self, scope_widget):
+        try:
+            toplevel = scope_widget.winfo_toplevel()
+        except Exception:
+            return None
+        scope_prefix = str(scope_widget)
+
+        def _handler(event):
+            try:
+                if not scope_widget.winfo_exists() or not scope_widget.winfo_ismapped():
+                    return
+                widget_path = str(getattr(event, "widget", ""))
+                if widget_path and scope_prefix and not (
+                    widget_path == scope_prefix or widget_path.startswith(scope_prefix + ".")
+                ):
+                    return
+            except Exception:
+                pass
+            return self._on_grid_ctrl_wheel(event)
+
+        bindings = []
+        for seq in ("<Control-MouseWheel>", "<Control-Button-4>", "<Control-Button-5>"):
+            try:
+                fid = toplevel.bind(seq, _handler, add="+")
+                bindings.append((seq, fid))
+            except Exception:
+                pass
+
+        def _unbind():
+            for seq, fid in bindings:
+                try:
+                    if toplevel.winfo_exists():
+                        toplevel.unbind(seq, fid)
+                except Exception:
+                    pass
+
+        return _unbind
 
     # --- Reactive State Sync ---
 
@@ -1572,8 +1869,9 @@ class PlayerlessCoreToolsApp:
             if not is_sa or self._is_optimising:
                 btn.configure(
                     state=tk.DISABLED,
-                    bg=colours.warped if selected else colours.bg_widget,
-                    fg=BTN_DARK_FG if selected else DISABLED_FG,
+                    bg="#222220",
+                    fg="#585856",
+                    disabledforeground="#585856",
                     relief=tk.SUNKEN if selected else tk.RAISED,
                     cursor="arrow",
                 )
@@ -1582,6 +1880,7 @@ class PlayerlessCoreToolsApp:
                     state=tk.NORMAL,
                     bg=colours.warped if selected else colours.bg_widget,
                     fg=BTN_DARK_FG if selected else colours.fg,
+                    disabledforeground=DISABLED_FG,
                     relief=tk.SUNKEN if selected else tk.RAISED,
                     cursor="hand2",
                 )
@@ -1609,12 +1908,12 @@ class PlayerlessCoreToolsApp:
             if not self._is_optimising:
                 self.run_time_slider.configure(state=tk.NORMAL)
             self.rt_title_lbl.config(fg=colours.fg)
-            self.rt_readout_lbl.config(fg=colours.fg)
+            self.rt_readout_lbl.config(bg=colours.bg_widget, fg=colours.fg)
             self.run_time_note_var.set(f"Simulated Annealing runs timed cooling for {self.run_time_label_var.get()}.")
         else:
             self.run_time_slider.configure(state=tk.DISABLED)
-            self.rt_title_lbl.config(fg=DISABLED_FG)
-            self.rt_readout_lbl.config(fg=DISABLED_FG)
+            self.rt_title_lbl.config(fg="#585856")
+            self.rt_readout_lbl.config(bg="#222220", fg="#585856")
             self.run_time_note_var.set("Branch-and-Bound proves optimality automatically (ignores Run Time).")
         self._refresh_rt_unit_buttons()
 
@@ -1655,13 +1954,8 @@ class PlayerlessCoreToolsApp:
             return solver_info
 
         if self.L.optimiser_mode == OPTIMISER_BNB and isinstance(opt_info, dict):
-            if self.L.num_disps <= 0:
-                headline = f"{opt_info['headline']}  \u2022  {solver_info['headline']}"
-                detail = f"{solver_info['detail']} {opt_info['detail']}"
-            else:
-                headline = f"{opt_info['headline']}  \u2022  Eval: {solver_info['formatted_time']}"
-                s_detail = solver_info.get("warning") or solver_info["detail"]
-                detail = f"{opt_info['detail']} {s_detail}"
+            headline = opt_info["headline"]
+            detail = solver_info.get("warning") or opt_info["detail"]
             self.solver_est_headline_var.set(headline)
             self.solver_est_detail_var.set(detail)
             if not opt_info.get("feasible", True) or solver_info.get("warning"):
@@ -1669,13 +1963,15 @@ class PlayerlessCoreToolsApp:
             else:
                 self.est_headline_lbl.config(fg=colours.aqua_green)
         else:
-            if isinstance(opt_info, dict):
-                headline = f"{opt_info['headline']}  \u2022  {solver_info['headline']}"
-                s_detail = solver_info.get("warning") or solver_info["detail"]
-                detail = f"{opt_info['detail']} {s_detail}"
+            # In SA mode, do NOT show any optimisation time estimate; show active Foliage Model & guidance
+            if isinstance(opt_info, dict) and opt_info.get("estimated_seconds") is None:
+                headline = opt_info["headline"]
+                detail = solver_info.get("warning") or opt_info["detail"]
             else:
                 headline = solver_info["headline"]
                 detail = solver_info.get("warning") or solver_info["detail"]
+            if self.L.nylium_type == WARPED and "bit longer versus crimson" not in detail.lower():
+                detail = f"{detail} (it just takes a bit longer versus Crimson)"
             self.solver_est_headline_var.set(headline)
             self.solver_est_detail_var.set(detail)
             if solver_info.get("warning"):
@@ -1728,6 +2024,25 @@ class PlayerlessCoreToolsApp:
         self.wb_per_fungus_slider.set(120.0)
         self._on_wb_slider_change("120.0")
 
+    def _cancel_bc_recalc_job(self):
+        if self._bc_recalc_job is not None:
+            try:
+                self.host_window.after_cancel(self._bc_recalc_job)
+            except Exception:
+                pass
+            self._bc_recalc_job = None
+
+    def _run_debounced_bc_recalc(self):
+        self._bc_recalc_job = None
+        if not self._cleaned_up and not self._is_optimising:
+            self.recalculate_all()
+
+    def _flush_bc_recalculate(self, _event=None):
+        if self._bc_recalc_job is not None:
+            self._cancel_bc_recalc_job()
+            if not self._cleaned_up and not self._is_optimising:
+                self.recalculate_all()
+
     def _on_bc_slider_change(self, val_str):
         if self._syncing_controls:
             return
@@ -1736,13 +2051,21 @@ class PlayerlessCoreToolsApp:
             return
         try:
             pct = max(0.0, min(100.0, float(val_str)))
-            self.set_bce(pct / 100.0, sync_slider=False)
+            clamped = max(0.0, min(1.0, pct / 100.0))
         except Exception:
-            pass
+            return
+        self.L.blast_chamber_effic = clamped
+        self.bc_effic_label_var.set(format_efficiency_label(clamped))
+        self._cancel_bc_recalc_job()
+        try:
+            self._bc_recalc_job = self.host_window.after(60, self._run_debounced_bc_recalc)
+        except Exception:
+            self.recalculate_all()
 
     def _reset_bc_slider(self, _event=None):
         if self._is_optimising:
             return
+        self._cancel_bc_recalc_job()
         self.bc_effic_slider.set(100)
         self.set_bce(1.0, sync_slider=False)
 
@@ -1834,11 +2157,12 @@ class PlayerlessCoreToolsApp:
         self._update_optimiser_controls_state()
         self.update_compute_estimate()
 
-    def set_bce(self, effic: float, *, sync_slider: bool = True):
+    def set_bce(self, effic: float, *, sync_slider: bool = True, defer_recalc: bool = False):
         """Update blast chamber efficiency and refresh outputs."""
         if self._is_optimising:
             self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
             return
+        self._cancel_bc_recalc_job()
         clamped = max(0.0, min(1.0, float(effic)))
         self.L.blast_chamber_effic = clamped
         self.bc_effic_label_var.set(format_efficiency_label(clamped))
@@ -1849,7 +2173,8 @@ class PlayerlessCoreToolsApp:
                 self.bc_effic_slider.set(int(round(clamped * 100.0)))
             finally:
                 self._syncing_controls = prev_sync
-        self.recalculate_all()
+        if not defer_recalc:
+            self.recalculate_all()
 
     def set_rt(self, seconds: int):
         """Update Simulated Annealing run time (picking fitting unit s/min/hr) and caption."""
@@ -1874,6 +2199,7 @@ class PlayerlessCoreToolsApp:
     def set_decimal_places(self, dp: int):
         """Update displayed decimal precision for Outputs and Block Stats immediately."""
         clamped = max(1, min(5, int(dp)))
+        self._dp_value = clamped
         self.dp_var.set(clamped)
         if self._last_dist_data is not None:
             self.calculate(self._last_dist_data)
@@ -2009,6 +2335,13 @@ class PlayerlessCoreToolsApp:
             except Exception:
                 pass
             self._order_popup_unbind = None
+        if self._order_popup_win is not None:
+            try:
+                self._order_popup_win.destroy()
+            except Exception:
+                pass
+            self._order_popup_win = None
+        self._order_popup_buttons.clear()
         if self._order_popup_menu is not None:
             try:
                 self._order_popup_menu.unpost()
@@ -2020,8 +2353,13 @@ class PlayerlessCoreToolsApp:
                 pass
             self._order_popup_menu = None
 
+    def _on_order_cell_click(self, row: int, col: int, target_order: int):
+        """Execute order swap first, then dismiss the borderless order picker."""
+        self.swap_dispenser_order(row, col, target_order)
+        self._dismiss_order_popup()
+
     def _open_dispenser_order_menu(self, event, row: int, col: int):
-        """Open a vertical 1..M popup menu to swap the firing order of (row, col)."""
+        """Open a compact borderless 1..M grid popover to swap the firing order of (row, col)."""
         self._dismiss_order_popup()
         self.L.disp_coords.sort(key=lambda d: d.timestamp)
         m = len(self.L.disp_coords)
@@ -2031,83 +2369,164 @@ class PlayerlessCoreToolsApp:
         if cur_idx is None:
             return
 
-        menu = tk.Menu(
-            self.host_window,
-            tearoff=0,
-            bg=CARD_BG,
-            fg=colours.fg,
-            activebackground=colours.warped,
-            activeforeground=BTN_DARK_FG,
-            font=("Segoe UI Semibold", 9),
-        )
-        for k in range(1, m + 1):
-            label = f"{k} (current)" if k == cur_idx + 1 else str(k)
-            menu.add_command(
-                label=label,
-                command=lambda target=k: self.swap_dispenser_order(row, col, target),
-            )
-        self._order_popup_menu = menu
+        popup = tk.Toplevel(self.host_window)
+        try:
+            popup.withdraw()
+        except Exception:
+            pass
+        try:
+            popup.overrideredirect(True)
+        except Exception:
+            pass
+        popup.configure(bg=CARD_BORDER)
+        try:
+            popup.attributes("-topmost", True)
+        except Exception:
+            pass
 
-        bindings = []
-        for seq in ("<Button-1>", "<Button-3>", "<Escape>"):
+        inner = tk.Frame(popup, bg=CARD_BG, padx=self._pad(3), pady=self._pad(3))
+        inner.pack(fill=tk.BOTH, expand=True)
+
+        num_cols = 1 if m <= 6 else min(6, max(2, math.ceil(math.sqrt(m))))
+        num_rows = math.ceil(m / num_cols)
+        for c_i in range(num_cols):
+            inner.grid_columnconfigure(c_i, weight=1, uniform="order_cell")
+        for r_i in range(num_rows):
+            inner.grid_rowconfigure(r_i, weight=1, uniform="order_cell")
+
+        self._order_popup_buttons = {}
+        cell_font = self._scaled_font("Segoe UI Semibold", 9)
+        for k in range(1, m + 1):
+            r_i, c_i = divmod(k - 1, num_cols)
+            is_cur = k == cur_idx + 1
+            btn = tk.Button(
+                inner,
+                text=str(k),
+                width=3,
+                height=1,
+                padx=0,
+                pady=0,
+                command=lambda target=k: self._on_order_cell_click(row, col, target),
+                bg=colours.warped if is_cur else colours.bg_widget,
+                fg=BTN_DARK_FG if is_cur else colours.fg,
+                activebackground=colours.warped if is_cur else "#444443",
+                activeforeground=BTN_DARK_FG if is_cur else colours.fg,
+                relief=tk.SUNKEN if is_cur else tk.RAISED,
+                bd=2,
+                highlightthickness=0,
+                font=cell_font,
+                cursor="hand2",
+            )
+            btn.grid(row=r_i, column=c_i, padx=1, pady=1, sticky="nsew")
+            self._order_popup_buttons[k] = btn
+
+        self._order_popup_win = popup
+
+        try:
+            bind_target = self.host_window.winfo_toplevel()
+        except Exception:
+            bind_target = self.host_window
+        popup_prefix = str(popup)
+
+        def _on_outside_press(ev):
+            if self._order_popup_win is not popup:
+                return
+            w = getattr(ev, "widget", None)
+            if w is popup or (popup_prefix and str(w).startswith(popup_prefix + ".")):
+                return
             try:
-                fid = self.host_window.bind(seq, lambda _e: self._dismiss_order_popup(), add="+")
-                bindings.append((seq, fid))
+                px = popup.winfo_rootx()
+                py = popup.winfo_rooty()
+                pw = popup.winfo_width()
+                ph = popup.winfo_height()
+                xr = getattr(ev, "x_root", None)
+                yr = getattr(ev, "y_root", None)
+                if all(isinstance(v, (int, float)) for v in (px, py, pw, ph, xr, yr)) and pw > 1 and ph > 1:
+                    if px <= xr <= px + pw and py <= yr <= py + ph:
+                        return
             except Exception:
                 pass
+            self._dismiss_order_popup()
+
+        bindings = []
+        for seq, handler in (
+            ("<ButtonPress-1>", _on_outside_press),
+            ("<ButtonPress-3>", _on_outside_press),
+            ("<Escape>", lambda _e: self._dismiss_order_popup()),
+        ):
+            try:
+                fid = bind_target.bind(seq, handler, add="+")
+                bindings.append((bind_target, seq, fid))
+            except Exception:
+                pass
+        try:
+            fid = popup.bind("<Escape>", lambda _e: self._dismiss_order_popup(), add="+")
+            bindings.append((popup, "<Escape>", fid))
+        except Exception:
+            pass
 
         def _unbind():
-            for seq, fid in bindings:
+            for tgt, seq, fid in bindings:
                 try:
-                    self.host_window.unbind(seq, fid)
+                    tgt.unbind(seq, fid)
                 except Exception:
                     pass
 
         self._order_popup_unbind = _unbind
-        try:
-            menu.bind("<FocusOut>", lambda _e: self._dismiss_order_popup(), add="+")
-            menu.bind("<Unmap>", lambda _e: self._dismiss_order_popup(), add="+")
-        except Exception:
-            pass
 
         x_root = getattr(event, "x_root", 0)
         y_root = getattr(event, "y_root", 0)
         try:
-            menu.tk_popup(x_root, y_root)
-        finally:
-            try:
-                menu.grab_release()
-            except Exception:
-                pass
+            popup.update_idletasks()
+            pw = popup.winfo_reqwidth()
+            ph = popup.winfo_reqheight()
+            sw = popup.winfo_screenwidth()
+            sh = popup.winfo_screenheight()
+            cur_r, cur_c = divmod(cur_idx, num_cols)
+            if isinstance(pw, (int, float)) and isinstance(ph, (int, float)) and pw > 0 and ph > 0:
+                cell_w = pw / max(1, num_cols)
+                cell_h = ph / max(1, num_rows)
+                pos_x = int(round(x_root - (cur_c + 0.5) * cell_w))
+                pos_y = int(round(y_root - (cur_r + 0.5) * cell_h))
+                if isinstance(sw, (int, float)) and isinstance(sh, (int, float)) and sw > 0 and sh > 0:
+                    pos_x = max(4, min(int(sw) - int(pw) - 4, pos_x))
+                    pos_y = max(4, min(int(sh) - int(ph) - 4, pos_y))
+                popup.geometry(f"+{pos_x}+{pos_y}")
+            popup.deiconify()
+            popup.lift()
+        except Exception:
+            pass
 
     def swap_dispenser_order(self, row: int, col: int, target_order: int):
         """Swap firing timestamps between dispenser at (row, col) and the dispenser at 1-based target_order."""
-        self._dismiss_order_popup()
-        if self._is_optimising:
-            return
-        self.L.disp_coords.sort(key=lambda d: d.timestamp)
-        cur_idx = next((i for i, d in enumerate(self.L.disp_coords) if (d.row, d.col) == (row, col)), None)
-        tgt_idx = int(target_order) - 1
-        if cur_idx is None or tgt_idx < 0 or tgt_idx >= len(self.L.disp_coords) or cur_idx == tgt_idx:
-            return
-
-        cur_disp = self.L.disp_coords[cur_idx]
-        tgt_disp = self.L.disp_coords[tgt_idx]
-        if abs(cur_disp.timestamp - tgt_disp.timestamp) > 1e-12:
-            self.L.disp_coords[cur_idx] = Dispenser(cur_disp.row, cur_disp.col, tgt_disp.timestamp, cur_disp.cleared)
-            self.L.disp_coords[tgt_idx] = Dispenser(tgt_disp.row, tgt_disp.col, cur_disp.timestamp, tgt_disp.cleared)
+        try:
+            if self._is_optimising:
+                return
             self.L.disp_coords.sort(key=lambda d: d.timestamp)
-        else:
-            # Equal timestamps fallback: reorder in list and assign strictly increasing timestamps
-            self.L.disp_coords[cur_idx], self.L.disp_coords[tgt_idx] = tgt_disp, cur_disp
-            base_ts = time.time()
-            self.L.disp_coords = [
-                Dispenser(d.row, d.col, base_ts + i * 1e-4, d.cleared)
-                for i, d in enumerate(self.L.disp_coords)
-            ]
+            cur_idx = next((i for i, d in enumerate(self.L.disp_coords) if (d.row, d.col) == (row, col)), None)
+            tgt_idx = int(target_order) - 1
+            if cur_idx is None or tgt_idx < 0 or tgt_idx >= len(self.L.disp_coords) or cur_idx == tgt_idx:
+                return
 
-        self._refresh_grid_tile_images()
-        self.recalculate_all()
+            cur_disp = self.L.disp_coords[cur_idx]
+            tgt_disp = self.L.disp_coords[tgt_idx]
+            if abs(cur_disp.timestamp - tgt_disp.timestamp) > 1e-12:
+                self.L.disp_coords[cur_idx] = Dispenser(cur_disp.row, cur_disp.col, tgt_disp.timestamp, cur_disp.cleared)
+                self.L.disp_coords[tgt_idx] = Dispenser(tgt_disp.row, tgt_disp.col, cur_disp.timestamp, tgt_disp.cleared)
+                self.L.disp_coords.sort(key=lambda d: d.timestamp)
+            else:
+                # Equal timestamps fallback: reorder in list and assign strictly increasing timestamps
+                self.L.disp_coords[cur_idx], self.L.disp_coords[tgt_idx] = tgt_disp, cur_disp
+                base_ts = time.time()
+                self.L.disp_coords = [
+                    Dispenser(d.row, d.col, base_ts + i * 1e-4, d.cleared)
+                    for i, d in enumerate(self.L.disp_coords)
+                ]
+
+            self._refresh_grid_tile_images()
+            self.recalculate_all()
+        finally:
+            self._dismiss_order_popup()
 
     def _on_tile_left_release(self, event, row: int, col: int, btn: tk.Button):
         self._dismiss_order_popup()
@@ -2928,7 +3347,7 @@ class PlayerlessCoreToolsApp:
         return out
 
     def show_unique_layouts_gallery(self, unique_layouts, optimal_fungi: Optional[float] = None):
-        """Open a scrollable gallery modal displaying symmetry-unique optimal layouts."""
+        """Open a paginated gallery modal displaying symmetry-unique optimal layouts via composite sprites."""
         layouts = list(unique_layouts or [])
         if not layouts and self.L.disp_coords:
             layouts = [
@@ -2960,10 +3379,10 @@ class PlayerlessCoreToolsApp:
         hdr_frame.pack(fill=tk.X, padx=self._pad(10), pady=(self._pad(10), self._pad(6)))
         tk.Label(
             hdr_frame,
-            text=f"{count} Unique Optimal Layout{'s' if count != 1 else ''} (D4/D2 Symmetry-Deduplicated){opt_str}",
+            text=f"{count:,} Unique Optimal Layout{'s' if count != 1 else ''} (D4/D2 Symmetry-Deduplicated){opt_str}",
             bg=CARD_BG,
             fg=colours.fg,
-            font=("Segoe UI Semibold", 11),
+            font=self._scaled_font("Segoe UI Semibold", 11),
             wraplength=int(round(730 * self.ui_scale)),
             justify=tk.LEFT,
             anchor="w",
@@ -2973,7 +3392,7 @@ class PlayerlessCoreToolsApp:
             text=f"{rows}x{cols} {fungi_word} platform  \u2022  {self.L.num_disps} dispenser(s)  \u2022  {self.L.cycles} cycle(s)",
             bg=CARD_BG,
             fg=MUTED_FG,
-            font=("Segoe UI", 9),
+            font=self._scaled_font("Segoe UI", 9),
             anchor="w",
         ).pack(fill=tk.X, pady=(self._pad(2), 0))
 
@@ -2999,54 +3418,76 @@ class PlayerlessCoreToolsApp:
         grid_px_w = cols * tile_px
         cols_per_row = max(1, min(4, int(round(720 * self.ui_scale)) // max(1, grid_px_w + self._pad(30))))
 
-        for idx, entry in enumerate(layouts):
-            placements = self._extract_gallery_placements(entry)
-            disp_map = {(r, c): (order_i + 1, clr) for order_i, (r, c, clr) in enumerate(placements)}
+        page_size = GALLERY_PAGE_SIZE
+        total_pages = max(1, math.ceil(count / page_size))
+        current_page = [0]
+        page_cards: List[tk.Frame] = []
+        sprite_cache: Dict[Tuple[str, Optional[int]], Optional[Image.Image]] = {}
+        page_var = tk.StringVar(value="")
 
-            card = tk.Frame(
-                inner,
-                bg=CARD_BG,
-                highlightbackground=CARD_BORDER,
-                highlightthickness=1,
-                padx=self._pad(8),
-                pady=self._pad(8),
-            )
-            card.grid(
-                row=idx // cols_per_row,
-                column=idx % cols_per_row,
-                padx=self._pad(7),
-                pady=self._pad(7),
-                sticky="n",
-            )
-            tk.Label(
-                card,
-                text=f"#{idx + 1}",
-                bg=CARD_BG,
-                fg=MUTED_FG,
-                font=("Segoe UI Semibold", 9),
-                anchor="w",
-            ).pack(fill=tk.X, pady=(0, self._pad(4)))
+        def _cached_pil_sprite(kind: str, order_num: Optional[int] = None) -> Optional[Image.Image]:
+            s_key = (kind, order_num)
+            if s_key not in sprite_cache:
+                sprite_cache[s_key] = self._get_pil_tile(kind, tile_px, order_num)
+            return sprite_cache[s_key]
 
-            tile_grid = tk.Frame(card, bg=colours.phtalo_green, bd=1, relief=tk.SOLID)
-            tile_grid.pack()
-            for r in range(rows):
-                for c in range(cols):
-                    if (r, c) in disp_map:
-                        order_num, clr = disp_map[(r, c)]
-                        kind = "cleared" if clr == CLEARED else "dispenser"
-                        photo = self._get_tile_photo(kind, tile_px, order_num)
-                    elif (r, c) in blocked_set:
-                        photo = self._get_tile_photo("blocked", tile_px)
-                    else:
-                        photo = self._get_tile_photo(nylium_key, tile_px)
-                    if photo is not None:
-                        win._keep_images.append(photo)
-                    cell = tk.Label(tile_grid, image=photo, bd=0, bg=colours.phtalo_green)
-                    cell._photo = photo
-                    cell.grid(row=r, column=c, padx=0, pady=0)
+        def _build_composite_photo(disp_map: dict):
+            base_sprite = _cached_pil_sprite(nylium_key)
+            if base_sprite is None:
+                return None
+            try:
+                board_img = Image.new("RGBA", (cols * tile_px, rows * tile_px), (20, 48, 36, 255))
+                for r in range(rows):
+                    y_px = r * tile_px
+                    for c in range(cols):
+                        if (r, c) in disp_map:
+                            order_num, clr = disp_map[(r, c)]
+                            kind = "cleared" if clr == CLEARED else "dispenser"
+                            sprite = _cached_pil_sprite(kind, order_num)
+                        elif (r, c) in blocked_set:
+                            sprite = _cached_pil_sprite("blocked")
+                        else:
+                            sprite = base_sprite
+                        if sprite is None:
+                            return None
+                        board_img.paste(sprite, (c * tile_px, y_px))
+                return _create_pil_photo(board_img, master=win)
+            except Exception:
+                return None
 
         footer = tk.Frame(win, bg=colours.bg)
         footer.pack(fill=tk.X, padx=self._pad(10), pady=(0, self._pad(10)))
+
+        nav_box = tk.Frame(footer, bg=colours.bg)
+        nav_box.pack(side=tk.LEFT)
+        nav_btn_kwargs = dict(
+            bg=colours.bg_widget,
+            fg=colours.fg,
+            activebackground="#444443",
+            activeforeground=colours.fg,
+            disabledforeground=DISABLED_FG,
+            relief=tk.RAISED,
+            bd=2,
+            highlightthickness=0,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            padx=self._pad(10),
+            pady=self._pad(3),
+            cursor="hand2",
+        )
+        prev_btn = tk.Button(nav_box, text="< Prev", command=lambda: _render_page(current_page[0] - 1), **nav_btn_kwargs)
+        prev_btn.pack(side=tk.LEFT, padx=(0, self._pad(6)))
+        page_lbl = tk.Label(
+            nav_box,
+            textvariable=page_var,
+            bg=colours.bg,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            padx=self._pad(6),
+        )
+        page_lbl.pack(side=tk.LEFT)
+        next_btn = tk.Button(nav_box, text="Next >", command=lambda: _render_page(current_page[0] + 1), **nav_btn_kwargs)
+        next_btn.pack(side=tk.LEFT, padx=(self._pad(6), 0))
+
         close_btn = tk.Button(
             footer,
             text="Close",
@@ -3058,12 +3499,106 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=("Segoe UI Semibold", 10),
+            font=self._scaled_font("Segoe UI Semibold", 10),
             padx=self._pad(14),
             pady=self._pad(4),
             cursor="hand2",
         )
         close_btn.pack(side=tk.RIGHT)
+
+        def _render_page(target_page: int):
+            p = max(0, min(total_pages - 1, int(target_page)))
+            current_page[0] = p
+            for old_card in page_cards:
+                try:
+                    old_card.destroy()
+                except Exception:
+                    pass
+            page_cards.clear()
+            win._keep_images.clear()
+
+            start_idx = p * page_size
+            end_idx = min(count, start_idx + page_size)
+            for local_i, entry in enumerate(layouts[start_idx:end_idx]):
+                global_idx = start_idx + local_i
+                placements = self._extract_gallery_placements(entry)
+                disp_map = {(r, c): (order_i + 1, clr) for order_i, (r, c, clr) in enumerate(placements)}
+
+                card = tk.Frame(
+                    inner,
+                    bg=CARD_BG,
+                    highlightbackground=CARD_BORDER,
+                    highlightthickness=1,
+                    padx=self._pad(8),
+                    pady=self._pad(8),
+                )
+                card.grid(
+                    row=local_i // cols_per_row,
+                    column=local_i % cols_per_row,
+                    padx=self._pad(7),
+                    pady=self._pad(7),
+                    sticky="n",
+                )
+                page_cards.append(card)
+                tk.Label(
+                    card,
+                    text=f"#{global_idx + 1}",
+                    bg=CARD_BG,
+                    fg=MUTED_FG,
+                    font=self._scaled_font("Segoe UI Semibold", 9),
+                    anchor="w",
+                ).pack(fill=tk.X, pady=(0, self._pad(4)))
+
+                composite_photo = _build_composite_photo(disp_map)
+                if composite_photo is not None:
+                    win._keep_images.append(composite_photo)
+                    board_lbl = tk.Label(card, image=composite_photo, bd=1, relief=tk.SOLID, bg=colours.phtalo_green)
+                    board_lbl._photo = composite_photo
+                    board_lbl.pack()
+                else:
+                    tile_grid = tk.Frame(card, bg=colours.phtalo_green, bd=1, relief=tk.SOLID)
+                    tile_grid.pack()
+                    for r in range(rows):
+                        for c in range(cols):
+                            if (r, c) in disp_map:
+                                order_num, clr = disp_map[(r, c)]
+                                kind = "cleared" if clr == CLEARED else "dispenser"
+                                photo = self._get_tile_photo(kind, tile_px, order_num)
+                            elif (r, c) in blocked_set:
+                                photo = self._get_tile_photo("blocked", tile_px)
+                            else:
+                                photo = self._get_tile_photo(nylium_key, tile_px)
+                            if photo is not None:
+                                win._keep_images.append(photo)
+                            cell = tk.Label(tile_grid, image=photo, bd=0, bg=colours.phtalo_green)
+                            cell._photo = photo
+                            cell.grid(row=r, column=c, padx=0, pady=0)
+
+            if count > 0:
+                page_var.set(f"Page {p + 1} / {total_pages} (#{start_idx + 1}\u2013#{end_idx} of {count:,})")
+            else:
+                page_var.set("Page 1 / 1 (0 layouts)")
+
+            prev_btn.configure(state=tk.DISABLED if p <= 0 else tk.NORMAL, cursor="arrow" if p <= 0 else "hand2")
+            next_btn.configure(
+                state=tk.DISABLED if p >= total_pages - 1 else tk.NORMAL,
+                cursor="arrow" if p >= total_pages - 1 else "hand2",
+            )
+            try:
+                canvas.yview_moveto(0.0)
+                canvas.configure(scrollregion=canvas.bbox("all"))
+            except Exception:
+                pass
+
+        _render_page(0)
+        win._page_size = page_size
+        win._total_pages = total_pages
+        win._page_var = page_var
+        win._prev_btn = prev_btn
+        win._next_btn = next_btn
+        win._page_cards = page_cards
+        win._render_page = _render_page
+        win._current_page = lambda: current_page[0]
 
         def _on_gallery_destroy(event=None):
             if event is None or getattr(event, "widget", None) is win:
@@ -3134,11 +3669,22 @@ class PlayerlessCoreToolsApp:
             )
 
     def _show_help(self, title: str, message: str):
-        help_fn = getattr(_helpers_mod, "show_help_dialog", None)
-        if callable(help_fn):
-            help_fn(title, message, parent=self.host_window, width=600)
-        else:
-            messagebox.showinfo(title, message, icon="info", parent=self.host_window)
+        def _open():
+            if self._cleaned_up:
+                return
+            help_fn = getattr(_helpers_mod, "show_help_dialog", None)
+            if callable(help_fn):
+                help_fn(title, message, parent=self.host_window, width=600)
+            else:
+                messagebox.showinfo(title, message, icon="info", parent=self.host_window)
+
+        if isinstance(self.host_window, tk.Misc):
+            try:
+                self.host_window.after(15, _open)
+                return
+            except Exception:
+                pass
+        _open()
 
     def show_info_message(self):
         self._show_help(
@@ -3182,7 +3728,7 @@ class PlayerlessCoreToolsApp:
             self._cancel_event.set()
         if self._pause_event is not None:
             self._pause_event.clear()
-        for job_attr in ("update_job", "_poll_job"):
+        for job_attr in ("update_job", "_bc_recalc_job", "_poll_job"):
             job_id = getattr(self, job_attr, None)
             if job_id is not None:
                 try:
@@ -3191,7 +3737,7 @@ class PlayerlessCoreToolsApp:
                     pass
                 setattr(self, job_attr, None)
 
-        for attr in ("_unbind_mousewheel", "_unbind_right_mousewheel"):
+        for attr in ("_unbind_mousewheel", "_unbind_grid_zoom_wheel", "_unbind_right_mousewheel"):
             unbinder = getattr(self, attr, None)
             if callable(unbinder):
                 try:
@@ -3224,6 +3770,7 @@ def mount(
     embedded: bool = True,
     on_back: Optional[Callable[[], None]] = None,
     initial_layout: Optional[PlayerlessCore] = None,
+    saved_state: Optional[dict] = None,
 ) -> dict:
     """Mount Playerless Core Tools into an existing frame or standalone window."""
     _helpers_mod.program_window_counter += 1
@@ -3239,14 +3786,16 @@ def mount(
         host_window=target_host,
         embedded=embedded,
         on_back=on_back,
+        saved_state=saved_state,
     )
     all_program_instances[win_id] = app
     return {
         "menu": app.menu_bar,
         "cleanup": app.cleanup,
+        "get_state": app.get_state,
         "app": app,
         "title": "Playerless Core Tools",
-        "size": (int(round(1080 * ui_scale)), int(round(700 * ui_scale))),
+        "size": (int(round(1080 * ui_scale)), int(round(835 * ui_scale))),
         "minsize": (int(round(880 * ui_scale)), int(round(580 * ui_scale))),
     }
 
