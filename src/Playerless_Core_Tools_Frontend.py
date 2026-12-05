@@ -3289,6 +3289,7 @@ class PlayerlessCoreToolsApp:
         def _worker():
             try:
                 search_cleared = bool(job.include_cleared)
+                solver_candidates: List[Dispenser] = []
                 if chosen_mode == OPTIMISER_BNB:
                     best_coords, best_val, count = self._call_with_supported_kwargs(
                         optimise_bnb,
@@ -3297,6 +3298,7 @@ class PlayerlessCoreToolsApp:
                         cancel_event=cancel_ev,
                         pause_event=pause_ev,
                         include_cleared=search_cleared,
+                        candidate_out=solver_candidates,
                     )
                 else:
                     best_coords, best_val, count = self._call_with_supported_kwargs(
@@ -3308,28 +3310,50 @@ class PlayerlessCoreToolsApp:
                         cancel_event=cancel_ev,
                         pause_event=pause_ev,
                         include_cleared=search_cleared,
+                        candidate_out=solver_candidates,
                     )
                 alt_count = None
                 unique_layouts = None
                 if best_coords and not cancel_ev.is_set():
                     L_viable = self._viable_coords_layout(L_opt, chosen_mode)
+                    all_metrics = None
                     try:
-                        alt_count = output_viable_coords(L_viable, best_coords, best_val)
+                        discover_fn = getattr(_backend_mod, "discover_optimal_layouts", None)
+                        if callable(discover_fn):
+                            all_metrics, unique_layouts = discover_fn(
+                                L_viable,
+                                best_coords,
+                                best_val,
+                                seed_layouts=solver_candidates,
+                                cancel_event=cancel_ev,
+                            )
+                    except Exception:
+                        all_metrics = None
+                        unique_layouts = None
+                    try:
+                        alt_count = self._call_with_supported_kwargs(
+                            output_viable_coords,
+                            L_viable,
+                            best_coords,
+                            best_val,
+                            metrics_override=all_metrics,
+                        )
                     except Exception:
                         alt_count = None
-                    try:
-                        collect_fn = getattr(_backend_mod, "collect_viable_coords", None) or collect_viable_coords
-                        filter_fn = getattr(_backend_mod, "filter_unique_d4_layouts", None) or filter_unique_d4_layouts
-                        if callable(collect_fn) and callable(filter_fn):
-                            collected = collect_fn(L_viable, best_coords, best_val)
-                            metrics_list = (
-                                collected[0]
-                                if isinstance(collected, tuple) and len(collected) >= 1 and isinstance(collected[0], list)
-                                else collected
-                            )
-                            unique_layouts = filter_fn(metrics_list, L_viable.size)
-                    except Exception:
-                        unique_layouts = None
+                    if not unique_layouts:
+                        try:
+                            collect_fn = getattr(_backend_mod, "collect_viable_coords", None) or collect_viable_coords
+                            filter_fn = getattr(_backend_mod, "filter_unique_d4_layouts", None) or filter_unique_d4_layouts
+                            if callable(collect_fn) and callable(filter_fn):
+                                collected = collect_fn(L_viable, best_coords, best_val)
+                                metrics_list = (
+                                    collected[0]
+                                    if isinstance(collected, tuple) and len(collected) >= 1 and isinstance(collected[0], list)
+                                    else collected
+                                )
+                                unique_layouts = filter_fn(metrics_list, L_viable.size)
+                        except Exception:
+                            unique_layouts = None
                     if not unique_layouts:
                         unique_layouts = self._fallback_unique_d4_layouts(best_coords, best_val)
                 pq.put(("done", chosen_mode, best_coords, best_val, count, alt_count, unique_layouts, cancel_ev.is_set(), None))

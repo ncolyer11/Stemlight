@@ -1342,3 +1342,44 @@ def test_bnb_and_sa_include_cleared_search_parity():
     est_c1_off = estimate_optimiser_compute_info(5, 5, 3, 1, optimiser_mode=OPTIMISER_BNB, include_cleared=False)
     est_c1_on = estimate_optimiser_compute_info(5, 5, 3, 1, optimiser_mode=OPTIMISER_BNB, include_cleared=True)
     assert est_c1_on["estimated_seconds"] == pytest.approx(est_c1_off["estimated_seconds"], rel=1e-12)
+
+
+def test_discover_optimal_layouts_finds_many_distinct_spots_on_11x11(tmp_path, monkeypatch):
+    from src.Playerless_Core_Tools_Backend import _align_and_key_geom_d4, discover_optimal_layouts
+
+    monkeypatch.chdir(tmp_path)
+
+    # 3 far-apart dispensers on 11x11 must discover dozens of distinct spatial spots, not just 1 layout's firing orders
+    core_3 = _make_core(3, 11, 11, cycles=1, wb_per_fungus=50.0, solver_type=SOLVER_KIRKWOOD)
+    seed_3 = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 8, 0, UNCLEARED), Dispenser(8, 2, 0, UNCLEARED)]
+    core_3.disp_coords = seed_3
+    opt_3 = calculate_fungus_distribution(core_3).total_des_fungi
+
+    all_m3, uniq_3 = discover_optimal_layouts(core_3, seed_3, opt_3, time_budget_sec=1.5)
+    distinct_geoms_3 = {
+        _align_and_key_geom_d4([(p[0], p[1], p[2]) for p in entry[2]], 11, 11)[0]
+        for entry in uniq_3
+    }
+    assert len(distinct_geoms_3) >= 35
+    # Distinct geometries come first, before repeated firing orders of the first spot
+    first_page_geoms = {
+        _align_and_key_geom_d4([(p[0], p[1], p[2]) for p in entry[2]], 11, 11)[0]
+        for entry in uniq_3[:24]
+    }
+    assert len(first_page_geoms) == 24
+
+    written = output_viable_coords(core_3, seed_3, opt_3, metrics_override=all_m3)
+    assert written == len(all_m3) and (tmp_path / "Alternate Dispenser Placements.txt").exists()
+
+    # SA & BnB candidate_out capture tied/near-optimal seeds cleanly
+    bnb_core = _make_core(2, 7, 7, cycles=1, wb_per_fungus=50.0, solver_type=SOLVER_KIRKWOOD)
+    bnb_seeds = []
+    best_b, val_b, _ = optimise_bnb(bnb_core, candidate_out=bnb_seeds)
+    assert len(best_b) == 2 and val_b > 0.0
+    assert len(bnb_seeds) >= 1
+
+    sa_seeds = []
+    best_s, val_s, _ = start_optimisation(
+        core_3, solver_type=SOLVER_KIRKWOOD, restarts=2, max_iterations=250, seed=3, candidate_out=sa_seeds
+    )
+    assert len(best_s) == 3 and val_s > 0.0 and len(sa_seeds) >= 1

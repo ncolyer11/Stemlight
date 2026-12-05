@@ -99,6 +99,7 @@ def start_optimisation(
     cancel_event: Any = None,
     pause_event: Any = None,
     include_cleared: bool = False,
+    candidate_out: Optional[List[List[Dispenser]]] = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """
     Start optimising the function using the simulated annealing algorithm.
@@ -251,6 +252,11 @@ def start_optimisation(
 
     # Keep the highest energy result (the first one on ties so it stays deterministic)
     best_solution, best_energy, _ = max(results, key=lambda r: r[1])
+    if candidate_out is not None and best_energy > 0:
+        tol_floor = best_energy * 0.999 - 1e-12
+        for r_sol, r_energy, _ in results:
+            if r_sol and r_energy >= tol_floor:
+                candidate_out.append([d.copy() for d in r_sol])
     total_iterations = sum(r[2] for r in results)
     if progress_callback is not None:
         final_total = (
@@ -304,6 +310,7 @@ def _single_run(
     cancel_event: Any = None,
     pause_event: Any = None,
     include_cleared: bool = False,
+    candidate_out: Optional[List[List[Dispenser]]] = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """One complete annealing run with its own random generator and its own time budget."""
     rng = np.random.default_rng(seed)

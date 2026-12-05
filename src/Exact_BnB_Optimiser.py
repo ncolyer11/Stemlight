@@ -1141,12 +1141,15 @@ def optimise_bnb(
     cancel_event: Any = None,
     pause_event: Any = None,
     include_cleared: bool = False,
+    candidate_out: Optional[List[List[Dispenser]]] = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """Find the exact optimal Crimson dispenser layout via Branch-and-Bound.
 
     Evaluates using Crimson mechanics even when ``L.nylium_type == WARPED``.
     When ``include_cleared`` is True and ``L.cycles >= 2``, searches cleared vs
     uncleared states per dispenser cleanly alongside positions and firing orders.
+    When ``candidate_out`` is provided, populates it with distinct near-optimal
+    candidate dispenser layouts visited during search (within 0.1% of best).
     Returns ``(best_dispensers, best_fungi, checked_subsets)``.
     """
     if L.num_disps == 0:
@@ -1166,6 +1169,7 @@ def optimise_bnb(
     smap = _build_symmetry_maps(length, width)
     use_exact_rescore = solver_type == SOLVER_EXACT and m <= MAX_EXACT_COMPONENT_M
     search_cleared = bool(include_cleared) and cycles >= 2
+    collect_cands = use_exact_rescore or (candidate_out is not None)
 
     best_fungi = 0.0
     best_order: Optional[Tuple[int, ...]] = None
@@ -1175,13 +1179,19 @@ def optimise_bnb(
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
 
     def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...]) -> None:
-        nonlocal best_fungi, best_order, best_cleared
-        if use_exact_rescore:
-            candidate_orders.append((f_val, ord_t, cl_t))
+        nonlocal best_fungi, best_order, best_cleared, candidate_orders
         if f_val > best_fungi:
             best_fungi = f_val
             best_order = ord_t
             best_cleared = cl_t
+        if collect_cands and f_val >= best_fungi * 0.98 - 1e-12:
+            candidate_orders.append((f_val, ord_t, cl_t))
+            if len(candidate_orders) > 4000:
+                cutoff = best_fungi * (0.98 if use_exact_rescore else 0.999) - 1e-12
+                candidate_orders = [c for c in candidate_orders if c[0] >= cutoff]
+                if len(candidate_orders) > 4000:
+                    candidate_orders.sort(key=lambda c: c[0], reverse=True)
+                    candidate_orders = candidate_orders[:2000]
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
     if total_subsets > 1:
@@ -1399,24 +1409,44 @@ def optimise_bnb(
         best_exact_fungi = -1.0
         best_exact_order: Optional[Tuple[int, ...]] = None
         best_exact_cleared: Tuple[int, ...] = ()
+        exact_scored: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
         for ord_t, cl_t in unique_candidates:
             if _wait_if_paused(pause_event, cancel_event):
                 break
             disps = _to_dispensers(ord_t, width, set(cl_t))
             fg, bm_raw = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
             f_exact = float(np.sum(fg)) / 9.0
-            if _meets_bm(L, f_exact, bm_raw) and f_exact > best_exact_fungi:
-                best_exact_fungi = f_exact
-                best_exact_order = ord_t
-                best_exact_cleared = cl_t
+            if _meets_bm(L, f_exact, bm_raw):
+                exact_scored.append((f_exact, ord_t, cl_t))
+                if f_exact > best_exact_fungi:
+                    best_exact_fungi = f_exact
+                    best_exact_order = ord_t
+                    best_exact_cleared = cl_t
         if best_exact_order is not None:
             best_fungi = best_exact_fungi
             best_order = best_exact_order
             best_cleared = best_exact_cleared
+            if candidate_out is not None:
+                candidate_orders = exact_scored
         else:
             best_fungi = 0.0
             best_order = None
             best_cleared = ()
+
+    if candidate_out is not None and best_order is not None:
+        tol_floor = best_fungi * 0.999 - 1e-12
+        seen_geom: set[Tuple[Tuple[int, int], ...]] = set()
+        for f_k, ord_t, cl_t in sorted(candidate_orders, key=lambda x: x[0], reverse=True):
+            if f_k < tol_floor:
+                break
+            cl_set = set(cl_t)
+            geom_key = tuple(sorted((cell, 1 if cell in cl_set else 0) for cell in ord_t))
+            if geom_key in seen_geom:
+                continue
+            seen_geom.add(geom_key)
+            candidate_out.append(_to_dispensers(ord_t, width, cl_set))
+            if len(seen_geom) >= 400:
+                break
 
     if progress_callback is not None:
         progress_callback(checked_subsets, total_subsets, best_fungi, pruned_count)

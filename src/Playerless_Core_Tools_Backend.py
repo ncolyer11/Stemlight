@@ -1,5 +1,6 @@
 """A program that helps calculate the optimal position to place n dispensers on a custom size grid of nylium"""
 
+from collections import deque
 import itertools
 import math
 import time
@@ -694,6 +695,42 @@ def _align_and_key_d4(
     return best_ordered_key if best_ordered_key is not None else (), aligned_list
 
 
+def _align_and_key_geom_d4(
+    pts: List[Tuple[int, int, int]], length: int, width: int
+) -> Tuple[Tuple[Tuple[int, int, int], ...], list]:
+    """Return canonical unordered geometry key and aligned ordered list under D4/D2 symmetry."""
+    if not pts:
+        return (), []
+    sym_count = 8 if length == width else 4
+    l_max = length - 1
+    w_max = width - 1
+    best_geom_key: Optional[Tuple[Tuple[int, int, int], ...]] = None
+    best_aligned: Optional[List[Tuple[int, int, int]]] = None
+    for sym_id in range(sym_count):
+        if sym_id == 0:
+            transformed = pts
+        elif sym_id == 1:
+            transformed = [(l_max - r, c, cs) for r, c, cs in pts]
+        elif sym_id == 2:
+            transformed = [(r, w_max - c, cs) for r, c, cs in pts]
+        elif sym_id == 3:
+            transformed = [(l_max - r, w_max - c, cs) for r, c, cs in pts]
+        elif sym_id == 4:
+            transformed = [(c, r, cs) for r, c, cs in pts]
+        elif sym_id == 5:
+            transformed = [(c, l_max - r, cs) for r, c, cs in pts]
+        elif sym_id == 6:
+            transformed = [(w_max - c, r, cs) for r, c, cs in pts]
+        else:
+            transformed = [(w_max - c, l_max - r, cs) for r, c, cs in pts]
+        geom_key = tuple(sorted(transformed))
+        if best_geom_key is None or geom_key < best_geom_key:
+            best_geom_key = geom_key
+            best_aligned = transformed
+    aligned_list = [[r, c, cs] for r, c, cs in (best_aligned if best_aligned is not None else pts)]
+    return best_geom_key if best_geom_key is not None else (), aligned_list
+
+
 def _canonical_d4_layout_key(
     placements, length: int, width: int
 ) -> Tuple[Tuple[int, int, int], ...]:
@@ -763,13 +800,197 @@ def collect_viable_coords(
     return coords_list_metrics, float(optimal_value), float(worst_value)
 
 
-def output_viable_coords(L: PlayerlessCore, optimal_coords, optimal_value):
+def discover_optimal_layouts(
+    L: PlayerlessCore,
+    optimal_coords,
+    optimal_value: float,
+    seed_layouts: Optional[List] = None,
+    *,
+    tol: float = 0.001,
+    max_unique_geoms: int = 300,
+    max_evals: int = 3500,
+    time_budget_sec: float = 0.75,
+    cancel_event=None,
+) -> Tuple[List[Tuple[float, float, list]], List[Tuple[float, float, list]]]:
+    """Explore distinct spatial dispenser placements within ``tol`` of ``optimal_value``.
+
+    Expands outward from ``optimal_coords`` and any solver ``seed_layouts`` via BFS over
+    single-dispenser relocations, deduplicating D4/D2 symmetry orbits so large platforms
+    surface many distinct spatial layouts instead of only firing-order permutations of one.
+    Returns ``(all_metrics, unique_prioritized)`` with distinct spatial geometries ordered first.
+    """
+    base_metrics, _, _ = collect_viable_coords(L, optimal_coords, optimal_value)
+    base_unique = filter_unique_d4_layouts(base_metrics, L.size)
+    if not optimal_coords or optimal_value <= 1e-12:
+        return base_metrics, base_unique
+
+    length, width = int(L.size.length), int(L.size.width)
+    m = len(optimal_coords)
+    blocked_set = {(int(r), int(c)) for r, c in L.blocked_blocks}
+    free_cells = [
+        (r, c)
+        for r in range(length)
+        for c in range(width)
+        if (r, c) not in blocked_set
+    ]
+    if m <= 0 or m > len(free_cells):
+        return base_metrics, base_unique
+
+    # Prioritise interior cells (border distance >= 2) first, interleaved cleanly across the grid
+    free_cells.sort(
+        key=lambda rc: (
+            -min(min(rc[0], length - 1 - rc[0], rc[1], width - 1 - rc[1]), 2),
+            (rc[0] * 37 + rc[1] * 53) % 97,
+            rc[0],
+            rc[1],
+        )
+    )
+
+    budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+    min_fungi = float(optimal_value) * (1.0 - tol) - 1e-12
+    eval_core = PlayerlessCore(
+        num_disps=m,
+        disp_coords=[],
+        size=L.size,
+        nylium_type=L.nylium_type,
+        cycles=L.cycles,
+        blocked_blocks=L.blocked_blocks,
+        wb_per_fungus=L.wb_per_fungus,
+        blast_chamber_effic=L.blast_chamber_effic,
+        run_time=L.run_time,
+        additional_property=False,
+        solver_type=getattr(L, "solver_type", DEFAULT_SOLVER),
+        optimiser_mode=getattr(L, "optimiser_mode", DEFAULT_OPTIMISER),
+    )
+
+    def _eval_pts(pts: List[Tuple[int, int, int]]) -> Optional[Tuple[float, float]]:
+        eval_core.disp_coords = [Dispenser(r, c, NULL_TIME, cs) for r, c, cs in pts]
+        dist_data = calculate_fungus_distribution(eval_core)
+        fungi = float(dist_data.total_des_fungi)
+        bm = float(dist_data.bm_for_prod)
+        if fungi <= 1e-12 or (bm / fungi) >= budget:
+            return None
+        if fungi < min_fungi:
+            return None
+        return fungi, bm
+
+    seen_geom: set = set()
+    geom_entries: dict = {}
+    q: deque = deque()
+    t_start = time.perf_counter()
+    eval_count = 0
+
+    raw_seeds = [optimal_coords] + list(seed_layouts or [])
+    for raw in raw_seeds:
+        pts = _normalize_placements(raw)
+        if len(pts) != m or any((r, c) in blocked_set or not (0 <= r < length and 0 <= c < width) for r, c, _ in pts):
+            continue
+        if len({(r, c) for r, c, _ in pts}) != m:
+            continue
+        gkey, aligned = _align_and_key_geom_d4(pts, length, width)
+        if gkey in seen_geom:
+            continue
+        seen_geom.add(gkey)
+        eval_count += 1
+        res = _eval_pts(pts)
+        if res is not None:
+            geom_entries[gkey] = (res[0], res[1], aligned)
+            q.append(pts)
+
+    branch_limit = min(len(free_cells), 48)
+    while (
+        q
+        and len(geom_entries) < max_unique_geoms
+        and eval_count < max_evals
+        and (time.perf_counter() - t_start) < time_budget_sec
+    ):
+        if cancel_event is not None and cancel_event.is_set():
+            break
+        cur = q.popleft()
+        occ = {(r, c) for r, c, _ in cur}
+        start_i = eval_count % m
+        for offset in range(m):
+            idx = (start_i + offset) % m
+            _, _, cs_i = cur[idx]
+            tried = 0
+            # Offset scan start so later BFS nodes inspect fresh board coordinates
+            cell_off = (eval_count + idx * 17) % len(free_cells)
+            for step in range(len(free_cells)):
+                if (
+                    len(geom_entries) >= max_unique_geoms
+                    or eval_count >= max_evals
+                    or (time.perf_counter() - t_start) >= time_budget_sec
+                    or tried >= branch_limit
+                ):
+                    break
+                nr, nc = free_cells[(cell_off + step) % len(free_cells)]
+                if (nr, nc) in occ:
+                    continue
+                tried += 1
+                cand = list(cur)
+                cand[idx] = (nr, nc, cs_i)
+                gkey, aligned = _align_and_key_geom_d4(cand, length, width)
+                if gkey in seen_geom:
+                    continue
+                seen_geom.add(gkey)
+                eval_count += 1
+                res = _eval_pts(cand)
+                if res is not None:
+                    geom_entries[gkey] = (res[0], res[1], aligned)
+                    q.append(cand)
+            if (
+                len(geom_entries) >= max_unique_geoms
+                or eval_count >= max_evals
+                or (time.perf_counter() - t_start) >= time_budget_sec
+            ):
+                break
+
+    distinct_geoms = sorted(geom_entries.values(), key=lambda row: row[0], reverse=True)
+    if not distinct_geoms:
+        return base_metrics, base_unique
+
+    # Build prioritised gallery list: distinct spatial geometries first, then distinct firing orders
+    unique_prioritized: List[Tuple[float, float, list]] = []
+    seen_ord_keys: set = set()
+    for entry in distinct_geoms:
+        okey = _canonical_d4_layout_key(entry[2], length, width)
+        if okey not in seen_ord_keys:
+            seen_ord_keys.add(okey)
+            unique_prioritized.append(entry)
+    for entry in base_unique:
+        if len(unique_prioritized) >= max(500, len(distinct_geoms)):
+            break
+        okey = _canonical_d4_layout_key(entry[2], length, width)
+        if okey not in seen_ord_keys:
+            seen_ord_keys.add(okey)
+            unique_prioritized.append(entry)
+
+    # Combine spatial discoveries + baseline transforms for Alternate Dispenser Placements.txt
+    all_metrics: List[Tuple[float, float, list]] = []
+    seen_raw: set = set()
+    for entry in [*distinct_geoms, *base_metrics]:
+        pts_key = tuple(_normalize_placements(entry[2]))
+        if pts_key not in seen_raw:
+            seen_raw.add(pts_key)
+            all_metrics.append(entry)
+            if len(all_metrics) >= 1500:
+                break
+    all_metrics.sort(key=lambda row: row[0], reverse=True)
+    return all_metrics, unique_prioritized
+
+
+def output_viable_coords(L: PlayerlessCore, optimal_coords, optimal_value, metrics_override=None):
     """Run through all reflections, rotations, and permutations of the optimal coordinates
     and record all solutions within 0.1% of the best solution to a file."""
     start_time = time.time()
-    coords_list_metrics, opt_val, worst_value = collect_viable_coords(
-        L, optimal_coords, optimal_value
-    )
+    if metrics_override is not None:
+        coords_list_metrics = list(metrics_override)
+        opt_val = float(optimal_value)
+        worst_value = min((float(m[0]) for m in coords_list_metrics), default=opt_val)
+    else:
+        coords_list_metrics, opt_val, worst_value = collect_viable_coords(
+            L, optimal_coords, optimal_value
+        )
     return export_alt_placements(
         L.size, coords_list_metrics, opt_val, worst_value, start_time, L.blocked_blocks
     )
