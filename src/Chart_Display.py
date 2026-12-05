@@ -1,260 +1,1471 @@
-"""Displays charts on various nether tree farm\nrelated statistics and phenomena"""
+"""Displays charts on various nether tree farm related statistics and phenomena."""
 
 import os
-import math
+import shutil
 import tkinter as tk
-import tkinter.font as font
+from tkinter import filedialog, messagebox
 from PIL import Image, ImageTk
-import ctypes
 
-from Main_Menu import ToolTip
 from src.Assets import colours
-from src.Assets.constants import RSF
-from src.Assets.helpers import resource_path, set_title_and_icon
+from src.Assets.helpers import (
+    ToolTip,
+    bind_canvas_mousewheel,
+    create_view_header,
+    get_ui_scale,
+    open_file,
+    place_window_safely,
+    resource_path,
+    set_title_and_icon,
+    show_help_dialog,
+    swap_window_menu,
+)
 
 MAX_COL = 9
 
-def start(root):
-    def center_frame(event):
-        canvas_width = canvas.winfo_width()
-        frame_width = scrollable_frame.winfo_reqwidth()
-        canvas.coords("frame", canvas_width // 2 - frame_width // 2, 0)
-        update_grid()
-        
-    def calculate_columns():
-        screen_width = child.winfo_width()
-        available_width = screen_width - 250
-        max_thumbnail_width = 370 * S
-        cols = max(1, available_width // max_thumbnail_width)
-        return min(MAX_COL, math.floor(cols))
+CATEGORIES = (
+    "All",
+    "Regions & VRM",
+    "Growth & Heights",
+    "Spread & Rates",
+)
+VALID_CATEGORIES = frozenset(CATEGORIES[1:])
 
-    def update_grid():
-        cols = calculate_columns()
-        for i, (button, caption) in enumerate(zip(button_widgets, caption_widgets)):
-            row = 2 * (i // cols)
-            col = i % cols
-            button.grid(row=row + 1, column=col, padx=10, pady=10)
-            caption.grid(row=row, column=col, padx=10, pady=3)
+MIN_ZOOM = 0.1
+MAX_ZOOM = 5.0
+ZOOM_STEP = 1.25
 
-    def open_image(image_file_path, photo):
-        # Get the actual screen's width and height
-        image2 = Image.open(image_file_path)
-        screen_width = child.winfo_screenwidth()
-        screen_height = child.winfo_screenheight()
-        try: 
-            user32 = ctypes.windll.user32
-            screen_width = user32.GetSystemMetrics(0)
-            screen_height = user32.GetSystemMetrics(1)
-        except (AttributeError, OSError):
-            pass
-        max_width = screen_width - 50
-        max_height = screen_height - 50
-        
-        # Get original image size
-        original_width, original_height = image2.size
-        
-        # Calculate resize ratio while maintaining aspect ratio
-        ratio = min(max_width / original_width, max_height / original_height, 1)
-        new_width = int(original_width * ratio)
-        new_height = int(original_height * ratio)
-        
-        resized_image = image2.resize((new_width, new_height))
-        
-        new_window = tk.Toplevel(child)
-        set_title_and_icon(new_window, os.path.basename(image_file_path))
-        
-        img = ImageTk.PhotoImage(resized_image)
-        label = tk.Label(new_window, image=img)
-        label.image = img
-        label.pack()
-        
-        # Set the window size to the resized image size
-        new_window.geometry(f"{new_width}x{new_height}+25+25")
-        new_window.resizable(0, 0)
-    
-    child = tk.Toplevel(root)
-    set_title_and_icon(child, "Chart Viewer")
-    child.configure(bg=colours.bg)
-    child.state('zoomed')
+IMAGE_FILES = {
+    "7 different regions.png": {
+        "caption": "Different Regions",
+        "category": "Regions & VRM",
+        "tooltip": "Note that the 3rd (light blue), vines layer\nfor the far left tree should be VL1 (dark blue)",
+        "notes": (
+            "Overview of the 7 nether fungus generation regions. Note that the 3rd "
+            "(light blue) vines layer for the far left tree should be VL1 (dark blue)."
+        ),
+    },
+    "Shroomlight Heatmap v2 3D.jpg": {
+        "caption": "Shroomlight Heatmap",
+        "category": "Regions & VRM",
+        "tooltip": "",
+        "notes": "3D spatial probability heatmap showing where shroomlights generate around a grown fungus.",
+    },
+    "Wart Block Heatmap v2 3D.jpg": {
+        "caption": "Wart Block Heatmap",
+        "category": "Regions & VRM",
+        "tooltip": "",
+        "notes": "3D spatial probability heatmap showing where nether wart blocks generate around a grown fungus.",
+    },
+    "Shroomlight Distribution.png": {
+        "caption": "Shroomlight Distribution",
+        "category": "Growth & Heights",
+        "tooltip": "",
+        "notes": "Probability distribution of total shroomlights generated per huge fungus.",
+    },
+    "fungus_growth_chance.png": {
+        "caption": "Fungus Growth Chance",
+        "category": "Growth & Heights",
+        "tooltip": "",
+        "notes": "Growth probability for nether fungi across successive bone-meal attempts.",
+    },
+    "trunk_height_probability_distribution.png": {
+        "caption": "Trunk Height Chances",
+        "category": "Growth & Heights",
+        "tooltip": "Chance of a certain trunk height being picked after a fungus grows",
+        "notes": "Chance of a certain trunk height being picked after a fungus grows.",
+    },
+    "shrooms per layer v2.jpg": {
+        "caption": "Shroomlights per Layer",
+        "category": "Growth & Heights",
+        "tooltip": "",
+        "notes": "Average number of shroomlights generated at each vertical Y-layer.",
+    },
+    "warts per layer v2.jpg": {
+        "caption": "Wart Blocks per Layer",
+        "category": "Growth & Heights",
+        "tooltip": "",
+        "notes": "Average number of wart blocks generated at each vertical Y-layer.",
+    },
+    "trunk_layers_vs_efficiency.png": {
+        "caption": "Trunk Efficiency",
+        "category": "Spread & Rates",
+        "tooltip": "Percentage of stems harvested per fungi\nas you harvest more layers",
+        "notes": "Percentage of stems harvested per fungus as you harvest more trunk layers.",
+    },
+    "hat_height_probability_distribution.png": {
+        "caption": "Hat Height Chances",
+        "category": "Growth & Heights",
+        "tooltip": "Note the hat height seen in-game is 1 block higher\nthan what's shown in the graph",
+        "notes": (
+            "Probability distribution of fungus hat heights. Note that the hat height "
+            "seen in-game is 1 block higher than what is shown in the graph."
+        ),
+    },
+    "trunk_and_hat_height_pair_probabilities.png": {
+        "caption": "Trunk-Hat Pair Height Chances",
+        "category": "Growth & Heights",
+        "tooltip": (
+            "Chance of growing a fungus with a certain trunk and hat height.\n"
+            "Multiply the hat height chance by the trunk height\nchance on the right to get the total probability"
+        ),
+        "notes": (
+            "Chance of growing a fungus with a specific trunk and hat height. Multiply the "
+            "hat height chance by the trunk height chance on the right to get total probability."
+        ),
+    },
+    "internal_region_heatmap.png": {
+        "caption": "Internal Region Heatmap\n(Warts)",
+        "category": "Regions & VRM",
+        "tooltip": "Chance of a wart block generating in just the internal region",
+        "notes": "Chance of a wart block generating in just the internal region.",
+    },
+    "external_region_heatmap.png": {
+        "caption": "External Region Heatmap\n(Shrooms)",
+        "category": "Regions & VRM",
+        "tooltip": "Chance of a shroomlight generating in just the external region",
+        "notes": "Chance of a shroomlight generating in just the external region.",
+    },
+    "corners_region_heatmap.png": {
+        "caption": "Corners Region Heatmap\n(Shrooms)",
+        "category": "Regions & VRM",
+        "tooltip": "Chance of a shroomlight generating in just the corners region",
+        "notes": "Chance of a shroomlight generating in just the corners region.",
+    },
+    "vines_region_heatmap.png": {
+        "caption": "Vines Region Heatmap\n(Warts)",
+        "category": "Regions & VRM",
+        "tooltip": "Chance of a wart block generating in just the vines region (no VRM)",
+        "notes": "Chance of a wart block generating in just the vines region (without VRM).",
+    },
+    "vrm optimal placements heatmap.png": {
+        "caption": "Wart Blocks per VRM",
+        "category": "Regions & VRM",
+        "tooltip": "Additional wart blocks generated per cycle for a\npre-placed VRM wart block placed at that given position",
+        "notes": "Additional wart blocks generated per cycle for a pre-placed VRM wart block at that position.",
+    },
+    "vrm raw placements heatmap.png": {
+        "caption": "Raw Wart Blocks per VRM",
+        "category": "Regions & VRM",
+        "tooltip": (
+            "Additional wart blocks generated from VRM,\nnot taking into account the wart blocks lost\n"
+            "via blocking from the pre-placed wart block"
+        ),
+        "notes": (
+            "Additional wart blocks generated from VRM without accounting for wart blocks "
+            "lost via blocking from the pre-placed wart block."
+        ),
+    },
+    "warped_fungus_distribution_5x5_dispenser.png": {
+        "caption": "Warped Fungi Spread (%)",
+        "category": "Spread & Rates",
+        "tooltip": "Fungus distribution after bone-mealing a 5x5 platform of warped nylium",
+        "notes": "Fungus distribution after bone-mealing a 5x5 platform of warped nylium.",
+    },
+    "crimson_fungus_distribution_5x5_dispenser.png": {
+        "caption": "Crimson Fungi Spread (%)",
+        "category": "Spread & Rates",
+        "tooltip": "Fungus distribution after bone-mealing a 5x5 platform of crimson nylium",
+        "notes": "Fungus distribution after bone-mealing a 5x5 platform of crimson nylium.",
+    },
+    "warped_vs_crimson_distribution_repeated_bone_meals.png": {
+        "caption": "Fungi after X Bone Meals",
+        "category": "Spread & Rates",
+        "tooltip": "Total fungi generated after bone-mealing a 5x5 platform\nof warped vs crimson nylium a repeated amount of times",
+        "notes": (
+            "Total fungi generated after bone-mealing a 5x5 platform of warped versus "
+            "crimson nylium a repeated number of times."
+        ),
+    },
+}
 
-    main_font = font.Font(family='Segoe UI Semibold', size=int((RSF**1.765)*12))
+_LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 
-    toolbar = tk.Menu(child)
-    child.config(menu=toolbar)
-    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", int((RSF**0.7)*12)))
-    toolbar.add_cascade(label="File", menu=file_menu)
-    file_menu.add_command(label="Exit", command=child.destroy)
 
-    canvas = tk.Canvas(child, bg=colours.bg)
-    scrollbar = tk.Scrollbar(child, orient="vertical", command=canvas.yview)
-    scrollable_frame = tk.Frame(canvas, bg=colours.bg)
+def compute_grid_columns(available_width: int, cell_width: int, max_cols: int = MAX_COL) -> int:
+    """Compute grid column count clamped to [1, max_cols]."""
+    if cell_width <= 0:
+        return 1
+    return max(1, min(max_cols, available_width // cell_width))
 
-    scrollable_frame.bind(
-        "<Configure>",
-        lambda e: canvas.configure(
-            scrollregion=canvas.bbox("all")
-        )
-    )
 
-    canvas.create_window((0, 0), window=scrollable_frame, anchor="nw", tags="frame")
-    canvas.configure(yscrollcommand=scrollbar.set)
-    canvas.pack(side="left", fill="both", expand=True)
-    scrollbar.pack(side="right", fill="y")
+def filter_charts(category: str = "All", query: str = "") -> list[str]:
+    """Return ordered chart filenames matching `category` and `query`."""
+    active_category = (category or "All").strip()
+    needle = (query or "").strip().lower()
+    results = []
+    for filename, details in IMAGE_FILES.items():
+        if active_category != "All" and details.get("category") != active_category:
+            continue
+        if needle:
+            haystack = " ".join(
+                (
+                    details.get("caption", ""),
+                    details.get("notes", ""),
+                    details.get("tooltip", ""),
+                    details.get("category", ""),
+                    filename,
+                )
+            ).lower()
+            if needle not in haystack:
+                continue
+        results.append(filename)
+    return results
 
-    def _on_mouse_wheel(event):
-        # Check if the current window has focus
-        if child == event.widget.winfo_toplevel():
-            # Check if the focused widget is the canvas
-            # Get the current scroll position
-            current_scroll_position = canvas.yview()
 
-            # Limit values, e.g., preventing the upper scroll to be less than 0.1 (10% down from top)
-            min_scroll = 0   # Set your desired upper limit
-            max_scroll = 1.0   # Maximum scroll value corresponds to the bottom-most position
+def clamp_zoom(zoom: float, min_zoom: float = MIN_ZOOM, max_zoom: float = MAX_ZOOM) -> float:
+    """Clamp zoom scale factor into [min_zoom, max_zoom]."""
+    try:
+        value = float(zoom)
+    except (TypeError, ValueError):
+        return 1.0
+    if value != value:
+        return 1.0
+    return max(min_zoom, min(max_zoom, value))
 
-            # Calculate the new scroll position based on mouse wheel delta
-            new_scroll_position = current_scroll_position[0] + (-1 * (event.delta / 120) / 10)
 
-            # Check and enforce the scroll limits
-            if new_scroll_position < min_scroll:
-                canvas.yview_moveto(min_scroll)
-            elif new_scroll_position > max_scroll:
-                canvas.yview_moveto(max_scroll)
+def rotate_angle_cw(angle: int, steps: int = 1) -> int:
+    """Rotate clockwise by `steps` 90-degree increments, normalised to 0/90/180/270."""
+    return (int(angle) + int(steps) * 90) % 360
+
+
+def compute_fit_zoom(
+    image_w: int,
+    image_h: int,
+    viewport_w: int,
+    viewport_h: int,
+    angle: int = 0,
+) -> float:
+    """Compute the zoom factor that fits a (possibly rotated) image inside a viewport."""
+    if image_w <= 0 or image_h <= 0 or viewport_w <= 0 or viewport_h <= 0:
+        return 1.0
+    eff_w, eff_h = (image_h, image_w) if (angle % 180) != 0 else (image_w, image_h)
+    return clamp_zoom(min(viewport_w / eff_w, viewport_h / eff_h))
+
+
+def resolve_chart_path(filename: str) -> str:
+    """Resolve the disk path for a chart image using `resource_path`."""
+    return resource_path(f"src/Images/{filename}")
+
+
+def save_chart_copy(source_path: str, dest_path: str, *, angle: int = 0) -> None:
+    """Save a copy of `source_path` to `dest_path`, applying clockwise `angle` if non-zero."""
+    norm_angle = angle % 360
+    src_ext = os.path.splitext(source_path)[1].lower()
+    dst_ext = os.path.splitext(dest_path)[1].lower()
+    if norm_angle == 0 and (not dst_ext or dst_ext == src_ext):
+        shutil.copy2(source_path, dest_path)
+        return
+
+    with Image.open(source_path) as img:
+        out_img = img.rotate(-norm_angle, expand=True) if norm_angle else img.copy()
+        if dst_ext in (".jpg", ".jpeg") and getattr(out_img, "mode", "RGB") not in ("RGB", "L"):
+            out_img = out_img.convert("RGB")
+        out_img.save(dest_path)
+
+
+def _create_fitted_thumbnail(path: str, target_w: int, target_h: int, bg_colour: str):
+    """Load `path` and return `(PhotoImage_or_None, (orig_w, orig_h) | None)`."""
+    try:
+        with Image.open(path) as image:
+            orig_size = tuple(image.size)
+            thumb = image.copy()
+            thumb.thumbnail((target_w, target_h), _LANCZOS)
+            canvas_img = Image.new("RGB", (target_w, target_h), bg_colour)
+            paste_x = (target_w - thumb.width) // 2
+            paste_y = (target_h - thumb.height) // 2
+            if getattr(thumb, "mode", "") == "RGBA":
+                canvas_img.paste(thumb, (paste_x, paste_y), thumb)
             else:
-                canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-    
-    child.bind("<MouseWheel>", _on_mouse_wheel)
+                canvas_img.paste(thumb, (paste_x, paste_y))
+            return ImageTk.PhotoImage(canvas_img), orig_size
+    except Exception:
+        return None, None
 
-    image_files = {
-        "7 different regions.png": {
-            "caption": "\nDifferent Regions",
-            "tooltip": "Note that the 3rd (light blue), vines layer\nfor the far left tree should be VL1 (dark blue)"
-        },
-        "Shroomlight Heatmap v2 3D.jpg": {
-            "caption": "\nShroomlight Heatmap",
-            "tooltip": ""
-        },
-        "Wart Block Heatmap v2 3D.jpg": {
-            "caption": "\nWart Block Heatmap",
-            "tooltip": ""
-        },
-        "Shroomlight Distribution.png": {
-            "caption": "\nShroomlight Distribution",
-            "tooltip": ""
-        },
-        "fungus_growth_chance.png": {
-            "caption": "\nFungus Growth Chance",
-            "tooltip": ""
-        },
-        "trunk_height_probability_distribution.png": {
-            "caption": "\nTrunk Height Chances",
-            "tooltip": "Chance of a certain trunk height being picked after a fungus grows"
-        },
-        "shrooms per layer v2.jpg": {
-            "caption": "\nShroomlights per Layer",
-            "tooltip": ""
-        },
-        "warts per layer v2.jpg": {
-            "caption": "\nWart Blocks per Layer",
-            "tooltip": ""
-        },
-        "trunk_layers_vs_efficiency.png": {
-            "caption": "\nTrunk Efficiency",
-            "tooltip": "Percentage of stems harvested per fungi\nas you harvest more layers "
-        },
-        "hat_height_probability_distribution.png": {
-            "caption": "\nHat Height Chances",
-            "tooltip": "Note the hat height seen in-game is 1 block higher\nthan what's shown in the graph"
-        },
-        "trunk_and_hat_height_pair_probabilities.png": {
-            "caption": "\nTrunk-Hat Pair Height Chances",
-            "tooltip": "Chance of growing a fungus with a certain trunk and hat height.\nMultiply the hat height chance by the trunk height\nchance on the right to get the total probability"
-        },
-        "internal_region_heatmap.png": {
-            "caption": "\nInternal Region Heatmap\n(Warts)",
-            "tooltip": "Chance of a wart block generating in just the internal region"
-        },
-        "external_region_heatmap.png": {
-            "caption": "\nExternal Region Heatmap\n(Shrooms)",
-            "tooltip": "Chance of a shromlight generating in just the external region"
-        },
-        "corners_region_heatmap.png": {
-            "caption": "\nCorners Region Heatmap\n(Shrooms)",
-            "tooltip": "Chance of a shroomlight generating in just the corners region"
-        },
-        "vines_region_heatmap.png": {
-            "caption": "\nVines Region Heatmap\n(Warts)",
-            "tooltip": "Chance of a wart block generating in just the vines region (no VRM)"
-        },
-        "vrm optimal placements heatmap.png": {
-            "caption": "\nWart Blocks per VRM",
-            "tooltip": "Additional wart blocks generated per cycle for a\npre-placed VRM wart block placed at that given position"
-        },
-        "vrm raw placements heatmap.png": {
-            "caption": "\nRaw Wart Blocks per VRM",
-            "tooltip": "Additional wart blocks generated from VRM,\nnot taking into account the wart blocks lost\nvia blocking from the pre-placed wart block"
-        },
-        "warped_fungus_distribution_5x5_dispenser.png": {
-            "caption": "\nWarped Fungi Spread (%)",
-            "tooltip": "Fungus distribution after bone-mealing a 5x5 platform of warped nyliium"
-        },
-        "crimson_fungus_distribution_5x5_dispenser.png": {
-            "caption": "\nCrimson Fungi Spread (%)",
-            "tooltip": "Fungus distribution after bone-mealing a 5x5 platform of crimson nyliium"
-        },
-        "warped_vs_crimson_distribution_repeated_bone_meals.png": {
-            "caption": "\nFungi after X Bone Meals",
-            "tooltip": "Total fungi generated after bone-mealing a 5x5 platform\nof warped vs crimson nylium a repeated amount of times"
-        }
+
+def _prompt_save_copy(source_path: str, parent_window, *, angle: int = 0) -> None:
+    """Prompt the user for a destination path and write a copy of the chart image."""
+    base_name = os.path.basename(source_path)
+    ext = os.path.splitext(base_name)[1] or ".png"
+    dest_path = filedialog.asksaveasfilename(
+        parent=parent_window,
+        title="Save Chart Copy As",
+        initialfile=base_name,
+        defaultextension=ext,
+        filetypes=[
+            ("PNG image", "*.png"),
+            ("JPEG image", "*.jpg;*.jpeg"),
+            ("All files", "*.*"),
+        ],
+    )
+    if not dest_path:
+        return
+    try:
+        save_chart_copy(source_path, dest_path, angle=angle)
+    except Exception as exc:
+        messagebox.showerror(
+            "Error Saving Chart",
+            f"Could not save chart copy:\n{exc}",
+            parent=parent_window,
+        )
+
+
+def mount(container, *, host_window, embedded=True, on_back=None):
+    """Mount the Photo-Library Chart Viewer UI into `container`."""
+    ui_scale = get_ui_scale(container)
+    pad = max(6, int(round(10 * ui_scale)))
+
+    container.configure(bg=colours.bg)
+
+    if embedded or on_back is not None:
+        header = create_view_header(container, "Chart Viewer", on_back=on_back)
+        header.pack(fill=tk.X, side=tk.TOP)
+
+    open_popups = []
+    all_filenames = list(IMAGE_FILES.keys())
+    state = {
+        "category": "All",
+        "query": "",
+        "selected": all_filenames[0] if all_filenames else None,
+        "visible": list(all_filenames),
     }
 
-    image_paths = [resource_path(f"src/Images/{image}") for image in image_files.keys()]
+    def _close_host():
+        cleanup()
+        try:
+            if host_window.winfo_exists():
+                host_window.destroy()
+        except Exception:
+            pass
 
-    S = 1.3
-    thumbnail_width = round(320 * S)
-    thumbnail_height = round(240 * S)
+    body = tk.Frame(container, bg=colours.bg)
+    body.pack(fill=tk.BOTH, expand=True)
 
-    photo_images = []
-    button_widgets = []
-    caption_widgets = []
+    # Pack top filter bar before the two-pane split so visual order stays top-to-bottom.
+    filter_bar = tk.Frame(
+        body,
+        bg=colours.off_black,
+        highlightbackground=colours.bg_widget,
+        highlightthickness=1,
+    )
+    filter_bar.pack(fill=tk.X, side=tk.TOP, padx=pad, pady=(pad, max(4, pad // 2)))
 
-    canvas.bind("<Configure>", center_frame)
-    child.bind("<Configure>", lambda event: update_grid())
-    tooltips = []
-    
-    # Load the placeholder image or create an empty one if it doesn't exist
-    invisible_image = Image.new("RGBA", (1, 1), (0, 0, 0, 0))  # Transparent 1x1 image
-    invisible_photo = ImageTk.PhotoImage(invisible_image)  # Make it a PhotoImage for Tkinter
+    split_pane = tk.Frame(body, bg=colours.bg)
+    split_pane.pack(fill=tk.BOTH, expand=True, padx=pad, pady=(max(4, pad // 2), pad))
+    split_pane.grid_rowconfigure(0, weight=1)
+    split_pane.grid_columnconfigure(0, weight=3)
+    split_pane.grid_columnconfigure(1, weight=2, minsize=int(round(340 * ui_scale)))
 
-    for path, details in zip(image_paths, image_files.values()):
-        if path.endswith("invisible_placeholder.png"):
-            photo = invisible_photo
+    # Left: scrollable multi-column gallery grid
+    gallery_outer = tk.Frame(split_pane, bg=colours.bg)
+    gallery_outer.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
+
+    canvas = tk.Canvas(gallery_outer, bg=colours.bg, highlightthickness=0, borderwidth=0)
+    scrollbar = tk.Scrollbar(gallery_outer, orient="vertical", command=canvas.yview)
+    scrollable_frame = tk.Frame(canvas, bg=colours.bg)
+
+    def _on_scrollable_configure(_event):
+        try:
+            if canvas.winfo_exists():
+                canvas.configure(scrollregion=canvas.bbox("all"))
+        except Exception:
+            pass
+
+    scrollable_cfg_id = scrollable_frame.bind("<Configure>", _on_scrollable_configure)
+    frame_window_id = canvas.create_window((0, 0), window=scrollable_frame, anchor="nw", tags="frame")
+    canvas.configure(yscrollcommand=scrollbar.set)
+    canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+    scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+    unbind_wheel = bind_canvas_mousewheel(gallery_outer, canvas)
+
+    # Right: preview / inspector pane
+    inspector_pane = tk.Frame(
+        split_pane,
+        bg=colours.off_black,
+        highlightbackground=colours.bg_widget,
+        highlightthickness=1,
+    )
+    inspector_pane.grid(row=0, column=1, sticky="nsew")
+
+    inspector_inner = tk.Frame(inspector_pane, bg=colours.off_black)
+    inspector_inner.pack(fill=tk.BOTH, expand=True, padx=pad, pady=pad)
+
+    preview_wrap = int(round(310 * ui_scale))
+    preview_w = int(round(310 * ui_scale))
+    preview_h = int(round(200 * ui_scale))
+
+    preview_title_lbl = tk.Label(
+        inspector_inner,
+        text="",
+        bg=colours.off_black,
+        fg=colours.fg,
+        font=("Segoe UI Semibold", 13),
+        justify=tk.LEFT,
+        anchor="w",
+        wraplength=preview_wrap,
+    )
+    preview_title_lbl.pack(fill=tk.X, pady=(0, max(4, pad // 2)))
+
+    meta_row = tk.Frame(inspector_inner, bg=colours.off_black)
+    meta_row.pack(fill=tk.X, pady=(0, pad))
+
+    preview_cat_lbl = tk.Label(
+        meta_row,
+        text="",
+        bg=colours.dark_blue_grey,
+        fg=colours.fg,
+        font=("Segoe UI Semibold", 9),
+        padx=max(6, int(round(8 * ui_scale))),
+        pady=2,
+    )
+    preview_cat_lbl.pack(side=tk.LEFT)
+
+    preview_dims_lbl = tk.Label(
+        meta_row,
+        text="",
+        bg=colours.off_black,
+        fg="#B8B8B8",
+        font=("Segoe UI", 9),
+    )
+    preview_dims_lbl.pack(side=tk.RIGHT)
+
+    preview_img_frame = tk.Frame(
+        inspector_inner,
+        bg=colours.bg,
+        highlightbackground=colours.bg_widget,
+        highlightthickness=1,
+    )
+    preview_img_frame.pack(fill=tk.X, pady=(0, pad))
+
+    preview_img_lbl = tk.Label(
+        preview_img_frame,
+        bg=colours.bg,
+        fg="#B8B8B8",
+        font=("Segoe UI", 10),
+        cursor="hand2",
+    )
+    preview_img_lbl.pack(padx=max(4, pad // 2), pady=max(4, pad // 2))
+
+    # Pack bottom action_row BEFORE the expanding middle notes_box so short windows never clip CTA buttons.
+    action_row = tk.Frame(inspector_inner, bg=colours.off_black)
+    action_row.pack(fill=tk.X, side=tk.BOTTOM)
+
+    notes_box = tk.Frame(inspector_inner, bg=colours.off_black)
+    notes_box.pack(fill=tk.BOTH, expand=True, pady=(0, pad))
+
+    notes_heading = tk.Label(
+        notes_box,
+        text="Notes",
+        bg=colours.off_black,
+        fg=colours.warped,
+        font=("Segoe UI Semibold", 9),
+        anchor="w",
+    )
+    notes_heading.pack(fill=tk.X, pady=(0, 3))
+
+    preview_notes_lbl = tk.Label(
+        notes_box,
+        text="",
+        bg=colours.off_black,
+        fg=colours.fg,
+        font=("Segoe UI", 10),
+        justify=tk.LEFT,
+        anchor="nw",
+        wraplength=preview_wrap,
+    )
+    preview_notes_lbl.pack(fill=tk.BOTH, expand=True)
+
+    preview_photo_ref = [None]
+    thumb_photos = []
+    image_dimensions = {}
+    cards_by_filename = {}
+    last_cols = [None]
+    last_canvas_width = [0]
+
+    def _open_selected_chart():
+        filename = state["selected"]
+        if filename is None:
+            return None
+        return open_image(resolve_chart_path(filename), filename=filename)
+
+    def _save_selected_chart():
+        filename = state["selected"]
+        if filename is None:
+            return
+        _prompt_save_copy(resolve_chart_path(filename), host_window)
+
+    # Create primary action button first so default CTA ordering stays consistent.
+    open_window_btn = tk.Button(
+        action_row,
+        text="Open Photo Window",
+        command=_open_selected_chart,
+        bg=colours.warped,
+        fg="#111111",
+        activebackground=colours.aqua_green,
+        activeforeground="#111111",
+        relief=tk.RAISED,
+        bd=2,
+        highlightthickness=0,
+        padx=max(8, int(round(10 * ui_scale))),
+        pady=max(4, int(round(5 * ui_scale))),
+        font=("Segoe UI Semibold", 10),
+        cursor="hand2",
+    )
+    open_window_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, max(4, pad // 2)))
+
+    save_copy_btn = tk.Button(
+        action_row,
+        text="Save Copy...",
+        command=_save_selected_chart,
+        bg=colours.bg_widget,
+        fg=colours.fg,
+        activebackground="#444443",
+        activeforeground=colours.fg,
+        relief=tk.RAISED,
+        bd=2,
+        highlightthickness=0,
+        padx=max(8, int(round(10 * ui_scale))),
+        pady=max(4, int(round(5 * ui_scale))),
+        font=("Segoe UI Semibold", 10),
+        cursor="hand2",
+    )
+    save_copy_btn.pack(side=tk.LEFT)
+
+    def open_image(image_file_path, filename=None):
+        """Open the pop-out photo viewer window with zoom, rotate, navigation, and save controls."""
+        active_name = filename or os.path.basename(image_file_path)
+        nav_list = list(state["visible"]) if active_name in state["visible"] else list(all_filenames)
+        if active_name not in nav_list:
+            nav_list = [active_name] + nav_list
+
+        viewer_state = {
+            "nav_list": nav_list,
+            "index": nav_list.index(active_name),
+            "path": image_file_path,
+            "filename": active_name,
+            "base_image": None,
+            "orig_w": 1,
+            "orig_h": 1,
+            "zoom": 1.0,
+            "fit_mode": True,
+            "angle": 0,
+            "photo_ref": None,
+            "canvas_item": None,
+            "last_viewport": (0, 0),
+        }
+
+        def _load_chart_into_state(chart_path: str, chart_name: str, parent_for_err):
+            try:
+                with Image.open(chart_path) as image2:
+                    orig_w, orig_h = image2.size
+                    if orig_w <= 0 or orig_h <= 0:
+                        raise ValueError("Image has invalid dimensions.")
+                    if isinstance(image2, Image.Image):
+                        image2.load()
+                        base_img = image2.copy()
+                    else:
+                        base_img = image2
+            except Exception as exc:
+                messagebox.showerror(
+                    "Error Opening Chart",
+                    f"Could not open chart image:\n{exc}",
+                    parent=parent_for_err,
+                )
+                return False
+
+            old_base = viewer_state["base_image"]
+            if old_base is not None and isinstance(old_base, Image.Image):
+                try:
+                    old_base.close()
+                except Exception:
+                    pass
+            viewer_state["base_image"] = base_img
+            viewer_state["orig_w"] = orig_w
+            viewer_state["orig_h"] = orig_h
+            viewer_state["path"] = chart_path
+            viewer_state["filename"] = chart_name
+            viewer_state["angle"] = 0
+            viewer_state["fit_mode"] = True
+            return True
+
+        if not _load_chart_into_state(image_file_path, active_name, host_window):
+            return None
+
+        new_window = tk.Toplevel(host_window)
+        new_window.configure(bg=colours.bg)
+
+        def _sync_window_title():
+            meta = IMAGE_FILES.get(viewer_state["filename"])
+            display = meta["caption"].replace("\n", " ") if meta else os.path.basename(viewer_state["path"])
+            set_title_and_icon(new_window, f"Chart Viewer \u2014 {display}")
+
+        _sync_window_title()
+
+        raw_sw = host_window.winfo_screenwidth()
+        raw_sh = host_window.winfo_screenheight()
+        screen_w = int(raw_sw) if isinstance(raw_sw, (int, float)) and raw_sw > 1 else 1280
+        screen_h = int(raw_sh) if isinstance(raw_sh, (int, float)) and raw_sh > 1 else 720
+        max_w = max(560, int(screen_w * 0.82))
+        max_h = max(420, int(screen_h * 0.80))
+        avail_w = max(320, max_w - 48)
+        avail_h = max(240, max_h - 120)
+        init_ratio = min(
+            avail_w / viewer_state["orig_w"],
+            avail_h / viewer_state["orig_h"],
+            1.0,
+        )
+        min_w = min(640, max_w)
+        min_h = min(460, max_h)
+        target_w = int(round(viewer_state["orig_w"] * init_ratio))
+        target_h = int(round(viewer_state["orig_h"] * init_ratio))
+        init_w = max(min_w, min(max_w, target_w + 48))
+        init_h = max(min_h, min(max_h, target_h + 120))
+
+        # Control bar (top) and dedicated status bar (bottom) packed before expanding canvas
+        ctrl_bar = tk.Frame(
+            new_window,
+            bg=colours.off_black,
+            highlightbackground=colours.bg_widget,
+            highlightthickness=1,
+        )
+        ctrl_bar.pack(side=tk.TOP, fill=tk.X)
+
+        status_bar = tk.Frame(
+            new_window,
+            bg=colours.off_black,
+            highlightbackground=colours.bg_widget,
+            highlightthickness=1,
+        )
+        status_bar.pack(side=tk.BOTTOM, fill=tk.X)
+
+        status_lbl = tk.Label(
+            status_bar,
+            text="",
+            bg=colours.off_black,
+            fg="#D0D0D0",
+            font=("Segoe UI", 9),
+            anchor="e",
+        )
+        status_lbl.pack(side=tk.RIGHT, padx=8, pady=3)
+
+        # Canvas + optional scrollbars
+        viewer_frame = tk.Frame(new_window, bg=colours.bg)
+        viewer_frame.pack(fill=tk.BOTH, expand=True)
+        viewer_frame.grid_rowconfigure(0, weight=1)
+        viewer_frame.grid_columnconfigure(0, weight=1)
+
+        viewer_canvas = tk.Canvas(viewer_frame, bg=colours.bg, highlightthickness=0, borderwidth=0, cursor="fleur")
+        viewer_canvas.grid(row=0, column=0, sticky="nsew")
+
+        v_scroll = tk.Scrollbar(viewer_frame, orient="vertical", command=viewer_canvas.yview)
+        h_scroll = tk.Scrollbar(viewer_frame, orient="horizontal", command=viewer_canvas.xview)
+        viewer_canvas.configure(xscrollcommand=h_scroll.set, yscrollcommand=v_scroll.set)
+
+        def _get_viewport_size():
+            try:
+                cw = viewer_canvas.winfo_width()
+                ch = viewer_canvas.winfo_height()
+            except Exception:
+                cw, ch = 0, 0
+            if cw <= 1:
+                cw = max(320, init_w - 24)
+            if ch <= 1:
+                ch = max(240, init_h - 80)
+            return cw, ch
+
+        def _update_status():
+            idx = viewer_state["index"] + 1
+            total = len(viewer_state["nav_list"])
+            ow, oh = viewer_state["orig_w"], viewer_state["orig_h"]
+            pct = int(round(viewer_state["zoom"] * 100))
+            zoom_text = f"Fit ({pct}%)" if viewer_state["fit_mode"] else f"{pct}%"
+            parts = [f"Chart {idx} / {total}", f"{ow}x{oh}", zoom_text]
+            if viewer_state["angle"] % 360 != 0:
+                parts.append(f"{viewer_state['angle'] % 360}\u00b0")
+            status_lbl.configure(text=" \u2022 ".join(parts))
+
+        def _render_viewer_image():
+            base_img = viewer_state["base_image"]
+            if base_img is None:
+                return
+            vp_w, vp_h = _get_viewport_size()
+            angle = viewer_state["angle"] % 360
+            if viewer_state["fit_mode"]:
+                viewer_state["zoom"] = compute_fit_zoom(
+                    viewer_state["orig_w"],
+                    viewer_state["orig_h"],
+                    vp_w,
+                    vp_h,
+                    angle=angle,
+                )
+
+            eff_w, eff_h = (
+                (viewer_state["orig_h"], viewer_state["orig_w"])
+                if (angle % 180) != 0
+                else (viewer_state["orig_w"], viewer_state["orig_h"])
+            )
+            target_w = max(1, int(round(eff_w * viewer_state["zoom"])))
+            target_h = max(1, int(round(eff_h * viewer_state["zoom"])))
+
+            working = base_img.rotate(-angle, expand=True) if angle != 0 else base_img
+            resized = working.resize((target_w, target_h), _LANCZOS)
+            try:
+                photo = ImageTk.PhotoImage(resized)
+            except Exception:
+                photo = None
+            viewer_state["photo_ref"] = photo
+
+            if viewer_state["canvas_item"] is not None:
+                try:
+                    viewer_canvas.delete(viewer_state["canvas_item"])
+                except Exception:
+                    pass
+                viewer_state["canvas_item"] = None
+
+            if photo is not None:
+                cx = max(vp_w // 2, target_w // 2)
+                cy = max(vp_h // 2, target_h // 2)
+                viewer_state["canvas_item"] = viewer_canvas.create_image(cx, cy, image=photo, anchor="center")
+
+            scroll_w = max(vp_w, target_w)
+            scroll_h = max(vp_h, target_h)
+            viewer_canvas.configure(scrollregion=(0, 0, scroll_w, scroll_h))
+
+            if target_w > vp_w:
+                h_scroll.grid(row=1, column=0, sticky="ew")
+            else:
+                h_scroll.grid_remove()
+
+            if target_h > vp_h:
+                v_scroll.grid(row=0, column=1, sticky="ns")
+            else:
+                v_scroll.grid_remove()
+
+            _update_status()
+
+        def _zoom_in(_event=None):
+            viewer_state["fit_mode"] = False
+            viewer_state["zoom"] = clamp_zoom(viewer_state["zoom"] * ZOOM_STEP)
+            _render_viewer_image()
+
+        def _zoom_out(_event=None):
+            viewer_state["fit_mode"] = False
+            viewer_state["zoom"] = clamp_zoom(viewer_state["zoom"] / ZOOM_STEP)
+            _render_viewer_image()
+
+        def _zoom_fit(_event=None):
+            viewer_state["fit_mode"] = True
+            _render_viewer_image()
+
+        def _zoom_actual(_event=None):
+            viewer_state["fit_mode"] = False
+            viewer_state["zoom"] = 1.0
+            _render_viewer_image()
+
+        def _rotate_cw(_event=None):
+            viewer_state["angle"] = rotate_angle_cw(viewer_state["angle"], 1)
+            _render_viewer_image()
+
+        def _step_chart(delta: int):
+            nav = viewer_state["nav_list"]
+            if len(nav) <= 1:
+                return
+            next_idx = (viewer_state["index"] + delta) % len(nav)
+            next_name = nav[next_idx]
+            next_path = resolve_chart_path(next_name)
+            if _load_chart_into_state(next_path, next_name, new_window):
+                viewer_state["index"] = next_idx
+                _sync_window_title()
+                _render_viewer_image()
+                if next_name in IMAGE_FILES:
+                    _select_chart(next_name)
+
+        def _prev_chart(_event=None):
+            _step_chart(-1)
+
+        def _next_chart(_event=None):
+            _step_chart(1)
+
+        def _save_popup_copy(_event=None):
+            _prompt_save_copy(viewer_state["path"], new_window, angle=viewer_state["angle"])
+
+        def _open_in_system_viewer():
+            try:
+                open_file(viewer_state["path"])
+            except Exception as exc:
+                messagebox.showerror(
+                    "Error Opening Viewer",
+                    f"Could not open in system viewer:\n{exc}",
+                    parent=new_window,
+                )
+
+        def _remove_popup():
+            while new_window in open_popups:
+                open_popups.remove(new_window)
+
+        def _release_popup_resources():
+            viewer_state["photo_ref"] = None
+            base_img = viewer_state["base_image"]
+            viewer_state["base_image"] = None
+            if base_img is not None and isinstance(base_img, Image.Image):
+                try:
+                    base_img.close()
+                except Exception:
+                    pass
+
+        def _close_popup(_event=None):
+            _remove_popup()
+            _release_popup_resources()
+            try:
+                if new_window.winfo_exists():
+                    new_window.destroy()
+            except Exception:
+                pass
+
+        def _on_popup_destroy(event=None):
+            if event is not None and getattr(event, "widget", None) is not new_window:
+                return
+            _remove_popup()
+            _release_popup_resources()
+
+        # Menu Bar
+        popup_menu = tk.Menu(new_window)
+        popup_file_menu = tk.Menu(popup_menu, tearoff=0, font=("Segoe UI", 10))
+        popup_menu.add_cascade(label="File", menu=popup_file_menu)
+        popup_file_menu.add_command(label="Save Copy As...", accelerator="Ctrl+S", command=_save_popup_copy)
+        popup_file_menu.add_command(label="Open in System Viewer", command=_open_in_system_viewer)
+        popup_file_menu.add_separator()
+        popup_file_menu.add_command(label="Close Viewer", accelerator="Esc", command=_close_popup)
+
+        popup_view_menu = tk.Menu(popup_menu, tearoff=0, font=("Segoe UI", 10))
+        popup_menu.add_cascade(label="View", menu=popup_view_menu)
+        popup_view_menu.add_command(label="Previous Chart", accelerator="Left", command=_prev_chart)
+        popup_view_menu.add_command(label="Next Chart", accelerator="Right", command=_next_chart)
+        popup_view_menu.add_separator()
+        popup_view_menu.add_command(label="Zoom In", accelerator="+", command=_zoom_in)
+        popup_view_menu.add_command(label="Zoom Out", accelerator="-", command=_zoom_out)
+        popup_view_menu.add_command(label="Fit to Window", accelerator="0", command=_zoom_fit)
+        popup_view_menu.add_command(label="Actual Size 100%", accelerator="1", command=_zoom_actual)
+        popup_view_menu.add_command(label="Rotate 90\u00b0 CW", accelerator="R", command=_rotate_cw)
+
+        new_window.config(menu=popup_menu)
+
+        # Control Bar Buttons
+        ctrl_btn_style = {
+            "bg": colours.bg_widget,
+            "fg": colours.fg,
+            "activebackground": "#444443",
+            "activeforeground": colours.fg,
+            "relief": tk.RAISED,
+            "bd": 2,
+            "highlightthickness": 0,
+            "padx": max(6, int(round(8 * ui_scale))),
+            "pady": 2,
+            "font": ("Segoe UI Semibold", 9),
+            "cursor": "hand2",
+        }
+        for label_text, cmd in (
+            ("< Prev", _prev_chart),
+            ("Next >", _next_chart),
+            ("-", _zoom_out),
+            ("Fit", _zoom_fit),
+            ("100%", _zoom_actual),
+            ("+", _zoom_in),
+            ("Rotate 90\u00b0", _rotate_cw),
+            ("Save As...", _save_popup_copy),
+        ):
+            btn = tk.Button(ctrl_bar, text=label_text, command=cmd, **ctrl_btn_style)
+            btn.pack(side=tk.LEFT, padx=(4, 0), pady=4)
+
+        # Panning and Mousewheel Zoom
+        def _pan_start(event):
+            viewer_canvas.scan_mark(event.x, event.y)
+
+        def _pan_move(event):
+            viewer_canvas.scan_dragto(event.x, event.y, gain=1)
+
+        def _wheel_zoom(event):
+            num = getattr(event, "num", None)
+            delta = getattr(event, "delta", 0)
+            if num == 4 or delta > 0:
+                _zoom_in()
+            elif num == 5 or delta < 0:
+                _zoom_out()
+
+        viewer_canvas.bind("<ButtonPress-1>", _pan_start, add="+")
+        viewer_canvas.bind("<B1-Motion>", _pan_move, add="+")
+        for wheel_seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            viewer_canvas.bind(wheel_seq, _wheel_zoom, add="+")
+
+        def _on_viewer_configure(event):
+            w = getattr(event, "width", 0)
+            h = getattr(event, "height", 0)
+            if w <= 1 or h <= 1:
+                return
+            if (w, h) == viewer_state["last_viewport"]:
+                return
+            viewer_state["last_viewport"] = (w, h)
+            _render_viewer_image()
+
+        viewer_canvas.bind("<Configure>", _on_viewer_configure, add="+")
+
+        # Keyboard Shortcuts
+        for seq, handler in (
+            ("<Escape>", _close_popup),
+            ("<Left>", _prev_chart),
+            ("<Right>", _next_chart),
+            ("<plus>", _zoom_in),
+            ("<equal>", _zoom_in),
+            ("<KP_Add>", _zoom_in),
+            ("<minus>", _zoom_out),
+            ("<KP_Subtract>", _zoom_out),
+            ("<Key-0>", _zoom_fit),
+            ("<KP_0>", _zoom_fit),
+            ("<Key-1>", _zoom_actual),
+            ("<KP_1>", _zoom_actual),
+            ("<r>", _rotate_cw),
+            ("<R>", _rotate_cw),
+            ("<Control-s>", _save_popup_copy),
+            ("<Control-S>", _save_popup_copy),
+        ):
+            new_window.bind(seq, handler, add="+")
+
+        new_window.bind("<Destroy>", _on_popup_destroy, add="+")
+        new_window.protocol("WM_DELETE_WINDOW", _close_popup)
+        new_window.minsize(min_w, min_h)
+        new_window.geometry(f"{init_w}x{init_h}")
+        new_window.resizable(True, True)
+        try:
+            new_window.transient(host_window)
+        except Exception:
+            pass
+        place_window_safely(new_window, parent=host_window)
+        _render_viewer_image()
+        try:
+            new_window.focus_set()
+        except Exception:
+            pass
+
+        new_window._chart_viewer = {
+            "state": viewer_state,
+            "prev": _prev_chart,
+            "next": _next_chart,
+            "zoom_in": _zoom_in,
+            "zoom_out": _zoom_out,
+            "zoom_fit": _zoom_fit,
+            "zoom_actual": _zoom_actual,
+            "rotate_cw": _rotate_cw,
+            "save_copy": _save_popup_copy,
+            "close": _close_popup,
+        }
+        open_popups.append(new_window)
+        return new_window
+
+    preview_img_lbl.bind("<Double-Button-1>", lambda _e: _open_selected_chart(), add="+")
+
+    def _update_inspector(filename):
+        if not filename or filename not in IMAGE_FILES:
+            preview_title_lbl.configure(text="No chart selected")
+            preview_cat_lbl.configure(text="\u2014")
+            preview_dims_lbl.configure(text="")
+            preview_notes_lbl.configure(text="Select a chart from the gallery or adjust your filter.")
+            preview_photo_ref[0] = None
+            preview_img_lbl.configure(image="", text="No preview available")
+            open_window_btn.configure(state=tk.DISABLED)
+            save_copy_btn.configure(state=tk.DISABLED)
+            return
+
+        details = IMAGE_FILES[filename]
+        path = resolve_chart_path(filename)
+        photo, dims = _create_fitted_thumbnail(path, preview_w, preview_h, colours.bg)
+        if dims is not None:
+            image_dimensions[filename] = dims
+        dims = image_dimensions.get(filename)
+
+        preview_title_lbl.configure(text=details["caption"].replace("\n", " "))
+        preview_cat_lbl.configure(text=details["category"])
+        preview_dims_lbl.configure(text=f"{dims[0]} \u00d7 {dims[1]} px" if dims else "")
+        preview_notes_lbl.configure(text=details.get("notes") or details.get("tooltip") or "No additional notes.")
+
+        preview_photo_ref[0] = photo
+        if photo is not None:
+            preview_img_lbl.configure(image=photo, text="")
         else:
-            image = Image.open(path)
-            image.thumbnail((thumbnail_width, thumbnail_height))
-            new_image = Image.new("RGB", (thumbnail_width, thumbnail_height), colours.bg)
-            paste_x = (thumbnail_width - image.width) // 2
-            paste_y = (thumbnail_height - image.height) // 2
-            new_image.paste(image, (paste_x, paste_y))
+            preview_img_lbl.configure(image="", text=details["caption"])
 
-            photo = ImageTk.PhotoImage(new_image)
-            photo_images.append(photo)
+        open_window_btn.configure(state=tk.NORMAL)
+        save_copy_btn.configure(state=tk.NORMAL)
 
-        # Create the button and capture `details` correctly in a lambda
-        button = tk.Button(scrollable_frame, image=photo, command=lambda path=path: open_image(path, photo))
-        button_widgets.append(button)
+    def _update_card_highlights():
+        selected = state["selected"]
+        for fname, card_info in cards_by_filename.items():
+            card = card_info["card"]
+            border_colour = colours.warped if fname == selected else colours.bg_widget
+            try:
+                card.configure(highlightbackground=border_colour)
+            except Exception:
+                pass
 
-        caption = tk.Label(scrollable_frame, text=details["caption"], bg=colours.bg, fg=colours.fg, font=main_font)
-        caption_widgets.append(caption)
+    def _select_chart(filename):
+        if filename not in IMAGE_FILES:
+            return
+        state["selected"] = filename
+        _update_card_highlights()
+        _update_inspector(filename)
 
-        # Create tooltip instance for the button
-        tooltip = ToolTip(button, details["tooltip"])
-        tooltips.append(tooltip)
+    # Build Gallery Cards (compact ~180x132 thumbnails for 3-4+ columns)
+    thumb_w = int(round(180 * ui_scale))
+    thumb_h = int(round(132 * ui_scale))
+    card_pad = max(4, int(round(4 * ui_scale)))
+    grid_pad = max(4, int(round(5 * ui_scale)))
+    cell_width = thumb_w + (card_pad * 2) + (grid_pad * 2) + 2
+    caption_font = ("Segoe UI Semibold", 9)
 
-    update_grid()
-    
-    child.mainloop()
+    for filename, details in IMAGE_FILES.items():
+        path = resolve_chart_path(filename)
+        photo, dims = _create_fitted_thumbnail(path, thumb_w, thumb_h, colours.off_black)
+        if dims is not None:
+            image_dimensions[filename] = dims
+        if photo is not None:
+            thumb_photos.append(photo)
+
+        card = tk.Frame(
+            scrollable_frame,
+            bg=colours.off_black,
+            highlightbackground=colours.bg_widget,
+            highlightthickness=2,
+            cursor="hand2",
+        )
+        thumb_lbl = tk.Label(
+            card,
+            bg=colours.off_black,
+            fg=colours.fg,
+            cursor="hand2",
+            **(
+                {"image": photo}
+                if photo is not None
+                else {"text": details["caption"], "width": 20, "height": 7}
+            ),
+        )
+        thumb_lbl.pack(padx=card_pad, pady=(card_pad, 2))
+
+        caption_lbl = tk.Label(
+            card,
+            text=details["caption"].replace("\n", " "),
+            bg=colours.off_black,
+            fg=colours.fg,
+            font=caption_font,
+            justify=tk.CENTER,
+            wraplength=thumb_w,
+            height=2,
+            cursor="hand2",
+        )
+        caption_lbl.pack(padx=card_pad, pady=(2, card_pad))
+
+        def _on_card_click(_e, fname=filename):
+            _select_chart(fname)
+            try:
+                canvas.focus_set()
+            except Exception:
+                pass
+
+        def _on_card_double_click(_e, fname=filename, p=path):
+            _select_chart(fname)
+            open_image(p, filename=fname)
+
+        def _on_card_enter(_e, fname=filename, c=card):
+            if state["selected"] == fname:
+                return
+            try:
+                c.configure(highlightbackground=colours.aqua_green)
+            except Exception:
+                pass
+
+        def _on_card_leave(_e, fname=filename, c=card):
+            try:
+                c.configure(
+                    highlightbackground=colours.warped if state["selected"] == fname else colours.bg_widget
+                )
+            except Exception:
+                pass
+
+        for widget in (card, thumb_lbl, caption_lbl):
+            widget.bind("<Button-1>", _on_card_click, add="+")
+            widget.bind("<Double-Button-1>", _on_card_double_click, add="+")
+            widget.bind("<Enter>", _on_card_enter, add="+")
+            widget.bind("<Leave>", _on_card_leave, add="+")
+
+        cards_by_filename[filename] = {"card": card, "path": path}
+
+    empty_label = tk.Label(
+        scrollable_frame,
+        text="No charts match the active category or search filter.",
+        bg=colours.bg,
+        fg="#B8B8B8",
+        font=("Segoe UI", 11),
+        pady=pad * 2,
+    )
+
+    def _center_canvas_window(canvas_width):
+        try:
+            if not canvas.winfo_exists() or not scrollable_frame.winfo_exists():
+                return
+        except Exception:
+            return
+        req_w = scrollable_frame.winfo_reqwidth()
+        x_pos = max(0, (canvas_width - req_w) // 2)
+        canvas.coords(frame_window_id, x_pos, 0)
+
+    def _layout_visible_cards(canvas_width, *, force=False):
+        cols = compute_grid_columns(max(cell_width, canvas_width - grid_pad * 2), cell_width)
+        visible = state["visible"]
+        if force or cols != last_cols[0]:
+            last_cols[0] = cols
+            for card_info in cards_by_filename.values():
+                card_info["card"].grid_forget()
+            empty_label.grid_forget()
+
+            if not visible:
+                empty_label.grid(row=0, column=0, padx=pad * 2, pady=pad * 2)
+            else:
+                for idx, fname in enumerate(visible):
+                    row = idx // cols
+                    col = idx % cols
+                    cards_by_filename[fname]["card"].grid(
+                        row=row,
+                        column=col,
+                        padx=grid_pad,
+                        pady=grid_pad,
+                        sticky="n",
+                    )
+            scrollable_frame.update_idletasks()
+            try:
+                canvas.configure(scrollregion=canvas.bbox("all"))
+            except Exception:
+                pass
+        _center_canvas_window(canvas_width)
+
+    def _on_canvas_configure(event):
+        width = getattr(event, "width", canvas.winfo_width())
+        if width <= 1:
+            return
+        if abs(width - last_canvas_width[0]) < 4 and last_cols[0] is not None:
+            return
+        last_canvas_width[0] = width
+        _layout_visible_cards(width)
+
+    canvas_cfg_id = canvas.bind("<Configure>", _on_canvas_configure, add="+")
+    canvas.bind("<Return>", lambda _e: _open_selected_chart(), add="+")
+
+    # Populate Top Filter & Search Toolbar
+    cat_buttons = {}
+    search_var = tk.StringVar(value="")
+    count_lbl = tk.Label(
+        filter_bar,
+        text="",
+        bg=colours.off_black,
+        fg="#B8B8B8",
+        font=("Segoe UI", 9),
+    )
+
+    def _update_category_button_styles():
+        active = state["category"]
+        for cat_name, btn in cat_buttons.items():
+            if cat_name == active:
+                btn.configure(
+                    bg=colours.warped,
+                    fg="#111111",
+                    activebackground=colours.aqua_green,
+                    activeforeground="#111111",
+                )
+            else:
+                btn.configure(
+                    bg=colours.bg_widget,
+                    fg=colours.fg,
+                    activebackground="#444443",
+                    activeforeground=colours.fg,
+                )
+
+    def _apply_filters(*_args):
+        visible = filter_charts(state["category"], state["query"])
+        state["visible"] = visible
+        count_lbl.configure(text=f"{len(visible)} / {len(all_filenames)} charts")
+
+        if visible:
+            if state["selected"] not in visible:
+                _select_chart(visible[0])
+            else:
+                _update_card_highlights()
+        else:
+            state["selected"] = None
+            _update_card_highlights()
+            _update_inspector(None)
+
+        width = last_canvas_width[0] or int(round(700 * ui_scale))
+        _layout_visible_cards(width, force=True)
+        try:
+            canvas.yview_moveto(0.0)
+        except Exception:
+            pass
+
+    def _set_category(cat_name: str):
+        if cat_name not in CATEGORIES:
+            return
+        state["category"] = cat_name
+        _update_category_button_styles()
+        _apply_filters()
+
+    cat_strip = tk.Frame(filter_bar, bg=colours.off_black)
+    cat_strip.pack(side=tk.LEFT, padx=(max(4, pad // 2), max(4, pad // 2)), pady=max(4, pad // 2))
+
+    for cat_name in CATEGORIES:
+        is_active = cat_name == state["category"]
+        btn = tk.Button(
+            cat_strip,
+            text=cat_name,
+            command=lambda c=cat_name: _set_category(c),
+            bg=colours.warped if is_active else colours.bg_widget,
+            fg="#111111" if is_active else colours.fg,
+            activebackground=colours.aqua_green if is_active else "#444443",
+            activeforeground="#111111" if is_active else colours.fg,
+            relief=tk.RAISED,
+            bd=2,
+            highlightthickness=0,
+            padx=max(4, int(round(6 * ui_scale))),
+            pady=2,
+            font=("Segoe UI Semibold", 9),
+            cursor="hand2",
+        )
+        btn.pack(side=tk.LEFT, padx=(0, 4))
+        cat_buttons[cat_name] = btn
+
+    search_strip = tk.Frame(filter_bar, bg=colours.off_black)
+    search_strip.pack(side=tk.RIGHT, padx=(max(4, pad // 2), max(4, pad // 2)), pady=max(4, pad // 2))
+
+    count_lbl.pack(side=tk.LEFT, in_=search_strip, padx=(0, max(4, pad // 2)))
+
+    search_lbl = tk.Label(
+        search_strip,
+        text="Filter:",
+        bg=colours.off_black,
+        fg=colours.fg,
+        font=("Segoe UI Semibold", 9),
+    )
+    search_lbl.pack(side=tk.LEFT, padx=(0, 4))
+
+    entry_box = tk.Frame(
+        search_strip,
+        bg=colours.bg,
+        highlightbackground=colours.bg_widget,
+        highlightthickness=1,
+    )
+    entry_box.pack(side=tk.LEFT)
+
+    search_entry = tk.Entry(
+        entry_box,
+        textvariable=search_var,
+        bg=colours.bg,
+        fg=colours.fg,
+        insertbackground=colours.fg,
+        relief=tk.FLAT,
+        bd=0,
+        highlightthickness=0,
+        width=16,
+        font=("Segoe UI", 9),
+    )
+    search_entry.pack(side=tk.LEFT, padx=6, pady=3)
+
+    placeholder_lbl = tk.Label(
+        entry_box,
+        text="Filter charts...",
+        bg=colours.bg,
+        fg="#888888",
+        font=("Segoe UI", 9),
+        cursor="xterm",
+    )
+
+    def _sync_placeholder(_event=None):
+        has_text = bool(search_var.get())
+        try:
+            focused = search_entry.focus_get() is search_entry
+        except Exception:
+            focused = False
+        if has_text or focused:
+            placeholder_lbl.place_forget()
+        else:
+            placeholder_lbl.place(x=6, y=3)
+
+    placeholder_lbl.bind("<Button-1>", lambda _e: search_entry.focus_set(), add="+")
+    search_entry.bind("<FocusIn>", _sync_placeholder, add="+")
+    search_entry.bind("<FocusOut>", _sync_placeholder, add="+")
+    _sync_placeholder()
+
+    def _on_search_change(*_args):
+        state["query"] = search_var.get()
+        _sync_placeholder()
+        _apply_filters()
+
+    trace_id = None
+    try:
+        trace_id = search_var.trace_add("write", _on_search_change)
+    except Exception:
+        pass
+    search_entry.bind("<Escape>", lambda _e: search_var.set(""), add="+")
+
+    def _clear_filters():
+        state["category"] = "All"
+        state["query"] = ""
+        search_var.set("")
+        _update_category_button_styles()
+        _sync_placeholder()
+        _apply_filters()
+
+    clear_btn = tk.Button(
+        search_strip,
+        text="Clear",
+        command=_clear_filters,
+        bg=colours.bg_widget,
+        fg=colours.fg,
+        activebackground="#444443",
+        activeforeground=colours.fg,
+        relief=tk.RAISED,
+        bd=2,
+        highlightthickness=0,
+        padx=6,
+        pady=1,
+        font=("Segoe UI", 9),
+        cursor="hand2",
+    )
+    clear_btn.pack(side=tk.LEFT, padx=(4, 0))
+
+    # Window Menus
+    def _show_help():
+        show_help_dialog(
+            "Chart Viewer Help",
+            (
+                "Gallery Navigation:\n"
+                "\u2022 Click any chart card to inspect it on the right.\n"
+                "\u2022 Double-click a card or press Enter to open the Photo Window.\n"
+                "\u2022 Filter by category or search captions and notes.\n\n"
+                "Pop-Out Photo Window Shortcuts:\n"
+                "\u2022 Drag image to pan, mousewheel to zoom\n"
+                "\u2022 Left / Right: Previous / Next chart\n"
+                "\u2022 + / -: Zoom in / out\n"
+                "\u2022 0 / 1: Fit to window / Actual size (100%)\n"
+                "\u2022 R: Rotate 90\u00b0 clockwise\n"
+                "\u2022 Ctrl+S: Save copy as...\n"
+                "\u2022 Esc: Close viewer"
+            ),
+            parent=host_window,
+            width=580,
+        )
+
+    toolbar = tk.Menu(host_window)
+    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    toolbar.add_cascade(label="File", menu=file_menu)
+    file_menu.add_command(label="Open Selected Chart", accelerator="Enter", command=_open_selected_chart)
+    file_menu.add_command(label="Save Selected Copy...", command=_save_selected_chart)
+    file_menu.add_separator()
+    if on_back is not None:
+        file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=on_back)
+        file_menu.add_separator()
+    file_menu.add_command(label="Exit", command=_close_host)
+
+    view_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    toolbar.add_cascade(label="View", menu=view_menu)
+    for cat_name in CATEGORIES:
+        view_menu.add_command(label=f"Category: {cat_name}", command=lambda c=cat_name: _set_category(c))
+    view_menu.add_separator()
+    view_menu.add_command(label="Clear Filters", command=_clear_filters)
+
+    help_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    toolbar.add_cascade(label="Help", menu=help_menu)
+    help_menu.add_command(label="Chart Viewer Shortcuts", command=_show_help)
+
+    # Initial selection and layout
+    if state["selected"] is not None:
+        _select_chart(state["selected"])
+    else:
+        _update_inspector(None)
+    count_lbl.configure(text=f"{len(state['visible'])} / {len(all_filenames)} charts")
+    _layout_visible_cards(int(round(740 * ui_scale)), force=True)
+
+    def cleanup():
+        unbind_wheel()
+        if trace_id is not None:
+            try:
+                search_var.trace_remove("write", trace_id)
+            except Exception:
+                pass
+        try:
+            if canvas.winfo_exists():
+                canvas.unbind("<Configure>", canvas_cfg_id)
+        except Exception:
+            pass
+        try:
+            if scrollable_frame.winfo_exists():
+                scrollable_frame.unbind("<Configure>", scrollable_cfg_id)
+        except Exception:
+            pass
+        for popup in list(open_popups):
+            try:
+                if popup.winfo_exists():
+                    popup.destroy()
+            except Exception:
+                pass
+        open_popups.clear()
+        thumb_photos.clear()
+        preview_photo_ref[0] = None
+
+    return {
+        "menu": toolbar,
+        "cleanup": cleanup,
+        "title": "Chart Viewer",
+        "size": (int(1160 * ui_scale), int(760 * ui_scale)),
+        "minsize": (int(880 * ui_scale), int(580 * ui_scale)),
+        "controller": {
+            "state": state,
+            "set_category": _set_category,
+            "set_query": lambda q: (search_var.set(q), _on_search_change()),
+            "clear_filters": _clear_filters,
+            "select_chart": _select_chart,
+            "open_selected": _open_selected_chart,
+            "save_selected": _save_selected_chart,
+            "show_help": _show_help,
+            "open_image": open_image,
+            "cards": cards_by_filename,
+            "open_popups": open_popups,
+        },
+    }
 
 
+def start(root, embedded=False, on_back=None):
+    """Open Chart Viewer in a standalone Toplevel window."""
+    child = tk.Toplevel(root)
+    child.configure(bg=colours.bg)
+    view = mount(child, host_window=child, embedded=embedded, on_back=on_back)
+    set_title_and_icon(child, view["title"])
+    raw_sw = child.winfo_screenwidth()
+    raw_sh = child.winfo_screenheight()
+    max_w = max(1, int(raw_sw * 0.92)) if isinstance(raw_sw, (int, float)) and raw_sw > 1 else 1280
+    max_h = max(1, int(raw_sh * 0.90)) if isinstance(raw_sh, (int, float)) and raw_sh > 1 else 720
+    if view.get("minsize"):
+        min_w = min(view["minsize"][0], max_w)
+        min_h = min(view["minsize"][1], max_h)
+        child.minsize(min_w, min_h)
+    if view.get("size"):
+        w = min(view["size"][0], max_w)
+        h = min(view["size"][1], max_h)
+        child.geometry(f"{w}x{h}")
+    swap_window_menu(child, view.get("menu"))
 
+    def _on_close():
+        try:
+            view["cleanup"]()
+        finally:
+            if child.winfo_exists():
+                child.destroy()
 
+    child.protocol("WM_DELETE_WINDOW", _on_close)
+    place_window_safely(child, root)
+    return child
