@@ -1,0 +1,1003 @@
+"""Tests for Playerless Core Tools UI helpers, legacy YAML compatibility, and headless view lifecycle."""
+
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from src.Assets.constants import (
+    CLEARED,
+    CRIMSON,
+    DEFAULT_OPTIMISER,
+    DEFAULT_SOLVER,
+    OPTIMISER_BNB,
+    OPTIMISER_DISPLAY_NAMES,
+    OPTIMISER_SA,
+    SOLVER_DISPLAY_NAMES,
+    SOLVER_EXACT,
+    SOLVER_KIRKWOOD,
+    SOLVER_LIGHT,
+    WARPED,
+)
+from src.Assets.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src import Playerless_Core_Tools_Frontend as pct_ui
+import Main_Menu
+
+
+class _FakeVar:
+    def __init__(self, value=None):
+        self._val = value
+
+    def get(self):
+        return self._val
+
+    def set(self, value):
+        self._val = value
+
+
+def _make_widget_factory():
+    """Create lightweight MagicMock widgets whose StringVar/DoubleVar behave like real Tk vars."""
+    def _widget(*args, **kwargs):
+        w = MagicMock()
+        state = dict(kwargs)
+        state.setdefault("values", ())
+        state.setdefault("state", "normal")
+        w.cget.side_effect = lambda key: state.get(key)
+
+        def _cfg(**kw):
+            state.update(kw)
+
+        w.configure.side_effect = _cfg
+        w.config.side_effect = _cfg
+        w.after.return_value = "after_1"
+        return w
+    return _widget
+
+
+def _patch_headless_tk(monkeypatch):
+    wf = _make_widget_factory()
+    monkeypatch.setattr(pct_ui.tk, "StringVar", lambda value="": _FakeVar(value))
+    monkeypatch.setattr(pct_ui.tk, "DoubleVar", lambda value=0.0: _FakeVar(value))
+    monkeypatch.setattr(pct_ui.tk, "IntVar", lambda value=0: _FakeVar(value))
+    monkeypatch.setattr(pct_ui.tk, "Frame", wf)
+    monkeypatch.setattr(pct_ui.tk, "Label", wf)
+    monkeypatch.setattr(pct_ui.tk, "Button", wf)
+    monkeypatch.setattr(pct_ui.tk, "Entry", wf)
+    monkeypatch.setattr(pct_ui.tk, "Spinbox", wf)
+    monkeypatch.setattr(pct_ui.tk, "Scale", wf)
+    monkeypatch.setattr(pct_ui.tk, "Canvas", wf)
+    monkeypatch.setattr(pct_ui.tk, "Scrollbar", wf)
+    monkeypatch.setattr(pct_ui.tk, "Menu", wf)
+    monkeypatch.setattr(pct_ui.tk, "Toplevel", wf)
+    monkeypatch.setattr(pct_ui.tk, "PhotoImage", lambda *a, **kw: MagicMock())
+    monkeypatch.setattr(pct_ui.ttk, "Combobox", wf)
+    monkeypatch.setattr(pct_ui.ttk, "Progressbar", wf)
+    monkeypatch.setattr(pct_ui.ttk, "Style", lambda *a, **kw: MagicMock())
+    monkeypatch.setattr(pct_ui.ImageTk, "PhotoImage", lambda *a, **kw: MagicMock())
+
+
+def test_default_core_uses_crimson_kirkwood_and_bnb():
+    core = pct_ui.build_default_core()
+    assert core.nylium_type == CRIMSON
+    assert core.solver_type == SOLVER_KIRKWOOD == DEFAULT_SOLVER
+    assert core.optimiser_mode == OPTIMISER_BNB == DEFAULT_OPTIMISER
+    assert core.run_time == 7
+    assert core.blast_chamber_effic == 1.0
+
+
+def test_all_shipped_layouts_load_with_backward_compatible_defaults():
+    layouts_dir = Path(__file__).resolve().parent.parent / "layouts"
+    yamls = sorted(layouts_dir.glob("*.yaml"))
+    assert yamls, "Expected at least one layout YAML in layouts/"
+    for path in yamls:
+        core = PlayerlessCore.from_yaml(str(path))
+        assert core.solver_type == SOLVER_KIRKWOOD
+        assert core.optimiser_mode == OPTIMISER_BNB
+
+
+def test_efficiency_label_roundtrip():
+    for val in pct_ui.BC_EFFIC_VALS:
+        label = pct_ui.format_efficiency_label(val)
+        assert pct_ui.parse_efficiency_label(label) == pytest.approx(val)
+    assert pct_ui.format_efficiency_label(0.875) == "87.5%"
+
+
+def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+
+    try:
+        # 1. Default Crimson + Kirkwood + BnB with 0 dispensers gives speed comparison vs Light
+        assert app.L.nylium_type == CRIMSON
+        assert app.L.solver_type == SOLVER_KIRKWOOD
+        assert "light" in app.solver_est_detail_var.get().lower() or "baseline" in app.solver_est_detail_var.get().lower()
+        assert "ignores run time" in app.run_time_note_var.get().lower()
+
+        # 2. Switching solvers updates compute estimate & L.solver_type
+        app.select_solver(SOLVER_EXACT)
+        assert app.L.solver_type == SOLVER_EXACT
+        assert app.solver_label_var.get() == SOLVER_DISPLAY_NAMES[SOLVER_EXACT]
+        assert "exponential" in app.solver_est_detail_var.get().lower() or "light" in app.solver_est_detail_var.get().lower()
+
+        app.select_solver(SOLVER_LIGHT)
+        assert app.L.solver_type == SOLVER_LIGHT
+        assert "baseline" in app.solver_est_headline_var.get().lower() or "baseline" in app.solver_est_detail_var.get().lower()
+
+        # 3. Switching optimiser mode enables SA Run Time note vs BnB note
+        app.select_optimiser_mode(OPTIMISER_SA)
+        assert app.L.optimiser_mode == OPTIMISER_SA
+        assert app.optimiser_label_var.get() == OPTIMISER_DISPLAY_NAMES[OPTIMISER_SA]
+        assert "timed cooling" in app.run_time_note_var.get().lower()
+
+        app.select_optimiser_mode(OPTIMISER_BNB)
+        assert app.L.optimiser_mode == OPTIMISER_BNB
+        assert "ignores run time" in app.run_time_note_var.get().lower()
+
+        # 4. Placing a single cleared dispenser produces 0 fungi at end -> display_block_info must not ZeroDivisionError
+        app.add_dispenser(2, 2, cleared=True)
+        assert app.L.num_disps == 1
+        app.display_block_info(2, 2)
+        assert app.D.selected_block == (2, 2)
+
+        # 5. Warped toggle shows Warped notice without error
+        app.update_nylium_type(WARPED)
+        assert app.L.nylium_type == WARPED
+        app.warped_notice_frame.grid.assert_called()
+
+        app.update_nylium_type(CRIMSON)
+        app.warped_notice_frame.grid_remove.assert_called()
+    finally:
+        view["cleanup"]()
+
+
+def test_main_menu_embeds_and_unmounts_playerless_core_tools(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    monkeypatch.setattr(Main_Menu.tk, "Frame", _make_widget_factory())
+    monkeypatch.setattr(Main_Menu.tk, "Label", _make_widget_factory())
+    monkeypatch.setattr(Main_Menu.tk, "Menu", _make_widget_factory())
+    monkeypatch.setattr(Main_Menu.tk, "Canvas", _make_widget_factory())
+
+    root = _make_widget_factory()()
+    root.geometry.return_value = "720x540+50+50"
+    root.winfo_fpixels.return_value = 96.0
+    root.winfo_screenwidth.return_value = 1920
+    root.winfo_screenheight.return_value = 1080
+    root.winfo_x.return_value = 50
+    root.winfo_y.return_value = 50
+
+    menu_app = Main_Menu.MainMenuApp(root)
+    pct_prog = next(p for p in menu_app.programs if p.label == "Playerless Core Tools")
+
+    menu_app.open_embedded(pct_prog)
+    assert menu_app.active_view is not None
+    assert menu_app.active_program is pct_prog
+
+    menu_app.back_to_menu()
+    assert menu_app.active_view is None
+    assert menu_app.active_program is None
+
+
+def test_grid_canvas_anchor_nw_and_optimising_guards(monkeypatch, tmp_path):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        # P0 #2: grid canvas window must use anchor='nw' to avoid clipping with top-left coords
+        app.grid_canvas.create_window.assert_called()
+        assert app.grid_canvas.create_window.call_args.kwargs.get("anchor") == "nw"
+
+        # P1 #4: solver/optimiser/nylium mutations blocked while optimising
+        app._is_optimising = True
+        orig_solver = app.L.solver_type
+        orig_mode = app.L.optimiser_mode
+        orig_nyl = app.L.nylium_type
+        app.select_solver(SOLVER_LIGHT)
+        app.select_optimiser_mode(OPTIMISER_SA)
+        app.update_nylium_type(WARPED)
+        assert app.L.solver_type == orig_solver
+        assert app.L.optimiser_mode == orig_mode
+        assert app.L.nylium_type == orig_nyl
+        app._is_optimising = False
+    finally:
+        view["cleanup"]()
+
+
+def test_export_custom_heatmaps_non_square_grid(tmp_path):
+    from src.Assets.helpers import export_custom_heatmaps
+    import numpy as np
+
+    out_xlsx = tmp_path / "heatmap_9x1.xlsx"
+    res = export_custom_heatmaps(Dimensions(9, 1), np.ones((9, 1)) * 0.1, output_path=str(out_xlsx))
+    assert res == 0
+    assert out_xlsx.exists() and out_xlsx.stat().st_size > 0
+
+
+def test_tile_images_and_slideswitch_textures_attached_and_cached(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        # All 5 textures loaded & strongly referenced
+        for key in ("dispenser", "cleared", "crimson", "warped", "blocked"):
+            assert app._base_pil_tiles[key] is not None
+            assert app._fallback_photos[key] is not None
+        assert len(app._keep_images) >= 5
+
+        # Native 54x54 sizing up to 8x8 (matching subsample(3, 3) of 160x160 PNGs), smooth scaling down to 28px at 20x20
+        assert pct_ui.NATIVE_TILE_PX == 54
+        assert app._compute_tile_size(5, 5) == 54
+        assert app._compute_tile_size(8, 8) == 54
+        assert app._compute_tile_size(20, 20) == 28
+        assert 28 <= app._compute_tile_size(12, 12) < 54
+
+        # Grid tiles are raised with phtalo_green background and attached images
+        for row in app.grid_buttons:
+            for btn in row:
+                assert btn.cget("image") is not None
+                assert btn._photo is not None
+                assert btn.cget("relief") == pct_ui.tk.RAISED
+                assert btn.cget("bd") == 1
+                assert btn.cget("bg") == pct_ui.colours.phtalo_green
+
+        # Adding normal/cleared dispensers and switching nylium keeps non-None images
+        app.add_dispenser(0, 0, cleared=False)
+        app.add_dispenser(1, 1, cleared=True)
+        app.update_nylium_type(WARPED)
+        for row in app.grid_buttons:
+            for btn in row:
+                assert btn.cget("image") is not None
+                assert btn._photo is not None
+
+        # SlideSwitch restores 92x46 geometry and netherrack_circle texture
+        sw = app.nylium_switch
+        assert (pct_ui.WDTH, pct_ui.HGHT, pct_ui.RAD) == (92, 46, 23)
+        assert (sw._switch_w, sw._switch_h, sw._switch_r) == (92, 46, 23)
+        assert sw.switch_image is not None
+        assert sw._warped_bg is not None
+        assert sw._crimson_bg is not None
+    finally:
+        view["cleanup"]()
+
+
+def test_raised_button_styling_dark_fg_and_no_global_clam_theme(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    style_mock = MagicMock()
+    monkeypatch.setattr(pct_ui.ttk, "Style", lambda *a, **kw: style_mock)
+
+    header_calls = []
+    orig_create_header = pct_ui.create_view_header
+
+    def _spy_header(*args, **kwargs):
+        header_calls.append(kwargs)
+        return orig_create_header(*args, **kwargs)
+
+    monkeypatch.setattr(pct_ui, "create_view_header", _spy_header)
+
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        # Global ttk theme must NOT be mutated via style.theme_use("clam")
+        style_mock.theme_use.assert_not_called()
+
+        # Header back button uses #323231 (colours.bg_widget)
+        assert header_calls and header_calls[0].get("btn_bg") == pct_ui.colours.bg_widget
+
+        # Coloured action buttons use relief=raised, bd=2, fg="#111111"
+        for btn in (app.optimise_button, app.heatmap_button, app.reset_grid_btn):
+            assert btn.cget("relief") == pct_ui.tk.RAISED
+            assert btn.cget("bd") == 2
+            assert btn.cget("fg") == "#111111"
+
+        # Cancel button starts disabled with cursor="arrow", raises orange/#111111 while running
+        assert app.cancel_button.cget("relief") == pct_ui.tk.RAISED
+        assert app.cancel_button.cget("bd") == 2
+        assert app.cancel_button.cget("cursor") == "arrow"
+        app._set_running_ui_state(True)
+        assert app.cancel_button.cget("bg") == pct_ui.colours.dark_orange
+        assert app.cancel_button.cget("fg") == "#111111"
+        assert app.cancel_button.cget("cursor") == "hand2"
+        app._set_running_ui_state(False)
+        assert app.cancel_button.cget("cursor") == "arrow"
+
+        # Dark utility buttons (#323231) use relief=raised, bd=2, light fg
+        for btn in app._utility_buttons:
+            assert btn.cget("relief") == pct_ui.tk.RAISED
+            assert btn.cget("bd") == 2
+            assert btn.cget("bg") == pct_ui.colours.bg_widget
+            assert btn.cget("fg") == pct_ui.colours.fg
+    finally:
+        view["cleanup"]()
+
+
+def test_compact_spinbox_labels_non_default_cwd_and_start_lifecycle(monkeypatch, tmp_path):
+    _patch_headless_tk(monkeypatch)
+
+    # Simulate mocks that reject master= kwarg to verify graceful fallback
+    def _strict_tk_photo(file=None):
+        assert file is not None
+        return MagicMock()
+
+    def _strict_pil_photo(img):
+        assert img is not None
+        return MagicMock()
+
+    monkeypatch.setattr(pct_ui.tk, "PhotoImage", _strict_tk_photo)
+    monkeypatch.setattr(pct_ui.ImageTk, "PhotoImage", _strict_pil_photo)
+
+    monkeypatch.chdir(tmp_path)
+    root = _make_widget_factory()()
+    root.winfo_fpixels.return_value = 96.0
+    root.winfo_screenwidth.return_value = 1920
+    root.winfo_screenheight.return_value = 1080
+    root.winfo_x.return_value = 100
+    root.winfo_y.return_value = 100
+
+    view = pct_ui.start(root)
+    app = view["app"]
+    try:
+        assert app.row_spin._label.cget("text") == "Length:"
+        assert app.col_spin._label.cget("text") == "Width:"
+        assert app.cycles_spin._label.cget("text") == "Cycles:"
+        assert app.nylium_switch.switch_image is not None
+        assert app.grid_buttons[0][0].cget("image") is not None
+        assert app.window_id in pct_ui.all_program_instances
+    finally:
+        view["cleanup"]()
+        assert app.window_id not in pct_ui.all_program_instances
+
+
+def test_no_tuple_screen_distances_in_widget_constructors():
+    """Guard against Tkinter 'bad screen distance' crashes from tuple padx/pady on widget constructors."""
+    import ast
+    repo_root = Path(__file__).resolve().parent.parent
+    py_files = [repo_root / "Main_Menu.py", *sorted((repo_root / "src").rglob("*.py"))]
+    offenders = []
+    distance_keys = {"padx", "pady", "bd", "borderwidth", "highlightthickness", "width", "height", "wraplength"}
+    for path in py_files:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = getattr(node.func, "attr", getattr(node.func, "id", ""))
+                if fn not in ("pack", "grid"):
+                    for kw in node.keywords:
+                        if kw.arg in distance_keys and isinstance(kw.value, (ast.Tuple, ast.List)):
+                            offenders.append(f"{path.name}:{node.lineno} {fn}({kw.arg}=tuple/list)")
+    assert offenders == []
+
+
+def test_action_and_utility_buttons_have_zero_white_highlight_ring(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        for btn in (app.optimise_button, app.heatmap_button, app.reset_grid_btn, app.cancel_button, *app._utility_buttons):
+            assert btn.cget("highlightthickness") == 0
+    finally:
+        view["cleanup"]()
+
+
+def test_running_ui_state_locks_menus_slider_radios_and_exports(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    asksave = MagicMock(return_value="")
+    monkeypatch.setattr(pct_ui.filedialog, "asksaveasfilename", asksave)
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app._set_running_ui_state(True)
+        assert app.wb_per_fungus_slider.cget("state") == pct_ui.tk.DISABLED
+        assert app.bc_effic_slider.cget("state") == pct_ui.tk.DISABLED
+        assert app.pause_button.cget("state") == pct_ui.tk.NORMAL
+        app._config_menu.entryconfigure.assert_any_call("Foliage Model", state=pct_ui.tk.DISABLED)
+        app._config_menu.entryconfigure.assert_any_call("Optimiser Mode", state=pct_ui.tk.DISABLED)
+        app._file_menu.entryconfigure.assert_any_call("Import Layout...", state=pct_ui.tk.DISABLED)
+        app._file_menu.entryconfigure.assert_any_call("Export Custom Heatmaps...", state=pct_ui.tk.DISABLED)
+
+        # Simulate Tk radiobutton setting its StringVar before invoking command during optimisation
+        orig_solver = app.L.solver_type
+        orig_mode = app.L.optimiser_mode
+        app.solver_key_var.set(SOLVER_LIGHT)
+        app.optimiser_key_var.set(OPTIMISER_SA)
+        app.select_solver(SOLVER_LIGHT)
+        app.select_optimiser_mode(OPTIMISER_SA)
+        assert app.solver_key_var.get() == orig_solver
+        assert app.optimiser_key_var.get() == orig_mode
+
+        # Slider & heatmap export must not mutate or open dialogs while optimising
+        orig_wb = app.L.wb_per_fungus
+        app._on_wb_slider_change("45.0")
+        assert app.L.wb_per_fungus == orig_wb
+        app.export_heatmaps()
+        asksave.assert_not_called()
+
+        app._set_running_ui_state(False)
+        assert app.wb_per_fungus_slider.cget("state") == pct_ui.tk.NORMAL
+        assert app.bc_effic_slider.cget("state") == pct_ui.tk.NORMAL
+        assert app.pause_button.cget("state") == pct_ui.tk.DISABLED
+        app._config_menu.entryconfigure.assert_any_call("Foliage Model", state=pct_ui.tk.NORMAL)
+        app._config_menu.entryconfigure.assert_any_call("Optimiser Mode", state=pct_ui.tk.NORMAL)
+        app._file_menu.entryconfigure.assert_any_call("Import Layout...", state=pct_ui.tk.NORMAL)
+        app._file_menu.entryconfigure.assert_any_call("Export Custom Heatmaps...", state=pct_ui.tk.NORMAL)
+    finally:
+        view["cleanup"]()
+
+
+def test_wraplength_bounds_for_minsize_and_legend(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert app.legend_lbl.cget("wraplength") == 440
+        assert app.est_detail_lbl.cget("wraplength") == 295
+        assert app.block_hint_lbl.cget("wraplength") == 295
+        assert app.rt_note_lbl.cget("wraplength") == 295
+    finally:
+        view["cleanup"]()
+
+
+def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch):
+    import numpy as np
+    from src.Assets.data_classes import PlayerlessCoreOutput
+
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.cycles = 3
+        app.add_dispenser(2, 2, cleared=True)
+
+        # Zeroed disp_foliage_grids at (2, 2) would overcount as 3.0 without disp_bm_used
+        zero_grids = np.zeros((1, 3, 5, 5), dtype=float)
+        populated = PlayerlessCoreOutput(
+            total_foliage=4.0,
+            total_des_fungi=0.5,
+            bm_for_prod=1.0,
+            bm_for_grow=1.25,
+            bm_total=2.25,
+            disp_foliage_grids=zero_grids,
+            disp_des_fungi_grids=zero_grids,
+            disp_bm_used=[1.375],
+        )
+        app.display_block_info(2, 2, dist_data=populated)
+        stats = {lbl.cget("text"): val.cget("text") for lbl, val in app._block_rows}
+        assert stats["Bone Meal Used"] == app._fmt_num(1.375)
+        assert stats["Cleared"] == "Yes"
+
+        # Toggle selection off, then test fallback when disp_bm_used is None
+        app.display_block_info(2, 2)
+        fallback = PlayerlessCoreOutput(
+            total_foliage=4.0,
+            total_des_fungi=0.5,
+            bm_for_prod=1.0,
+            bm_for_grow=1.25,
+            bm_total=2.25,
+            disp_foliage_grids=zero_grids,
+            disp_des_fungi_grids=zero_grids,
+            disp_bm_used=None,
+        )
+        app.display_block_info(2, 2, dist_data=fallback)
+        fallback_stats = {lbl.cget("text"): val.cget("text") for lbl, val in app._block_rows}
+        assert fallback_stats["Bone Meal Used"] == app._fmt_num(3.0)
+    finally:
+        view["cleanup"]()
+
+
+def test_bnb_with_light_solver_uses_kirkwood_for_viable_coords_and_status(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    captured_viable_solvers = []
+
+    def _fake_bnb(layout, progress_callback=None, cancel_event=None):
+        return [Dispenser(1, 1, 0.0, 0)], 1.25, 10
+
+    def _fake_viable(layout, best_coords, best_val):
+        captured_viable_solvers.append(layout.solver_type)
+        return 1
+
+    class _SyncThread:
+        def __init__(self, target=None, daemon=None):
+            self._target = target
+
+        def start(self):
+            self._target()
+
+    monkeypatch.setattr(pct_ui, "optimise_bnb", _fake_bnb)
+    monkeypatch.setattr(pct_ui, "output_viable_coords", _fake_viable)
+    monkeypatch.setattr(pct_ui.threading, "Thread", _SyncThread)
+    monkeypatch.setattr(pct_ui, "show_custom_message", lambda **kw: None)
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.select_solver(SOLVER_LIGHT)
+        app.select_optimiser_mode(OPTIMISER_BNB)
+        app.add_dispenser(0, 0, cleared=False)
+        app.optimise()
+        app._poll_optimise_queue()
+
+        assert captured_viable_solvers == [SOLVER_KIRKWOOD]
+        assert "(BnB searched via Kirkwood)" in app.progress_text_var.get()
+    finally:
+        view["cleanup"]()
+
+
+def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatch):
+    import math
+
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    shown = []
+    monkeypatch.setattr(pct_ui, "show_custom_message", lambda **kw: shown.append(kw["message"]))
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.size = Dimensions(5, 6)
+        app.L.num_disps = 9
+        app.print_viable_coords(2)
+        expected = 4 * math.factorial(9) - 4
+        assert shown and f"{expected:,}" in shown[0]
+    finally:
+        view["cleanup"]()
+
+
+def test_import_and_export_layout_roundtrip(monkeypatch, tmp_path):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    yaml_path = tmp_path / "roundtrip.yaml"
+    monkeypatch.setattr(pct_ui.filedialog, "asksaveasfilename", lambda **kw: str(yaml_path))
+    monkeypatch.setattr(pct_ui.filedialog, "askopenfilename", lambda **kw: str(yaml_path))
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.add_dispenser(1, 2, cleared=True)
+        app.export_layout()
+        assert yaml_path.exists()
+
+        app.reset_all()
+        assert app.L.num_disps == 0
+
+        app.import_layout()
+        assert app.L.num_disps == 1
+        assert (app.L.disp_coords[0].row, app.L.disp_coords[0].col) == (1, 2)
+        assert app.L.disp_coords[0].cleared == CLEARED
+    finally:
+        view["cleanup"]()
+
+
+def test_terminology_headers_legend_and_solver_display_names(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    card_titles = []
+    orig_build_card = pct_ui.PlayerlessCoreToolsApp._build_card
+
+    def _spy_card(self, parent, title, accent=pct_ui.HEADER_BG):
+        card_titles.append(title)
+        return orig_build_card(self, parent, title, accent=accent)
+
+    monkeypatch.setattr(pct_ui.PlayerlessCoreToolsApp, "_build_card", _spy_card)
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD] == "Kirkwood (Recommended)"
+        assert SOLVER_DISPLAY_NAMES[SOLVER_EXACT] == "Exact (Overlapping Groups)"
+        assert SOLVER_DISPLAY_NAMES[SOLVER_LIGHT] == "Light (Uncorrelated Fast)"
+
+        assert card_titles == ["Parameters & Model", "Outputs", "Block Stats"]
+        assert app.legend_lbl.cget("text") == (
+            "Left-click: Dispenser   •   Right-click: Inspect Block   •   Middle (or Ctrl+click): Cleared / Blocked"
+        )
+
+        # Config menu uses Foliage Model & Decimal Places
+        config_cascades = [call.kwargs.get("label") for call in app._config_menu.add_cascade.call_args_list]
+        assert "Foliage Model" in config_cascades
+        assert "Foliage Solver" not in config_cascades
+        assert "Decimal Places" in config_cascades
+    finally:
+        view["cleanup"]()
+
+
+def test_warped_notice_persistent_hide_and_updated_copy(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        body_text = app.warped_notice_body_lbl.cget("text")
+        assert "Simulated Annealing runs native Warped evaluation" in body_text
+        assert "Branch-and-Bound evaluates with Crimson calculations" in body_text
+        assert "Crimson produces more fungi for a vast majority of multi-dispenser/multi-cycle layouts" in body_text
+        assert "Native Warped optimisation for Kirkwood is planned." in body_text
+        assert "99%" not in body_text
+        assert "two dispenser sets" not in body_text.lower()
+        assert app.warped_notice_body_lbl.cget("wraplength") <= 440
+
+        app.update_nylium_type(WARPED)
+        assert app.warped_notice_frame.grid.call_count == 1
+
+        # Hide persists across Warped -> Crimson -> Warped
+        app._hide_warped_notice()
+        assert app._warped_notice_hidden is True
+        app.update_nylium_type(CRIMSON)
+        app.update_nylium_type(WARPED)
+        assert app.warped_notice_frame.grid.call_count == 1
+    finally:
+        view["cleanup"]()
+
+
+def test_square_steppers_clamping_and_raised_styling(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        for stepper in (app.row_spin, app.col_spin, app.cycles_spin):
+            for btn in (stepper._minus_btn, stepper._plus_btn):
+                assert btn.cget("relief") == pct_ui.tk.RAISED
+                assert btn.cget("bd") == 2
+                assert btn.cget("highlightthickness") == 0
+                assert btn.cget("bg") == pct_ui.colours.bg_widget
+                assert btn.cget("fg") == pct_ui.colours.fg
+
+        # Step + and - on Length and clamping to 1..MAX_SIDE_LEN
+        app.row_spin._plus_btn.cget("command")()
+        assert app.L.size.length == 6
+        app.length_var.set("999")
+        app._on_dimension_edit()
+        assert app.L.size.length == pct_ui.MAX_SIDE_LEN
+        app.length_var.set("0")
+        app._on_dimension_edit()
+        assert app.L.size.length == 1
+
+        # Cycles step and clamp 1..20
+        app.cycles_spin._plus_btn.cget("command")()
+        assert app.L.cycles == 2
+        app.cycles_var.set("25")
+        app._on_cycles_edit()
+        assert app.L.cycles == 20
+        app.cycles_var.set("-3")
+        app._on_cycles_edit()
+        assert app.L.cycles == 1
+    finally:
+        view["cleanup"]()
+
+
+def test_sliders_contrast_bc_slider_and_run_time_units(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        for sld in (app.wb_per_fungus_slider, app.bc_effic_slider, app.run_time_slider):
+            assert sld.cget("troughcolor") == "#121212"
+            assert sld.cget("bg") == "#555553"
+            assert sld.cget("activebackground") == pct_ui.colours.warped
+            assert sld.cget("sliderrelief") == pct_ui.tk.RAISED
+            assert sld.cget("sliderlength") == 18
+            assert sld.cget("width") == 11
+            assert sld.cget("highlightthickness") == 0
+
+        # Blast chamber slider 0..100% + set_bce compatibility
+        app._on_bc_slider_change("85")
+        assert app.L.blast_chamber_effic == pytest.approx(0.85)
+        assert app.bc_effic_label_var.get() == "85%"
+        app.set_bce(0.75)
+        assert app.bc_effic_label_var.get() == "75%"
+
+        # Run Time 1..30 slider + s / min / hr unit buttons
+        app.select_optimiser_mode(OPTIMISER_SA)
+        assert app.run_time_slider.cget("state") == pct_ui.tk.NORMAL
+        app._on_rt_slider_change("5")
+        assert app.L.run_time == 5
+        assert app.run_time_label_var.get() == "5 s"
+
+        app._select_rt_unit("min")
+        app.run_time_slider.get.return_value = 5
+        app._on_rt_slider_change("5")
+        assert app.L.run_time == 300
+        assert app.run_time_label_var.get() == "5 min"
+
+        app.set_rt(3600)
+        assert app.L.run_time == 3600
+        assert app._rt_unit == "hr"
+        assert app.run_time_label_var.get() == "1 hr"
+
+        app.select_optimiser_mode(OPTIMISER_BNB)
+        assert app.run_time_slider.cget("state") == pct_ui.tk.DISABLED
+        for ubtn in app.rt_unit_buttons.values():
+            assert ubtn.cget("state") == pct_ui.tk.DISABLED
+    finally:
+        view["cleanup"]()
+
+
+def test_config_decimal_places_updates_grouped_outputs_and_block_stats(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert app.dp_var.get() == 2
+        app.add_dispenser(2, 2, cleared=False)
+        app.recalculate_all()
+        app.display_block_info(2, 2)
+
+        # Grouped labels preserved on D.output_label[0..6]
+        assert "Crimson Fungi" in app.D.output_label[0].cget("text")
+        assert "for Production" in app.D.output_label[2].cget("text")
+        assert app.D.output_label[6].cget("text") == "Net Bone Meal"
+
+        val_2dp = app.D.output_value[0].cget("text")
+        assert len(val_2dp.split(".")[1]) == 2
+
+        app.set_decimal_places(4)
+        val_4dp = app.D.output_value[0].cget("text")
+        assert len(val_4dp.split(".")[1]) == 4
+        stats = {lbl.cget("text"): val.cget("text") for lbl, val in app._block_rows}
+        assert len(stats["Crimson Fungi Produced"].split(".")[1]) == 4
+    finally:
+        view["cleanup"]()
+
+
+def test_bnb_compute_estimate_and_evals_readout_no_jargon(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.add_dispenser(1, 1, cleared=False)
+        app.add_dispenser(2, 2, cleared=False)
+        app.recalculate_all()
+
+        headline = app.solver_est_headline_var.get()
+        detail = app.solver_est_detail_var.get()
+        combined = (headline + " " + detail).lower()
+
+        assert "branch-and-bound" in headline.lower()
+        assert "eval:" in headline.lower()
+        assert "last calc: 1 eval" in app.evals_status_var.get().lower()
+        for jargon in ("active cell", "component", "m_comp="):
+            assert jargon not in combined
+    finally:
+        view["cleanup"]()
+
+
+def test_pause_resume_toggle_and_progress_eta_text(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        import threading
+        app._is_optimising = True
+        app._pause_event = threading.Event()
+        app._cancel_event = threading.Event()
+        app._opt_start_time = pct_ui.time.monotonic() - 10.0
+        app._paused_total_sec = 0.0
+        app._pause_started_at = None
+        app._set_running_ui_state(True)
+
+        app._last_progress_item = ("progress", "bnb", 50, 100, 1.23456, 12)
+        pct, text = app._format_progress_status(app._last_progress_item)
+        assert pct == pytest.approx(50.0)
+        assert "left" in text
+        assert "elapsed" in text
+
+        # Pause toggles button text to Resume and sets pause_event
+        app.toggle_pause_optimisation()
+        assert app._pause_event.is_set()
+        assert app.pause_button.cget("text") == "Resume"
+        assert "Paused" in app.progress_text_var.get()
+
+        # Resume clears pause_event and restores Pause
+        app.toggle_pause_optimisation()
+        assert not app._pause_event.is_set()
+        assert app.pause_button.cget("text") == "Pause"
+
+        # Cancel clears pause_event so worker unblocks immediately
+        app.toggle_pause_optimisation()
+        app.cancel_optimisation()
+        assert app._cancel_event.is_set()
+        assert not app._pause_event.is_set()
+    finally:
+        view["cleanup"]()
+
+
+def test_dispenser_corner_badge_click_opens_menu_and_swaps_order(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.disp_coords = [
+            Dispenser(0, 0, 1.0, pct_ui.UNCLEARED),
+            Dispenser(1, 1, 2.0, pct_ui.CLEARED),
+            Dispenser(2, 2, 3.0, pct_ui.UNCLEARED),
+        ]
+        app.L.num_disps = 3
+        app.rebuild_grid()
+
+        # Bottom-right corner click opens 1..M popup menu
+        btn = app.grid_buttons[0][0]
+        btn.winfo_width.return_value = 54
+        btn.winfo_height.return_value = 54
+        ev = SimpleNamespace(x=45, y=45, x_root=200, y_root=200, state=0)
+        app._on_tile_left_release(ev, 0, 0, btn)
+        assert app._order_popup_menu is not None
+        assert app._order_popup_menu.add_command.call_count == 3
+        app._order_popup_menu.tk_popup.assert_called_once_with(200, 200)
+
+        # Picking target order 3 swaps timestamps between (0, 0) and (2, 2)
+        app.swap_dispenser_order(0, 0, 3)
+        ordered = [(d.row, d.col) for d in sorted(app.L.disp_coords, key=lambda d: d.timestamp)]
+        assert ordered == [(2, 2), (1, 1), (0, 0)]
+        assert app._order_popup_menu is None
+    finally:
+        view["cleanup"]()
+
+
+def test_unique_layouts_gallery_modal_and_third_popup_button(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    captured = {}
+    monkeypatch.setattr(pct_ui, "show_custom_message", lambda **kw: captured.update(kw))
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.num_disps = 2
+        app.L.disp_coords = [Dispenser(0, 0, 1.0, pct_ui.UNCLEARED), Dispenser(1, 2, 2.0, pct_ui.CLEARED)]
+        unique = [
+            (2.5, 1.0, [[0, 0, pct_ui.UNCLEARED], [1, 2, pct_ui.CLEARED]]),
+            (2.5, 1.1, [[0, 1, pct_ui.UNCLEARED], [2, 2, pct_ui.UNCLEARED]]),
+        ]
+        app.print_viable_coords(4, unique_layouts=unique, optimal_fungi=2.5)
+        assert captured["extra_button_text"] == "View Unique Layouts"
+        assert captured["extra_button_colour"] == pct_ui.colours.warped
+        assert callable(captured["extra_button_command"])
+
+        gallery = captured["extra_button_command"]()
+        assert gallery is not None
+        # Should have cached tile photos for all 2 unique layouts (2 * 25 cells)
+        assert len(gallery._keep_images) == 50
+    finally:
+        view["cleanup"]()
+
+
+def test_help_dialogs_use_wide_show_help_dialog_with_fallback(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        calls = []
+        monkeypatch.setattr(pct_ui._helpers_mod, "show_help_dialog", lambda t, m, parent=None, width=580: calls.append((t, m, parent, width)))
+        app.show_info_message()
+        app.show_use_message()
+        app.show_advanced_features()
+        assert len(calls) == 3
+        assert all(w == 600 and p is host for _, _, p, w in calls)
+        assert "Foliage Model" in calls[1][1]
+
+        # Fallback to messagebox when show_help_dialog unavailable
+        monkeypatch.setattr(pct_ui._helpers_mod, "show_help_dialog", None)
+        mb_calls = []
+        monkeypatch.setattr(pct_ui.messagebox, "showinfo", lambda t, m, **kw: mb_calls.append((t, m)))
+        app.show_info_message()
+        assert len(mb_calls) == 1
+    finally:
+        view["cleanup"]()
