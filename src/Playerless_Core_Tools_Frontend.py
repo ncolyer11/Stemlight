@@ -3720,7 +3720,7 @@ class PlayerlessCoreToolsApp:
         hdr_frame.pack(fill=tk.X, padx=self._pad(10), pady=(self._pad(10), self._pad(6)))
         tk.Label(
             hdr_frame,
-            text=f"{count:,} Unique Optimal Layout{'s' if count != 1 else ''} (D4/D2 Symmetry-Deduplicated){opt_str}",
+            text=f"{count:,} Unique Optimal Layout{'s' if count != 1 else ''}{opt_str}",
             bg=CARD_BG,
             fg=colours.fg,
             font=self._scaled_font("Segoe UI Semibold", 11),

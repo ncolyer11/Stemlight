@@ -970,8 +970,20 @@ def test_unique_layouts_gallery_modal_and_third_popup_button(monkeypatch):
         assert captured["extra_button_colour"] == pct_ui.colours.warped
         assert callable(captured["extra_button_command"])
 
+        seen_labels = []
+        orig_label = pct_ui.tk.Label
+
+        def _spy_label(*args, **kwargs):
+            seen_labels.append(str(kwargs.get("text", "")))
+            return orig_label(*args, **kwargs)
+
+        monkeypatch.setattr(pct_ui.tk, "Label", _spy_label)
         gallery = captured["extra_button_command"]()
         assert gallery is not None
+        header_texts = [t for t in seen_labels if "Unique Optimal Layout" in t]
+        assert header_texts
+        assert "D4/D2" not in header_texts[-1]
+        assert "Deduplicated" not in header_texts[-1]
         # Each card uses ONE composite Pillow board image rather than rows * cols label widgets
         assert len(gallery._keep_images) == 2
     finally:
