@@ -73,6 +73,20 @@ def _call_optimise_func(
     )
 
 
+def _wait_if_paused(pause_event: Any, cancel_event: Any) -> Tuple[bool, float]:
+    """Sleep in 50 ms increments while ``pause_event`` is set; return ``(cancelled, paused_seconds)``."""
+    if cancel_event is not None and cancel_event.is_set():
+        return True, 0.0
+    if pause_event is None or not pause_event.is_set():
+        return False, 0.0
+    t0 = time.perf_counter()
+    while pause_event.is_set():
+        if cancel_event is not None and cancel_event.is_set():
+            return True, time.perf_counter() - t0
+        time.sleep(0.05)
+    return bool(cancel_event is not None and cancel_event.is_set()), time.perf_counter() - t0
+
+
 def start_optimisation(
     L: PlayerlessCore,
     *,
@@ -83,6 +97,7 @@ def start_optimisation(
     eval_nylium_type: Optional[int] = None,
     progress_callback: Optional[Callable[[int, int, float], None]] = None,
     cancel_event: Any = None,
+    pause_event: Any = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """
     Start optimising the function using the simulated annealing algorithm.
@@ -102,6 +117,9 @@ def start_optimisation(
         return [], 0, 0
     if cancel_event is not None and cancel_event.is_set():
         return [], 0, 0
+    cancelled, _ = _wait_if_paused(pause_event, cancel_event)
+    if cancelled:
+        return [], 0, 0
 
     eff_solver = SOLVER_LIGHT if solver_type is None else solver_type
     L_eval = replace(L, nylium_type=eval_nylium_type) if eval_nylium_type is not None else L
@@ -112,7 +130,7 @@ def start_optimisation(
     start_time = time.perf_counter()
 
     results = None
-    if restarts > 1:
+    if restarts > 1 and pause_event is None:
         if progress_callback is None and cancel_event is None:
             jobs = [(L_eval, seed + i, max_iterations, eff_solver) for i in range(restarts)]
             try:
@@ -183,6 +201,7 @@ def start_optimisation(
                     solver_type=eff_solver,
                     progress_callback=progress_callback,
                     cancel_event=cancel_event,
+                    pause_event=pause_event,
                 )
             ]
         else:
@@ -197,7 +216,8 @@ def start_optimisation(
                 else max(1, int(L_serial.run_time / 5e-4))
             )
             for i in range(restarts):
-                if cancel_event is not None and cancel_event.is_set():
+                cancelled, _ = _wait_if_paused(pause_event, cancel_event)
+                if cancelled:
                     break
 
                 def _serial_cb(chk: int, est: int, best_e: float, _base=cum_checked, _idx=i) -> None:
@@ -216,6 +236,7 @@ def start_optimisation(
                     solver_type=eff_solver,
                     progress_callback=_serial_cb if progress_callback is not None else None,
                     cancel_event=cancel_event,
+                    pause_event=pause_event,
                 )
                 results.append(res)
                 cum_checked += res[2]
@@ -275,6 +296,7 @@ def _single_run(
     solver_type: str = SOLVER_LIGHT,
     progress_callback: Optional[Callable[[int, int, float], None]] = None,
     cancel_event: Any = None,
+    pause_event: Any = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """One complete annealing run with its own random generator and its own time budget."""
     rng = np.random.default_rng(seed)
@@ -293,8 +315,10 @@ def _single_run(
         rng,
         solver_type=solver_type,
         cancel_event=cancel_event,
+        pause_event=pause_event,
     )
-    if cancel_event is not None and cancel_event.is_set():
+    cancelled, _ = _wait_if_paused(pause_event, cancel_event)
+    if cancelled:
         return [], 0, 0
     # Start from a random valid layout (in bounds, no overlaps, nothing on a blocked block)
     init_sol = [
@@ -328,6 +352,7 @@ def _single_run(
         start_time,
         progress_callback=progress_callback,
         cancel_event=cancel_event,
+        pause_event=pause_event,
     )
     return out.best_solution, out.optimal_energy, out.iterations
 
@@ -340,6 +365,7 @@ def simulated_annealing(
     start_time: Optional[float] = None,
     progress_callback: Optional[Callable[[int, int, float], None]] = None,
     cancel_event: Any = None,
+    pause_event: Any = None,
 ) -> SimAnnealingParams:
     """
     Simulated annealing algorithm for discrete optimisation of fungus distribution.
@@ -351,6 +377,7 @@ def simulated_annealing(
         rng = np.random.default_rng()
     if start_time is None:
         start_time = time.perf_counter()
+    paused_time = 0.0
     S.iterations = 0
     last_report_time = start_time
     solver_type = getattr(S, "solver_type", SOLVER_LIGHT) or SOLVER_LIGHT
@@ -365,14 +392,16 @@ def simulated_annealing(
         progress_callback(0, init_est_total, float(S.optimal_energy))
 
     while True:
-        if cancel_event is not None and cancel_event.is_set():
+        cancelled, dt_paused = _wait_if_paused(pause_event, cancel_event)
+        paused_time += dt_paused
+        if cancelled:
             break
         if S.max_iterations is not None:
             if S.iterations >= S.max_iterations:
                 break
             progress = S.iterations / S.max_iterations
         else:
-            elapsed = time.perf_counter() - start_time
+            elapsed = max(0.0, time.perf_counter() - start_time - paused_time)
             if elapsed >= S.time_budget:
                 break
             progress = elapsed / S.time_budget
@@ -406,7 +435,7 @@ def simulated_annealing(
                 if S.max_iterations is not None:
                     est_total = S.max_iterations
                 else:
-                    el = max(1e-6, now - start_time)
+                    el = max(1e-6, now - start_time - paused_time)
                     est_total = max(S.iterations, int(S.iterations * S.time_budget / el))
                 progress_callback(S.iterations, est_total, float(S.optimal_energy))
                 last_report_time = now
@@ -523,12 +552,14 @@ def calculate_temp_bounds(
     rng: Optional[np.random.Generator] = None,
     solver_type: str = SOLVER_LIGHT,
     cancel_event: Any = None,
+    pause_event: Any = None,
 ) -> Tuple[float, float, float, float]:
     """Calculate the starting temperature for the simulated annealing algorithm."""
     # Find the lowest energy point
     if rng is None:
         rng = np.random.default_rng()
-    if cancel_event is not None and cancel_event.is_set():
+    cancelled, _ = _wait_if_paused(pause_event, cancel_event)
+    if cancelled:
         return 1.0, 0.1, 0.0, 0.0
     rand_s = rng.integers
     lowest_energy = get_lowest_energy(L, optimise_func, solver_type=solver_type)
@@ -542,7 +573,8 @@ def calculate_temp_bounds(
     else:
         trials = min(300 * L.num_disps, 20)
     for _ in range(trials):
-        if cancel_event is not None and cancel_event.is_set():
+        cancelled, _ = _wait_if_paused(pause_event, cancel_event)
+        if cancelled:
             return 1.0, 0.1, float(lowest_energy), float(lowest_energy)
         coords = [
             Dispenser(
@@ -556,7 +588,8 @@ def calculate_temp_bounds(
     # Calculate the average energy of the initial solution
     energies = []
     for sol in average_solutions:
-        if cancel_event is not None and cancel_event.is_set():
+        cancelled, _ = _wait_if_paused(pause_event, cancel_event)
+        if cancelled:
             return 1.0, 0.1, float(lowest_energy), float(lowest_energy)
         energies.append(_call_optimise_func(optimise_func, L, sol, solver_type)[0])
     if not energies:

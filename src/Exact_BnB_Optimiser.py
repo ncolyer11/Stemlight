@@ -719,10 +719,22 @@ def _to_dispensers(order: Tuple[int, ...], width: int) -> List[Dispenser]:
     return [Dispenser(idx // width, idx % width, NULL_TIME, UNCLEARED) for idx in order]
 
 
+def _wait_if_paused(pause_event: Any, cancel_event: Any) -> bool:
+    """Sleep in 50 ms increments while ``pause_event`` is set; return True if cancelled."""
+    if cancel_event is not None and cancel_event.is_set():
+        return True
+    while pause_event is not None and pause_event.is_set():
+        if cancel_event is not None and cancel_event.is_set():
+            return True
+        time.sleep(0.05)
+    return bool(cancel_event is not None and cancel_event.is_set())
+
+
 def optimise_bnb(
     L: PlayerlessCore,
     progress_callback: Optional[Callable[[int, int, float, int], None]] = None,
     cancel_event: Any = None,
+    pause_event: Any = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """Find the exact optimal Crimson dispenser layout via Branch-and-Bound.
 
@@ -771,6 +783,8 @@ def optimise_bnb(
             reverse=True,
         )[: min(8, total_subsets)]
         for wi in warm_indices:
+            if _wait_if_paused(pause_event, cancel_event):
+                break
             sub = canon_subsets[wi]
             f, raw_bm = engine.eval_kirkwood(sub, m, cycles)
             if _meets_bm(L, f, raw_bm) and f > best_fungi:
@@ -825,7 +839,7 @@ def optimise_bnb(
 
         def dfs(h: int, st: _BoxState) -> None:
             nonlocal best_fungi, best_order
-            if cancel_event is not None and cancel_event.is_set():
+            if _wait_if_paused(pause_event, cancel_event):
                 return
 
             if h >= m - 1:
@@ -867,7 +881,7 @@ def optimise_bnb(
 
                 children.sort(key=lambda item: item[0], reverse=True)
                 for c_ub, picked_cell, nxt_st in children:
-                    if cancel_event is not None and cancel_event.is_set():
+                    if _wait_if_paused(pause_event, cancel_event):
                         return
                     if c_ub < best_fungi * prune_margin - 1e-12:
                         break
@@ -877,7 +891,7 @@ def optimise_bnb(
                     cur_order[h], cur_order[swap_i] = cur_order[swap_i], cur_order[h]
             else:
                 for idx in pos_candidates:
-                    if cancel_event is not None and cancel_event.is_set():
+                    if _wait_if_paused(pause_event, cancel_event):
                         return
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
                     nxt_st = st.copy()
@@ -892,7 +906,7 @@ def optimise_bnb(
         return False
 
     for sub in canon_subsets:
-        if cancel_event is not None and cancel_event.is_set():
+        if _wait_if_paused(pause_event, cancel_event):
             break
         if _search_subset(sub):
             pruned_count += 1
@@ -912,7 +926,7 @@ def optimise_bnb(
         best_exact_fungi = -1.0
         best_exact_order: Optional[Tuple[int, ...]] = None
         for ord_t in unique_candidates:
-            if cancel_event is not None and cancel_event.is_set():
+            if _wait_if_paused(pause_event, cancel_event):
                 break
             disps = _to_dispensers(ord_t, width)
             fg, bm_raw = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)

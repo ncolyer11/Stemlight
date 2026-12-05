@@ -2,6 +2,7 @@
 
 import itertools
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -13,6 +14,9 @@ from src.Assets.constants import (
     FOLIAGE_COLLECTION_EFFIC,
     FOLIAGE_PER_BM,
     MAX_EXACT_COMPONENT_M,
+    OPTIMISER_BNB,
+    OPTIMISER_SA,
+    SOLVER_DISPLAY_NAMES,
     SOLVER_EXACT,
     SOLVER_KIRKWOOD,
     SOLVER_LIGHT,
@@ -38,7 +42,10 @@ from src.Playerless_Core_Tools_Backend import (
     calc_huge_fungus_distribution,
     calculate_distribution,
     calculate_fungus_distribution,
+    collect_viable_coords,
+    estimate_optimiser_compute_info,
     estimate_solver_compute_info,
+    filter_unique_d4_layouts,
     output_viable_coords,
 )
 from tests import reference_impl
@@ -374,6 +381,24 @@ def test_exact_cleared_and_blocked_matches_full_markov_chain():
 # 4. Compute-Time Estimator
 # ---------------------------------------------------------------------------
 
+def _assert_no_jargon(info: dict) -> None:
+    for field in ("headline", "detail", "warning"):
+        val = info.get(field, "")
+        low = val.lower()
+        assert "active cell" not in low
+        assert "m_comp" not in low
+        assert "pairs +" not in low
+        assert "component" not in low
+
+
+def test_solver_display_names_clean():
+    assert SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD] == "Kirkwood (Recommended)"
+    assert SOLVER_DISPLAY_NAMES[SOLVER_EXACT] == "Exact (Overlapping Groups)"
+    for label in SOLVER_DISPLAY_NAMES.values():
+        assert "pairs +" not in label.lower()
+        assert "component" not in label.lower()
+
+
 def test_estimate_solver_compute_info_zero_dispensers():
     infos = {
         s: estimate_solver_compute_info(8, 8, 0, 3, nylium_type=CRIMSON, solver_type=s)
@@ -383,7 +408,7 @@ def test_estimate_solver_compute_info_zero_dispensers():
         assert info["feasible"] is True
         assert info["estimated_seconds"] == 0.0
         assert info["warning"] == ""
-        assert "0 dispensers" in info["detail"].lower()
+        _assert_no_jargon(info)
 
     # Distinct comparisons vs Light for all 3 solvers
     details = {s: info["detail"] for s, info in infos.items()}
@@ -402,11 +427,22 @@ def test_estimate_solver_compute_info_nonzero_and_guards():
     info_lt = estimate_solver_compute_info(
         5, 5, 2, 3, nylium_type=CRIMSON, solver_type=SOLVER_LIGHT, disp_coords=disps_small
     )
-    assert info_kw["feasible"] and info_lt["feasible"]
+    info_ex = estimate_solver_compute_info(
+        5, 5, 2, 3, nylium_type=CRIMSON, solver_type=SOLVER_EXACT, disp_coords=disps_small
+    )
+    for info in (info_kw, info_lt, info_ex):
+        _assert_no_jargon(info)
+        assert "dispenser" not in info["detail"].lower()
+        assert "cycle" not in info["detail"].lower()
+        assert "5x5" not in info["detail"].lower()
+    assert info_kw["headline"].startswith("Kirkwood (")
+    assert info_lt["headline"].startswith("Light (")
+    assert info_ex["headline"].startswith("Exact (")
+    assert info_kw["feasible"] and info_lt["feasible"] and info_ex["feasible"]
     assert info_kw["estimated_seconds"] > info_lt["estimated_seconds"] > 0.0
     assert info_kw["max_component_m"] == 2
 
-    # Exceeding MAX_EXACT_COMPONENT_M gives infeasible + warning
+    # Exceeding MAX_EXACT_COMPONENT_M gives infeasible + warning without jargon
     over_disps = [
         Dispenser(r, c, r * 4 + c, UNCLEARED)
         for r in range(4)
@@ -417,6 +453,7 @@ def test_estimate_solver_compute_info_nonzero_and_guards():
     )
     assert info_bad["feasible"] is False
     assert str(MAX_EXACT_COMPONENT_M) in info_bad["warning"]
+    _assert_no_jargon(info_bad)
 
     # Warped notes Warped evaluator + Crimson optimisation mechanics
     info_warped = estimate_solver_compute_info(
@@ -424,6 +461,86 @@ def test_estimate_solver_compute_info_nonzero_and_guards():
     )
     assert "warped" in info_warped["detail"].lower()
     assert "crimson" in info_warped["detail"].lower()
+    _assert_no_jargon(info_warped)
+
+    info_warped_nz = estimate_solver_compute_info(
+        5, 5, 2, 2, nylium_type=WARPED, solver_type=SOLVER_KIRKWOOD, disp_coords=disps_small
+    )
+    assert "warped" in info_warped_nz["detail"].lower()
+    _assert_no_jargon(info_warped_nz)
+
+
+def test_estimate_optimiser_compute_info():
+    expected_keys = {
+        "estimated_seconds",
+        "formatted_time",
+        "headline",
+        "detail",
+        "feasible",
+        "subset_count",
+    }
+
+    # BnB with 0 dispensers
+    bnb_zero = estimate_optimiser_compute_info(
+        5, 5, 0, 1, optimiser_mode=OPTIMISER_BNB
+    )
+    assert set(bnb_zero.keys()) == expected_keys
+    assert bnb_zero["feasible"] is True
+    assert "1-4" in bnb_zero["detail"] or "1–4" in bnb_zero["detail"]
+
+    # BnB with > 4 dispensers -> infeasible with SA guidance
+    bnb_over = estimate_optimiser_compute_info(
+        5, 5, 5, 1, optimiser_mode=OPTIMISER_BNB
+    )
+    assert bnb_over["feasible"] is False
+    assert bnb_over["headline"] == "BnB limit: max 4 dispensers"
+    assert "simulated annealing" in bnb_over["detail"].lower()
+    assert bnb_over["subset_count"] is None
+
+    # BnB with 1-4 dispensers -> canonical subset count & Exact rescore overhead
+    bnb_kw = estimate_optimiser_compute_info(
+        4, 3, 3, 2, nylium_type=CRIMSON, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB
+    )
+    bnb_ex = estimate_optimiser_compute_info(
+        4, 3, 3, 2, nylium_type=CRIMSON, solver_type=SOLVER_EXACT, optimiser_mode=OPTIMISER_BNB
+    )
+    assert bnb_kw["feasible"] is True and bnb_ex["feasible"] is True
+    assert bnb_kw["subset_count"] == len(generate_canonical_subsets(4, 3, 3))
+    assert bnb_ex["subset_count"] == bnb_kw["subset_count"]
+    assert bnb_ex["estimated_seconds"] > bnb_kw["estimated_seconds"] > 0.0
+    assert bnb_kw["headline"].startswith("Branch-and-Bound (")
+    assert "~~" not in bnb_kw["headline"]
+
+    # BnB on Warped notes Crimson mechanics & Exact rescoring
+    bnb_warped_ex = estimate_optimiser_compute_info(
+        4, 4, 2, 1, nylium_type=WARPED, solver_type=SOLVER_EXACT, optimiser_mode=OPTIMISER_BNB
+    )
+    assert "crimson" in bnb_warped_ex["detail"].lower()
+    assert "exact" in bnb_warped_ex["detail"].lower()
+
+    # BnB on huge grid exceeds MAX_BNB_SUBSETS without enumerating all combinations
+    bnb_huge = estimate_optimiser_compute_info(
+        20, 20, 4, 1, optimiser_mode=OPTIMISER_BNB
+    )
+    assert bnb_huge["feasible"] is False
+    assert bnb_huge["subset_count"] > 25000
+
+    # SA mode on Crimson & Warped
+    sa_crimson = estimate_optimiser_compute_info(
+        6, 6, 5, 2, nylium_type=CRIMSON, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_SA, run_time=9
+    )
+    assert sa_crimson["feasible"] is True
+    assert sa_crimson["estimated_seconds"] == 9.0
+    assert sa_crimson["headline"] == "Simulated Annealing (~9s)"
+    assert sa_crimson["subset_count"] is None
+    assert "crimson" in sa_crimson["detail"].lower()
+
+    sa_warped = estimate_optimiser_compute_info(
+        6, 6, 5, 2, nylium_type=WARPED, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_SA, run_time=7
+    )
+    assert sa_warped["feasible"] is True
+    assert sa_warped["estimated_seconds"] == 7.0
+    assert "warped" in sa_warped["detail"].lower()
 
 
 # ---------------------------------------------------------------------------
@@ -804,6 +921,156 @@ def test_backend_warped_guards_disp_bm_and_output_viable_coords(tmp_path, monkey
     ]
     core_c.disp_coords = best_disps
     best_out = calculate_fungus_distribution(core_c)
+    metrics, opt_val, worst_val = collect_viable_coords(core_c, best_disps, best_out.total_des_fungi)
+    assert len(metrics) >= 1
+    assert opt_val == pytest.approx(best_out.total_des_fungi)
+    assert worst_val <= opt_val
     count = output_viable_coords(core_c, best_disps, best_out.total_des_fungi)
-    assert count >= 1
+    assert count == len(metrics)
     assert (tmp_path / "Alternate Dispenser Placements.txt").exists()
+
+
+def test_filter_unique_d4_layouts_square_rectangular_and_firing_orders():
+    # Asymmetric 2-dispenser layout on 5x5 square -> 8 D4 transforms, 2 firing orders -> 16 total, 2 unique
+    core_sq = _make_core(2, 5, 5, cycles=1, wb_per_fungus=120.0, solver_type=SOLVER_KIRKWOOD)
+    asym_disps = [Dispenser(0, 1, 0, UNCLEARED), Dispenser(2, 0, 1, UNCLEARED)]
+    core_sq.disp_coords = asym_disps
+    sq_out = calculate_fungus_distribution(core_sq)
+    metrics_sq, _, _ = collect_viable_coords(core_sq, asym_disps, sq_out.total_des_fungi)
+    # Both firing orders of an asymmetric 2-dispenser layout on cycle=1 have close/equal yield
+    unique_sq = filter_unique_d4_layouts(metrics_sq, core_sq.size)
+    assert len(metrics_sq) == 8 * len(unique_sq)
+    assert len(unique_sq) >= 1
+
+    # Distinct firing orders on same asymmetric coordinates must remain distinct
+    m_orders = [
+        (1.0, 2.0, [[0, 1, UNCLEARED], [1, 2, UNCLEARED]]),
+        (0.99, 2.0, [[1, 2, UNCLEARED], [0, 1, UNCLEARED]]),
+        # D4 90-degree rotation of the first entry: (r, c) -> (c, 4 - r)
+        (1.0, 2.0, [[1, 4, UNCLEARED], [2, 3, UNCLEARED]]),
+    ]
+    uniq_orders = filter_unique_d4_layouts(m_orders, Dimensions(5, 5))
+    assert len(uniq_orders) == 2
+    assert uniq_orders[0][2] == [[0, 1, UNCLEARED], [1, 2, UNCLEARED]]
+    assert uniq_orders[1][2] == [[1, 2, UNCLEARED], [0, 1, UNCLEARED]]
+
+    # Cleared status differences are NOT collapsed across symmetry
+    m_cleared = [
+        (1.0, 2.0, [[0, 1, CLEARED], [1, 0, UNCLEARED]]),
+        (1.0, 2.0, [[1, 0, UNCLEARED], [0, 1, CLEARED]]),
+    ]
+    assert len(filter_unique_d4_layouts(m_cleared, Dimensions(5, 5))) == 2
+
+    # Non-square 4x6 grid uses D2 (4 symmetries), NOT D4 transpose
+    m_rect = [
+        (1.0, 2.0, [[0, 1, UNCLEARED], [2, 3, UNCLEARED]]),
+        # 180-deg rotation on 4x6: (3 - r, 5 - c) -> [[3, 4], [1, 2]] (duplicate)
+        (1.0, 2.0, [[3, 4, UNCLEARED], [1, 2, UNCLEARED]]),
+        # Flip-H on 4x6: (r, 5 - c) -> [[0, 4], [2, 2]] (duplicate)
+        (1.0, 2.0, [[0, 4, UNCLEARED], [2, 2, UNCLEARED]]),
+        # Transpose-like coords [[1, 0], [3, 2]] are NOT a D2 symmetry of 4x6 -> unique
+        (1.0, 2.0, [[1, 0, UNCLEARED], [3, 2, UNCLEARED]]),
+    ]
+    uniq_rect = filter_unique_d4_layouts(m_rect, Dimensions(4, 6))
+    assert len(uniq_rect) == 2
+
+
+def test_pause_resume_bnb_and_sa():
+    # 1. Exact BnB pause & resume preserves search state and exact optimum
+    core_bnb = _make_core(3, 4, 3, cycles=1, solver_type=SOLVER_KIRKWOOD)
+    expected_f, _ = _brute_force_canonical_kirkwood(4, 3, 3, 1)
+
+    pause_ev = threading.Event()
+    paused_at_checked = []
+    seen_while_paused = []
+
+    def _bnb_cb(chk, tot, best_f, pruned):
+        if chk >= 10 and not paused_at_checked:
+            paused_at_checked.append(chk)
+            pause_ev.set()
+        elif pause_ev.is_set():
+            seen_while_paused.append(chk)
+
+    result_box = {}
+
+    def _run_bnb():
+        result_box["res"] = optimise_bnb(
+            core_bnb, progress_callback=_bnb_cb, pause_event=pause_ev
+        )
+
+    th = threading.Thread(target=_run_bnb, daemon=True)
+    th.start()
+    deadline = time.perf_counter() + 5.0
+    while not paused_at_checked and time.perf_counter() < deadline:
+        time.sleep(0.01)
+    assert paused_at_checked, "BnB did not reach pause checkpoint"
+    time.sleep(0.2)
+    assert th.is_alive(), "BnB should remain paused while pause_event is set"
+    assert not seen_while_paused
+    pause_ev.clear()
+    th.join(timeout=10.0)
+    assert not th.is_alive()
+
+    sol_bnb, best_f_bnb, checked_bnb = result_box["res"]
+    assert best_f_bnb == pytest.approx(expected_f, rel=1e-12, abs=1e-12)
+    assert checked_bnb == len(generate_canonical_subsets(4, 3, 3))
+    assert len(sol_bnb) == 3
+
+    # 2. SA timed run with pause_event subtracts paused duration from time_budget
+    core_sa = _make_core(3, 5, 5, cycles=1, solver_type=SOLVER_LIGHT)
+    core_sa.run_time = 1
+    sa_pause = threading.Event()
+    sa_paused_flag = []
+
+    def _sa_cb(chk, est, best_e):
+        if chk >= 20 and not sa_paused_flag:
+            sa_paused_flag.append(chk)
+            sa_pause.set()
+
+    sa_box = {}
+
+    def _run_sa_timed():
+        t0 = time.perf_counter()
+        res = start_optimisation(
+            core_sa,
+            seed=3,
+            restarts=2,
+            solver_type=SOLVER_LIGHT,
+            progress_callback=_sa_cb,
+            pause_event=sa_pause,
+        )
+        sa_box["res"] = res
+        sa_box["wall"] = time.perf_counter() - t0
+
+    th_sa = threading.Thread(target=_run_sa_timed, daemon=True)
+    th_sa.start()
+    deadline = time.perf_counter() + 5.0
+    while not sa_paused_flag and time.perf_counter() < deadline:
+        time.sleep(0.01)
+    assert sa_paused_flag, "SA did not reach pause checkpoint"
+    pause_sleep = 0.5
+    time.sleep(pause_sleep)
+    assert th_sa.is_alive(), "SA should stay paused while pause_event is set"
+    sa_pause.clear()
+    th_sa.join(timeout=10.0)
+    assert not th_sa.is_alive()
+
+    sol_sa, energy_sa, iters_sa = sa_box["res"]
+    assert len(sol_sa) == 3 and energy_sa > 0.0 and iters_sa > 0
+    # Total wall time includes both the ~0.5s pause and the ~1.0s active budget
+    assert sa_box["wall"] >= core_sa.run_time + pause_sleep - 0.15
+
+    # 3. SA deterministic max_iterations with restarts=2 & pause_event completes all iterations
+    sa_pause2 = threading.Event()
+    sa_pause2.set()
+    threading.Timer(0.15, sa_pause2.clear).start()
+    sol_det, energy_det, iters_det = start_optimisation(
+        core_sa,
+        seed=5,
+        max_iterations=120,
+        restarts=2,
+        solver_type=SOLVER_LIGHT,
+        pause_event=sa_pause2,
+    )
+    assert iters_det == 240
+    assert len(sol_det) == 3 and energy_det > 0.0
