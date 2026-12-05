@@ -1648,3 +1648,149 @@ def test_include_cleared_checkbox_wiring_persistence_and_estimate(monkeypatch):
         assert app2.include_cleared_var.get() is True
     finally:
         view2["cleanup"]()
+
+
+def test_compute_custom_heatmap_grids_matches_reference():
+    import itertools
+    import numpy as np
+    from src.Assets.constants import BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD
+    from src.Assets.helpers import get_cell_value
+    from src.Playerless_Core_Tools_Backend import compute_custom_heatmap_grids
+
+    rng = np.random.default_rng(123)
+    grid = rng.uniform(0.0, 0.25, size=(4, 3))
+    fast = compute_custom_heatmap_grids(4, 3, grid)
+    assert fast.shape == (len(BLOCK_TYPES) + 1, 4 + 2 * NT_MAX_RAD, 3 + 2 * NT_MAX_RAD, NT_MAX_HT)
+
+    ref = np.zeros_like(fast)
+    for nx, nz in itertools.product(range(4), range(3)):
+        fc = float(grid[nx, nz])
+        for b in range(len(BLOCK_TYPES)):
+            for y, z, x in itertools.product(range(NT_MAX_HT), range(NT_MAX_WD), range(NT_MAX_WD)):
+                w = fc * get_cell_value(b, NT_MAX_HT - 1 - y, x + NT_MAX_WD * z)
+                c = ref[3, nx + x, nz + z, y]
+                g = (1.0 - c) * w
+                ref[b, nx + x, nz + z, y] += g
+                ref[3, nx + x, nz + z, y] += g
+
+    assert np.max(np.abs(fast - ref)) < 1e-13
+    empty = compute_custom_heatmap_grids(4, 3, np.zeros((4, 3)))
+    assert float(np.sum(empty)) == 0.0
+
+
+def test_heatmap_preview_figures_all_modes_and_empty_grid(tmp_path):
+    import numpy as np
+    from src.Assets.constants import CLEARED, CRIMSON, SOLVER_EXACT, SOLVER_KIRKWOOD, UNCLEARED, WARPED
+    from src.Heatmap_Preview import (
+        BLOCK_MODE_ORDER,
+        build_heatmap_preview_figure,
+        compute_heatmap_preview_data,
+    )
+
+    # Empty grid (0 dispensers) renders safely with zeroed volumes
+    empty_layout = PlayerlessCore(
+        num_disps=0,
+        disp_coords=[],
+        size=Dimensions(4, 3),
+        nylium_type=WARPED,
+        cycles=1,
+        blocked_blocks=[],
+        wb_per_fungus=50.0,
+        blast_chamber_effic=1.0,
+        run_time=10,
+        additional_property=False,
+        solver_type=SOLVER_KIRKWOOD,
+    )
+    empty_data = compute_heatmap_preview_data(empty_layout)
+    assert float(np.sum(empty_data.hf_grids)) == 0.0
+    fig_empty = build_heatmap_preview_figure(empty_data, hide_empty_air=False)
+    assert len(fig_empty.axes) == 5
+
+    # Active layout across all block modes + isolated slice + PNG export
+    active_layout = PlayerlessCore(
+        num_disps=3,
+        disp_coords=[
+            Dispenser(1, 1, 0, UNCLEARED),
+            Dispenser(3, 2, 1, CLEARED),
+            Dispenser(2, 0, 2, UNCLEARED),
+        ],
+        size=Dimensions(5, 4),
+        nylium_type=CRIMSON,
+        cycles=2,
+        blocked_blocks=[(0, 3)],
+        wb_per_fungus=50.0,
+        blast_chamber_effic=0.85,
+        run_time=10,
+        additional_property=False,
+        solver_type=SOLVER_EXACT,  # Also exercises Exact->Kirkwood fallback when large or passes directly
+    )
+    data = compute_heatmap_preview_data(active_layout)
+    assert float(np.sum(data.hf_grids[2])) > 0.0
+
+    for mode in BLOCK_MODE_ORDER:
+        fig = build_heatmap_preview_figure(data, block_mode=mode, active_slice_ix=4, hide_empty_air=True)
+        assert len(fig.axes) == 5
+
+    out_png = tmp_path / "preview.png"
+    fig.savefig(str(out_png), dpi=90)
+    assert out_png.exists() and out_png.stat().st_size > 1000
+
+
+def test_preview_heatmap_button_and_state_locking(monkeypatch):
+    import threading
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    opened = []
+    import src.Heatmap_Preview as hp_mod
+
+    class _FakePreviewWin:
+        def __init__(self):
+            self.destroyed = False
+
+        def winfo_exists(self):
+            return not self.destroyed
+
+        def destroy(self):
+            self.destroyed = True
+
+    def _fake_open(parent_window, layout, ui_scale=1.0, on_export_excel=None):
+        win = _FakePreviewWin()
+        opened.append((parent_window, layout, ui_scale, callable(on_export_excel), win))
+        return win
+
+    monkeypatch.setattr(hp_mod, "open_heatmap_preview", _fake_open)
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert app.preview_heatmap_button.cget("text") == "Preview Heatmap"
+        assert app.preview_heatmap_button.cget("state") == pct_ui.tk.NORMAL
+        assert app.preview_heatmap_button.cget("bg") == "#4DA6FF"
+
+        # Running locks both Preview Heatmap and Export Heatmap buttons cleanly
+        app._pause_event = threading.Event()
+        app._cancel_event = threading.Event()
+        app._set_running_ui_state(True)
+        assert app.preview_heatmap_button.cget("state") == pct_ui.tk.DISABLED
+        assert app.preview_heatmap_button.cget("bg") == "#222220"
+        assert app.preview_heatmap() is None  # Guarded during optimisation
+
+        app._set_running_ui_state(False)
+        assert app.preview_heatmap_button.cget("state") == pct_ui.tk.NORMAL
+        assert app.preview_heatmap_button.cget("bg") == "#4DA6FF"
+
+        # Opening preview twice replaces the previous window instance cleanly
+        win1 = app.preview_heatmap()
+        win2 = app.preview_heatmap()
+        assert len(opened) == 2
+        assert win1.destroyed is True
+        assert win2.destroyed is False
+        assert opened[0][3] is True
+    finally:
+        view["cleanup"]()
+    assert win2.destroyed is True

@@ -28,6 +28,12 @@ from src.Fast_Dispenser_Distribution import (
 
 NULL_TIME = 0
 
+# Precomputed (block_type, dx, dz, y) kernel derived from heatmap_array_xyz[b, row_from_top, z, x]
+_HEATMAP_KERNEL_XZY = np.ascontiguousarray(
+    np.transpose(heatmap_array_xyz[: len(BLOCK_TYPES), ::-1, :, :], (0, 3, 2, 1)),
+    dtype=np.float64,
+)
+
 def selection_chance(x1, y1):
     """Calculates the probability of a block being selected for 
     foliage generation given its offset from a dispenser"""
@@ -506,6 +512,47 @@ def estimate_optimiser_compute_info(
         "subset_count": subset_count,
     }
 
+def compute_custom_heatmap_grids(
+    length: int,
+    width: int,
+    des_fungi_grid: np.ndarray,
+) -> np.ndarray:
+    """Compute custom 3D block probability grids from a platform desired-fungi grid.
+
+    Returns shape ``(len(BLOCK_TYPES) + 1, NT_MAX_RAD + length + NT_MAX_RAD,
+    NT_MAX_RAD + width + NT_MAX_RAD, NT_MAX_HT)`` indexed ``[block_type, x, z, y]``
+    where slices ``0..2`` are Stems, Shroomlights, Wart Blocks (VRM 0), and slice ``3``
+    is combined occupancy across those three block types.
+    """
+    p_length = int(length)
+    p_width = int(width)
+    hf_length = NT_MAX_RAD + p_length + NT_MAX_RAD
+    hf_width = NT_MAX_RAD + p_width + NT_MAX_RAD
+    hf_grids = np.zeros(
+        (len(BLOCK_TYPES) + 1, hf_length, hf_width, NT_MAX_HT),
+        dtype=np.float64,
+    )
+    if p_length <= 0 or p_width <= 0 or des_fungi_grid is None:
+        return hf_grids
+
+    grid = np.asarray(des_fungi_grid, dtype=np.float64)
+    n_blocks = len(BLOCK_TYPES)
+    for nylium_x in range(min(p_length, grid.shape[0])):
+        for nylium_z in range(min(p_width, grid.shape[1])):
+            fungus_chance = float(grid[nylium_x, nylium_z])
+            if fungus_chance == 0.0:
+                continue
+            x_sl = slice(nylium_x, nylium_x + NT_MAX_WD)
+            z_sl = slice(nylium_z, nylium_z + NT_MAX_WD)
+            occ = hf_grids[n_blocks, x_sl, z_sl, :]
+            for b in range(n_blocks):
+                weighted_chance = fungus_chance * _HEATMAP_KERNEL_XZY[b]
+                gen_chance = (1.0 - occ) * weighted_chance
+                hf_grids[b, x_sl, z_sl, :] += gen_chance
+                occ += gen_chance
+    return hf_grids
+
+
 def calc_huge_fungus_distribution(
     L: PlayerlessCore, 
     dist_data: PlayerlessCoreOutput = None
@@ -528,34 +575,8 @@ def calc_huge_fungus_distribution(
     
     des_fungi_grid = np.sum(dist_data.disp_des_fungi_grids, axis=(0, 1))
     bm_for_prod = dist_data.bm_for_prod
-    p_width = L.size.width
-    p_length = L.size.length
-
-    hf_width = NT_MAX_RAD + p_width + NT_MAX_RAD
-    hf_length = NT_MAX_RAD + p_length + NT_MAX_RAD
-    hf_grids = np.zeros((
-        len(BLOCK_TYPES) + 1,
-        hf_width,
-        hf_length,
-        NT_MAX_HT
-    ))
-
-    # Iterate through each x,z coord in the nylium grid/platform
-    for nylium_x, nylium_z in itertools.product(range(p_length), range(p_width)):
-        # Generation order is Stems -> Shrooms -> Warts
-        for b in range(len(BLOCK_TYPES)):
-            # Calculate weighted chance for all y,z,x coordinates
-            fungus_chance = des_fungi_grid[nylium_x, nylium_z]
-            y_range, z_range, x_range = range(NT_MAX_HT), range(NT_MAX_WD), range(NT_MAX_WD)
-            for y, z, x in itertools.product(y_range, z_range, x_range):
-                weighted_chance = fungus_chance * heatmap_array_xyz[b, NT_MAX_HT - y - 1, z, x]
-                curr = hf_grids[3, nylium_z + z, nylium_x + x, y]
-
-                gen_chance = (1 - curr) * weighted_chance
-                hf_grids[b, nylium_z + z, nylium_x + x, y] += gen_chance
-                hf_grids[3, nylium_z + z, nylium_x + x, y] += gen_chance
-
-    total_wb = np.sum(hf_grids[2]) * L.blast_chamber_effic
+    hf_grids = compute_custom_heatmap_grids(L.size.length, L.size.width, des_fungi_grid)
+    total_wb = float(np.sum(hf_grids[2])) * L.blast_chamber_effic
     return total_wb, bm_for_prod
 
 def remove_duplicates(nested_list):

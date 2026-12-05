@@ -1538,34 +1538,13 @@ def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"w
         outWorkbook = xlsxwriter.Workbook(output_path)
         start_time = time.time()
         
+        from src.Playerless_Core_Tools_Backend import compute_custom_heatmap_grids
+
         hf = Dimensions(
             NT_MAX_RAD + p.length + NT_MAX_RAD,
             NT_MAX_RAD + p.width + NT_MAX_RAD
         )
-        hf_grids = np.zeros((
-            len(BLOCK_TYPES) + 1, 
-            hf.length,
-            hf.width,
-            NT_MAX_HT
-        ))
-    
-        # Iterate through each x,z coord in the nylium grid/platform
-        for nylium_x, nylium_z in itertools.product(range(p.length), range(p.width)):
-            # Generation order is Stems -> Shrooms -> Warts
-            for b in range(len(BLOCK_TYPES)):
-                fungus_chance = des_fungi_grid[nylium_x][nylium_z]
-                # Iterate through each x,y,z coord relative to the fungi
-                y_range, z_range, x_range = range(NT_MAX_HT), range(NT_MAX_WD), range(NT_MAX_WD)
-                for y, z, x in itertools.product(y_range, z_range, x_range):
-                    col = x + (NT_MAX_WD * z)
-                    row = NT_MAX_HT - 1 - y
-                    
-                    weighted_chance = fungus_chance * get_cell_value(b, row, col)
-                    curr = hf_grids[3][nylium_x + x][nylium_z + z][y]
-
-                    gen_chance = (1 - curr) * weighted_chance
-                    hf_grids[b][nylium_x + x][nylium_z + z][y] += gen_chance
-                    hf_grids[3][nylium_x + x][nylium_z + z][y] += gen_chance
+        hf_grids = compute_custom_heatmap_grids(p.length, p.width, des_fungi_grid)
 
         # Write data to Excel file for each block type
         y_range, z_range, x_range = range(NT_MAX_HT), range(hf.width), range(hf.length)

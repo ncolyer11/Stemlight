@@ -413,6 +413,7 @@ class PlayerlessCoreToolsApp:
         self._grid_zoom: float = 1.0
         self._dp_value: int = DEFAULT_DP
         self._include_cleared: bool = False
+        self._heatmap_preview_win: Optional[tk.Toplevel] = None
 
         # Grid button matrix & tile image cache
         self.grid_buttons: List[List[tk.Button]] = []
@@ -836,6 +837,7 @@ class PlayerlessCoreToolsApp:
             file_menu.add_separator()
         file_menu.add_command(label="Import Layout...", command=self.import_layout)
         file_menu.add_command(label="Export Layout...", command=self.export_layout)
+        file_menu.add_command(label="Preview Heatmap...", command=self.preview_heatmap)
         file_menu.add_command(label="Export Custom Heatmaps...", command=self.export_heatmaps)
         file_menu.add_separator()
         file_menu.add_command(
@@ -1261,11 +1263,11 @@ class PlayerlessCoreToolsApp:
             bd=2,
             highlightthickness=0,
             font=self._scaled_font("Segoe UI Semibold", 10),
-            padx=self._pad(14),
+            padx=self._pad(11),
             pady=self._pad(5),
             cursor="hand2",
         )
-        self.optimise_button.pack(side=tk.LEFT, padx=(0, self._pad(6)))
+        self.optimise_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
 
         self.pause_button = tk.Button(
             btn_row,
@@ -1280,12 +1282,12 @@ class PlayerlessCoreToolsApp:
             bd=2,
             highlightthickness=0,
             font=self._scaled_font("Segoe UI Semibold", 10),
-            padx=self._pad(12),
+            padx=self._pad(10),
             pady=self._pad(5),
             state=tk.DISABLED,
             cursor="arrow",
         )
-        self.pause_button.pack(side=tk.LEFT, padx=(0, self._pad(6)))
+        self.pause_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
 
         self.cancel_button = tk.Button(
             btn_row,
@@ -1299,12 +1301,31 @@ class PlayerlessCoreToolsApp:
             bd=2,
             highlightthickness=0,
             font=self._scaled_font("Segoe UI Semibold", 10),
-            padx=self._pad(12),
+            padx=self._pad(10),
             pady=self._pad(5),
             state=tk.DISABLED,
             cursor="arrow",
         )
-        self.cancel_button.pack(side=tk.LEFT, padx=(0, self._pad(6)))
+        self.cancel_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
+
+        self.preview_heatmap_button = tk.Button(
+            btn_row,
+            text="Preview Heatmap",
+            command=self.preview_heatmap,
+            bg="#4DA6FF",
+            fg=BTN_DARK_FG,
+            disabledforeground=BTN_DARK_FG,
+            activebackground="#358CE6",
+            activeforeground=BTN_DARK_FG,
+            relief=tk.RAISED,
+            bd=2,
+            highlightthickness=0,
+            font=self._scaled_font("Segoe UI Semibold", 10),
+            padx=self._pad(9),
+            pady=self._pad(5),
+            cursor="hand2",
+        )
+        self.preview_heatmap_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
 
         self.heatmap_button = tk.Button(
             btn_row,
@@ -1319,7 +1340,7 @@ class PlayerlessCoreToolsApp:
             bd=2,
             highlightthickness=0,
             font=self._scaled_font("Segoe UI Semibold", 10),
-            padx=self._pad(12),
+            padx=self._pad(9),
             pady=self._pad(5),
             cursor="hand2",
         )
@@ -2957,6 +2978,7 @@ class PlayerlessCoreToolsApp:
             self.reset_all_btn,
             self.import_yaml_btn,
             self.optimise_button,
+            self.preview_heatmap_button,
             self.heatmap_button,
             self.include_cleared_chk,
         ):
@@ -2966,7 +2988,7 @@ class PlayerlessCoreToolsApp:
                 pass
         for menu, item_labels in (
             (self._config_menu, ("Foliage Model", "Optimiser Mode")),
-            (self._file_menu, ("Import Layout...", "Export Custom Heatmaps...")),
+            (self._file_menu, ("Import Layout...", "Preview Heatmap...", "Export Custom Heatmaps...")),
         ):
             if menu is not None:
                 for label in item_labels:
@@ -2991,6 +3013,13 @@ class PlayerlessCoreToolsApp:
             self._refresh_rt_unit_buttons()
 
         if running:
+            self.preview_heatmap_button.configure(
+                state=tk.DISABLED,
+                bg="#222220",
+                fg=DISABLED_FG,
+                disabledforeground=DISABLED_FG,
+                cursor="arrow",
+            )
             self.heatmap_button.configure(
                 state=tk.DISABLED,
                 bg="#222220",
@@ -3009,6 +3038,13 @@ class PlayerlessCoreToolsApp:
                 cursor="hand2",
             )
         else:
+            self.preview_heatmap_button.configure(
+                state=tk.NORMAL,
+                bg="#4DA6FF",
+                fg=BTN_DARK_FG,
+                disabledforeground=BTN_DARK_FG,
+                cursor="hand2",
+            )
             self.heatmap_button.configure(
                 state=tk.NORMAL,
                 bg=colours.aqua_green,
@@ -3427,6 +3463,38 @@ class PlayerlessCoreToolsApp:
             self.progress_text_var.set(f"Exported layout to {os.path.basename(file_path)}")
         except Exception as err:
             messagebox.showerror("Export Error", f"Could not save layout:\n{err}", parent=self.host_window)
+
+    def preview_heatmap(self):
+        """Open an interactive matplotlib 3D/2D heatmap preview for the active platform."""
+        if self._is_optimising:
+            return
+        self._on_dimension_edit()
+        self._on_cycles_edit()
+        if self._heatmap_preview_win is not None:
+            try:
+                if self._heatmap_preview_win.winfo_exists():
+                    self._heatmap_preview_win.destroy()
+            except Exception:
+                pass
+            self._heatmap_preview_win = None
+        try:
+            from src.Heatmap_Preview import open_heatmap_preview
+
+            win = open_heatmap_preview(
+                self.host_window,
+                self.L,
+                ui_scale=self.ui_scale,
+                on_export_excel=self.export_heatmaps,
+            )
+            self._heatmap_preview_win = win
+            return win
+        except Exception as err:
+            messagebox.showwarning(
+                "Heatmap Preview Error",
+                f"Could not render heatmap preview:\n{err}",
+                parent=self.host_window,
+            )
+            return None
 
     def export_heatmaps(self):
         """Export custom huge fungus heatmaps to a user-chosen Excel workbook."""
@@ -3860,6 +3928,13 @@ class PlayerlessCoreToolsApp:
         self._cleaned_up = True
 
         self._dismiss_order_popup()
+        if self._heatmap_preview_win is not None:
+            try:
+                if self._heatmap_preview_win.winfo_exists():
+                    self._heatmap_preview_win.destroy()
+            except Exception:
+                pass
+            self._heatmap_preview_win = None
         if self._cancel_event is not None:
             self._cancel_event.set()
         if self._pause_event is not None:
