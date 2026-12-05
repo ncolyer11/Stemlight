@@ -63,7 +63,7 @@ def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, re
 
     bm_for_prod = 0.0
     disp_bm_used = [0.0] * len(disp_coords) if return_disp_bm else None
-    for _ in range(cycles):
+    for cyc in range(cycles):
         for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel) in enumerate(windows):
             disp_chance = 1 - foliage_grid[disp_row, disp_col]
             bm_for_prod += disp_chance
@@ -76,9 +76,10 @@ def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, re
             window = foliage_grid[win]
             window += (1 - window) * new_foliage
 
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp_row, disp_col in cleared:
-            foliage_grid[disp_row, disp_col] = 0
+        # Clear foliage only between cycles (top dispensers grow fungi before post-cycle clearing)
+        if cyc < cycles - 1:
+            for disp_row, disp_col in cleared:
+                foliage_grid[disp_row, disp_col] = 0
 
     if return_disp_bm:
         return foliage_grid, bm_for_prod, disp_bm_used
@@ -98,7 +99,7 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks):
 
     # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
     bm_for_prod = 0.0
-    for _ in range(cycles):
+    for cyc in range(cycles):
         for disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel in windows:
             disp_chance = 1 - foliage_grid[disp_row, disp_col]
             bm_for_prod += disp_chance
@@ -128,12 +129,13 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks):
             foliage_grid += twisting_chance
             twisting_grid += twisting_chance
 
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp_row, disp_col in cleared:
-            foliage_grid[disp_row, disp_col] = 0
-            des_fungi_grid[disp_row, disp_col] = 0
-            sprouts_grid[disp_row, disp_col] = 0
-            twisting_grid[disp_row, disp_col] = 0
+        # Clear foliage only between cycles (top dispensers grow fungi before post-cycle clearing)
+        if cyc < cycles - 1:
+            for disp_row, disp_col in cleared:
+                foliage_grid[disp_row, disp_col] = 0
+                des_fungi_grid[disp_row, disp_col] = 0
+                sprouts_grid[disp_row, disp_col] = 0
+                twisting_grid[disp_row, disp_col] = 0
 
     return foliage_grid, des_fungi_grid, sprouts_grid, twisting_grid, bm_for_prod
 
@@ -176,9 +178,10 @@ def _crimson_foliage_grid_per_step(
             disp_foliage_grids[d, cyc, win[0], win[1]] = delta
             window += delta
 
-        for disp_row, disp_col in cleared:
-            foliage_grid[disp_row, disp_col] = 0.0
-            disp_foliage_grids[:, :cyc + 1, disp_row, disp_col] = 0.0
+        if cyc < cycles - 1:
+            for disp_row, disp_col in cleared:
+                foliage_grid[disp_row, disp_col] = 0.0
+                disp_foliage_grids[:, :cyc + 1, disp_row, disp_col] = 0.0
 
     if return_disp_bm:
         return foliage_grid, bm_for_prod, disp_foliage_grids, disp_bm_used
@@ -324,7 +327,7 @@ def _crimson_kirkwood_grid(
             if return_per_step:
                 disp_foliage_grids[d, cyc, act_r, act_c] = q0 - q
 
-        if len(cleared_act_idx) > 0:
+        if cyc < cycles - 1 and len(cleared_act_idx) > 0:
             q[cleared_act_idx] = 1.0
             for k in range(m):
                 if cleared_disp_mask[k] or t_idx[k] < 0:
@@ -512,7 +515,7 @@ def _crimson_exact_grid(
                     disp_foliage_grids[orig_d, cyc, u_r, u_c] = q_marg - q_marg_new
                     q_marg = q_marg_new
 
-            if cmask != 0:
+            if cyc < cycles - 1 and cmask != 0:
                 q_t = q_t[m_keep]
                 if len(non_t_idx) > 0:
                     q_c = q_c[:, m_keep]

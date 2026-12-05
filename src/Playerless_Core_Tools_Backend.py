@@ -122,17 +122,17 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             total_foliage_grid += twisting_chance
             twisting_grid += twisting_chance
         
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disps:
-            # Clear foliage only on top of selected cleared dispensers
-            if disp.cleared == CLEARED:
-                disp_row, disp_col = disp.row, disp.col
-                total_foliage_grid[disp_row, disp_col] = 0
-                total_des_fungi_grid[disp_row, disp_col] = 0
-                disp_foliage_grids[:, :, disp_row, disp_col] = 0
-                disp_des_fungi_grids[:, :, disp_row, disp_col] = 0
-                sprouts_grid[disp_row, disp_col] = 0
-                twisting_grid[disp_row, disp_col] = 0
+        # Replicate triggering pistons to clear foliage on top of selected dispensers between cycles
+        if cycle < n_cycles - 1:
+            for disp in disps:
+                if disp.cleared == CLEARED:
+                    disp_row, disp_col = disp.row, disp.col
+                    total_foliage_grid[disp_row, disp_col] = 0
+                    total_des_fungi_grid[disp_row, disp_col] = 0
+                    disp_foliage_grids[:, :, disp_row, disp_col] = 0
+                    disp_des_fungi_grids[:, :, disp_row, disp_col] = 0
+                    sprouts_grid[disp_row, disp_col] = 0
+                    twisting_grid[disp_row, disp_col] = 0
     
     return PlayerlessCoreDistOutput(
         total_foliage_grid=total_foliage_grid,
@@ -351,6 +351,7 @@ def estimate_optimiser_compute_info(
     optimiser_mode: str = DEFAULT_OPTIMISER,
     run_time: int = 7,
     blocked_blocks=(),
+    include_cleared: bool = False,
 ) -> dict:
     """Estimate optimiser runtime, feasibility, and subset count for BnB or SA."""
     if optimiser_mode not in (OPTIMISER_BNB, OPTIMISER_SA):
@@ -435,6 +436,14 @@ def estimate_optimiser_compute_info(
 
     # Empirical BnB model calibrated across real runs (M=1..5, C=1..4, 3x3..7x7 platforms)
     gen_cost = comb_count * 1.1e-6
+    cleared_mult = 1.0
+    if include_cleared and c_eff >= 2:
+        cleared_mult = (
+            min(6.0, 1.35 * (1.45 ** max(0, int(num_disps) - 1)))
+            if solver_type == SOLVER_LIGHT
+            else min(12.0, 2.0 * (1.8 ** max(0, int(num_disps) - 1)))
+        )
+
     if solver_type == SOLVER_LIGHT:
         root_ub_cost = (0.000035 + 0.000012 * int(num_disps)) * (c_eff ** 0.50)
         overlap = min(1.0, (18.5 / max(16.0, float(n_cells))) ** 3.2)
@@ -443,7 +452,7 @@ def estimate_optimiser_compute_info(
             0.00080 * (1.8 ** max(0, int(num_disps) - 5)),
         )
         cycle_branch = c_eff ** 0.45
-        search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch)
+        search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch) * cleared_mult
         est_sec = 1.25 * (gen_cost + search_cost)
     else:
         root_ub_cost = (0.00008 + 0.00003 * int(num_disps)) * (c_eff ** 1.55)
@@ -453,7 +462,7 @@ def estimate_optimiser_compute_info(
             0.042 * (1.9 ** max(0, int(num_disps) - 5)),
         )
         cycle_branch = c_eff ** 1.70
-        search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch)
+        search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch) * cleared_mult
         est_sec = 1.25 * (gen_cost + search_cost)
 
     if solver_type == SOLVER_EXACT:
@@ -487,9 +496,6 @@ def estimate_optimiser_compute_info(
             )
         else:
             detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
-
-    if is_slow:
-        detail += " This will take a while — you can Pause or Cancel anytime, or use Simulated Annealing."
 
     return {
         "estimated_seconds": float(est_sec),

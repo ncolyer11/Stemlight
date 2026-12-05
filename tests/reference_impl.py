@@ -25,7 +25,7 @@ def fast_calc_fung_dist(length, width, nylium_type, disp_coords, cycles, blocked
     row, col = np.ogrid[:length, :width]
 
     bm_for_prod = 0.0
-    for _ in range(cycles):
+    for cyc in range(cycles):
         for disp in disp_coords:
             disp_row, disp_col = disp.row, disp.col
             
@@ -44,10 +44,11 @@ def fast_calc_fung_dist(length, width, nylium_type, disp_coords, cycles, blocked
             foliage_grid += (1 - foliage_grid) * np.where(row1 + col1 == 0, 1, disp_chance) \
                             * sel_chance
     
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disp_coords:
-            if disp.cleared == CLEARED:
-                foliage_grid[disp.row, disp.col] = 0
+        # Clear foliage only on top of cleared dispensers between cycles (except last cycle)
+        if cyc < cycles - 1:
+            for disp in disp_coords:
+                if disp.cleared == CLEARED:
+                    foliage_grid[disp.row, disp.col] = 0
 
     total_folige = np.sum(foliage_grid)
     bm_from_compost = (8 / 9 * np.sum(foliage_grid)) / FOLIAGE_PER_BM
@@ -66,7 +67,7 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
     sprouts_grid = np.zeros((length, width))
     twisting_grid = np.zeros((length, width))
     row, col = np.ogrid[:length, :width]
-    for _ in range(cycles):
+    for cyc in range(cycles):
         for disp in disp_coords:
             disp_row, disp_col = disp.row, disp.col
 
@@ -99,13 +100,14 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
             foliage_grid += twisting_chance
             twisting_grid += twisting_chance
 
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disp_coords:
-            if disp.cleared == CLEARED:
-                foliage_grid[disp.row, disp.col] = 0
-                des_fungi_grid[disp.row, disp.col] = 0
-                sprouts_grid[disp.row, disp.col] = 0
-                twisting_grid[disp.row, disp.col] = 0
+        # Clear foliage only between cycles (except last cycle)
+        if cyc < cycles - 1:
+            for disp in disp_coords:
+                if disp.cleared == CLEARED:
+                    foliage_grid[disp.row, disp.col] = 0
+                    des_fungi_grid[disp.row, disp.col] = 0
+                    sprouts_grid[disp.row, disp.col] = 0
+                    twisting_grid[disp.row, disp.col] = 0
     
     total_des_fungi = np.sum(des_fungi_grid)
     # Sprouts don't drop as an item here, and twisting vines only have a 1/3 chance of dropping
@@ -124,7 +126,7 @@ def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_b
     foliage_grid = np.zeros((p_length, p_width))
     row, col = np.ogrid[:p_length, :p_width]
     bm_for_prod = 0.0
-    for _ in range(cycles):
+    for cyc in range(cycles):
         for disp in disp_coords:
             disp_row, disp_col = disp.row, disp.col
             
@@ -141,11 +143,12 @@ def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_b
             foliage_grid += (1 - foliage_grid) * np.where(row1 + col1 == 0, 1, disp_chance) \
                             * sel_chance
 
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disp_coords:
-            # Clear foliage only on top of cleared dispensers except
-            if disp.cleared == CLEARED:
-                foliage_grid[disp.row, disp.col] = 0
+        # Clear foliage only on top of cleared dispensers between cycles (except last cycle)
+        if cyc < cycles - 1:
+            for disp in disp_coords:
+                # Clear foliage only on top of cleared dispensers except
+                if disp.cleared == CLEARED:
+                    foliage_grid[disp.row, disp.col] = 0
     
     bm_from_compost = (8 / 9 * np.sum(foliage_grid)) / FOLIAGE_PER_BM
     bm_for_prod -= bm_from_compost
@@ -190,7 +193,7 @@ def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
     sprouts_grid = np.zeros((p_length, p_width))
 
     row, col = np.ogrid[:p_length, :p_width]
-    for _ in range(cycles):
+    for cyc in range(cycles):
         for disp in disp_coords:
             disp_row, disp_col = disp.row, disp.col
 
@@ -222,14 +225,15 @@ def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
             foliage_grid += twisting_chance
             twisting_grid += twisting_chance
 
-        # Replicate triggering pistons to clear foliage on top of selected dispensers
-        for disp in disp_coords:
-            # Clear foliage only on top of cleared dispensers
-            if disp.cleared == CLEARED:
-                foliage_grid[disp.row, disp.col] = 0
-                des_fungi_grid[disp.row, disp.col] = 0
-                sprouts_grid[disp.row, disp.col] = 0
-                twisting_grid[disp.row, disp.col] = 0
+        # Clear foliage only on top of cleared dispensers between cycles (except last cycle)
+        if cyc < cycles - 1:
+            for disp in disp_coords:
+                # Clear foliage only on top of cleared dispensers
+                if disp.cleared == CLEARED:
+                    foliage_grid[disp.row, disp.col] = 0
+                    des_fungi_grid[disp.row, disp.col] = 0
+                    sprouts_grid[disp.row, disp.col] = 0
+                    twisting_grid[disp.row, disp.col] = 0
    
     bm_from_compost = (np.sum(foliage_grid - des_fungi_grid - sprouts_grid)) / FOLIAGE_PER_BM
 
