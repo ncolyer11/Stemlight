@@ -112,7 +112,78 @@ Clash to avoid: a set of dispensers is easiest as `\mathcal{D}`, so keep plain `
 - Order of the papers after generation and heatmaps.
 - Whether to implement the exact or pairs-plus-Kirkwood objective in Stemlight before further optimiser work.
 
-## 8. Pointers
+## 8. Dispenser placement optimiser: scope, ideas and plan
+
+Notes from the GPU evaluator work and a design review of the optimiser. Nothing here is implemented in the
+optimiser yet, and nothing changes the maths of the notes above.
+
+### 8.1 Scope to design and test around
+
+- Real platforms are rarely wider than 5 blocks. When one side is longer, the other shrinks to 2 to 4 because trees
+  have to be extracted from the platform. Dispensers used are roughly 2 x the longest side.
+- So: **design and tune for platforms up to 7x7 and at most 15 dispensers.** Larger platforms must still work, but
+  don't tune on or train for them. An algorithm that does well at 7x7 should do fine above it.
+- Catalogue target: optimal layouts for **crimson and warped on a standard 5x5 platform**, later 5x{2,3,4} and
+  6x{2,3,4}, so there is a reference to compare any search against.
+
+### 8.2 Exhaustive search for the catalogue (GPU)
+
+- Positions only, no ordering: a 5x5 platform has C(25, M) position sets (largest is C(25,12) = 5.2 million), and
+  2^25 = 33.5 million over every M from 0 to 25. The 8-fold symmetry of a square cuts that by about 8. At the
+  benchmarked ~1 million layouts a second this is seconds per M, not hours.
+- Order is the expensive part: M! orderings per position set (10! = 3.6 million). Searching every order of every
+  position set is not feasible. Plan: score all positions in one fixed order, keep the top few thousand, then try
+  every order (or all orders within connected groups) on those.
+- Cleared versus uncleared per dispenser doubles the count per dispenser, so handle it the same way: search
+  positions first, then refine clearing and order on the best.
+- Warped is not covered by the current batch evaluators. It needs its own batched version of the warped update
+  (sprouts, twisting vines) first, and the target-only shortcut below does not apply to it.
+- To decide: what "optimal" means in the catalogue (maximum fungi for each M, or best fungi per bone meal or per wart
+  block, or both).
+
+### 8.3 Ideas worth keeping (not to adopt all at once)
+
+1. **Target-only evaluation.** Inside a window the selection chance is zero only off the platform and on blocked
+   blocks, so dispensers interact only through their target cells. For crimson it should be enough to track the M
+   target values (about M x cycles numbers) instead of the whole grid, with every cell's final value as a product
+   over firings. Checked in a scratch test against the grid version to about 1e-14 on 200 random layouts, including
+   clearing and edge clipping. Use it only after it is re-verified here, as its own small change. It would also
+   shrink the GPU kernel's per-thread memory, which is what limits it now.
+2. **Single-dispenser moves in annealing.** `generate_neighbour` moves every dispenser each step. In a quick test,
+   moving one dispenser per step beat it even with a fifth of the iterations.
+3. **Delta evaluation.** A move only changes dispensers whose targets are within 2 blocks of each other (transitively).
+   Measured footprint on typical layouts was about 1 to 3 dispensers re-simulated per move, except on very dense
+   small platforms (an 8x8 platform with 16 dispensers: effectively all).
+4. **Ordering.** On sparse layouts changing the order made no difference. On dense layouts it changed the result by
+   about 0.1 to 1.9%, comparable to the closed form's own bias, so confirm order choices with the exact model.
+5. **Not worth it for now:** neural networks for placement, genetic algorithms, exact DP or ILP beyond tiny cases.
+
+### 8.4 What the GPU is and isn't good for
+
+- Annealing is sequential per chain, so one chain gains nothing from the batched evaluator.
+- Good uses: scoring every single relocation of a layout in one batch (for polishing), many independent chains or
+  parallel tempering on dense 30x30-style cases (not the focus above), and the exhaustive search in 8.2.
+- Measured on an RTX 2070 (16x16, 12 dispensers, 5 cycles): original loop about 2,000 layouts/s; torch batched
+  about 880,000/s (32-bit, batch 100,000); fused CUDA kernel about 1.1 million/s (32-bit), flat over batch size and
+  limited by per-thread memory, not arithmetic. 32-bit versus 64-bit differs by about 1e-6 relative.
+
+### 8.5 To check before relying on it
+
+- **Bone-meal requirement:** `meets_bm_requirement` compares the layout's total bone meal per harvest with a
+  threshold that looks per-fungus. Confirm the intended units. A design review said it can make every layout
+  infeasible from roughly 19 dispensers up.
+- The optimiser's objective is the closed form, which is biased by about -0.4% to +2.8% by layout. Rescore the best
+  few layouts with the exact or pairs-plus-Kirkwood objective before treating one as final.
+
+### 8.6 Suggested order of work
+
+1. Exhaustive crimson 5x5 catalogue, positions first, with the existing batch evaluator (no optimiser changes).
+2. Use that catalogue as ground truth for annealing: success rate, median and best versus the known optimum.
+3. Single-dispenser moves and the bone-meal penalty, then compare against the catalogue.
+4. Target-only evaluator, then delta evaluation.
+5. Warped batch evaluator and catalogue; then 5x{2,3,4} and 6x{2,3,4}.
+
+## 9. Pointers
 
 - Foliage correlation note: `docs/foliage_correlation/foliage_correlation.pdf`
 - Thesis draft: `thesis/the_paper.tex`, `thesis/the_paper.pdf`

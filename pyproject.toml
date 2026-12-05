@@ -21,6 +21,12 @@ openpyxl = "^3.1.5"
 XlsxWriter = "^3.2.0"
 psutil = "^6.1.0"
 
+[tool.poetry.group.gpu]
+optional = true
+
+[tool.poetry.group.gpu.dependencies]
+torch = "^2.4.0"
+
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0.0"
 
