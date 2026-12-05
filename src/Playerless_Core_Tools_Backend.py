@@ -436,34 +436,34 @@ def estimate_optimiser_compute_info(
 
     # Empirical BnB model calibrated across real runs (M=1..5, C=1..4, 3x3..7x7 platforms)
     gen_cost = comb_count * 1.1e-6
-    cleared_mult = 1.0
-    if include_cleared and c_eff >= 2:
-        cleared_mult = (
-            min(6.0, 1.35 * (1.45 ** max(0, int(num_disps) - 1)))
-            if solver_type == SOLVER_LIGHT
-            else min(12.0, 2.0 * (1.8 ** max(0, int(num_disps) - 1)))
-        )
-
     if solver_type == SOLVER_LIGHT:
-        root_ub_cost = (0.000035 + 0.000012 * int(num_disps)) * (c_eff ** 0.50)
-        overlap = min(1.0, (18.5 / max(16.0, float(n_cells))) ** 3.2)
-        base_m = {1: 0.00003, 2: 0.00006, 3: 0.00015, 4: 0.00042, 5: 0.00080}.get(
+        root_ub_cost = (0.000040 + 0.000010 * int(num_disps)) * (c_eff ** 0.45)
+        overlap = min(1.0, (19.0 / max(16.0, float(n_cells))) ** 3.2)
+        base_m = {1: 0.00003, 2: 0.00008, 3: 0.00022, 4: 0.00060, 5: 0.00120}.get(
             int(num_disps),
-            0.00080 * (1.8 ** max(0, int(num_disps) - 5)),
+            0.00120 * (1.8 ** max(0, int(num_disps) - 5)),
         )
-        cycle_branch = c_eff ** 0.45
-        search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch) * cleared_mult
-        est_sec = 1.25 * (gen_cost + search_cost)
+        cycle_branch = c_eff ** 0.40
+        cleared_mult = (
+            1.60 + 1.80 * overlap * (1.15 ** max(0, int(num_disps) - 1))
+            if (include_cleared and c_eff >= 2)
+            else 1.0
+        )
     else:
-        root_ub_cost = (0.00008 + 0.00003 * int(num_disps)) * (c_eff ** 1.55)
-        overlap = min(1.0, (17.5 / max(16.0, float(n_cells))) ** 4.2)
-        base_m = {1: 0.00015, 2: 0.00045, 3: 0.0062, 4: 0.032, 5: 0.042}.get(
+        root_ub_cost = (0.000025 + 0.000010 * int(num_disps)) * (c_eff ** 1.40)
+        overlap = min(1.0, (18.2 / max(16.0, float(n_cells))) ** 4.4)
+        base_m = {1: 0.00015, 2: 0.0011, 3: 0.0085, 4: 0.025, 5: 0.020}.get(
             int(num_disps),
-            0.042 * (1.9 ** max(0, int(num_disps) - 5)),
+            0.020 * (1.65 ** max(0, int(num_disps) - 5)),
         )
-        cycle_branch = c_eff ** 1.70
-        search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch) * cleared_mult
-        est_sec = 1.25 * (gen_cost + search_cost)
+        cycle_branch = c_eff ** 1.60
+        cleared_mult = (
+            1.35 + 1.80 * overlap * (1.20 ** max(0, int(num_disps) - 1))
+            if (include_cleared and c_eff >= 2)
+            else 1.0
+        )
+    search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch) * cleared_mult
+    est_sec = gen_cost + search_cost
 
     if solver_type == SOLVER_EXACT:
         exact_info = estimate_solver_compute_info(

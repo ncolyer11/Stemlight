@@ -583,8 +583,12 @@ def test_estimate_optimiser_compute_info():
     # Calibrated accuracy checks: realistic order-of-magnitude parity against measured BnB runs
     est_4x3_c4 = estimate_optimiser_compute_info(4, 3, 3, 4, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB)
     est_7x7_m3 = estimate_optimiser_compute_info(7, 7, 3, 1, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB)
+    est_7x7_m4 = estimate_optimiser_compute_info(7, 7, 4, 1, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB)
+    est_5x5_m3_cl = estimate_optimiser_compute_info(5, 5, 3, 4, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BNB, include_cleared=True)
     assert 1.5 <= est_4x3_c4["estimated_seconds"] <= 8.0
     assert 0.3 <= est_7x7_m3["estimated_seconds"] <= 3.0
+    assert 5.0 <= est_7x7_m4["estimated_seconds"] <= 14.0
+    assert 6.0 <= est_5x5_m3_cl["estimated_seconds"] <= 16.0
 
     # SA mode hides estimated time and displays selected Foliage Model cleanly
     sa_light = estimate_optimiser_compute_info(
