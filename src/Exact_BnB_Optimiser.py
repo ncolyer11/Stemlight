@@ -143,13 +143,6 @@ def check_bnb_feasibility(L: PlayerlessCore) -> Tuple[bool, str]:
             "Exact Branch-and-Bound does not support blocked blocks; "
             "please use Simulated Annealing.",
         )
-    if any(d.cleared == CLEARED for d in L.disp_coords):
-        return (
-            False,
-            "Exact Branch-and-Bound only supports uncleared dispensers; "
-            "please use Simulated Annealing.",
-        )
-
     canon_count = count_canonical_subsets(L.size.length, L.size.width, L.num_disps)
     return True, f"Feasible ({canon_count:,} canonical subset(s))."
 
@@ -352,12 +345,29 @@ class _GridEngineBase:
         return float(np.sum(1.0 - st.q_lb)) / 9.0
 
     def run_1box_ub(
-        self, pref_st: Any, s_order: List[int], m: int, h: int, cycles: int
+        self,
+        pref_st: Any,
+        s_order: List[int],
+        m: int,
+        h: int,
+        cycles: int,
+        cleared_cells: Tuple[int, ...] = (),
+        union_clear: bool = False,
     ) -> float:
         if m - h <= 1:
-            return self.run_subset_dp(pref_st, s_order, m, h, cycles)
+            return self.run_subset_dp(
+                pref_st,
+                s_order,
+                m,
+                h,
+                cycles,
+                cleared_cells=cleared_cells,
+                union_clear=union_clear,
+            )
         s1 = pref_st.copy()
-        self.fast_1box_tail_tight(s1, s_order, m, h, cycles)
+        self.fast_1box_tail_tight(
+            s1, s_order, m, h, cycles, cleared_cells=cleared_cells, union_clear=union_clear
+        )
         return self.eval_box_fungi(s1)
 
     def run_subset_dp(
@@ -371,6 +381,8 @@ class _GridEngineBase:
         req_v1: int = -1,
         req_u2: int = -1,
         req_v2: int = -1,
+        cleared_cells: Tuple[int, ...] = (),
+        union_clear: bool = False,
     ) -> float:
         """2^R Subset-DP upper bound over remaining R = M - h dispensers."""
         r_len = m - h
@@ -385,30 +397,33 @@ class _GridEngineBase:
             if c > 0:
                 for d in range(h):
                     self.exact_step_box(s_order, m, d, st)
-            if r_len == 0:
-                continue
-            dp: List[Optional[Any]] = [None] * n_mask
-            dp[0] = st
-            for mask in range(n_mask - 1):
-                cur = dp[mask]
-                if cur is None:
-                    continue
-                for j in range(r_len):
-                    nj_bit = 1 << j
-                    if mask & nj_bit:
+            if r_len > 0:
+                dp: List[Optional[Any]] = [None] * n_mask
+                dp[0] = st
+                for mask in range(n_mask - 1):
+                    cur = dp[mask]
+                    if cur is None:
                         continue
-                    if bu1 > 0 and bv1 > 0 and nj_bit == bv1 and not (mask & bu1):
-                        continue
-                    if bu2 > 0 and bv2 > 0 and nj_bit == bv2 and not (mask & bu2):
-                        continue
-                    nxt = cur.copy()
-                    self.exact_step_box(s_order, m, h + j, nxt)
-                    nmask = mask | nj_bit
-                    if dp[nmask] is None:
-                        dp[nmask] = nxt
-                    else:
-                        self.join_box(dp[nmask], nxt)
-            st = dp[n_mask - 1]
+                    for j in range(r_len):
+                        nj_bit = 1 << j
+                        if mask & nj_bit:
+                            continue
+                        if bu1 > 0 and bv1 > 0 and nj_bit == bv1 and not (mask & bu1):
+                            continue
+                        if bu2 > 0 and bv2 > 0 and nj_bit == bv2 and not (mask & bu2):
+                            continue
+                        nxt = cur.copy()
+                        self.exact_step_box(s_order, m, h + j, nxt)
+                        nmask = mask | nj_bit
+                        if dp[nmask] is None:
+                            dp[nmask] = nxt
+                        else:
+                            self.join_box(dp[nmask], nxt)
+                st = dp[n_mask - 1]
+            if c < cycles - 1 and (cleared_cells or union_clear):
+                self.apply_cycle_clear_box(
+                    st, s_order, m, cleared_cells, union_clear=union_clear
+                )
 
         return self.eval_box_fungi(st)
 
@@ -421,15 +436,33 @@ class _GridEngineBase:
         cycles: int,
         best_so_far: float,
         allow_split: bool,
+        cleared_cells: Tuple[int, ...] = (),
+        union_clear: bool = False,
     ) -> float:
         """Multi-stage upper bound: 1-Box -> 2^R Subset-DP -> 1-Pair Split -> 2-Pair Split."""
         r_len = m - h
         if r_len >= 2:
-            f1 = self.run_1box_ub(pref_st, s_order, m, h, cycles)
+            f1 = self.run_1box_ub(
+                pref_st,
+                s_order,
+                m,
+                h,
+                cycles,
+                cleared_cells=cleared_cells,
+                union_clear=union_clear,
+            )
             if f1 < best_so_far - 1e-12 or r_len > 4 or h > 0:
                 return f1
 
-        ub = self.run_subset_dp(pref_st, s_order, m, h, cycles)
+        ub = self.run_subset_dp(
+            pref_st,
+            s_order,
+            m,
+            h,
+            cycles,
+            cleared_cells=cleared_cells,
+            union_clear=union_clear,
+        )
         if not allow_split or ub < best_so_far - 1e-12 or r_len <= 2:
             return ub
 
@@ -445,10 +478,30 @@ class _GridEngineBase:
         pe.sort(key=lambda item: item[0], reverse=True)
 
         _, u0, v0 = pe[0]
-        u1 = self.run_subset_dp(pref_st, s_order, m, h, cycles, u0, v0)
+        u1 = self.run_subset_dp(
+            pref_st,
+            s_order,
+            m,
+            h,
+            cycles,
+            u0,
+            v0,
+            cleared_cells=cleared_cells,
+            union_clear=union_clear,
+        )
         if u1 >= best_so_far - 1e-12:
             return ub
-        u2 = self.run_subset_dp(pref_st, s_order, m, h, cycles, v0, u0)
+        u2 = self.run_subset_dp(
+            pref_st,
+            s_order,
+            m,
+            h,
+            cycles,
+            v0,
+            u0,
+            cleared_cells=cleared_cells,
+            union_clear=union_clear,
+        )
         b1 = max(u1, u2)
         if b1 < best_so_far - 1e-12 or len(pe) < 2 or r_len < 4 or h > 0:
             return b1
@@ -461,7 +514,19 @@ class _GridEngineBase:
                 a2, b2p = (v1p, u1p) if s2 else (u1p, v1p)
                 if a1 == b2p and b1p == a2:
                     continue
-                v2 = self.run_subset_dp(pref_st, s_order, m, h, cycles, a1, b1p, a2, b2p)
+                v2 = self.run_subset_dp(
+                    pref_st,
+                    s_order,
+                    m,
+                    h,
+                    cycles,
+                    a1,
+                    b1p,
+                    a2,
+                    b2p,
+                    cleared_cells=cleared_cells,
+                    union_clear=union_clear,
+                )
                 if v2 >= best_so_far - 1e-12:
                     return b1
                 b2 = max(b2, v2)
@@ -481,19 +546,45 @@ class _LightGridEngine(_GridEngineBase):
         ql = np.ones(self.n, dtype=np.float64)
         return _LightBoxState(ql, ql.copy(), is_exact=True)
 
-    def eval_order(self, order: Tuple[int, ...], m: int, cycles: int) -> Tuple[float, float]:
+    def eval_order(
+        self,
+        order: Tuple[int, ...],
+        m: int,
+        cycles: int,
+        cleared_cells: Tuple[int, ...] = (),
+    ) -> Tuple[float, float]:
         """Exact Light model evaluation matching Fast_Dispenser_Distribution._crimson_foliage_grid."""
         q = np.ones(self.n, dtype=np.float64)
         bm = 0.0
         one_m_sdiag = self.one_m_sdiag
-        for _ in range(cycles):
+        cleared_arr = np.asarray(cleared_cells, dtype=np.intp) if cleared_cells else None
+        for c in range(cycles):
             for td in order:
                 q_td = float(q[td])
                 bm += q_td
                 win = self.win_cells[td]
                 q[win] *= 1.0 - self.s_win[td] * q_td
                 q[td] = q_td * one_m_sdiag
+            if c < cycles - 1 and cleared_arr is not None:
+                q[cleared_arr] = 1.0
         return float(np.sum(1.0 - q)) / 9.0, bm
+
+    @staticmethod
+    def apply_cycle_clear_box(
+        st: _LightBoxState,
+        s_order: List[int],
+        m: int,
+        cleared_cells: Tuple[int, ...] = (),
+        union_clear: bool = False,
+    ) -> None:
+        if union_clear:
+            s_arr = np.asarray(s_order[:m], dtype=np.intp)
+            st.q_ub[s_arr] = 1.0
+            st.is_exact = False
+        elif cleared_cells:
+            c_arr = np.asarray(cleared_cells, dtype=np.intp)
+            st.q_lb[c_arr] = 1.0
+            st.q_ub[c_arr] = 1.0
 
     def eval_1cycle_leaf(
         self, cur_order: List[int], m: int, st: _LightBoxState, pref_bm: float
@@ -532,7 +623,14 @@ class _LightGridEngine(_GridEngineBase):
         dst.is_exact = False
 
     def fast_1box_tail_tight(
-        self, st: _LightBoxState, s_order: List[int], m: int, prefix_eff: int, cycles: int
+        self,
+        st: _LightBoxState,
+        s_order: List[int],
+        m: int,
+        prefix_eff: int,
+        cycles: int,
+        cleared_cells: Tuple[int, ...] = (),
+        union_clear: bool = False,
     ) -> None:
         """Order-independent sound 1-Box relaxation for Light across unordered tail."""
         one_m_sdiag = self.one_m_sdiag
@@ -541,27 +639,30 @@ class _LightGridEngine(_GridEngineBase):
             if c > 0:
                 for d in range(prefix_eff):
                     self.exact_step_box(s_order, m, d, st)
-            if prefix_eff >= m:
-                continue
-
-            st.is_exact = False
             last_cycle = (c == cycles - 1)
-            b_qu = st.q_ub.copy()
-            b_ql = None if last_cycle else st.q_lb.copy()
+            if prefix_eff < m:
+                st.is_exact = False
+                b_qu = st.q_ub.copy()
+                b_ql = None if last_cycle else st.q_lb.copy()
 
-            for td in tail:
-                win = self.win_cells[td]
-                fac_l = 1.0 - self.s_win[td] * float(b_qu[td])
-                fac_l[self.win_centre_pos[td]] = one_m_sdiag
-                st.q_lb[win] *= fac_l
-
-            if not last_cycle:
                 for td in tail:
                     win = self.win_cells[td]
-                    q_min_td = min(float(b_ql[td]), float(st.q_lb[td]) / one_m_sdiag)
-                    fac_u = 1.0 - self.s_win[td] * q_min_td
-                    fac_u[self.win_centre_pos[td]] = one_m_sdiag
-                    st.q_ub[win] *= fac_u
+                    fac_l = 1.0 - self.s_win[td] * float(b_qu[td])
+                    fac_l[self.win_centre_pos[td]] = one_m_sdiag
+                    st.q_lb[win] *= fac_l
+
+                if not last_cycle:
+                    for td in tail:
+                        win = self.win_cells[td]
+                        q_min_td = min(float(b_ql[td]), float(st.q_lb[td]) / one_m_sdiag)
+                        fac_u = 1.0 - self.s_win[td] * q_min_td
+                        fac_u[self.win_centre_pos[td]] = one_m_sdiag
+                        st.q_ub[win] *= fac_u
+
+            if not last_cycle and (cleared_cells or union_clear):
+                self.apply_cycle_clear_box(
+                    st, s_order, m, cleared_cells, union_clear=union_clear
+                )
 
 
 class _KirkwoodGridEngine(_GridEngineBase):
@@ -590,7 +691,13 @@ class _KirkwoodGridEngine(_GridEngineBase):
         pl = np.ones((m, self.n), dtype=np.float64)
         return _BoxState(ql, ql.copy(), pl, pl.copy(), is_exact=True)
 
-    def eval_order(self, order: Tuple[int, ...], m: int, cycles: int) -> Tuple[float, float]:
+    def eval_order(
+        self,
+        order: Tuple[int, ...],
+        m: int,
+        cycles: int,
+        cleared_cells: Tuple[int, ...] = (),
+    ) -> Tuple[float, float]:
         """Exact Pairs + Kirkwood evaluation for a concrete firing order (fungi, raw_bm)."""
         q = np.ones(self.n, dtype=np.float64)
         p_mat = np.ones((m, self.n), dtype=np.float64)
@@ -601,8 +708,10 @@ class _KirkwoodGridEngine(_GridEngineBase):
         m9_pair_scalar = self.m9_pair_scalar
         ord_arr = np.asarray(order, dtype=np.intp)
         other_list = self._other_indices(m)
+        c_set = set(cleared_cells) if cleared_cells else None
+        c_arr = np.asarray(cleared_cells, dtype=np.intp) if cleared_cells else None
 
-        for _ in range(cycles):
+        for c in range(cycles):
             for d in range(m):
                 td = int(ord_arr[d])
                 bm += float(q[td])
@@ -638,10 +747,44 @@ class _KirkwoodGridEngine(_GridEngineBase):
                     p_mat[oi, td] = m9_pair_scalar[td, te_arr] * p0[oi, td]
                     p_mat[oi, te_arr] = q[te_arr]
 
+            if c < cycles - 1 and c_arr is not None:
+                q[c_arr] = 1.0
+                for k in range(m):
+                    if int(ord_arr[k]) in c_set:
+                        p_mat[k] = q
+                p_mat[:, c_arr] = q[ord_arr][:, None]
+
         fungi = float(np.sum(1.0 - q)) / 9.0
         return fungi, bm
 
     eval_kirkwood = eval_order
+
+    @staticmethod
+    def apply_cycle_clear_box(
+        st: _BoxState,
+        s_order: List[int],
+        m: int,
+        cleared_cells: Tuple[int, ...] = (),
+        union_clear: bool = False,
+    ) -> None:
+        s_arr = np.asarray(s_order[:m], dtype=np.intp)
+        if union_clear:
+            st.is_exact = False
+            st.q_ub[s_arr] = 1.0
+            st.p_ub[:] = st.q_ub[None, :]
+            st.p_lb[:] = np.minimum(st.p_lb, st.q_lb[None, :])
+            st.p_lb[:, s_arr] = np.minimum(st.p_lb[:, s_arr], st.q_lb[s_arr][:, None])
+        elif cleared_cells:
+            c_arr = np.asarray(cleared_cells, dtype=np.intp)
+            c_set = set(cleared_cells)
+            st.q_lb[c_arr] = 1.0
+            st.q_ub[c_arr] = 1.0
+            for k in range(m):
+                if s_order[k] in c_set:
+                    st.p_lb[k] = st.q_lb
+                    st.p_ub[k] = st.q_ub
+            st.p_lb[:, c_arr] = st.q_lb[s_arr][:, None]
+            st.p_ub[:, c_arr] = st.q_ub[s_arr][:, None]
 
     def eval_1cycle_leaf(
         self, cur_order: List[int], m: int, st: _BoxState, pref_bm: float
@@ -786,7 +929,14 @@ class _KirkwoodGridEngine(_GridEngineBase):
         dst.is_exact = False
 
     def fast_1box_tail_tight(
-        self, st: _BoxState, s_order: List[int], m: int, prefix_eff: int, cycles: int
+        self,
+        st: _BoxState,
+        s_order: List[int],
+        m: int,
+        prefix_eff: int,
+        cycles: int,
+        cleared_cells: Tuple[int, ...] = (),
+        union_clear: bool = False,
     ) -> None:
         """Order-independent 1-Box interval relaxation across the tail dispensers."""
         tail = s_order[prefix_eff:m]
@@ -794,98 +944,100 @@ class _KirkwoodGridEngine(_GridEngineBase):
             if c > 0:
                 for d in range(prefix_eff):
                     self.exact_step_box(s_order, m, d, st)
-            if prefix_eff >= m:
-                continue
-
-            st.is_exact = False
-            b = st.copy()
-            s_tail = self.s_cell[tail]
-            prod_all = np.prod(1.0 - s_tail, axis=0)
-            q_mul = b.q_lb.copy()
-            q_sub = b.q_lb.copy()
             last_cycle = (c == cycles - 1)
-            qu = None if last_cycle else b.q_ub.copy()
-            p_end_all_lb = None
-            if not last_cycle:
-                s_arr = np.asarray(s_order, dtype=np.intp)
-                tail_arr = s_arr[prefix_eff:m]
-                p_end_all_lb = b.p_lb.copy() * np.prod(
-                    self.m9_pair_vec[np.ix_(tail_arr, s_arr)], axis=0
-                )
-
-            for d in range(prefix_eff, m):
-                sd = s_order[d]
-                s_d = self.s_cell[sd]
-                f0 = 1.0 - float(self.s_cell[sd, sd])
-                q_mul[sd] *= f0
-                q_sub[sd] *= f0
+            if prefix_eff < m:
+                st.is_exact = False
+                b = st.copy()
+                s_tail = self.s_cell[tail]
+                prod_all = np.prod(1.0 - s_tail, axis=0)
+                q_mul = b.q_lb.copy()
+                q_sub = b.q_lb.copy()
+                qu = None if last_cycle else b.q_ub.copy()
+                p_end_all_lb = None
                 if not last_cycle:
-                    qu[sd] *= f0
-
-                nz = s_d > 0.0
-                nz[sd] = False
-                if nz.any():
-                    s_nz = s_d[nz]
-                    q_excl = b.q_lb[nz] * (prod_all[nz] / (1.0 - s_nz))
-                    pos = q_excl > 1e-15
-                    c_ub = np.where(
-                        pos,
-                        np.minimum(1.0, b.p_ub[d, nz] / np.where(pos, q_excl, 1.0)),
-                        1.0,
+                    s_arr = np.asarray(s_order, dtype=np.intp)
+                    tail_arr = s_arr[prefix_eff:m]
+                    p_end_all_lb = b.p_lb.copy() * np.prod(
+                        self.m9_pair_vec[np.ix_(tail_arr, s_arr)], axis=0
                     )
-                    q_mul[nz] *= 1.0 - s_nz * c_ub
-                    q_sub[nz] -= s_nz * b.p_ub[d, nz]
-                    if not last_cycle:
-                        qu[nz] -= s_nz * p_end_all_lb[d, nz]
-
-            st.q_lb = np.maximum(q_mul, q_sub)
-            if last_cycle:
-                continue
-            st.q_ub = np.maximum(st.q_lb, qu)
-
-            for e in range(m):
-                te = s_order[e]
-                pl = p_end_all_lb[e]
-                pu = b.p_ub[e].copy()
-                q_te_ub = float(b.q_ub[te])
 
                 for d in range(prefix_eff, m):
-                    if d == e:
-                        continue
-                    td = s_order[d]
-                    p_s = self.p_cell[td] + float(self.p_cell[td, te])
-                    nz = p_s > 0.0
-                    nz[td] = False
-                    if np.any(nz):
-                        alpha = 1.0 - (1.0 - p_s[nz]) ** 9
-                        denom = b.q_ub[nz] * (q_te_ub * float(b.q_ub[td]))
-                        pos = denom > 1e-15
-                        r_val = np.where(
+                    sd = s_order[d]
+                    s_d = self.s_cell[sd]
+                    f0 = 1.0 - float(self.s_cell[sd, sd])
+                    q_mul[sd] *= f0
+                    q_sub[sd] *= f0
+                    if not last_cycle:
+                        qu[sd] *= f0
+
+                    nz = s_d > 0.0
+                    nz[sd] = False
+                    if nz.any():
+                        s_nz = s_d[nz]
+                        q_excl = b.q_lb[nz] * (prod_all[nz] / (1.0 - s_nz))
+                        pos = q_excl > 1e-15
+                        c_ub = np.where(
                             pos,
-                            (p_end_all_lb[d, nz] * float(p_end_all_lb[e, td]))
-                            / np.where(pos, denom, 1.0),
-                            0.0,
+                            np.minimum(1.0, b.p_ub[d, nz] / np.where(pos, q_excl, 1.0)),
+                            1.0,
                         )
-                        r_safe = np.minimum(r_val, 1.0 / np.maximum(alpha, 1e-15))
-                        cond = pos & (
-                            r_safe * b.p_ub[e, nz]
-                            <= np.minimum(p_end_all_lb[d, nz], float(p_end_all_lb[e, td]))
-                        )
-                        pu[nz] = np.where(
-                            cond,
-                            pu[nz] * np.maximum(1.0 - alpha, 1.0 - alpha * r_safe),
-                            pu[nz],
-                        )
-                    pu[td] *= (1.0 - self.p_diag - float(self.p_cell[td, te])) ** 9
+                        q_mul[nz] *= 1.0 - s_nz * c_ub
+                        q_sub[nz] -= s_nz * b.p_ub[d, nz]
+                        if not last_cycle:
+                            qu[nz] -= s_nz * p_end_all_lb[d, nz]
 
-                if e >= prefix_eff:
-                    pu *= (1.0 - self.p_cell[te] - self.p_diag) ** 9
+                st.q_lb = np.maximum(q_mul, q_sub)
+                if not last_cycle:
+                    st.q_ub = np.maximum(st.q_lb, qu)
 
-                pu_cap = np.minimum(pu, np.minimum(st.q_ub, float(st.q_ub[te])))
-                st.p_ub[e] = pu_cap
-                st.p_lb[e] = np.minimum(pl, pu_cap)
-                st.p_lb[e, te] = st.q_lb[te]
-                st.p_ub[e, te] = st.q_ub[te]
+                    for e in range(m):
+                        te = s_order[e]
+                        pl = p_end_all_lb[e]
+                        pu = b.p_ub[e].copy()
+                        q_te_ub = float(b.q_ub[te])
+
+                        for d in range(prefix_eff, m):
+                            if d == e:
+                                continue
+                            td = s_order[d]
+                            p_s = self.p_cell[td] + float(self.p_cell[td, te])
+                            nz = p_s > 0.0
+                            nz[td] = False
+                            if np.any(nz):
+                                alpha = 1.0 - (1.0 - p_s[nz]) ** 9
+                                denom = b.q_ub[nz] * (q_te_ub * float(b.q_ub[td]))
+                                pos = denom > 1e-15
+                                r_val = np.where(
+                                    pos,
+                                    (p_end_all_lb[d, nz] * float(p_end_all_lb[e, td]))
+                                    / np.where(pos, denom, 1.0),
+                                    0.0,
+                                )
+                                r_safe = np.minimum(r_val, 1.0 / np.maximum(alpha, 1e-15))
+                                cond = pos & (
+                                    r_safe * b.p_ub[e, nz]
+                                    <= np.minimum(p_end_all_lb[d, nz], float(p_end_all_lb[e, td]))
+                                )
+                                pu[nz] = np.where(
+                                    cond,
+                                    pu[nz] * np.maximum(1.0 - alpha, 1.0 - alpha * r_safe),
+                                    pu[nz],
+                                )
+                            pu[td] *= (1.0 - self.p_diag - float(self.p_cell[td, te])) ** 9
+
+                        if e >= prefix_eff:
+                            pu *= (1.0 - self.p_cell[te] - self.p_diag) ** 9
+
+                        pu_cap = np.minimum(pu, np.minimum(st.q_ub, float(st.q_ub[te])))
+                        st.p_ub[e] = pu_cap
+                        st.p_lb[e] = np.minimum(pl, pu_cap)
+                        st.p_lb[e, te] = st.q_lb[te]
+                        st.p_ub[e, te] = st.q_ub[te]
+
+            if not last_cycle and (cleared_cells or union_clear):
+                self.apply_cycle_clear_box(
+                    st, s_order, m, cleared_cells, union_clear=union_clear
+                )
 
     kirkwood_ub_fast = _GridEngineBase.upper_bound_fast
 
@@ -899,8 +1051,18 @@ def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float) -> bool:
     return bool((bm_net / fungi) < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
 
 
-def _to_dispensers(order: Tuple[int, ...], width: int) -> List[Dispenser]:
-    return [Dispenser(idx // width, idx % width, NULL_TIME, UNCLEARED) for idx in order]
+def _to_dispensers(
+    order: Tuple[int, ...], width: int, cleared_set: Any = ()
+) -> List[Dispenser]:
+    return [
+        Dispenser(
+            idx // width,
+            idx % width,
+            NULL_TIME,
+            CLEARED if idx in cleared_set else UNCLEARED,
+        )
+        for idx in order
+    ]
 
 
 def _wait_if_paused(pause_event: Any, cancel_event: Any) -> bool:
@@ -978,10 +1140,13 @@ def optimise_bnb(
     progress_callback: Optional[Callable[[int, int, float, int], None]] = None,
     cancel_event: Any = None,
     pause_event: Any = None,
+    include_cleared: bool = False,
 ) -> Tuple[List[Dispenser], float, int]:
     """Find the exact optimal Crimson dispenser layout via Branch-and-Bound.
 
     Evaluates using Crimson mechanics even when ``L.nylium_type == WARPED``.
+    When ``include_cleared`` is True and ``L.cycles >= 2``, searches cleared vs
+    uncleared states per dispenser cleanly alongside positions and firing orders.
     Returns ``(best_dispensers, best_fungi, checked_subsets)``.
     """
     if L.num_disps == 0:
@@ -1000,12 +1165,23 @@ def optimise_bnb(
     engine: _GridEngineBase = _LightGridEngine(length, width) if use_light else _KirkwoodGridEngine(length, width)
     smap = _build_symmetry_maps(length, width)
     use_exact_rescore = solver_type == SOLVER_EXACT and m <= MAX_EXACT_COMPONENT_M
+    search_cleared = bool(include_cleared) and cycles >= 2
 
     best_fungi = 0.0
     best_order: Optional[Tuple[int, ...]] = None
+    best_cleared: Tuple[int, ...] = ()
     pruned_count = 0
     checked_subsets = 0
-    candidate_orders: List[Tuple[float, Tuple[int, ...]]] = []
+    candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
+
+    def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...]) -> None:
+        nonlocal best_fungi, best_order, best_cleared
+        if use_exact_rescore:
+            candidate_orders.append((f_val, ord_t, cl_t))
+        if f_val > best_fungi:
+            best_fungi = f_val
+            best_order = ord_t
+            best_cleared = cl_t
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
     if total_subsets > 1:
@@ -1013,24 +1189,21 @@ def optimise_bnb(
         for sub in warm_list:
             if _wait_if_paused(pause_event, cancel_event):
                 break
-            f, raw_bm = engine.eval_order(sub, m, cycles)
-            if _meets_bm(L, f, raw_bm) and f > best_fungi:
-                best_fungi = f
-                best_order = sub
-                if use_exact_rescore:
-                    candidate_orders.append((f, sub))
+            warm_clears = ((), sub) if search_cleared else ((),)
+            for cl_t in warm_clears:
+                f, raw_bm = engine.eval_order(sub, m, cycles, cleared_cells=cl_t)
+                if _meets_bm(L, f, raw_bm):
+                    _record_cand(f, sub, cl_t)
         if best_order is not None and m >= 3 and not _wait_if_paused(pause_event, cancel_event):
             cur = list(best_order)
+            cl_cur = best_cleared
             for i in range(m):
                 for j in range(i + 1, m):
                     cur[i], cur[j] = cur[j], cur[i]
                     cand = tuple(cur)
-                    f, raw_bm = engine.eval_order(cand, m, cycles)
+                    f, raw_bm = engine.eval_order(cand, m, cycles, cleared_cells=cl_cur)
                     if _meets_bm(L, f, raw_bm) and f > best_fungi:
-                        best_fungi = f
-                        best_order = cand
-                        if use_exact_rescore:
-                            candidate_orders.append((f, cand))
+                        _record_cand(f, cand, cl_cur)
                     else:
                         cur[i], cur[j] = cur[j], cur[i]
 
@@ -1039,75 +1212,97 @@ def optimise_bnb(
     if progress_callback is not None:
         progress_callback(0, total_subsets, best_fungi, 0)
 
-    def _stabilizer_first_choices(sub: Tuple[int, ...]) -> List[int]:
-        """Return local indices in `sub` that are orbit minima under Stab(sub)."""
+    def _stabilizer_first_choices(
+        sub: Tuple[int, ...], c_set: set[int]
+    ) -> Tuple[List[int], List[List[int]]]:
+        """Return (first_choices, sub_stab_maps) preserving sub AND cleared mask."""
         sub_set = set(sub)
-        stab_maps = [
-            sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)
+        all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
+        mask_stab = (
+            all_stab
+            if not c_set
+            else [sym for sym in all_stab if all(sym[idx] in c_set for idx in c_set)]
+        )
+        if not mask_stab:
+            return list(range(m)), all_stab
+        choices = [
+            idx_pos
+            for idx_pos, cell in enumerate(sub)
+            if all(sym[cell] >= cell for sym in mask_stab)
         ]
-        if not stab_maps:
-            return list(range(m))
-        choices = []
-        for idx_pos, cell in enumerate(sub):
-            if all(sym[cell] >= cell for sym in stab_maps):
-                choices.append(idx_pos)
-        return choices
+        return choices, all_stab
 
-    def _search_subset(sub: Tuple[int, ...]) -> bool:
-        """Run BnB over permutations of `sub`. Returns True if pruned at root."""
-        nonlocal best_fungi, best_order
+    def _canonical_cleared_masks(
+        sub: Tuple[int, ...], all_stab: List[List[int]]
+    ) -> List[Tuple[int, ...]]:
+        """Enumerate D4/D2-canonical cleared tuples for `sub` (uncleared () first, then all-cleared)."""
+        if not search_cleared:
+            return [()]
+        seen_masks: List[Tuple[int, ...]] = [()]
+        # Try all-cleared right after uncleared for fast high-water bound when clearing helps
+        order_masks = [0, (1 << m) - 1] + [mk for mk in range(1, (1 << m) - 1)]
+        for mk in order_masks:
+            if mk == 0:
+                continue
+            cl = tuple(sub[i] for i in range(m) if (mk >> i) & 1)
+            if all_stab and any(tuple(sorted(sym[idx] for idx in cl)) < cl for sym in all_stab):
+                continue
+            seen_masks.append(cl)
+        return seen_masks
 
+    def _search_fixed_mask(
+        sub: Tuple[int, ...],
+        cl_t: Tuple[int, ...],
+        first_choices: List[int],
+    ) -> bool:
+        """Search all permutations of `sub` for a fixed cleared cell set `cl_t`."""
         fresh = engine.fresh_box(m)
         s_list = list(sub)
-
         if m == 1:
-            f, raw_bm = engine.eval_order(sub, 1, cycles)
-            if _meets_bm(L, f, raw_bm) and f > best_fungi:
-                best_fungi = f
-                best_order = sub
-                if use_exact_rescore:
-                    candidate_orders.append((f, sub))
+            f, raw_bm = engine.eval_order(sub, 1, cycles, cleared_cells=cl_t)
+            if _meets_bm(L, f, raw_bm):
+                _record_cand(f, sub, cl_t)
             return False
 
-        # Root upper bound pruning
         threshold = best_fungi * prune_margin
-        root_ub = engine.upper_bound_fast(fresh, s_list, m, 0, cycles, threshold, allow_split=True)
+        root_ub = engine.upper_bound_fast(
+            fresh, s_list, m, 0, cycles, threshold, allow_split=True, cleared_cells=cl_t
+        )
         if root_ub < threshold - 1e-12:
             return True
 
         cur_order = list(sub)
-        first_choices = _stabilizer_first_choices(sub)
 
         def dfs(h: int, st: Any, pref_bm: float) -> None:
-            nonlocal best_fungi, best_order
             if _wait_if_paused(pause_event, cancel_event):
                 return
 
             if h >= m - 1:
-                # Only one permutation remains; evaluate leaf directly
                 leaf_order = tuple(cur_order)
                 if cycles == 1 and st.is_exact:
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                 else:
-                    f, raw_bm = engine.eval_order(leaf_order, m, cycles)
+                    f, raw_bm = engine.eval_order(leaf_order, m, cycles, cleared_cells=cl_t)
                 if _meets_bm(L, f, raw_bm):
-                    if use_exact_rescore and f >= best_fungi * prune_margin - 1e-12:
-                        candidate_orders.append((f, leaf_order))
-                    if f > best_fungi:
-                        best_fungi = f
-                        best_order = leaf_order
+                    _record_cand(f, leaf_order, cl_t)
                 return
 
             if h > 0 and m - h > 2:
                 thr = best_fungi * prune_margin
                 ub = engine.upper_bound_fast(
-                    st, cur_order, m, h, cycles, thr, allow_split=(m - h <= 4)
+                    st,
+                    cur_order,
+                    m,
+                    h,
+                    cycles,
+                    thr,
+                    allow_split=(m - h <= 4),
+                    cleared_cells=cl_t,
                 )
                 if ub < thr - 1e-12:
                     return
 
             pos_candidates = first_choices if h == 0 else range(h, m)
-            # Build children and order by 1-Box upper bound descending when branching
             if h < m - 2:
                 children = []
                 for idx in pos_candidates:
@@ -1119,7 +1314,9 @@ def optimise_bnb(
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
                     thr = best_fungi * prune_margin
-                    c_ub = engine.run_1box_ub(nxt_st, cur_order, m, h + 1, cycles)
+                    c_ub = engine.run_1box_ub(
+                        nxt_st, cur_order, m, h + 1, cycles, cleared_cells=cl_t
+                    )
                     if c_ub >= thr - 1e-12:
                         children.append((c_ub, cur_order[h], nxt_st, nxt_bm))
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
@@ -1151,6 +1348,30 @@ def optimise_bnb(
         dfs(0, fresh, 0.0)
         return False
 
+    def _search_subset(sub: Tuple[int, ...]) -> bool:
+        """Run BnB over permutations (and cleared masks if enabled) of `sub`."""
+        sub_set = set(sub)
+        all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
+
+        if search_cleared and m >= 2:
+            fresh_u = engine.fresh_box(m)
+            thr_u = best_fungi * prune_margin
+            union_ub = engine.upper_bound_fast(
+                fresh_u, list(sub), m, 0, cycles, thr_u, allow_split=True, union_clear=True
+            )
+            if union_ub < thr_u - 1e-12:
+                return True
+
+        all_pruned = True
+        for cl_t in _canonical_cleared_masks(sub, all_stab):
+            if _wait_if_paused(pause_event, cancel_event):
+                break
+            c_set = set(cl_t)
+            first_choices, _ = _stabilizer_first_choices(sub, c_set)
+            if not _search_fixed_mask(sub, cl_t, first_choices):
+                all_pruned = False
+        return all_pruned
+
     for sub in iter_canonical_subsets(length, width, m):
         if _wait_if_paused(pause_event, cancel_event):
             break
@@ -1168,28 +1389,38 @@ def optimise_bnb(
     if use_exact_rescore and candidate_orders and not (cancel_event is not None and cancel_event.is_set()):
         # Re-evaluate top feasible Kirkwood candidates deterministically using Exact 2^M solver
         thr_final = best_fungi * prune_margin - 1e-12
-        unique_candidates = sorted({ord_t for f_k, ord_t in candidate_orders if f_k >= thr_final})
+        seen_cands: set[Tuple[Tuple[int, ...], Tuple[int, ...]]] = set()
+        unique_candidates: List[Tuple[Tuple[int, ...], Tuple[int, ...]]] = []
+        for f_k, ord_t, cl_t in candidate_orders:
+            if f_k >= thr_final and (ord_t, cl_t) not in seen_cands:
+                seen_cands.add((ord_t, cl_t))
+                unique_candidates.append((ord_t, cl_t))
+        unique_candidates.sort()
         best_exact_fungi = -1.0
         best_exact_order: Optional[Tuple[int, ...]] = None
-        for ord_t in unique_candidates:
+        best_exact_cleared: Tuple[int, ...] = ()
+        for ord_t, cl_t in unique_candidates:
             if _wait_if_paused(pause_event, cancel_event):
                 break
-            disps = _to_dispensers(ord_t, width)
+            disps = _to_dispensers(ord_t, width, set(cl_t))
             fg, bm_raw = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
             f_exact = float(np.sum(fg)) / 9.0
             if _meets_bm(L, f_exact, bm_raw) and f_exact > best_exact_fungi:
                 best_exact_fungi = f_exact
                 best_exact_order = ord_t
+                best_exact_cleared = cl_t
         if best_exact_order is not None:
             best_fungi = best_exact_fungi
             best_order = best_exact_order
+            best_cleared = best_exact_cleared
         else:
             best_fungi = 0.0
             best_order = None
+            best_cleared = ()
 
     if progress_callback is not None:
         progress_callback(checked_subsets, total_subsets, best_fungi, pruned_count)
 
     if best_order is None:
         return [], 0.0, checked_subsets
-    return _to_dispensers(best_order, width), float(best_fungi), checked_subsets
+    return _to_dispensers(best_order, width, set(best_cleared)), float(best_fungi), checked_subsets

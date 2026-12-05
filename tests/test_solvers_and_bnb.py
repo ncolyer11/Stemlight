@@ -157,7 +157,7 @@ def _exact_grid_markov_chain(length, width, disps, cycles, blocked=()):
         if d.cleared == CLEARED and (d.row, d.col) in c_to_i:
             cleared_mask |= 1 << c_to_i[(d.row, d.col)]
 
-    for _ in range(cycles):
+    for cyc in range(cycles):
         for d in disps:
             td = (d.row, d.col)
             if td in c_to_i:
@@ -200,7 +200,7 @@ def _exact_grid_markov_chain(length, width, disps, cycles, blocked=()):
                     next_dist[st] += wt
             dist = next_dist
 
-        if cleared_mask:
+        if cyc < cycles - 1 and cleared_mask:
             collapsed = np.zeros_like(dist)
             for s in range(1 << n_c):
                 if dist[s] > 0.0:
@@ -362,10 +362,33 @@ def test_blocked_and_cleared_per_step_sum_invariant(solver_type):
         5, 5, disps, 3, blocked, solver_type=solver_type, return_per_step=True
     )
     assert np.allclose(np.sum(dfg, axis=(0, 1)), fg, rtol=1e-12, atol=1e-12)
-    for r, c in [(2, 2), (1, 2), (0, 0), (2, 1), (4, 4)]:
+    for r, c in [(0, 0), (2, 1), (4, 4)]:
         assert fg[r, c] == 0.0
         assert np.all(dfg[:, :, r, c] == 0.0)
+    # Between cycles (cyc < cycles - 1), cleared dispensers zero accumulated prior-cycle foliage,
+    # whereas the final cycle contributes before post-harvest piston clearing runs.
+    for r, c in [(2, 2), (1, 2)]:
+        assert np.all(dfg[:, :2, r, c] == 0.0)
+        assert fg[r, c] > 0.0
     assert bm > 0.0
+
+
+@pytest.mark.parametrize("solver_type", [SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT])
+def test_single_cycle_cleared_equals_uncleared_across_solvers(solver_type):
+    """On 1 cycle, top dispensers grow before pistons clear so CLEARED == UNCLEARED."""
+    uncl = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 3, 1, UNCLEARED)]
+    clrd = [Dispenser(2, 2, 0, CLEARED), Dispenser(2, 3, 1, CLEARED)]
+
+    fg_u, bm_u = calc_crimson_grid(5, 5, uncl, 1, [], solver_type=solver_type)
+    fg_c, bm_c = calc_crimson_grid(5, 5, clrd, 1, [], solver_type=solver_type)
+    assert np.allclose(fg_c, fg_u, rtol=1e-12, atol=1e-12)
+    assert bm_c == pytest.approx(bm_u, rel=1e-12, abs=1e-12)
+
+    if solver_type == SOLVER_LIGHT:
+        w_u = calculate_fungus_distribution(_make_core(2, 5, 5, disp_coords=uncl, nylium=WARPED, cycles=1))
+        w_c = calculate_fungus_distribution(_make_core(2, 5, 5, disp_coords=clrd, nylium=WARPED, cycles=1))
+        assert w_c.total_des_fungi == pytest.approx(w_u.total_des_fungi, rel=1e-12, abs=1e-12)
+        assert w_c.bm_for_prod == pytest.approx(w_u.bm_for_prod, rel=1e-12, abs=1e-12)
 
 
 def test_exact_cleared_and_blocked_matches_full_markov_chain():
@@ -553,8 +576,8 @@ def test_estimate_optimiser_compute_info():
     assert bnb_huge["subset_count"] > MAX_BNB_SUBSETS
     assert bnb_huge["estimated_seconds"] >= 60.0
     assert "will take a while" in bnb_huge["headline"].lower()
-    assert "will take a while" in bnb_huge["detail"].lower()
-    assert "simulated annealing" in bnb_huge["detail"].lower()
+    assert "pause or cancel" not in bnb_huge["detail"].lower()
+    assert "simulated annealing" not in bnb_huge["detail"].lower()
     _assert_no_jargon(bnb_huge)
 
     # Calibrated accuracy checks: realistic order-of-magnitude parity against measured BnB runs
@@ -664,7 +687,7 @@ def test_bnb_feasibility_guards_and_infeasible_bm():
     assert check_bnb_feasibility(_make_core(2, 4, 4, blocked=[(0, 0)]))[0] is False
     assert check_bnb_feasibility(
         _make_core(1, 4, 4, disp_coords=[Dispenser(0, 0, 0, CLEARED)])
-    )[0] is False
+    )[0] is True  # BnB now supports cleared dispensers cleanly
     assert check_bnb_feasibility(_make_core(21, 4, 5))[0] is False  # > L*W
     assert check_bnb_feasibility(_make_core(5, 11, 11))[0] is True  # never refused on subset count
     assert check_bnb_feasibility(_make_core(5, 4, 4))[0] is True
@@ -1245,3 +1268,73 @@ def test_bnb_light_native_parity_and_soundness():
         )
         assert float(np.sum(fg_sol)) / 9.0 == pytest.approx(best_f, rel=1e-12, abs=1e-12)
         assert _meets_bm(core, best_f, bm_sol)
+
+
+def test_bnb_and_sa_include_cleared_search_parity():
+    """Verify CLEARED-aware BnB (Light, Kirkwood, Exact) & SA plus estimator scaling."""
+    from src.Exact_BnB_Optimiser import _KirkwoodGridEngine, _LightGridEngine, _meets_bm
+
+    # 1. Exact brute-force parity over ALL subsets x permutations x 2^M cleared masks
+    for solver, length, width, m, cycles in [
+        (SOLVER_LIGHT, 3, 3, 3, 2),
+        (SOLVER_LIGHT, 3, 3, 3, 4),
+        (SOLVER_KIRKWOOD, 3, 3, 2, 3),
+        (SOLVER_KIRKWOOD, 3, 3, 3, 2),
+        (SOLVER_EXACT, 3, 3, 2, 3),
+    ]:
+        core = _make_core(m, length, width, cycles=cycles, solver_type=solver)
+        sol_cl, best_cl, checked = optimise_bnb(core, include_cleared=True)
+        _, best_uncl, _ = optimise_bnb(core, include_cleared=False)
+        assert checked == len(generate_canonical_subsets(length, width, m))
+        assert best_cl > best_uncl + 1e-4
+        assert any(d.cleared == CLEARED for d in sol_cl)
+
+        eng = _LightGridEngine(length, width) if solver == SOLVER_LIGHT else _KirkwoodGridEngine(length, width)
+        bf_best = 0.0
+        for sub in itertools.combinations(range(length * width), m):
+            st_u = eng.fresh_box(m)
+            ub_union = eng.upper_bound_fast(
+                st_u, list(sub), m, 0, cycles, 0.0, allow_split=True, union_clear=True
+            )
+            for mk in range(1 << m):
+                cl_cells = tuple(sub[i] for i in range(m) if (mk >> i) & 1)
+                c_set = set(cl_cells)
+                for perm in itertools.permutations(sub):
+                    disps = [
+                        Dispenser(p // width, p % width, 0, CLEARED if p in c_set else UNCLEARED)
+                        for p in perm
+                    ]
+                    fg, bm_ref = calc_crimson_grid(length, width, disps, cycles, [], solver_type=solver)
+                    f_ref = float(np.sum(fg)) / 9.0
+                    if solver != SOLVER_EXACT:
+                        assert f_ref <= ub_union + 1e-12
+                    if _meets_bm(core, f_ref, bm_ref) and f_ref > bf_best:
+                        bf_best = f_ref
+
+        assert best_cl == pytest.approx(bf_best, rel=1e-12, abs=1e-12)
+        fg_sol, _ = calc_crimson_grid(length, width, sol_cl, cycles, [], solver_type=solver)
+        assert float(np.sum(fg_sol)) / 9.0 == pytest.approx(best_cl, rel=1e-12, abs=1e-12)
+
+    # 2. On cycles=1, CLEARED == UNCLEARED, so BnB with include_cleared=True equals False
+    core_c1 = _make_core(3, 3, 3, cycles=1, solver_type=SOLVER_KIRKWOOD)
+    sol_c1_cl, f_c1_cl, _ = optimise_bnb(core_c1, include_cleared=True)
+    _, f_c1_un, _ = optimise_bnb(core_c1, include_cleared=False)
+    assert f_c1_cl == pytest.approx(f_c1_un, rel=1e-12, abs=1e-12)
+    assert all(d.cleared == UNCLEARED for d in sol_c1_cl)
+
+    # 3. SA with include_cleared=True enables cleared mutations even with all-uncleared inputs
+    core_sa = _make_core(2, 3, 3, cycles=3, solver_type=SOLVER_KIRKWOOD)
+    sol_sa, e_sa, _ = start_optimisation(
+        core_sa, seed=7, max_iterations=400, restarts=1, solver_type=SOLVER_KIRKWOOD, include_cleared=True
+    )
+    assert len(sol_sa) == 2 and e_sa > 0.0
+    assert any(d.cleared == CLEARED for d in sol_sa)
+
+    # 4. Estimator scales up for C>=2 when include_cleared=True, unchanged for C=1
+    est_c2_off = estimate_optimiser_compute_info(5, 5, 3, 2, optimiser_mode=OPTIMISER_BNB, include_cleared=False)
+    est_c2_on = estimate_optimiser_compute_info(5, 5, 3, 2, optimiser_mode=OPTIMISER_BNB, include_cleared=True)
+    assert est_c2_on["estimated_seconds"] > est_c2_off["estimated_seconds"]
+
+    est_c1_off = estimate_optimiser_compute_info(5, 5, 3, 1, optimiser_mode=OPTIMISER_BNB, include_cleared=False)
+    est_c1_on = estimate_optimiser_compute_info(5, 5, 3, 1, optimiser_mode=OPTIMISER_BNB, include_cleared=True)
+    assert est_c1_on["estimated_seconds"] == pytest.approx(est_c1_off["estimated_seconds"], rel=1e-12)

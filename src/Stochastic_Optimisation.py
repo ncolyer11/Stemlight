@@ -98,6 +98,7 @@ def start_optimisation(
     progress_callback: Optional[Callable[[int, int, float], None]] = None,
     cancel_event: Any = None,
     pause_event: Any = None,
+    include_cleared: bool = False,
 ) -> Tuple[List[Dispenser], float, int]:
     """
     Start optimising the function using the simulated annealing algorithm.
@@ -132,7 +133,7 @@ def start_optimisation(
     results = None
     if restarts > 1 and pause_event is None:
         if progress_callback is None and cancel_event is None:
-            jobs = [(L_eval, seed + i, max_iterations, eff_solver) for i in range(restarts)]
+            jobs = [(L_eval, seed + i, max_iterations, eff_solver, include_cleared) for i in range(restarts)]
             try:
                 with ProcessPoolExecutor(max_workers=restarts) as pool:
                     results = list(pool.map(_run_job, jobs))
@@ -155,7 +156,7 @@ def start_optimisation(
                         futures = [
                             pool.submit(
                                 _run_job_with_progress,
-                                (i, L_eval, seed + i, max_iterations, eff_solver, prog_q, mp_cancel),
+                                (i, L_eval, seed + i, max_iterations, eff_solver, prog_q, mp_cancel, include_cleared),
                             )
                             for i in range(restarts)
                         ]
@@ -202,6 +203,7 @@ def start_optimisation(
                     progress_callback=progress_callback,
                     cancel_event=cancel_event,
                     pause_event=pause_event,
+                    include_cleared=include_cleared,
                 )
             ]
         else:
@@ -237,6 +239,7 @@ def start_optimisation(
                     progress_callback=_serial_cb if progress_callback is not None else None,
                     cancel_event=cancel_event,
                     pause_event=pause_event,
+                    include_cleared=include_cleared,
                 )
                 results.append(res)
                 cum_checked += res[2]
@@ -261,17 +264,19 @@ def start_optimisation(
     return best_solution, best_energy, total_iterations
 
 
-def _run_job(job: Tuple[PlayerlessCore, int, Optional[int], str]) -> Tuple[List[Dispenser], float, int]:
+def _run_job(job: Tuple[Any, ...]) -> Tuple[List[Dispenser], float, int]:
     """Picklable worker so each restart can run in its own process."""
-    L, seed, max_iterations, solver_type = job
-    return _single_run(L, seed, max_iterations, solver_type=solver_type)
+    L, seed, max_iterations, solver_type = job[:4]
+    inc_cleared = bool(job[4]) if len(job) > 4 else False
+    return _single_run(L, seed, max_iterations, solver_type=solver_type, include_cleared=inc_cleared)
 
 
 def _run_job_with_progress(
-    job: Tuple[int, PlayerlessCore, int, Optional[int], str, Any, Any]
+    job: Tuple[Any, ...]
 ) -> Tuple[List[Dispenser], float, int]:
     """Picklable worker that pushes periodic progress updates to a queue."""
-    worker_id, L, seed, max_iterations, solver_type, prog_q, mp_cancel = job
+    worker_id, L, seed, max_iterations, solver_type, prog_q, mp_cancel = job[:7]
+    inc_cleared = bool(job[7]) if len(job) > 7 else False
 
     def _cb(chk: int, est: int, best_e: float) -> None:
         try:
@@ -286,6 +291,7 @@ def _run_job_with_progress(
         solver_type=solver_type,
         progress_callback=_cb,
         cancel_event=mp_cancel,
+        include_cleared=inc_cleared,
     )
 
 
@@ -297,12 +303,11 @@ def _single_run(
     progress_callback: Optional[Callable[[int, int, float], None]] = None,
     cancel_event: Any = None,
     pause_event: Any = None,
+    include_cleared: bool = False,
 ) -> Tuple[List[Dispenser], float, int]:
     """One complete annealing run with its own random generator and its own time budget."""
     rng = np.random.default_rng(seed)
-    has_cleared = False
-    if CLEARED in [d.cleared for d in L.disp_coords]:
-        has_cleared = True
+    has_cleared = bool(include_cleared) or (CLEARED in [d.cleared for d in L.disp_coords])
     optimise_func = fast_calc_fung_dist
     free_cells = L.size.length * L.size.width - len(set(map(tuple, L.blocked_blocks)))
     if L.num_disps > free_cells:

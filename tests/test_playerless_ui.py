@@ -65,6 +65,7 @@ def _patch_headless_tk(monkeypatch):
     monkeypatch.setattr(pct_ui.tk, "Frame", wf)
     monkeypatch.setattr(pct_ui.tk, "Label", wf)
     monkeypatch.setattr(pct_ui.tk, "Button", wf)
+    monkeypatch.setattr(pct_ui.tk, "Checkbutton", wf)
     monkeypatch.setattr(pct_ui.tk, "Entry", wf)
     monkeypatch.setattr(pct_ui.tk, "Spinbox", wf)
     monkeypatch.setattr(pct_ui.tk, "Scale", wf)
@@ -1567,3 +1568,83 @@ def test_heatmap_disabled_contrast_and_pause_resume_colours(monkeypatch):
         assert app.pause_button.cget("disabledforeground") == "#585856"
     finally:
         view["cleanup"]()
+
+
+def test_include_cleared_checkbox_wiring_persistence_and_estimate(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    bnb_flags = []
+    sa_flags = []
+
+    def _fake_bnb(layout, progress_callback=None, cancel_event=None, pause_event=None, include_cleared=False):
+        bnb_flags.append(bool(include_cleared))
+        return [Dispenser(1, 1, 0.0, 1)], 0.9, 1
+
+    def _fake_sa(layout, solver_type=None, eval_nylium_type=None, progress_callback=None, cancel_event=None, pause_event=None, include_cleared=False):
+        sa_flags.append(bool(include_cleared))
+        return [Dispenser(1, 1, 0.0, 1)], 0.9, 1
+
+    class _SyncThread:
+        def __init__(self, target=None, daemon=None):
+            self._target = target
+
+        def start(self):
+            self._target()
+
+    monkeypatch.setattr(pct_ui, "optimise_bnb", _fake_bnb)
+    monkeypatch.setattr(pct_ui, "start_optimisation", _fake_sa)
+    monkeypatch.setattr(pct_ui, "output_viable_coords", lambda *a, **kw: 1)
+    monkeypatch.setattr(pct_ui, "show_custom_message", lambda **kw: None)
+    monkeypatch.setattr(pct_ui.threading, "Thread", _SyncThread)
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert app._include_cleared is False
+        assert app.include_cleared_var.get() is False
+        assert "Include cleared" in app.include_cleared_chk.cget("text")
+
+        app.add_dispenser(0, 0, cleared=False)
+        app.cycles_var.set("3")
+        app._on_cycles_edit()
+        est_off = app.solver_est_headline_var.get()
+
+        # Enable checkbox -> updates compute estimate, locks during run, passes flag to BnB & SA
+        app.include_cleared_var.set(True)
+        app._on_include_cleared_toggle()
+        assert app._include_cleared is True
+        est_on = app.solver_est_headline_var.get()
+        assert est_on != est_off
+
+        app._set_running_ui_state(True)
+        assert app.include_cleared_chk.cget("state") == pct_ui.tk.DISABLED
+        app._set_running_ui_state(False)
+        assert app.include_cleared_chk.cget("state") == pct_ui.tk.NORMAL
+
+        app.select_optimiser_mode(OPTIMISER_BNB)
+        app.optimise()
+        app._poll_optimise_queue()
+        assert bnb_flags == [True]
+
+        app.select_optimiser_mode(OPTIMISER_SA)
+        app.optimise()
+        app._poll_optimise_queue()
+        assert sa_flags == [True]
+
+        saved = app.get_state()
+        assert saved["include_cleared"] is True
+    finally:
+        view["cleanup"]()
+
+    view2 = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None, saved_state=saved)
+    app2 = view2["app"]
+    try:
+        assert app2._include_cleared is True
+        assert app2.include_cleared_var.get() is True
+    finally:
+        view2["cleanup"]()

@@ -412,6 +412,7 @@ class PlayerlessCoreToolsApp:
         self._warped_notice_hidden = bool(self._get_pref("hide_warped_notice", False))
         self._grid_zoom: float = 1.0
         self._dp_value: int = DEFAULT_DP
+        self._include_cleared: bool = False
 
         # Grid button matrix & tile image cache
         self.grid_buttons: List[List[tk.Button]] = []
@@ -446,6 +447,7 @@ class PlayerlessCoreToolsApp:
         self.show_warped_notice_var = tk.BooleanVar(
             value=not bool(self._get_pref("hide_warped_notice", False))
         )
+        self.include_cleared_var = tk.BooleanVar(value=bool(self._include_cleared))
         self.grid_zoom_var = tk.StringVar(value=f"{int(round(self._grid_zoom * 100))}%")
 
         self.solver_key_var = tk.StringVar(value=self._normalize_solver(self.L.solver_type))
@@ -601,6 +603,8 @@ class PlayerlessCoreToolsApp:
             zoom_val = saved_state.get("_grid_zoom", saved_state.get("grid_zoom"))
             if zoom_val is not None:
                 self._grid_zoom = round(max(0.5, min(2.0, float(zoom_val))), 2)
+        if "include_cleared" in saved_state and saved_state["include_cleared"] is not None:
+            self._include_cleared = bool(saved_state["include_cleared"])
 
     def get_state(self) -> dict:
         """Return a serialisable snapshot of layout parameters and UI preferences."""
@@ -625,6 +629,7 @@ class PlayerlessCoreToolsApp:
             "dp": dp,
             "_warped_notice_hidden": bool(self._warped_notice_hidden),
             "_grid_zoom": float(self._grid_zoom),
+            "include_cleared": bool(self._include_cleared),
         }
 
     def _on_container_destroy(self, event=None):
@@ -1697,6 +1702,25 @@ class PlayerlessCoreToolsApp:
         )
         self.rt_note_lbl.grid(row=9, column=0, columnspan=2, sticky="ew")
 
+        self.include_cleared_chk = tk.Checkbutton(
+            params_body,
+            text="Include cleared in search",
+            variable=self.include_cleared_var,
+            command=self._on_include_cleared_toggle,
+            bg=CARD_BG,
+            fg=colours.fg,
+            selectcolor=colours.bg_widget,
+            activebackground=CARD_BG,
+            activeforeground=colours.fg,
+            disabledforeground=DISABLED_FG,
+            highlightthickness=0,
+            bd=0,
+            font=self._scaled_font("Segoe UI", 9),
+            anchor="w",
+            cursor="hand2",
+        )
+        self.include_cleared_chk.grid(row=10, column=0, columnspan=2, sticky="w", pady=(self._pad(4), 0))
+
         # Card 2: Grouped Persistent Outputs (preserving self.D.output_label/value[0..6] indices)
         _, out_body = self._build_and_place_card(self.right_pane, "Outputs", row=1)
         out_body.grid_columnconfigure(0, weight=1)
@@ -1997,6 +2021,7 @@ class PlayerlessCoreToolsApp:
             optimiser_mode=self.L.optimiser_mode,
             run_time=int(self.L.run_time),
             blocked_blocks=self.L.blocked_blocks,
+            include_cleared=bool(self._include_cleared),
         )
 
         if not solver_info.get("feasible", True):
@@ -2147,6 +2172,13 @@ class PlayerlessCoreToolsApp:
             except Exception:
                 pass
         self.recalculate_all()
+
+    def _on_include_cleared_toggle(self):
+        if self._is_optimising:
+            self.include_cleared_var.set(bool(self._include_cleared))
+            return
+        self._include_cleared = bool(self.include_cleared_var.get())
+        self.update_compute_estimate()
 
     def _on_solver_combo_change(self, _event=None):
         key = _SOLVER_LABEL_TO_KEY.get(self.solver_label_var.get(), DEFAULT_SOLVER)
@@ -2926,6 +2958,7 @@ class PlayerlessCoreToolsApp:
             self.import_yaml_btn,
             self.optimise_button,
             self.heatmap_button,
+            self.include_cleared_chk,
         ):
             try:
                 w.configure(state=ctrl_state)
@@ -3120,6 +3153,7 @@ class PlayerlessCoreToolsApp:
 
         def _worker():
             try:
+                search_cleared = bool(self._include_cleared)
                 if chosen_mode == OPTIMISER_BNB:
                     best_coords, best_val, count = self._call_with_supported_kwargs(
                         optimise_bnb,
@@ -3127,6 +3161,7 @@ class PlayerlessCoreToolsApp:
                         progress_callback=_on_bnb_progress,
                         cancel_event=cancel_ev,
                         pause_event=pause_ev,
+                        include_cleared=search_cleared,
                     )
                 else:
                     best_coords, best_val, count = self._call_with_supported_kwargs(
@@ -3137,6 +3172,7 @@ class PlayerlessCoreToolsApp:
                         progress_callback=_on_sa_progress,
                         cancel_event=cancel_ev,
                         pause_event=pause_ev,
+                        include_cleared=search_cleared,
                     )
                 alt_count = None
                 unique_layouts = None
