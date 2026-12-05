@@ -6,7 +6,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
-from src.Assets import colours
+from src.Assets import colours, helpers
 from src.Assets.helpers import (
     create_view_header,
     get_ui_scale,
@@ -15,6 +15,29 @@ from src.Assets.helpers import (
     set_title_and_icon,
     swap_window_menu,
 )
+
+
+def _font_scale_factor() -> float:
+    fn = getattr(helpers, "get_font_scale_factor", None)
+    if callable(fn):
+        try:
+            scale = float(fn())
+            if scale > 0:
+                return scale
+        except Exception:
+            pass
+    return 1.0
+
+
+def _scaled_font(family: str, base_size: int) -> tuple[str, int]:
+    return (family, max(7, int(round(base_size * _font_scale_factor()))))
+
+
+def _create_menu_bar(parent):
+    click_menu_cls = getattr(helpers, "ClickMenuBar", None)
+    if callable(click_menu_cls):
+        return click_menu_cls(parent)
+    return tk.Menu(parent)
 
 
 def _unpack_layout_values(layout_values):
@@ -35,7 +58,7 @@ def _unpack_layout_values(layout_values):
     return tuple(layout_values[:10])
 
 
-def mount(container, *, host_window, embedded=True, on_back=None):
+def mount(container, *, host_window, embedded=True, on_back=None, saved_state=None):
     """Mount the Layout Efficiency Calculator UI into `container`."""
     ui_scale = get_ui_scale(container)
     pad = max(6, int(round(10 * ui_scale)))
@@ -55,6 +78,25 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     dp = tk.IntVar(value=2)
     last_result = {"file_path": None, "values": None}
 
+    if isinstance(saved_state, dict):
+        if saved_state.get("dp") is not None:
+            try:
+                dp.set(int(saved_state["dp"]))
+            except (TypeError, ValueError):
+                pass
+        restored_path = saved_state.get("schematic_path", saved_state.get("file_path"))
+        if restored_path is not None:
+            last_result["file_path"] = restored_path
+        restored_values = saved_state.get("values")
+        if (
+            restored_values is None
+            and saved_state.get("stats") is not None
+            and saved_state.get("vrm_counts") is not None
+        ):
+            restored_values = tuple(saved_state["stats"][:6]) + tuple(saved_state["vrm_counts"][:4])
+        if restored_values is not None:
+            last_result["values"] = _unpack_layout_values(restored_values)
+
     def cleanup():
         is_alive[0] = False
         if poll_job[0] is not None:
@@ -72,15 +114,16 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         except Exception:
             pass
 
-    toolbar = tk.Menu(host_window)
-    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    menu_font = _scaled_font("Segoe UI", 10)
+    toolbar = _create_menu_bar(host_window)
+    file_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
     toolbar.add_cascade(label="File", menu=file_menu)
     if on_back is not None:
         file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=on_back)
         file_menu.add_separator()
     file_menu.add_command(label="Exit", command=_close_host)
 
-    dp_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    dp_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
     toolbar.add_cascade(label="Decimal Places", menu=dp_menu)
 
     def _render_result():
@@ -148,9 +191,9 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     body = tk.Frame(container, bg=colours.bg)
     body.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad * 2)
 
-    heading_font = ("Segoe UI Semibold", 11)
-    value_font = ("Segoe UI", 11)
-    button_font = ("Segoe UI Semibold", 11)
+    heading_font = _scaled_font("Segoe UI Semibold", 11)
+    value_font = _scaled_font("Segoe UI", 11)
+    button_font = _scaled_font("Segoe UI Semibold", 11)
 
     def _apply_worker_success(file_path, raw_values):
         if not is_alive[0]:
@@ -355,9 +398,27 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     )
     schematic_label.pack()
 
+    if last_result["values"] is not None:
+        _render_result()
+    elif last_result["file_path"]:
+        filename = os.path.basename(last_result["file_path"] or "")
+        name, _ = os.path.splitext(filename)
+        schematic_label.configure(text=f"Schematic: {name}" if name else "Schematic: None")
+
+    def get_state():
+        vals = last_result["values"]
+        return {
+            "schematic_path": last_result["file_path"],
+            "dp": dp.get(),
+            "values": tuple(vals) if vals is not None else None,
+            "stats": tuple(vals[:6]) if vals is not None else None,
+            "vrm_counts": tuple(vals[6:10]) if vals is not None else None,
+        }
+
     return {
         "menu": toolbar,
         "cleanup": cleanup,
+        "get_state": get_state,
         "title": "Nether Tree Farm Layout Efficiency Calculator",
         "size": (int(620 * ui_scale), int(430 * ui_scale)),
         "minsize": (int(560 * ui_scale), int(395 * ui_scale)),

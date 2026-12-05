@@ -1,3 +1,4 @@
+import inspect
 import multiprocessing
 import tkinter as tk
 from tkinter import messagebox
@@ -6,7 +7,6 @@ from PIL import Image, ImageTk
 
 from src.Assets import colours, helpers
 from src.Assets.helpers import (
-    ToolTip,
     get_ui_scale,
     resource_path,
     set_title_and_icon,
@@ -31,6 +31,63 @@ CARD_HOVER_BG = "#3E3E3D"
 CARD_SUBTITLE_FG = "#C4C4C4"
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
+FONT_SIZE_PRESETS = ("Small", "Medium", "Large")
+_FALLBACK_FONT_SCALES = {"Small": 0.85, "Medium": 1.0, "Large": 1.2}
+_fallback_font_preset = ["Medium"]
+
+
+def _clean_docstring(doc: str | None, fallback: str = "") -> str:
+    """Normalise a module docstring into single-line readable prose."""
+    if not doc:
+        return fallback
+    cleaned = " ".join(str(doc).split()).strip()
+    return cleaned or fallback
+
+
+def _get_font_size_preset() -> str:
+    fn = getattr(helpers, "get_font_size_preset", None)
+    if callable(fn):
+        try:
+            preset = str(fn()).strip().capitalize()
+            if preset in FONT_SIZE_PRESETS:
+                return preset
+        except Exception:
+            pass
+    return _fallback_font_preset[0]
+
+
+def _set_font_size_preset(preset: str) -> None:
+    if preset in FONT_SIZE_PRESETS:
+        _fallback_font_preset[0] = preset
+    fn = getattr(helpers, "set_font_size_preset", None)
+    if callable(fn):
+        try:
+            fn(preset)
+        except Exception:
+            pass
+
+
+def _get_font_scale_factor() -> float:
+    fn = getattr(helpers, "get_font_scale_factor", None)
+    if callable(fn):
+        try:
+            scale = float(fn())
+            if scale > 0:
+                return scale
+        except Exception:
+            pass
+    return _FALLBACK_FONT_SCALES.get(_fallback_font_preset[0], 1.0)
+
+
+def _scaled_font(family: str, base_size: int) -> tuple[str, int]:
+    return (family, max(7, int(round(base_size * _get_font_scale_factor()))))
+
+
+def _create_menu_bar(parent):
+    click_menu_cls = getattr(helpers, "ClickMenuBar", None)
+    if callable(click_menu_cls):
+        return click_menu_cls(parent)
+    return tk.Menu(parent)
 
 
 class Program:
@@ -42,7 +99,7 @@ class Program:
         self.label = label
         self.subtitle = subtitle
         self.accent = accent
-        self.description = program.__doc__ or subtitle
+        self.description = _clean_docstring(getattr(program, "__doc__", None), subtitle)
 
 
 def build_programs():
@@ -172,6 +229,7 @@ class MainMenuApp:
         self.active_program = None
         self.active_tool_menu = None
         self.tool_host_frame = None
+        self.tool_states: dict = {}
         self._closing = False
 
         try:
@@ -185,11 +243,11 @@ class MainMenuApp:
         max_h = max(240, int(sh * 0.90))
 
         self.menu_minsize = (
-            min(int(660 * self.ui_scale), max_w),
-            min(int(535 * self.ui_scale), max_h),
+            min(int(680 * self.ui_scale), max_w),
+            min(int(620 * self.ui_scale), max_h),
         )
-        init_w = min(int(760 * self.ui_scale), max_w)
-        init_h = min(int(580 * self.ui_scale), max_h)
+        init_w = min(int(780 * self.ui_scale), max_w)
+        init_h = min(int(665 * self.ui_scale), max_h)
         self.menu_geometry = clamp_window_geometry(init_w, init_h, sw, sh, x=50, y=50)
 
         set_title_and_icon(self.root, "Main Menu")
@@ -198,18 +256,33 @@ class MainMenuApp:
         self.root.geometry(self.menu_geometry)
 
         # Main menu bar (preserved across embedded view swaps)
-        self.menu_bar = tk.Menu(self.root)
-        file_menu = tk.Menu(self.menu_bar, tearoff=0, font=("Segoe UI", 10))
+        menu_font = _scaled_font("Segoe UI", 10)
+        self.menu_bar = _create_menu_bar(self.root)
+
+        file_menu = tk.Menu(self.menu_bar, tearoff=0, font=menu_font)
         self.menu_bar.add_cascade(label="File", menu=file_menu)
         file_menu.add_command(label="Exit", command=self.on_close)
 
-        help_menu = tk.Menu(self.menu_bar, tearoff=0, font=("Segoe UI", 10))
+        config_menu = tk.Menu(self.menu_bar, tearoff=0, font=menu_font)
+        self.menu_bar.add_cascade(label="Config", menu=config_menu)
+        font_size_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Font Size", menu=font_size_menu)
+        self.font_size_var = tk.StringVar(value=_get_font_size_preset())
+        for preset in FONT_SIZE_PRESETS:
+            font_size_menu.add_radiobutton(
+                label=preset,
+                variable=self.font_size_var,
+                value=preset,
+                command=lambda p=preset: self._on_select_font_size(p),
+            )
+
+        help_menu = tk.Menu(self.menu_bar, tearoff=0, font=menu_font)
         self.menu_bar.add_cascade(label="Help", menu=help_menu)
         help_menu.add_command(
             label="Controls & Navigation",
             command=lambda: show_navigation_help(self.root),
         )
-        self.root.config(menu=self.menu_bar)
+        swap_window_menu(self.root, self.menu_bar)
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.bind("<Alt-Left>", self._on_alt_left, add="+")
@@ -219,7 +292,7 @@ class MainMenuApp:
         self._banner_photo = None
         self._banner_resize_after_id = None
         self._last_banner_width = 0
-        self._tooltips = []
+        self._card_labels: list[tuple[tk.Label, tk.Label]] = []
 
         self.menu_frame = tk.Frame(self.root, bg=colours.bg)
         self.menu_frame.pack(fill=tk.BOTH, expand=True)
@@ -289,6 +362,27 @@ class MainMenuApp:
         except Exception:
             pass
 
+    @staticmethod
+    def _card_fonts():
+        return (
+            _scaled_font("Segoe UI Semibold", 12),
+            _scaled_font("Segoe UI", 9),
+        )
+
+    def _refresh_card_fonts(self):
+        title_font, subtitle_font = self._card_fonts()
+        for title_lbl, subtitle_lbl in self._card_labels:
+            try:
+                title_lbl.configure(font=title_font)
+                subtitle_lbl.configure(font=subtitle_font)
+            except Exception:
+                pass
+
+    def _on_select_font_size(self, preset: str):
+        _set_font_size_preset(preset)
+        self.font_size_var.set(_get_font_size_preset())
+        self._refresh_card_fonts()
+
     def _build_card_grid(self, parent):
         pad = max(8, int(round(12 * self.ui_scale)))
         grid_frame = tk.Frame(parent, bg=colours.bg)
@@ -301,8 +395,7 @@ class MainMenuApp:
         for r in range(rows):
             grid_frame.grid_rowconfigure(r, weight=1, uniform="menu_rows")
 
-        title_font = ("Segoe UI Semibold", 12)
-        subtitle_font = ("Segoe UI", 9)
+        title_font, subtitle_font = self._card_fonts()
 
         for idx, program in enumerate(self.programs):
             row = idx // cols
@@ -344,17 +437,17 @@ class MainMenuApp:
 
             subtitle_lbl = tk.Label(
                 text_box,
-                text=program.subtitle,
+                text=program.description,
                 bg=CARD_DEFAULT_BG,
                 fg=CARD_SUBTITLE_FG,
                 font=subtitle_font,
                 anchor="w",
                 justify=tk.LEFT,
-                wraplength=int(225 * self.ui_scale),
+                wraplength=int(285 * self.ui_scale),
             )
             subtitle_lbl.pack(fill=tk.X, anchor="w", pady=(max(2, int(3 * self.ui_scale)), 0))
 
-            self._tooltips.append(ToolTip(card, program.description))
+            self._card_labels.append((title_lbl, subtitle_lbl))
             self._bind_card_interactions(
                 card,
                 [card, accent_bar, text_box, title_lbl, subtitle_lbl],
@@ -435,8 +528,8 @@ class MainMenuApp:
             return True
 
     def _build_embedded_fallback_menu(self):
-        menu = tk.Menu(self.root)
-        file_menu = tk.Menu(menu, tearoff=0, font=("Segoe UI", 10))
+        menu = _create_menu_bar(self.root)
+        file_menu = tk.Menu(menu, tearoff=0, font=_scaled_font("Segoe UI", 10))
         menu.add_cascade(label="File", menu=file_menu)
         file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=self.back_to_menu)
         file_menu.add_separator()
@@ -491,24 +584,33 @@ class MainMenuApp:
         except Exception:
             pass
 
-        for tip in self._tooltips:
-            try:
-                tip.leave()
-            except Exception:
-                pass
-
         self.menu_frame.pack_forget()
         self.tool_host_frame = tk.Frame(self.root, bg=colours.bg)
         self.tool_host_frame.pack(fill=tk.BOTH, expand=True)
 
         view = None
         try:
-            view = program.program.mount(
-                self.tool_host_frame,
-                host_window=self.root,
-                embedded=True,
-                on_back=self.back_to_menu,
-            )
+            mount_fn = program.program.mount
+            mount_kwargs = {
+                "host_window": self.root,
+                "embedded": True,
+                "on_back": self.back_to_menu,
+            }
+            try:
+                sig = inspect.signature(mount_fn)
+                accepts_saved_state = (
+                    "saved_state" in sig.parameters
+                    or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD
+                        for p in sig.parameters.values()
+                    )
+                )
+            except (TypeError, ValueError):
+                accepts_saved_state = False
+            if accepts_saved_state:
+                mount_kwargs["saved_state"] = self.tool_states.get(program.id)
+
+            view = mount_fn(self.tool_host_frame, **mount_kwargs)
             if not isinstance(view, dict):
                 raise TypeError("Tool mount() must return a view dictionary.")
 
@@ -564,6 +666,16 @@ class MainMenuApp:
         if self.active_view is None:
             return
 
+        if self.active_program is not None:
+            get_state = self.active_view.get("get_state")
+            if callable(get_state):
+                try:
+                    state = get_state()
+                    if state is not None:
+                        self.tool_states[self.active_program.id] = state
+                except Exception:
+                    pass
+
         cleanup = self.active_view.get("cleanup")
         if callable(cleanup):
             try:
@@ -591,6 +703,7 @@ class MainMenuApp:
         except Exception:
             pass
 
+        self._refresh_card_fonts()
         self.menu_frame.pack(fill=tk.BOTH, expand=True)
         try:
             self.root.focus_set()

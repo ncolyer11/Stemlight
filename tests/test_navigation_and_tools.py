@@ -289,7 +289,6 @@ def test_main_menu_click_routing_no_double_launch_and_lifecycle(monkeypatch):
     monkeypatch.setattr(Main_Menu, "tk", fake_tk)
     monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
     monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "ToolTip", MagicMock())
     monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
 
     root = fake_tk.Tk()
@@ -331,7 +330,6 @@ def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):
     monkeypatch.setattr(Main_Menu, "tk", fake_tk)
     monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
     monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "ToolTip", MagicMock())
     monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
     swap_calls = []
     monkeypatch.setattr(
@@ -393,7 +391,6 @@ def test_main_menu_open_embedded_error_recovery(monkeypatch):
     monkeypatch.setattr(Main_Menu, "tk", fake_tk)
     monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
     monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "ToolTip", MagicMock())
     monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
 
     showerror_mock = MagicMock()
@@ -441,7 +438,6 @@ def test_main_menu_and_secondary_tools_embossed_button_styles(monkeypatch):
     monkeypatch.setattr(Main_Menu, "tk", fake_tk)
     monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
     monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "ToolTip", MagicMock())
     monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
 
     root = fake_tk.Tk()
@@ -516,7 +512,6 @@ def test_main_menu_help_menu_and_no_footer(monkeypatch):
     monkeypatch.setattr(Main_Menu, "tk", fake_tk)
     monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
     monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "ToolTip", MagicMock())
     monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
 
     showinfo_mock = MagicMock()
@@ -529,18 +524,18 @@ def test_main_menu_help_menu_and_no_footer(monkeypatch):
     root = fake_tk.Tk()
     app = Main_Menu.MainMenuApp(root)
 
-    assert app.menu_minsize == (660, 535)
-    assert app.menu_geometry == "760x580+50+50"
+    assert app.menu_minsize == (680, 620)
+    assert app.menu_geometry == "780x665+50+50"
     assert not hasattr(app, "_build_footer")
 
-    # Subtitle wraplength fits cleanly inside 660px width at 1x scale
+    # Subtitle wraplength fits cleanly inside 680px width at 1x scale
     subtitle_wraplengths = [
         call.kwargs["wraplength"]
         for call in fake_tk.Label.call_args_list
         if "wraplength" in call.kwargs
     ]
     assert len(subtitle_wraplengths) == len(app.programs)
-    assert all(wl <= 230 for wl in subtitle_wraplengths)
+    assert all(wl <= 290 for wl in subtitle_wraplengths)
 
     # Verify no footer label was created on menu_frame
     for call in fake_tk.Label.call_args_list:
@@ -805,7 +800,6 @@ def test_secondary_tools_updated_sizes_and_screen_clamping(monkeypatch):
         monkeypatch.setattr(Main_Menu, "tk", sc_tk)
         monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
         monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None, s=scale: s)
-        monkeypatch.setattr(Main_Menu, "ToolTip", MagicMock())
         monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
         app = Main_Menu.MainMenuApp(sc_root)
         assert app.menu_minsize[0] <= max_w
@@ -1147,4 +1141,471 @@ def test_section_headers_use_normal_capitalisation(monkeypatch):
     for expected in ("Stems", "Shroomlights", "Wart Blocks", "VRM 0", "VRM 1", "VRM 2", "VRM 3"):
         assert expected in label_texts
     assert not any("vrm0's" in t for t in label_texts)
+    view["cleanup"]()
+
+
+def test_main_menu_cards_show_docstring_descriptions_and_no_tooltips(monkeypatch):
+    fake_tk = _fake_tk_module()
+    tooltip_spy = MagicMock()
+    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
+    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(Main_Menu.helpers, "ToolTip", tooltip_spy)
+
+    assert not hasattr(Main_Menu, "ToolTip")
+
+    root = fake_tk.Tk()
+    app = Main_Menu.MainMenuApp(root)
+
+    tooltip_spy.assert_not_called()
+
+    label_texts = [str(c.kwargs.get("text", "")) for c in fake_tk.Label.call_args_list]
+    for prog in app.programs:
+        expected_desc = " ".join((prog.program.__doc__ or prog.subtitle).split()).strip()
+        assert prog.description == expected_desc
+        assert "\n" not in prog.description
+        assert prog.description in label_texts
+
+
+def test_main_menu_config_font_size_updates_preset_and_card_fonts(monkeypatch):
+    fake_tk = _fake_tk_module()
+    created_menus = []
+    orig_menu = fake_tk.Menu.side_effect
+
+    def _capture_menu(*args, **kwargs):
+        m = orig_menu(*args, **kwargs)
+        created_menus.append(m)
+        return m
+
+    fake_tk.Menu.side_effect = _capture_menu
+
+    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
+    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+
+    preset_state = {"preset": "Medium"}
+    scale_map = {"Small": 0.85, "Medium": 1.0, "Large": 1.2}
+    real_get = getattr(Main_Menu.helpers, "get_font_size_preset", None)
+    real_set = getattr(Main_Menu.helpers, "set_font_size_preset", None)
+    real_scale = getattr(Main_Menu.helpers, "get_font_scale_factor", None)
+
+    if callable(real_get) and callable(real_set) and callable(real_scale):
+        prev_preset = real_get()
+        get_preset_fn = real_get
+    else:
+        monkeypatch.setattr(
+            Main_Menu.helpers,
+            "set_font_size_preset",
+            lambda p: preset_state.__setitem__("preset", p),
+            raising=False,
+        )
+        monkeypatch.setattr(
+            Main_Menu.helpers,
+            "get_font_size_preset",
+            lambda: preset_state["preset"],
+            raising=False,
+        )
+        monkeypatch.setattr(
+            Main_Menu.helpers,
+            "get_font_scale_factor",
+            lambda: scale_map[preset_state["preset"]],
+            raising=False,
+        )
+        get_preset_fn = lambda: Main_Menu.helpers.get_font_size_preset()
+        prev_preset = None
+
+    try:
+        root = fake_tk.Tk()
+        app = Main_Menu.MainMenuApp(root)
+
+        cascades = []
+        if hasattr(app.menu_bar, "_cascades"):
+            cascades.extend(c.get("label") for c in app.menu_bar._cascades if c.get("label"))
+        radios = {}
+        for m in created_menus:
+            for call in m.add_cascade.call_args_list:
+                if "label" in call.kwargs:
+                    cascades.append(call.kwargs["label"])
+            for call in m.add_radiobutton.call_args_list:
+                lbl = call.kwargs.get("label")
+                if lbl:
+                    radios[lbl] = call.kwargs.get("command")
+
+        assert "Config" in cascades
+        assert "Font Size" in cascades
+        assert {"Small", "Medium", "Large"}.issubset(radios.keys())
+
+        first_title_lbl, first_sub_lbl = app._card_labels[0]
+        sizes_by_preset = {}
+        for preset in ("Large", "Small", "Medium"):
+            first_title_lbl.configure.reset_mock()
+            first_sub_lbl.configure.reset_mock()
+            radios[preset]()
+            assert get_preset_fn().lower() == preset.lower()
+            title_font = first_title_lbl.configure.call_args.kwargs["font"]
+            sub_font = first_sub_lbl.configure.call_args.kwargs["font"]
+            sizes_by_preset[preset] = (title_font[1], sub_font[1])
+
+        assert sizes_by_preset["Small"][0] < sizes_by_preset["Medium"][0] < sizes_by_preset["Large"][0]
+        assert sizes_by_preset["Small"][1] < sizes_by_preset["Medium"][1] < sizes_by_preset["Large"][1]
+    finally:
+        if prev_preset is not None and callable(real_set):
+            real_set(prev_preset)
+
+
+def test_click_menubar_used_when_available(monkeypatch):
+    fake_tk = _fake_tk_module()
+    click_bars = []
+
+    class _FakeClickMenuBar:
+        def __init__(self, parent):
+            self.parent = parent
+            self.cascades = []
+
+        def add_cascade(self, **kwargs):
+            self.cascades.append(kwargs)
+
+    monkeypatch.setattr(Main_Menu.helpers, "ClickMenuBar", _FakeClickMenuBar, raising=False)
+    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
+    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(Main_Menu, "swap_window_menu", lambda w, m=None, prev_menu=None: m)
+
+    root = fake_tk.Tk()
+    app = Main_Menu.MainMenuApp(root)
+    assert isinstance(app.menu_bar, _FakeClickMenuBar)
+    assert [c["label"] for c in app.menu_bar.cascades] == ["File", "Config", "Help"]
+
+    for mod in (
+        Nether_Tree_Farm_Rates_Calculator,
+        Nether_Tree_Farm_Layout_Efficiency_Calculator,
+        Trunk_Distribution_Calculator,
+    ):
+        monkeypatch.setattr(mod, "tk", fake_tk)
+        monkeypatch.setattr(mod, "set_title_and_icon", MagicMock())
+        monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
+        monkeypatch.setattr(mod, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
+        if hasattr(mod, "ToolTip"):
+            monkeypatch.setattr(mod, "ToolTip", MagicMock())
+        container = fake_tk.Frame(root)
+        view = mod.mount(container, host_window=root, embedded=True, on_back=lambda: None)
+        assert isinstance(view["menu"], _FakeClickMenuBar)
+        click_bars.append(view["menu"])
+        view["cleanup"]()
+
+    assert len(click_bars) == 3
+
+
+def test_main_menu_persists_and_restores_tool_states_across_back_to_menu(monkeypatch):
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
+    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(Main_Menu, "swap_window_menu", lambda w, m=None, prev_menu=None: m)
+
+    root = fake_tk.Tk()
+    app = Main_Menu.MainMenuApp(root)
+
+    seen_saved_states = []
+    call_order = []
+
+    def _stateful_mount(container, *, host_window, embedded=True, on_back=None, saved_state=None):
+        seen_saved_states.append(saved_state)
+        return {
+            "menu": None,
+            "cleanup": lambda: call_order.append("cleanup"),
+            "get_state": lambda: (call_order.append("get_state"), {"answer": 42})[1],
+            "title": "Stateful Tool",
+            "size": (500, 400),
+            "minsize": (400, 300),
+        }
+
+    stateful_mod = SimpleNamespace(__doc__="Stateful", mount=_stateful_mount, start=MagicMock())
+    stateful_prog = Main_Menu.Program(77, stateful_mod, "Stateful", "Sub", "#00a7a3")
+
+    app.open_embedded(stateful_prog)
+    assert seen_saved_states == [None]
+
+    app.back_to_menu()
+    assert call_order == ["get_state", "cleanup"]
+    assert app.tool_states[77] == {"answer": 42}
+
+    app.open_embedded(stateful_prog)
+    assert seen_saved_states == [None, {"answer": 42}]
+    app.back_to_menu()
+
+    # Tools without saved_state parameter still mount cleanly
+    def _legacy_mount(container, *, host_window, embedded=True, on_back=None):
+        return {
+            "menu": None,
+            "cleanup": lambda: None,
+            "title": "Legacy Signature",
+            "size": (500, 400),
+            "minsize": (400, 300),
+        }
+
+    legacy_prog = Main_Menu.Program(
+        78,
+        SimpleNamespace(__doc__="No saved_state", mount=_legacy_mount, start=MagicMock()),
+        "Legacy",
+    )
+    app.open_embedded(legacy_prog)
+    assert app.active_program is legacy_prog
+    app.back_to_menu()
+
+
+def test_rates_calculator_state_round_trip_and_font_scaling(monkeypatch):
+    mod = Nether_Tree_Farm_Rates_Calculator
+    fake_tk = _fake_tk_module()
+    created_labels = []
+    created_entries = []
+    created_menus = []
+    orig_label = fake_tk.Label.side_effect
+    orig_entry = fake_tk.Entry.side_effect
+    orig_menu = fake_tk.Menu.side_effect
+
+    def _cap_label(*args, **kwargs):
+        w = orig_label(*args, **kwargs)
+        w._kwargs = kwargs
+        created_labels.append(w)
+        return w
+
+    def _cap_entry(*args, **kwargs):
+        w = orig_entry(*args, **kwargs)
+        w._kwargs = kwargs
+        created_entries.append(w)
+        return w
+
+    def _cap_menu(*args, **kwargs):
+        m = orig_menu(*args, **kwargs)
+        created_menus.append(m)
+        return m
+
+    fake_tk.Label.side_effect = _cap_label
+    fake_tk.Entry.side_effect = _cap_entry
+    fake_tk.Menu.side_effect = _cap_menu
+
+    monkeypatch.setattr(mod, "tk", fake_tk)
+    monkeypatch.setattr(mod, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(mod, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
+    monkeypatch.setattr(mod, "ToolTip", MagicMock())
+    monkeypatch.setattr(mod.helpers, "get_font_scale_factor", lambda: 1.2, raising=False)
+
+    fake_rates = {
+        "stem_rates": 1234.567,
+        "shroom_rates": 56.789,
+        "wart_rates": 432.111,
+        "fungus": 900.0,
+        "bm_produced": 45.0,
+        "bm_used": 2500.0,
+        "bm_required": 2455.0,
+        "stem_eff": 0.75,
+        "shroom_eff": 0.25,
+        "wart_eff": 0.5,
+        "total_rates": 1723.467,
+    }
+    compute_spy = MagicMock(return_value=fake_rates)
+    monkeypatch.setattr(mod, "compute_rates", compute_spy)
+
+    root = fake_tk.Tk()
+    container1 = fake_tk.Frame(root)
+    view1 = mod.mount(container1, host_window=root, embedded=True, on_back=lambda: None)
+
+    # Verify font scaling applied (base 10 * 1.2 = 12)
+    assert any(lbl._kwargs.get("font") == ("Segoe UI", 12) for lbl in created_labels)
+
+    # Set custom values via the bound StringVars/BooleanVars/dp menu
+    entry_vars = [e._kwargs["textvariable"] for e in created_entries]
+    entry_vars[0].set("7")
+    entry_vars[1].set("8")
+    entry_vars[2].set("12")
+    entry_vars[3].set("16")
+    entry_vars[4].set("15")
+    entry_vars[5].set("2")
+
+    check_vars = [c.kwargs["variable"] for c in fake_tk.Checkbutton.call_args_list]
+    check_vars[0].set(True)   # layer2_dispenser_val
+    check_vars[1].set(True)   # infinite_dispenser_val
+
+    dp_cmds = {}
+    for m in created_menus:
+        for call in m.add_radiobutton.call_args_list:
+            dp_cmds[call.kwargs.get("value")] = call.kwargs.get("command")
+    dp_cmds[3]()
+
+    assert view1["accept_dropped_schematic_paths"](["C:/farms/restored_farm.litematic"]) is True
+    calc_btn_cmd = [c.kwargs["command"] for c in fake_tk.Button.call_args_list if c.kwargs.get("text") == "Calculate!"][0]
+    calc_btn_cmd()
+
+    state = view1["get_state"]()
+    assert state["dp"] == 3
+    assert state["dispenser_val"] == "7"
+    assert state["dispenser_period_val"] == "8"
+    assert state["hat_period_val"] == "12"
+    assert state["trunk_period_val"] == "16"
+    assert state["trunk_height_val"] == "15"
+    assert state["trunk_start_val"] == "2"
+    assert state["layer2_dispenser_val"] is True
+    assert state["infinite_dispenser_val"] is True
+    assert state["schematic_path_val"] == "C:/farms/restored_farm.litematic"
+    assert state["last_rates"] == fake_rates
+    view1["cleanup"]()
+
+    # Restore into a fresh mount without calling compute_rates again
+    compute_spy.reset_mock()
+    created_labels.clear()
+    created_entries.clear()
+    fake_tk.Checkbutton.reset_mock()
+
+    container2 = fake_tk.Frame(root)
+    view2 = mod.mount(container2, host_window=root, embedded=True, on_back=lambda: None, saved_state=state)
+    compute_spy.assert_not_called()
+
+    restored_entry_vals = [e._kwargs["textvariable"].get() for e in created_entries]
+    assert restored_entry_vals == ["7", "8", "12", "16", "15", "2"]
+    restored_checks = [c.kwargs["variable"].get() for c in fake_tk.Checkbutton.call_args_list]
+    assert restored_checks == [True, True]
+
+    pill_lbl = [l for l in created_labels if "Schematic:" in str(l._kwargs.get("text", ""))][0]
+    pill_lbl.configure.assert_any_call(text="Schematic: restored_farm", fg=mod.col.fg)
+    output_zero_lbls = [l for l in created_labels if l._kwargs.get("text") == "0"]
+    assert any(
+        call.kwargs.get("text") == "1234.567"
+        for lbl in output_zero_lbls
+        for call in lbl.configure.call_args_list
+    )
+    assert view2["get_state"]() == state
+    view2["cleanup"]()
+
+
+def test_layout_efficiency_state_round_trip(monkeypatch):
+    mod = Nether_Tree_Farm_Layout_Efficiency_Calculator
+    fake_tk = _fake_tk_module()
+    created_labels = []
+    orig_label = fake_tk.Label.side_effect
+
+    def _cap_label(*args, **kwargs):
+        w = orig_label(*args, **kwargs)
+        w._kwargs = kwargs
+        created_labels.append(w)
+        return w
+
+    fake_tk.Label.side_effect = _cap_label
+    monkeypatch.setattr(mod, "tk", fake_tk)
+    monkeypatch.setattr(mod, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(mod, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
+
+    saved_state = {
+        "schematic_path": "C:/layouts/test_vrm.litematic",
+        "dp": 3,
+        "stats": (12.3456, 3.4567, 45.6789, 0.5, 0.25, 0.75),
+        "vrm_counts": (10, 20, 30, 40),
+    }
+
+    root = fake_tk.Tk()
+    container = fake_tk.Frame(root)
+    view = mod.mount(container, host_window=root, embedded=True, on_back=lambda: None, saved_state=saved_state)
+
+    state_out = view["get_state"]()
+    assert state_out["schematic_path"] == "C:/layouts/test_vrm.litematic"
+    assert state_out["dp"] == 3
+    assert state_out["stats"] == saved_state["stats"]
+    assert state_out["vrm_counts"] == saved_state["vrm_counts"]
+
+    schem_lbl = [l for l in created_labels if l._kwargs.get("text") == "Schematic: None"][0]
+    schem_lbl.configure.assert_any_call(text="Schematic: test_vrm")
+
+    dash_labels = [l for l in created_labels if l._kwargs.get("text") == "—"]
+    configured_texts = [l.configure.call_args.kwargs["text"] for l in dash_labels]
+    assert "12.346" in configured_texts
+    assert "50.0%" in configured_texts
+    assert "40" in configured_texts
+    view["cleanup"]()
+
+
+def test_trunk_distribution_state_round_trip(monkeypatch):
+    mod = Trunk_Distribution_Calculator
+    fake_tk = _fake_tk_module()
+    created_entries = []
+    created_menus = []
+    orig_entry = fake_tk.Entry.side_effect
+    orig_menu = fake_tk.Menu.side_effect
+
+    def _cap_entry(*args, **kwargs):
+        w = orig_entry(*args, **kwargs)
+        w._kwargs = kwargs
+        created_entries.append(w)
+        return w
+
+    def _cap_menu(*args, **kwargs):
+        m = orig_menu(*args, **kwargs)
+        created_menus.append(m)
+        return m
+
+    fake_tk.Entry.side_effect = _cap_entry
+    fake_tk.Menu.side_effect = _cap_menu
+    monkeypatch.setattr(mod, "tk", fake_tk)
+    monkeypatch.setattr(mod, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(mod, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
+
+    root = fake_tk.Tk()
+    container1 = fake_tk.Frame(root)
+    view1 = mod.mount(container1, host_window=root, embedded=True, on_back=lambda: None)
+
+    created_entries[0]._kwargs["textvariable"].set("2")
+    created_entries[1]._kwargs["textvariable"].set("8")
+    fake_tk.Checkbutton.call_args.kwargs["variable"].set(True)
+    dp_cmds = {}
+    for m in created_menus:
+        for call in m.add_radiobutton.call_args_list:
+            dp_cmds[call.kwargs.get("value")] = call.kwargs.get("command")
+    dp_cmds[4]()
+
+    calc_cmd = [c.kwargs["command"] for c in fake_tk.Button.call_args_list if c.kwargs.get("text") == "Calculate"][0]
+    calc_cmd()
+
+    state = view1["get_state"]()
+    assert state["trunk_start_var"] == "2"
+    assert state["trunk_end_var"] == "8"
+    assert state["layer2_dispenser_var"] is True
+    assert state["dp"] == 4
+    assert state["last_values"] is not None
+    view1["cleanup"]()
+
+    created_entries.clear()
+    fake_tk.Checkbutton.reset_mock()
+
+    container2 = fake_tk.Frame(root)
+    view2 = mod.mount(container2, host_window=root, embedded=True, on_back=lambda: None, saved_state=state)
+    assert created_entries[0]._kwargs["textvariable"].get() == "2"
+    assert created_entries[1]._kwargs["textvariable"].get() == "8"
+    assert fake_tk.Checkbutton.call_args.kwargs["variable"].get() is True
+    assert view2["get_state"]() == state
+    view2["cleanup"]()
+
+
+def test_credits_saved_state_and_font_scaling(monkeypatch):
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(Credits, "tk", fake_tk)
+    monkeypatch.setattr(Credits, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(Credits, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(Credits, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
+    monkeypatch.setattr(Credits.helpers, "get_font_scale_factor", lambda: 1.2, raising=False)
+
+    root = fake_tk.Tk()
+    container = fake_tk.Frame(root)
+    view = Credits.mount(container, host_window=root, embedded=True, on_back=lambda: None, saved_state={"seen": True})
+    assert callable(view["get_state"])
+    assert view["get_state"]() == {"seen": True}
+
+    fonts = [c.kwargs.get("font") for c in fake_tk.Label.call_args_list]
+    assert ("Segoe UI Semibold", 24) in fonts
+    assert ("Segoe UI Semibold", 16) in fonts
     view["cleanup"]()

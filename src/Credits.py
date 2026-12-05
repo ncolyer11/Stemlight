@@ -2,7 +2,7 @@
 
 import tkinter as tk
 
-from src.Assets import colours
+from src.Assets import colours, helpers
 from src.Assets.helpers import (
     create_view_header,
     get_ui_scale,
@@ -13,7 +13,23 @@ from src.Assets.helpers import (
 from src.Assets.version import version
 
 
-def mount(container, *, host_window, embedded=True, on_back=None):
+def _font_scale_factor() -> float:
+    fn = getattr(helpers, "get_font_scale_factor", None)
+    if callable(fn):
+        try:
+            scale = float(fn())
+            if scale > 0:
+                return scale
+        except Exception:
+            pass
+    return 1.0
+
+
+def _scaled_font(family: str, base_size: int) -> tuple[str, int]:
+    return (family, max(7, int(round(base_size * _font_scale_factor()))))
+
+
+def mount(container, *, host_window, embedded=True, on_back=None, saved_state=None):
     """Mount the Credits view into `container`."""
     ui_scale = get_ui_scale(container)
     pad = max(8, int(round(12 * ui_scale)))
@@ -35,7 +51,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text="Stemlight",
         bg=colours.dark_orange,
         fg="#111111",
-        font=("Segoe UI Semibold", 20),
+        font=_scaled_font("Segoe UI Semibold", 20),
         justify=tk.CENTER,
         padx=pad * 2,
         pady=pad,
@@ -53,7 +69,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         text=credits_text,
         bg=colours.menu_gradient[1],
         fg="#111111",
-        font=("Segoe UI Semibold", 13),
+        font=_scaled_font("Segoe UI Semibold", 13),
         justify=tk.CENTER,
         padx=pad * 2,
         pady=pad,
@@ -87,7 +103,7 @@ def mount(container, *, host_window, embedded=True, on_back=None):
             highlightthickness=0,
             padx=pad,
             pady=max(4, pad // 3),
-            font=("Segoe UI Semibold", 10),
+            font=_scaled_font("Segoe UI Semibold", 10),
             cursor="hand2",
         )
         action_btn.pack(pady=(pad, 0))
@@ -102,9 +118,13 @@ def mount(container, *, host_window, embedded=True, on_back=None):
                 pass
             esc_bind_id[0] = None
 
+    def get_state():
+        return dict(saved_state) if isinstance(saved_state, dict) else {}
+
     return {
         "menu": None,
         "cleanup": cleanup,
+        "get_state": get_state,
         "title": "Credits",
         "size": (int(420 * ui_scale), int(340 * ui_scale)),
         "minsize": (int(360 * ui_scale), int(300 * ui_scale)),

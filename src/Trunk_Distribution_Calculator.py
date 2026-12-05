@@ -1,9 +1,9 @@
 """Calculates the number of stems and stem efficiency for a given trunk distribution."""
 
 import tkinter as tk
-from tkinter import Menu, messagebox
+from tkinter import messagebox
 
-from src.Assets import colours as cols, constants as const
+from src.Assets import colours as cols, constants as const, helpers
 from src.Assets.helpers import (
     create_view_header,
     get_ui_scale,
@@ -11,6 +11,29 @@ from src.Assets.helpers import (
     set_title_and_icon,
     swap_window_menu,
 )
+
+
+def _font_scale_factor() -> float:
+    fn = getattr(helpers, "get_font_scale_factor", None)
+    if callable(fn):
+        try:
+            scale = float(fn())
+            if scale > 0:
+                return scale
+        except Exception:
+            pass
+    return 1.0
+
+
+def _scaled_font(family: str, base_size: int) -> tuple[str, int]:
+    return (family, max(7, int(round(base_size * _font_scale_factor()))))
+
+
+def _create_menu_bar(parent):
+    click_menu_cls = getattr(helpers, "ClickMenuBar", None)
+    if callable(click_menu_cls):
+        return click_menu_cls(parent)
+    return tk.Menu(parent)
 
 
 def clamp_layer_value(value, min_layer: int = 1, max_layer: int = const.NT_MAX_HT) -> int:
@@ -64,7 +87,7 @@ def compute_trunk_efficiency(first, second, has_layer2_dispenser=False) -> tuple
     return stems, stem_efficiency
 
 
-def mount(container, *, host_window, embedded=True, on_back=None):
+def mount(container, *, host_window, embedded=True, on_back=None, saved_state=None):
     """Mount the Trunk Distribution Calculator UI into `container`."""
     ui_scale = get_ui_scale(container)
     pad = max(6, int(round(10 * ui_scale)))
@@ -85,6 +108,19 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     layer2_dispenser_var = tk.BooleanVar(value=False)
     last_values = [None]
 
+    if isinstance(saved_state, dict):
+        if saved_state.get("dp") is not None:
+            try:
+                dp.set(int(saved_state["dp"]))
+            except (TypeError, ValueError):
+                pass
+        if saved_state.get("trunk_start_var") is not None:
+            trunk_start_var.set(str(saved_state["trunk_start_var"]))
+        if saved_state.get("trunk_end_var") is not None:
+            trunk_end_var.set(str(saved_state["trunk_end_var"]))
+        if saved_state.get("layer2_dispenser_var") is not None:
+            layer2_dispenser_var.set(bool(saved_state["layer2_dispenser_var"]))
+
     def _close_host():
         cleanup()
         try:
@@ -93,15 +129,16 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         except Exception:
             pass
 
-    toolbar = Menu(host_window)
-    file_menu = Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    menu_font = _scaled_font("Segoe UI", 10)
+    toolbar = _create_menu_bar(host_window)
+    file_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
     toolbar.add_cascade(label="File", menu=file_menu)
     if on_back is not None:
         file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=on_back)
         file_menu.add_separator()
     file_menu.add_command(label="Exit", command=_close_host)
 
-    dp_menu = Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    dp_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
     toolbar.add_cascade(label="Decimal Places", menu=dp_menu)
 
     def _refresh_display():
@@ -145,9 +182,9 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     )
     card.pack(expand=True)
 
-    main_font = ("Segoe UI", 11)
-    bold_font = ("Segoe UI Semibold", 11)
-    hint_font = ("Segoe UI", 9)
+    main_font = _scaled_font("Segoe UI", 11)
+    bold_font = _scaled_font("Segoe UI Semibold", 11)
+    hint_font = _scaled_font("Segoe UI", 9)
     row_pady = max(4, pad // 2)
 
     def _build_layer_stepper(parent, var):
@@ -285,15 +322,32 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     )
     calculate_button.grid(row=4, column=0, columnspan=3, pady=row_pady)
 
-    # Calculate initial defaults immediately on mount
-    calculate_and_display(silent_error=True)
+    if isinstance(saved_state, dict) and saved_state.get("last_values") is not None:
+        try:
+            last_values[0] = tuple(saved_state["last_values"])
+            _refresh_display()
+        except Exception:
+            calculate_and_display(silent_error=True)
+    else:
+        # Calculate initial defaults immediately on mount
+        calculate_and_display(silent_error=True)
 
     def cleanup():
         pass
 
+    def get_state():
+        return {
+            "dp": dp.get(),
+            "trunk_start_var": trunk_start_var.get(),
+            "trunk_end_var": trunk_end_var.get(),
+            "layer2_dispenser_var": bool(layer2_dispenser_var.get()),
+            "last_values": tuple(last_values[0]) if last_values[0] is not None else None,
+        }
+
     return {
         "menu": toolbar,
         "cleanup": cleanup,
+        "get_state": get_state,
         "title": "Trunk Distribution Calculator",
         "size": (int(480 * ui_scale), int(400 * ui_scale)),
         "minsize": (int(440 * ui_scale), int(365 * ui_scale)),

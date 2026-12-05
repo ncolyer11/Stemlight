@@ -343,7 +343,30 @@ def compute_rates(
     }
 
 
-def mount(container, *, host_window, embedded=True, on_back=None):
+def _font_scale_factor() -> float:
+    fn = getattr(helpers, "get_font_scale_factor", None)
+    if callable(fn):
+        try:
+            scale = float(fn())
+            if scale > 0:
+                return scale
+        except Exception:
+            pass
+    return 1.0
+
+
+def _scaled_font(family: str, base_size: int) -> tuple[str, int]:
+    return (family, max(7, int(round(base_size * _font_scale_factor()))))
+
+
+def _create_menu_bar(parent):
+    click_menu_cls = getattr(helpers, "ClickMenuBar", None)
+    if callable(click_menu_cls):
+        return click_menu_cls(parent)
+    return tk.Menu(parent)
+
+
+def mount(container, *, host_window, embedded=True, on_back=None, saved_state=None):
     """Mount the Nether Tree Farm Rates Calculator UI into `container`."""
     ui_scale = get_ui_scale(container)
     pad = max(6, int(round(8 * ui_scale)))
@@ -358,10 +381,10 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         )
         header.pack(fill=tk.X, side=tk.TOP)
 
-    main_font = ("Segoe UI", 10)
-    button_font = ("Segoe UI Semibold", 10)
-    subheading_font = ("Segoe UI Semibold", 11)
-    hint_font = ("Segoe UI", 9)
+    main_font = _scaled_font("Segoe UI", 10)
+    button_font = _scaled_font("Segoe UI Semibold", 10)
+    subheading_font = _scaled_font("Segoe UI Semibold", 11)
+    hint_font = _scaled_font("Segoe UI", 9)
 
     dp = tk.IntVar(value=1)
     schematic_path_val = tk.StringVar(value="")
@@ -373,6 +396,30 @@ def mount(container, *, host_window, embedded=True, on_back=None):
     layer2_dispenser_val = tk.BooleanVar(value=False)
     trunk_start_val = tk.StringVar(value="1")
     infinite_dispenser_val = tk.BooleanVar(value=False)
+
+    if isinstance(saved_state, dict):
+        if saved_state.get("dp") is not None:
+            try:
+                dp.set(int(saved_state["dp"]))
+            except (TypeError, ValueError):
+                pass
+        restored_path = saved_state.get("schematic_path_val", saved_state.get("schematic_path"))
+        if restored_path is not None:
+            schematic_path_val.set(str(restored_path))
+        for key, var in (
+            ("dispenser_val", dispenser_val),
+            ("dispenser_period_val", dispenser_period_val),
+            ("hat_period_val", hat_period_val),
+            ("trunk_period_val", trunk_period_val),
+            ("trunk_height_val", trunk_height_val),
+            ("trunk_start_val", trunk_start_val),
+        ):
+            if saved_state.get(key) is not None:
+                var.set(str(saved_state[key]))
+        if saved_state.get("layer2_dispenser_val") is not None:
+            layer2_dispenser_val.set(bool(saved_state["layer2_dispenser_val"]))
+        if saved_state.get("infinite_dispenser_val") is not None:
+            infinite_dispenser_val.set(bool(saved_state["infinite_dispenser_val"]))
 
     last_rates = [None]
     is_alive = [True]
@@ -425,19 +472,20 @@ def mount(container, *, host_window, embedded=True, on_back=None):
             parent=host_window,
         )
 
-    toolbar = tk.Menu(host_window)
-    file_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    menu_font = _scaled_font("Segoe UI", 10)
+    toolbar = _create_menu_bar(host_window)
+    file_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
     toolbar.add_cascade(label="File", menu=file_menu)
     if on_back is not None:
         file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=on_back)
         file_menu.add_separator()
     file_menu.add_command(label="Exit", command=_close_host)
 
-    help_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    help_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
     toolbar.add_cascade(label="Help", menu=help_menu)
     help_menu.add_command(label="How to Use This Tool", command=show_use_message)
 
-    dp_menu = tk.Menu(toolbar, tearoff=0, font=("Segoe UI", 10))
+    dp_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
     toolbar.add_cascade(label="Decimal Places", menu=dp_menu)
 
     output_specs = [
@@ -897,12 +945,33 @@ def mount(container, *, host_window, embedded=True, on_back=None):
         font=hint_font,
     ).grid(row=len(output_specs) + 1, column=0, columnspan=2, pady=(pad, 0), sticky="e")
 
-    # Auto-calculate initial defaults on mount
-    _run_calculate(silent_error=True)
+    _update_schematic_pill()
+    if isinstance(saved_state, dict) and isinstance(saved_state.get("last_rates"), dict):
+        last_rates[0] = dict(saved_state["last_rates"])
+        _render_rates()
+    else:
+        # Auto-calculate initial defaults on mount
+        _run_calculate(silent_error=True)
+
+    def get_state():
+        return {
+            "dp": dp.get(),
+            "schematic_path_val": schematic_path_val.get(),
+            "dispenser_val": dispenser_val.get(),
+            "dispenser_period_val": dispenser_period_val.get(),
+            "hat_period_val": hat_period_val.get(),
+            "trunk_period_val": trunk_period_val.get(),
+            "trunk_height_val": trunk_height_val.get(),
+            "layer2_dispenser_val": bool(layer2_dispenser_val.get()),
+            "trunk_start_val": trunk_start_val.get(),
+            "infinite_dispenser_val": bool(infinite_dispenser_val.get()),
+            "last_rates": dict(last_rates[0]) if isinstance(last_rates[0], dict) else None,
+        }
 
     return {
         "menu": toolbar,
         "cleanup": cleanup,
+        "get_state": get_state,
         "title": "Nether Tree Farm Rates Calculator",
         "size": (int(840 * ui_scale), int(540 * ui_scale)),
         "minsize": (int(740 * ui_scale), int(510 * ui_scale)),
