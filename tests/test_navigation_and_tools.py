@@ -524,8 +524,8 @@ def test_main_menu_help_menu_and_no_footer(monkeypatch):
     root = fake_tk.Tk()
     app = Main_Menu.MainMenuApp(root)
 
-    assert app.menu_minsize == (680, 620)
-    assert app.menu_geometry == "780x665+50+50"
+    assert app.menu_minsize == (700, 650)
+    assert app.menu_geometry == "810x705+50+50"
     assert not hasattr(app, "_build_footer")
 
     # Subtitle wraplength fits cleanly inside 680px width at 1x scale

@@ -32,7 +32,7 @@ CARD_SUBTITLE_FG = "#C4C4C4"
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 FONT_SIZE_PRESETS = ("Small", "Medium", "Large")
-_FALLBACK_FONT_SCALES = {"Small": 0.85, "Medium": 1.0, "Large": 1.2}
+_FALLBACK_FONT_SCALES = {"Small": 1.0, "Medium": 1.18, "Large": 1.36}
 _fallback_font_preset = ["Medium"]
 
 
@@ -243,11 +243,11 @@ class MainMenuApp:
         max_h = max(240, int(sh * 0.90))
 
         self.menu_minsize = (
-            min(int(680 * self.ui_scale), max_w),
-            min(int(620 * self.ui_scale), max_h),
+            min(int(700 * self.ui_scale), max_w),
+            min(int(650 * self.ui_scale), max_h),
         )
-        init_w = min(int(780 * self.ui_scale), max_w)
-        init_h = min(int(665 * self.ui_scale), max_h)
+        init_w = min(int(810 * self.ui_scale), max_w)
+        init_h = min(int(705 * self.ui_scale), max_h)
         self.menu_geometry = clamp_window_geometry(init_w, init_h, sw, sh, x=50, y=50)
 
         set_title_and_icon(self.root, "Main Menu")

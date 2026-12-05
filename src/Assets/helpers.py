@@ -215,7 +215,7 @@ def save_preference(key: str, value) -> dict:
     return prefs
 
 
-FONT_SIZE_PRESETS = {"small": 0.86, "medium": 1.0, "large": 1.18}
+FONT_SIZE_PRESETS = {"small": 1.0, "medium": 1.18, "large": 1.36}
 _font_size_preset = "medium"
 
 

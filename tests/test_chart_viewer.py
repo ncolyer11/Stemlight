@@ -763,26 +763,26 @@ def test_tooltip_show_tip_withdraws_updates_and_deiconifies(monkeypatch):
 
 
 def test_font_size_presets_and_scaled_font_chart_labels(monkeypatch):
-    assert helpers.FONT_SIZE_PRESETS == {"small": 0.86, "medium": 1.0, "large": 1.18}
+    assert helpers.FONT_SIZE_PRESETS == {"small": 1.0, "medium": 1.18, "large": 1.36}
     orig_preset = helpers.get_font_size_preset()
     try:
-        helpers.set_font_size_preset("medium")
-        assert helpers.get_font_size_preset() == "medium"
+        helpers.set_font_size_preset("small")
+        assert helpers.get_font_size_preset() == "small"
         assert helpers.get_font_scale_factor() == pytest.approx(1.0)
         assert helpers.scaled_font("Segoe UI", 10) == ("Segoe UI", 10)
         assert helpers.scaled_font("Segoe UI", 10, "Semibold") == ("Segoe UI Semibold", 10)
 
-        helpers.set_font_size_preset("small")
-        assert helpers.get_font_size_preset() == "small"
-        assert helpers.get_font_scale_factor() == pytest.approx(0.86)
-        assert helpers.scaled_font("Segoe UI", 10) == ("Segoe UI", 9)
-        assert helpers.scaled_font("Segoe UI", 7) == ("Segoe UI", 7)
-
-        helpers.set_font_size_preset("large")
-        assert helpers.get_font_size_preset() == "large"
+        helpers.set_font_size_preset("medium")
+        assert helpers.get_font_size_preset() == "medium"
         assert helpers.get_font_scale_factor() == pytest.approx(1.18)
         assert helpers.scaled_font("Segoe UI", 10) == ("Segoe UI", 12)
         assert helpers.scaled_font("Segoe UI", 13, "Semibold") == ("Segoe UI Semibold", 15)
+
+        helpers.set_font_size_preset("large")
+        assert helpers.get_font_size_preset() == "large"
+        assert helpers.get_font_scale_factor() == pytest.approx(1.36)
+        assert helpers.scaled_font("Segoe UI", 10) == ("Segoe UI", 14)
+        assert helpers.scaled_font("Segoe UI", 13, "Semibold") == ("Segoe UI Semibold", 18)
 
         with pytest.raises(ValueError):
             helpers.set_font_size_preset("giant")
@@ -793,8 +793,8 @@ def test_font_size_presets_and_scaled_font_chart_labels(monkeypatch):
         container = fake_tk.Frame(root)
         view = Chart_Display.mount(container, host_window=root, embedded=True, on_back=lambda: None)
         label_fonts = [c.kwargs.get("font") for c in fake_tk.Label.call_args_list if "font" in c.kwargs]
-        assert ("Segoe UI Semibold", 15) in label_fonts
-        assert ("Segoe UI", 12) in label_fonts
+        assert ("Segoe UI Semibold", 18) in label_fonts
+        assert ("Segoe UI", 14) in label_fonts
         view["cleanup"]()
     finally:
         helpers.set_font_size_preset(orig_preset)
