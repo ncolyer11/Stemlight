@@ -65,6 +65,11 @@ from src.Playerless_Core_Tools_Backend import (
     filter_unique_d4_layouts,
     output_viable_coords,
 )
+from src.Optimiser_Manager import (
+    BackgroundOptimisationJob,
+    format_eta,
+    get_optimiser_manager,
+)
 from src.Stochastic_Optimisation import start_optimisation
 import src.Assets.helpers as _helpers_mod
 
@@ -149,18 +154,6 @@ def decompose_run_time(seconds: int) -> Tuple[int, str]:
     if sec > MAX_RT_SLIDER * 60:
         return max(1, min(MAX_RT_SLIDER, int(round(sec / 3600.0)))), "hr"
     return max(1, min(MAX_RT_SLIDER, int(round(sec / 60.0)))), "min"
-
-
-def format_eta(seconds: float) -> str:
-    """Format an estimated remaining time concisely for the progress bar."""
-    sec = max(0, int(round(seconds)))
-    if sec < 60:
-        return f"~{sec}s left"
-    mins, rem = divmod(sec, 60)
-    if mins < 60:
-        return f"~{mins}m {rem}s left"
-    hrs, mins = divmod(mins, 60)
-    return f"~{hrs}h {mins}m left"
 
 
 def _load_badge_font(font_px: int):
@@ -413,6 +406,7 @@ class PlayerlessCoreToolsApp:
         self._grid_zoom: float = 1.0
         self._dp_value: int = DEFAULT_DP
         self._include_cleared: bool = False
+        self._active_job: Optional[BackgroundOptimisationJob] = None
         self._heatmap_preview_win: Optional[tk.Toplevel] = None
 
         # Grid button matrix & tile image cache
@@ -475,6 +469,7 @@ class PlayerlessCoreToolsApp:
         self._sync_controls_from_layout()
         self.rebuild_grid()
         self.recalculate_all()
+        self._reattach_background_optimisation()
         try:
             self._destroy_bind_id = self.container.bind("<Destroy>", self._on_container_destroy, add="+")
         except Exception:
@@ -3086,10 +3081,92 @@ class PlayerlessCoreToolsApp:
         placements = [[int(d.row), int(d.col), int(d.cleared)] for d in best_coords]
         return [(float(best_val), 0.0, placements)]
 
+    def _reattach_background_optimisation(self):
+        """Reattach an active or recently finished embedded background optimisation."""
+        if not self.embedded:
+            return
+        mgr = get_optimiser_manager()
+        job = mgr.get_embedded_job()
+        if job is None:
+            return
+        if job.status in ("running", "paused"):
+            mgr.poll_job(finalize_done=True)
+
+        if job.status in ("running", "paused"):
+            self._active_job = job
+            self._cancel_event = job.cancel_event
+            self._pause_event = job.pause_event
+            self._progress_queue = job.progress_queue
+            self._worker_thread = job.worker_thread
+            self._opt_start_time = job.start_time
+            self._paused_total_sec = job.paused_total_sec
+            self._pause_started_at = job.pause_started_at
+            self._active_run_time = job.active_run_time
+            self._active_opt_mode = job.chosen_mode
+            self._last_progress_item = job.last_progress_item
+            self._is_paused = job.is_paused
+
+            self._set_running_ui_state(True)
+            if job.is_paused:
+                self._configure_pause_button("paused")
+            elif job.cancelling:
+                self._configure_pause_button("idle")
+                self.cancel_button.configure(state=tk.DISABLED, cursor="arrow")
+
+            self.progress_pct_var.set(job.last_pct)
+            self.progress_text_var.set(job.last_text)
+            if job.last_evals > 0:
+                self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
+            self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
+        elif job.done_payload is not None and not job.result_delivered:
+            payload = job.done_payload
+            already_applied = bool(job.saved_state_applied)
+            mgr.mark_delivered(job)
+            if already_applied:
+                self.progress_pct_var.set(job.last_pct)
+                self.progress_text_var.set(job.last_text)
+                if job.last_evals > 0:
+                    self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
+                _, _mode, best_coords, best_val, _cnt, alt_count, unique_layouts, was_cancelled, error = payload
+                if error is not None:
+                    self.host_window.after(
+                        20,
+                        lambda err=error: messagebox.showwarning("Optimisation Error", str(err), parent=self.host_window),
+                    )
+                elif not best_coords:
+                    notice = job.last_text
+                    self.host_window.after(
+                        20,
+                        lambda msg=notice: messagebox.showinfo("Optimisation Notice", msg, parent=self.host_window),
+                    )
+                elif not was_cancelled and alt_count is not None:
+                    self.host_window.after(
+                        20,
+                        lambda ac=alt_count, ul=unique_layouts, bv=best_val: self.print_viable_coords(
+                            ac, unique_layouts=ul, optimal_fungi=bv
+                        ),
+                    )
+            else:
+                self.host_window.after(10, lambda p=payload: self._finish_optimisation(p))
+
     def optimise(self):
         """Launch Branch-and-Bound or Simulated Annealing in a worker thread with progress bar."""
         if self._is_optimising:
             return
+        mgr = get_optimiser_manager()
+        can_start, running_job = mgr.can_start_new()
+        if not can_start:
+            active_desc = running_job.platform_label if running_job is not None else "Background job"
+            messagebox.showinfo(
+                "Optimisation Already Running",
+                f"An optimisation is already running ({active_desc}).\n\n"
+                "Only one optimisation runs at a time so CPU cores and progress tracking stay fast and uncluttered.\n"
+                "Pause, cancel, or wait for the active optimisation to finish first.",
+                parent=self.host_window,
+            )
+            return
+        mgr.dismiss_if_finished()
+
         self._dismiss_order_popup()
         self._on_dimension_edit()
         self._on_cycles_edit()
@@ -3161,7 +3238,6 @@ class PlayerlessCoreToolsApp:
         self._active_opt_mode = chosen_mode
         self._last_progress_item = None
 
-        self.progress_pct_var.set(0.0)
         if self.L.nylium_type == WARPED:
             warped_prefix = (
                 "Using native Warped evaluation \u2022 "
@@ -3171,9 +3247,32 @@ class PlayerlessCoreToolsApp:
         else:
             warped_prefix = ""
         if chosen_mode == OPTIMISER_BNB:
-            self.progress_text_var.set(f"{warped_prefix}Starting Exact Branch-and-Bound...")
+            start_text = f"{warped_prefix}Starting Exact Branch-and-Bound..."
         else:
-            self.progress_text_var.set(f"{warped_prefix}Starting Simulated Annealing ({self.run_time_label_var.get()})...")
+            start_text = f"{warped_prefix}Starting Simulated Annealing ({self.run_time_label_var.get()})..."
+        self.progress_pct_var.set(0.0)
+        self.progress_text_var.set(start_text)
+
+        nylium_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
+        mode_word = "BnB" if chosen_mode == OPTIMISER_BNB else "SA"
+        job = BackgroundOptimisationJob(
+            job_id=mgr.next_job_id(),
+            session_key="embedded" if self.embedded else f"window:{self.window_id}",
+            embedded=bool(self.embedded),
+            platform_label=f"{self.L.size.length}x{self.L.size.width} {nylium_word} \u2022 {mode_word}",
+            chosen_mode=chosen_mode,
+            eval_nylium=int(eval_nylium),
+            nylium_type=int(self.L.nylium_type),
+            include_cleared=bool(self._include_cleared),
+            cancel_event=self._cancel_event,
+            pause_event=self._pause_event,
+            progress_queue=self._progress_queue,
+            start_time=self._opt_start_time,
+            active_run_time=self._active_run_time,
+            last_text=start_text,
+        )
+        self._active_job = job
+        mgr.register_job(job)
 
         self._set_running_ui_state(True)
 
@@ -3189,7 +3288,7 @@ class PlayerlessCoreToolsApp:
 
         def _worker():
             try:
-                search_cleared = bool(self._include_cleared)
+                search_cleared = bool(job.include_cleared)
                 if chosen_mode == OPTIMISER_BNB:
                     best_coords, best_val, count = self._call_with_supported_kwargs(
                         optimise_bnb,
@@ -3238,6 +3337,7 @@ class PlayerlessCoreToolsApp:
                 pq.put(("done", chosen_mode, [], 0.0, 0, None, None, cancel_ev.is_set(), exc))
 
         self._worker_thread = threading.Thread(target=_worker, daemon=True)
+        job.worker_thread = self._worker_thread
         self._worker_thread.start()
         self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
 
@@ -3282,6 +3382,16 @@ class PlayerlessCoreToolsApp:
         """Pause or resume the active optimisation worker without losing elapsed/ETA accuracy."""
         if not self._is_optimising or self._pause_event is None:
             return
+        if self._active_job is not None:
+            job = get_optimiser_manager().toggle_pause()
+            if job is not None:
+                self._is_paused = job.is_paused
+                self._paused_total_sec = job.paused_total_sec
+                self._pause_started_at = job.pause_started_at
+                self._configure_pause_button("paused" if job.is_paused else "active")
+                self.progress_pct_var.set(job.last_pct)
+                self.progress_text_var.set(job.last_text)
+            return
         if self._pause_event.is_set():
             if self._pause_started_at is not None:
                 self._paused_total_sec += max(0.0, time.monotonic() - self._pause_started_at)
@@ -3309,6 +3419,14 @@ class PlayerlessCoreToolsApp:
 
     def cancel_optimisation(self):
         """Request early cancellation of a running optimisation."""
+        if self._active_job is not None:
+            get_optimiser_manager().cancel_active()
+            self._is_paused = False
+            self._pause_started_at = None
+            self.progress_text_var.set("Cancelling optimisation...")
+            self._configure_pause_button("idle")
+            self.cancel_button.configure(state=tk.DISABLED, cursor="arrow")
+            return
         if self._cancel_event is not None:
             self._cancel_event.set()
             if self._pause_event is not None:
@@ -3322,6 +3440,22 @@ class PlayerlessCoreToolsApp:
     def _poll_optimise_queue(self):
         self._poll_job = None
         if self._cleaned_up or self._progress_queue is None:
+            return
+
+        if self._active_job is not None:
+            job, latest_progress, done_payload = get_optimiser_manager().poll_job(finalize_done=True)
+            if job is not None:
+                self._last_progress_item = job.last_progress_item
+                if job.last_evals > 0:
+                    self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
+                if latest_progress is not None or (job.last_progress_item is not None and not self._is_paused and done_payload is None):
+                    self.progress_pct_var.set(job.last_pct)
+                    self.progress_text_var.set(job.last_text)
+            if done_payload is not None:
+                self._finish_optimisation(done_payload)
+                return
+            if not self._cleaned_up:
+                self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
             return
 
         done_payload = None
@@ -3356,6 +3490,9 @@ class PlayerlessCoreToolsApp:
 
     def _finish_optimisation(self, done_payload):
         _, mode, best_coords, best_val, count, alt_count, unique_layouts, was_cancelled, error = done_payload
+        if self._active_job is not None:
+            get_optimiser_manager().mark_delivered(self._active_job)
+            self._active_job = None
         self._set_running_ui_state(False)
         self._worker_thread = None
 
@@ -3935,10 +4072,19 @@ class PlayerlessCoreToolsApp:
             except Exception:
                 pass
             self._heatmap_preview_win = None
-        if self._cancel_event is not None:
-            self._cancel_event.set()
-        if self._pause_event is not None:
-            self._pause_event.clear()
+        detach_running_embedded = (
+            self.embedded
+            and self._active_job is not None
+            and self._active_job.status in ("running", "paused")
+        )
+        if not detach_running_embedded:
+            if self._cancel_event is not None:
+                self._cancel_event.set()
+            if self._pause_event is not None:
+                self._pause_event.clear()
+            if self._active_job is not None:
+                get_optimiser_manager().mark_delivered(self._active_job)
+        self._active_job = None
         for job_attr in ("update_job", "_bc_recalc_job", "_poll_job"):
             job_id = getattr(self, job_attr, None)
             if job_id is not None:

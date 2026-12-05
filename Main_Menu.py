@@ -1,7 +1,8 @@
 import inspect
 import multiprocessing
+import time
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
 from PIL import Image, ImageTk
 
@@ -12,6 +13,7 @@ from src.Assets.helpers import (
     set_title_and_icon,
     swap_window_menu,
 )
+from src.Optimiser_Manager import get_optimiser_manager
 
 from src import (
     Nether_Tree_Farm_Rates_Calculator,
@@ -293,12 +295,22 @@ class MainMenuApp:
         self._banner_resize_after_id = None
         self._last_banner_width = 0
         self._card_labels: list[tuple[tk.Label, tk.Label]] = []
+        self._bg_poll_job = None
+        self._bg_bar_visible = False
+        self._bg_bar_added_h = 0
+        self.grid_frame = None
+
+        self._configure_ttk_styles()
 
         self.menu_frame = tk.Frame(self.root, bg=colours.bg)
         self.menu_frame.pack(fill=tk.BOTH, expand=True)
 
         self._build_banner(self.menu_frame, init_w)
         self._build_card_grid(self.menu_frame)
+        self._build_bg_optimiser_bar(self.menu_frame)
+        self._sync_bg_optimiser_bar()
+        if get_optimiser_manager().has_visible_job():
+            self._start_bg_poll()
 
     def _build_banner(self, parent, initial_width: int):
         banner_container = tk.Frame(parent, bg=BANNER_BG)
@@ -377,6 +389,415 @@ class MainMenuApp:
                 subtitle_lbl.configure(font=subtitle_font)
             except Exception:
                 pass
+        try:
+            self.bg_title_label.configure(font=_scaled_font("Segoe UI Semibold", 10))
+            self.bg_detail_label.configure(font=_scaled_font("Segoe UI", 9))
+            btn_font = _scaled_font("Segoe UI Semibold", 9)
+            for b in (self.bg_pause_btn, self.bg_cancel_btn, self.bg_open_btn, self.bg_dismiss_btn):
+                b.configure(font=btn_font)
+        except Exception:
+            pass
+
+    def _configure_ttk_styles(self):
+        try:
+            style = ttk.Style(self.root)
+            style.configure(
+                "MenuBg.Horizontal.TProgressbar",
+                troughcolor=colours.bg,
+                background=colours.crimson,
+                bordercolor=colours.bg_widget,
+                lightcolor=colours.crimson,
+                darkcolor=colours.crimson,
+                thickness=max(9, int(round(11 * self.ui_scale))),
+            )
+            style.configure(
+                "MenuBgDone.Horizontal.TProgressbar",
+                troughcolor=colours.bg,
+                background=colours.aqua_green,
+                bordercolor=colours.bg_widget,
+                lightcolor=colours.aqua_green,
+                darkcolor=colours.aqua_green,
+                thickness=max(9, int(round(11 * self.ui_scale))),
+            )
+        except Exception:
+            pass
+
+    def _build_bg_optimiser_bar(self, parent):
+        """Build the docked background optimisation status card (hidden until a job is active)."""
+        pad = max(6, int(round(8 * self.ui_scale)))
+        self.bg_status_frame = tk.Frame(
+            parent,
+            bg=CARD_DEFAULT_BG,
+            bd=0,
+            highlightbackground="#454549",
+            highlightthickness=1,
+        )
+        self.bg_accent_bar = tk.Frame(
+            self.bg_status_frame,
+            bg=colours.crimson,
+            width=max(4, int(round(4 * self.ui_scale))),
+            highlightthickness=0,
+            bd=0,
+        )
+        self.bg_accent_bar.pack(side=tk.LEFT, fill=tk.Y)
+
+        body = tk.Frame(self.bg_status_frame, bg=CARD_DEFAULT_BG, padx=pad, pady=max(5, int(round(6 * self.ui_scale))))
+        body.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        top_row = tk.Frame(body, bg=CARD_DEFAULT_BG)
+        top_row.pack(fill=tk.X)
+
+        self.bg_title_var = tk.StringVar(value="Background Optimisation")
+        self.bg_title_label = tk.Label(
+            top_row,
+            textvariable=self.bg_title_var,
+            bg=CARD_DEFAULT_BG,
+            fg=colours.fg,
+            font=_scaled_font("Segoe UI Semibold", 10),
+            anchor="w",
+        )
+        self.bg_title_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        btn_font = _scaled_font("Segoe UI Semibold", 9)
+        btn_padx = max(6, int(round(8 * self.ui_scale)))
+        btn_pady = max(1, int(round(2 * self.ui_scale)))
+
+        self.bg_dismiss_btn = tk.Button(
+            top_row,
+            text="Dismiss",
+            command=self._on_bg_dismiss_click,
+            bg="#444446",
+            fg=colours.fg,
+            activebackground="#5A5A5E",
+            activeforeground=colours.fg,
+            font=btn_font,
+            padx=btn_padx,
+            pady=btn_pady,
+            bd=1,
+            highlightthickness=0,
+            cursor="hand2",
+        )
+
+        self.bg_open_btn = tk.Button(
+            top_row,
+            text="Open Tool",
+            command=self._on_bg_open_click,
+            bg=colours.aqua_green,
+            fg="#111111",
+            activebackground="#009574",
+            activeforeground="#111111",
+            font=btn_font,
+            padx=btn_padx,
+            pady=btn_pady,
+            bd=1,
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        self.bg_open_btn.pack(side=tk.RIGHT, padx=(max(4, int(round(5 * self.ui_scale))), 0))
+
+        self.bg_cancel_btn = tk.Button(
+            top_row,
+            text="Cancel",
+            command=self._on_bg_cancel_click,
+            bg=colours.dark_orange,
+            fg="#111111",
+            activebackground="#B85600",
+            activeforeground="#111111",
+            font=btn_font,
+            padx=btn_padx,
+            pady=btn_pady,
+            bd=1,
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        self.bg_cancel_btn.pack(side=tk.RIGHT, padx=(max(4, int(round(5 * self.ui_scale))), 0))
+
+        self.bg_pause_btn = tk.Button(
+            top_row,
+            text="Pause",
+            command=self._on_bg_pause_click,
+            bg="#4DA6FF",
+            fg="#111111",
+            activebackground="#358CE6",
+            activeforeground="#111111",
+            font=btn_font,
+            padx=btn_padx,
+            pady=btn_pady,
+            bd=1,
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        self.bg_pause_btn.pack(side=tk.RIGHT)
+
+        self.bg_progress_var = tk.DoubleVar(value=0.0)
+        try:
+            self.bg_progress_bar = ttk.Progressbar(
+                body,
+                orient="horizontal",
+                mode="determinate",
+                maximum=100.0,
+                variable=self.bg_progress_var,
+                style="MenuBg.Horizontal.TProgressbar",
+            )
+            self.bg_progress_bar.pack(fill=tk.X, pady=(max(4, int(round(5 * self.ui_scale))), max(2, int(round(3 * self.ui_scale)))))
+        except Exception:
+            self.bg_progress_bar = tk.Frame(body, bg=colours.bg, height=10)
+            self.bg_progress_bar.pack(fill=tk.X, pady=(4, 3))
+
+        self.bg_detail_var = tk.StringVar(value="")
+        self.bg_detail_label = tk.Label(
+            body,
+            textvariable=self.bg_detail_var,
+            bg=CARD_DEFAULT_BG,
+            fg=CARD_SUBTITLE_FG,
+            font=_scaled_font("Segoe UI", 9),
+            anchor="w",
+        )
+        self.bg_detail_label.pack(fill=tk.X)
+
+    def _adjust_menu_height_for_bg_bar(self, show: bool) -> None:
+        """Expand or restore Main Menu height so the background bar never cramps card descriptions."""
+        if self.active_view is not None:
+            return
+        try:
+            self.root.update_idletasks()
+            geom = str(self.root.geometry())
+            if "x" not in geom:
+                return
+            size_part = geom.split("+", 1)[0]
+            cur_w, cur_h = (int(v) for v in size_part.split("x", 1))
+            sw = int(self.root.winfo_screenwidth())
+            sh = int(self.root.winfo_screenheight())
+            max_h = max(320, int(sh * 0.90))
+            if show and self._bg_bar_added_h == 0:
+                pad_b = max(8, int(round(12 * self.ui_scale)))
+                req_bar = int(self.bg_status_frame.winfo_reqheight()) + pad_b
+                target_add = max(max(86, int(round(92 * self.ui_scale))), req_bar)
+                new_h = min(cur_h + target_add, max_h)
+                added = max(0, new_h - cur_h)
+                if added > 0:
+                    self._bg_bar_added_h = added
+                    min_w, min_h = self.menu_minsize
+                    self.root.minsize(min_w, min(min_h + added, max_h))
+                    self.root.geometry(f"{cur_w}x{new_h}")
+            elif not show and self._bg_bar_added_h > 0:
+                added = self._bg_bar_added_h
+                self._bg_bar_added_h = 0
+                new_h = max(self.menu_minsize[1], cur_h - added)
+                self.root.minsize(*self.menu_minsize)
+                self.root.geometry(f"{cur_w}x{new_h}")
+        except Exception:
+            pass
+
+    def _find_playerless_program(self):
+        for prog in self.programs:
+            if getattr(prog, "id", None) == 3 or getattr(prog, "program", None) is Playerless_Core_Tools_Frontend:
+                return prog
+        return None
+
+    def _apply_bg_done_to_tool_state(self, job, done_payload) -> None:
+        """Persist solved optimal coordinates into tool_states[3] when finishing while detached."""
+        if done_payload is None or job.saved_state_applied:
+            return
+        _, _mode, best_coords, _best_val, _count, _alt_count, _unique_layouts, _was_cancelled, error = done_payload
+        job.saved_state_applied = True
+        if error is not None or not best_coords:
+            return
+        now_ts = time.time()
+        state = dict(self.tool_states.get(3) or {})
+        state["disp_coords"] = [
+            (int(d.row), int(d.col), float(now_ts + i * 1e-4), int(d.cleared))
+            for i, d in enumerate(best_coords)
+        ]
+        self.tool_states[3] = state
+
+    def _sync_bg_optimiser_bar(self) -> None:
+        """Show, update, or hide the Main Menu background optimisation progress card."""
+        mgr = get_optimiser_manager()
+        job = mgr.active_job
+        if job is None or job.result_delivered:
+            if self._bg_bar_visible:
+                try:
+                    self.bg_status_frame.pack_forget()
+                except Exception:
+                    pass
+                self._bg_bar_visible = False
+                self._adjust_menu_height_for_bg_bar(show=False)
+            return
+
+        if not self._bg_bar_visible:
+            pad_x = max(12, int(round(24 * self.ui_scale)))
+            pad_b = max(8, int(round(12 * self.ui_scale)))
+            try:
+                pack_kw = {"side": tk.BOTTOM, "fill": tk.X, "padx": pad_x, "pady": (0, pad_b)}
+                if self.grid_frame is not None:
+                    pack_kw["before"] = self.grid_frame
+                self.bg_status_frame.pack(**pack_kw)
+            except Exception:
+                try:
+                    self.bg_status_frame.pack(side=tk.BOTTOM, fill=tk.X, padx=pad_x, pady=(0, pad_b))
+                except Exception:
+                    pass
+            self._bg_bar_visible = True
+            self._adjust_menu_height_for_bg_bar(show=True)
+
+        self.bg_progress_var.set(max(0.0, min(100.0, float(job.last_pct))))
+        self.bg_detail_var.set(job.last_text)
+
+        running = job.status in ("running", "paused")
+        if job.status == "paused":
+            self.bg_title_var.set(f"Background Optimisation Paused \u2014 {job.platform_label}")
+            self.bg_accent_bar.configure(bg="#4DA6FF")
+            self.bg_pause_btn.configure(
+                text="Resume",
+                bg=colours.aqua_green,
+                fg="#111111",
+                activebackground="#009574",
+                activeforeground="#111111",
+                state=tk.NORMAL,
+                cursor="hand2",
+            )
+            self.bg_cancel_btn.configure(state=tk.NORMAL, cursor="hand2")
+            self.bg_open_btn.configure(text="Open Tool")
+            try:
+                self.bg_progress_bar.configure(style="MenuBg.Horizontal.TProgressbar")
+            except Exception:
+                pass
+        elif job.status == "running":
+            self.bg_title_var.set(f"Optimising in Background \u2014 {job.platform_label}")
+            self.bg_accent_bar.configure(bg=colours.crimson)
+            self.bg_pause_btn.configure(
+                text="Pause",
+                bg="#4DA6FF",
+                fg="#111111",
+                activebackground="#358CE6",
+                activeforeground="#111111",
+                state=tk.DISABLED if job.cancelling else tk.NORMAL,
+                cursor="arrow" if job.cancelling else "hand2",
+            )
+            self.bg_cancel_btn.configure(
+                state=tk.DISABLED if job.cancelling else tk.NORMAL,
+                cursor="arrow" if job.cancelling else "hand2",
+            )
+            self.bg_open_btn.configure(text="Open Tool")
+            try:
+                self.bg_progress_bar.configure(style="MenuBg.Horizontal.TProgressbar")
+            except Exception:
+                pass
+        elif job.status == "completed":
+            self.bg_title_var.set(f"Background Optimisation Complete \u2014 {job.platform_label}")
+            self.bg_accent_bar.configure(bg=colours.aqua_green)
+            self.bg_open_btn.configure(text="View Results")
+            try:
+                self.bg_progress_bar.configure(style="MenuBgDone.Horizontal.TProgressbar")
+            except Exception:
+                pass
+        else:
+            status_word = "Error" if job.status == "error" else "Cancelled"
+            self.bg_title_var.set(f"Background Optimisation {status_word} \u2014 {job.platform_label}")
+            self.bg_accent_bar.configure(bg=colours.dark_orange)
+            self.bg_open_btn.configure(text="Open Tool")
+            try:
+                self.bg_progress_bar.configure(style="MenuBg.Horizontal.TProgressbar")
+            except Exception:
+                pass
+
+        try:
+            if running:
+                self.bg_dismiss_btn.pack_forget()
+                if not self.bg_pause_btn.winfo_manager():
+                    self.bg_pause_btn.pack(side=tk.RIGHT)
+                if not self.bg_cancel_btn.winfo_manager():
+                    self.bg_cancel_btn.pack(side=tk.RIGHT, padx=(max(4, int(round(5 * self.ui_scale))), 0))
+            else:
+                self.bg_pause_btn.pack_forget()
+                self.bg_cancel_btn.pack_forget()
+                if not self.bg_dismiss_btn.winfo_manager():
+                    self.bg_dismiss_btn.pack(side=tk.RIGHT, padx=(max(4, int(round(5 * self.ui_scale))), 0))
+        except Exception:
+            pass
+
+    def _start_bg_poll(self):
+        if self._closing or self._bg_poll_job is not None:
+            return
+        if not get_optimiser_manager().has_visible_job():
+            return
+        try:
+            self._bg_poll_job = self.root.after(120, self._poll_bg_optimiser)
+        except Exception:
+            self._bg_poll_job = None
+
+    def _stop_bg_poll(self):
+        if self._bg_poll_job is not None:
+            try:
+                self.root.after_cancel(self._bg_poll_job)
+            except Exception:
+                pass
+            self._bg_poll_job = None
+
+    def _poll_bg_optimiser(self):
+        self._bg_poll_job = None
+        if self._closing:
+            return
+        mgr = get_optimiser_manager()
+        job = mgr.active_job
+        if job is None or job.result_delivered:
+            if self.active_view is None:
+                self._sync_bg_optimiser_bar()
+            return
+
+        # Drain queue only when embedded Playerless Core Tools is NOT currently owning the UI
+        pct_owner_active = (
+            self.active_view is not None
+            and self.active_program is not None
+            and getattr(self.active_program, "id", None) == 3
+        )
+        if job.embedded and not pct_owner_active:
+            job, _lp, done_payload = mgr.poll_job(finalize_done=True)
+            if done_payload is not None and job is not None:
+                self._apply_bg_done_to_tool_state(job, done_payload)
+
+        if self.active_view is None:
+            self._sync_bg_optimiser_bar()
+
+        if job is not None and not job.result_delivered and job.status in ("running", "paused"):
+            try:
+                self._bg_poll_job = self.root.after(120, self._poll_bg_optimiser)
+            except Exception:
+                self._bg_poll_job = None
+
+    def _on_bg_pause_click(self):
+        get_optimiser_manager().toggle_pause()
+        self._sync_bg_optimiser_bar()
+
+    def _on_bg_cancel_click(self):
+        get_optimiser_manager().cancel_active()
+        self._sync_bg_optimiser_bar()
+
+    def _on_bg_dismiss_click(self):
+        get_optimiser_manager().dismiss_if_finished()
+        self._sync_bg_optimiser_bar()
+
+    def _on_bg_open_click(self):
+        mgr = get_optimiser_manager()
+        job = mgr.active_job
+        if job is not None and not job.embedded:
+            # Raise the standalone Toplevel window if it is still alive
+            try:
+                from src.Assets.helpers import all_program_instances
+                for inst in all_program_instances.values():
+                    if getattr(inst, "_active_job", None) is job:
+                        win = getattr(inst, "host_window", None)
+                        if win is not None and win.winfo_exists():
+                            win.deiconify()
+                            win.lift()
+                            win.focus_force()
+                            return
+            except Exception:
+                pass
+        prog = self._find_playerless_program()
+        if prog is not None:
+            self.open_embedded(prog)
 
     def _on_select_font_size(self, preset: str):
         _set_font_size_preset(preset)
@@ -387,6 +808,7 @@ class MainMenuApp:
         pad = max(8, int(round(12 * self.ui_scale)))
         grid_frame = tk.Frame(parent, bg=colours.bg)
         grid_frame.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad)
+        self.grid_frame = grid_frame
 
         cols = 2
         rows = (len(self.programs) + cols - 1) // cols
@@ -539,6 +961,8 @@ class MainMenuApp:
     def open_new_window(self, program: Program):
         """Launch a tool in its own standalone Toplevel window."""
         program.program.start(self.root)
+        self._sync_bg_optimiser_bar()
+        self._start_bg_poll()
 
     def _restore_menu_from_failed_mount(self):
         """Clean up a half-mounted tool frame and restore the Main Menu."""
@@ -704,7 +1128,15 @@ class MainMenuApp:
             pass
 
         self._refresh_card_fonts()
+        mgr = get_optimiser_manager()
+        if mgr.active_job is not None and mgr.active_job.embedded and mgr.active_job.status in ("running", "paused"):
+            job, _lp, done_payload = mgr.poll_job(finalize_done=True)
+            if done_payload is not None and job is not None:
+                self._apply_bg_done_to_tool_state(job, done_payload)
+        self._sync_bg_optimiser_bar()
         self.menu_frame.pack(fill=tk.BOTH, expand=True)
+        if mgr.has_visible_job():
+            self._start_bg_poll()
         try:
             self.root.focus_set()
         except Exception:
@@ -722,6 +1154,8 @@ class MainMenuApp:
         if self._closing:
             return
         self._closing = True
+        self._stop_bg_poll()
+        get_optimiser_manager().cancel_all()
         if self.active_view is not None:
             cleanup = self.active_view.get("cleanup")
             if callable(cleanup):
@@ -736,6 +1170,8 @@ class MainMenuApp:
         if self._closing:
             return
         self._closing = True
+        self._stop_bg_poll()
+        get_optimiser_manager().cancel_all()
 
         if self._banner_resize_after_id is not None:
             try:

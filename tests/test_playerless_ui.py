@@ -1794,3 +1794,150 @@ def test_preview_heatmap_button_and_state_locking(monkeypatch):
     finally:
         view["cleanup"]()
     assert win2.destroyed is True
+
+
+def test_single_active_optimisation_blocks_second_window(monkeypatch):
+    import threading
+    from src.Optimiser_Manager import get_optimiser_manager, reset_optimiser_manager
+
+    _patch_headless_tk(monkeypatch)
+    reset_optimiser_manager()
+
+    gate = threading.Event()
+    calls = []
+
+    def _slow_bnb(layout, progress_callback=None, cancel_event=None, pause_event=None, include_cleared=False):
+        calls.append(1)
+        gate.wait(timeout=2.0)
+        return [Dispenser(0, 0, 0.0, 0)], 1.0, 10
+
+    info_dialogs = []
+    monkeypatch.setattr(pct_ui, "optimise_bnb", _slow_bnb)
+    monkeypatch.setattr(pct_ui, "output_viable_coords", lambda *a, **kw: None)
+    monkeypatch.setattr(pct_ui.messagebox, "showinfo", lambda title, msg, **kw: info_dialogs.append((title, msg)))
+
+    c1, h1 = _make_widget_factory()(), _make_widget_factory()()
+    c2, h2 = _make_widget_factory()(), _make_widget_factory()()
+    for h in (h1, h2):
+        h.winfo_fpixels.return_value = 96.0
+        h.winfo_screenwidth.return_value = 1920
+        h.winfo_screenheight.return_value = 1080
+
+    v1 = pct_ui.mount(c1, host_window=h1, embedded=True, on_back=lambda: None)
+    v2 = pct_ui.mount(c2, host_window=h2, embedded=False, on_back=None)
+    try:
+        app1, app2 = v1["app"], v2["app"]
+        app1.add_dispenser(0, 0, cleared=False)
+        app2.add_dispenser(1, 1, cleared=False)
+        app1.optimise()
+        assert get_optimiser_manager().is_running()
+
+        # Second window must be blocked cleanly without launching another worker
+        app2.optimise()
+        assert len(calls) == 1
+        assert len(info_dialogs) == 1
+        assert "Already Running" in info_dialogs[0][0]
+    finally:
+        gate.set()
+        v2["cleanup"]()
+        v1["cleanup"]()
+        reset_optimiser_manager()
+
+
+def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatch):
+    import threading
+    import time
+    import Main_Menu
+    from src.Optimiser_Manager import get_optimiser_manager, reset_optimiser_manager
+
+    _patch_headless_tk(monkeypatch)
+    reset_optimiser_manager()
+
+    # Reuse the fake tk factory pattern for Main_Menu headless testing
+    fake_tk = pct_ui.tk
+    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
+    monkeypatch.setattr(Main_Menu, "ttk", pct_ui.ttk)
+    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(Main_Menu, "swap_window_menu", lambda _r, new_m, prev_menu=None: new_m)
+    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(Main_Menu, "_create_menu_bar", lambda _r: MagicMock())
+    monkeypatch.setattr(pct_ui, "show_custom_message", lambda **kw: None)
+    monkeypatch.setattr(pct_ui, "output_viable_coords", lambda *a, **kw: 1)
+
+    stage1 = threading.Event()
+    stage2 = threading.Event()
+
+    def _controlled_bnb(layout, progress_callback=None, cancel_event=None, pause_event=None, include_cleared=False):
+        if progress_callback is not None:
+            progress_callback(250, 1000, 1.5, 50)
+        stage1.set()
+        stage2.wait(timeout=3.0)
+        if cancel_event is not None and cancel_event.is_set():
+            return [], 0.0, 250
+        return [Dispenser(2, 2, 0.0, 0)], 2.25, 1000
+
+    monkeypatch.setattr(pct_ui, "optimise_bnb", _controlled_bnb)
+
+    root = _make_widget_factory()()
+    root.winfo_fpixels.return_value = 96.0
+    root.winfo_screenwidth.return_value = 1920
+    root.winfo_screenheight.return_value = 1080
+    menu = Main_Menu.MainMenuApp(root)
+    try:
+        pct_prog = menu._find_playerless_program()
+        menu.open_embedded(pct_prog)
+        app = menu.active_view["app"]
+        app.add_dispenser(0, 0, cleared=False)
+        app.optimise()
+        assert stage1.wait(timeout=2.0)
+
+        # Back to Main Menu detaches WITHOUT cancelling worker & displays live bar
+        menu.back_to_menu()
+        mgr = get_optimiser_manager()
+        assert mgr.is_running()
+        assert not mgr.active_job.cancel_event.is_set()
+        menu._poll_bg_optimiser()
+        assert menu._bg_bar_visible is True
+        assert menu.bg_progress_var.get() == pytest.approx(25.0)
+        assert "1.50000" in menu.bg_detail_var.get()
+
+        # Pause & Resume directly from Main Menu
+        menu._on_bg_pause_click()
+        assert mgr.active_job.is_paused is True
+        assert "Paused" in menu.bg_title_var.get()
+        menu._on_bg_pause_click()
+        assert mgr.active_job.is_paused is False
+
+        # Re-open while still running -> reattaches seamlessly and locks controls
+        menu.open_embedded(pct_prog)
+        app_reattached = menu.active_view["app"]
+        assert app_reattached._is_optimising is True
+        assert app_reattached.optimise_button.cget("state") == pct_ui.tk.DISABLED
+        assert app_reattached.progress_pct_var.get() == pytest.approx(25.0)
+
+        # Go back to menu again, then let job finish in background
+        menu.back_to_menu()
+        stage2.set()
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            menu._poll_bg_optimiser()
+            if mgr.active_job.status == "completed":
+                break
+            time.sleep(0.02)
+
+        assert mgr.active_job.status == "completed"
+        assert menu.bg_progress_var.get() == pytest.approx(100.0)
+        assert "Complete" in menu.bg_title_var.get()
+        assert 3 in menu.tool_states
+        assert [(d[0], d[1]) for d in menu.tool_states[3]["disp_coords"]] == [(2, 2)]
+
+        # Clicking Open Tool loads completed optimal layout and clears delivered banner
+        menu._on_bg_open_click()
+        app_done = menu.active_view["app"]
+        assert [(d.row, d.col) for d in app_done.L.disp_coords] == [(2, 2)]
+        menu.back_to_menu()
+        assert menu._bg_bar_visible is False
+    finally:
+        stage2.set()
+        menu.on_close()
+        reset_optimiser_manager()

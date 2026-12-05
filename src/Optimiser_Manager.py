@@ -1,0 +1,297 @@
+"""Shared background optimisation coordinator for single-job concurrency and Main Menu tracking."""
+
+from dataclasses import dataclass, field
+import queue
+import threading
+import time
+from typing import Optional, Tuple
+
+from src.Assets.constants import OPTIMISER_BNB, WARPED
+
+
+def format_eta(seconds: float) -> str:
+    """Format an estimated remaining time concisely for progress displays."""
+    sec = max(0, int(round(seconds)))
+    if sec < 60:
+        return f"~{sec}s left"
+    mins, rem = divmod(sec, 60)
+    if mins < 60:
+        return f"~{mins}m {rem}s left"
+    hrs, mins = divmod(mins, 60)
+    return f"~{hrs}h {mins}m left"
+
+
+@dataclass
+class BackgroundOptimisationJob:
+    """Tracks a running or recently finished optimisation task across view switches."""
+
+    job_id: int
+    session_key: str
+    embedded: bool
+    platform_label: str
+    chosen_mode: str
+    eval_nylium: int
+    nylium_type: int
+    include_cleared: bool
+    cancel_event: threading.Event
+    pause_event: threading.Event
+    progress_queue: queue.Queue
+    start_time: float
+    active_run_time: int
+    paused_total_sec: float = 0.0
+    pause_started_at: Optional[float] = None
+    is_paused: bool = False
+    cancelling: bool = False
+    status: str = "running"  # running | paused | completed | cancelled | error
+    last_progress_item: Optional[tuple] = None
+    last_pct: float = 0.0
+    last_text: str = "Starting optimisation..."
+    last_evals: int = 0
+    done_payload: Optional[tuple] = None
+    worker_thread: Optional[threading.Thread] = None
+    result_delivered: bool = False
+    saved_state_applied: bool = False
+
+    def active_elapsed_seconds(self) -> float:
+        now = time.monotonic()
+        paused_extra = (now - self.pause_started_at) if self.pause_started_at is not None else 0.0
+        return max(0.0, now - self.start_time - self.paused_total_sec - paused_extra)
+
+    def format_progress_status(self, item: tuple) -> Tuple[float, str]:
+        _, mode, checked, total, best_val, pruned = item
+        pct = (100.0 * checked / total) if total > 0 else 0.0
+        elapsed = self.active_elapsed_seconds()
+        el_int = int(elapsed)
+        elapsed_str = f"{el_int}s" if el_int < 60 else f"{el_int // 60}m {el_int % 60}s"
+
+        if mode == "bnb":
+            if checked > 0 and total > checked and elapsed >= 0.2:
+                rem_sec = (total - checked) / (checked / elapsed)
+                eta_str = format_eta(rem_sec)
+            elif total > 0 and checked >= total:
+                eta_str = "~0s left"
+            else:
+                eta_str = "estimating..."
+        else:
+            rem_sec = max(0.0, self.active_run_time - elapsed)
+            eta_str = format_eta(rem_sec)
+
+        paused_prefix = "Paused \u2022 " if self.is_paused else ""
+        if mode == "bnb":
+            text = (
+                f"{paused_prefix}Checked {checked:,} / {total:,} layouts ({pct:.1f}%)  \u2022  "
+                f"{elapsed_str} elapsed, {eta_str}  \u2022  Pruned: {pruned:,}  \u2022  Best: {best_val:.5f}"
+            )
+        else:
+            text = (
+                f"{paused_prefix}Checked {checked:,} / ~{total:,} layouts ({pct:.1f}%)  \u2022  "
+                f"{elapsed_str} elapsed, {eta_str}  \u2022  Best: {best_val:.5f}"
+            )
+        return min(100.0, pct), text
+
+    def finalize_status_from_done(self, done_payload: tuple) -> Tuple[float, str]:
+        """Compute final status, progress percentage, and summary text from done payload."""
+        _, mode, best_coords, best_val, count, _alt, _uniq, was_cancelled, error = done_payload
+        self.done_payload = done_payload
+        self.cancelling = False
+        self.is_paused = False
+        self.pause_started_at = None
+        if count is not None:
+            self.last_evals = int(count)
+
+        if error is not None:
+            self.status = "error"
+            self.last_pct = 0.0
+            self.last_text = f"Optimisation error: {error}"
+            return self.last_pct, self.last_text
+
+        if not best_coords:
+            self.status = "cancelled" if was_cancelled else "completed"
+            self.last_pct = 0.0
+            self.last_text = (
+                "Cancelled before a feasible layout was found."
+                if was_cancelled
+                else "No feasible layout found for the current wart block efficiency target."
+            )
+            return self.last_pct, self.last_text
+
+        warped_tail = (
+            " (Crimson objective used; Warped metrics shown)"
+            if self.nylium_type == WARPED and mode == OPTIMISER_BNB
+            else ""
+        )
+        if was_cancelled:
+            self.status = "cancelled"
+            self.last_text = f"Cancelled after {count:,} layouts — applied best found ({best_val:.5f}){warped_tail}"
+        else:
+            self.status = "completed"
+            self.last_pct = 100.0
+            mode_name = "BnB" if mode == OPTIMISER_BNB else "SA"
+            self.last_text = f"{mode_name} complete: {count:,} layouts checked, best {best_val:.5f}{warped_tail}"
+        return self.last_pct, self.last_text
+
+
+class OptimiserManager:
+    """Thread-safe coordinator allowing one active optimisation across windows & views."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._next_job_id = 1
+        self.active_job: Optional[BackgroundOptimisationJob] = None
+
+    def next_job_id(self) -> int:
+        with self._lock:
+            jid = self._next_job_id
+            self._next_job_id += 1
+            return jid
+
+    def is_running(self) -> bool:
+        with self._lock:
+            job = self.active_job
+            return job is not None and job.status in ("running", "paused")
+
+    def has_visible_job(self) -> bool:
+        with self._lock:
+            job = self.active_job
+            return job is not None and not job.result_delivered
+
+    def can_start_new(self) -> Tuple[bool, Optional[BackgroundOptimisationJob]]:
+        with self._lock:
+            job = self.active_job
+            if job is not None and job.status in ("running", "paused"):
+                return False, job
+            return True, None
+
+    def register_job(self, job: BackgroundOptimisationJob) -> None:
+        with self._lock:
+            self.active_job = job
+
+    def get_embedded_job(self) -> Optional[BackgroundOptimisationJob]:
+        with self._lock:
+            job = self.active_job
+            if job is not None and job.embedded and not job.result_delivered:
+                return job
+            return None
+
+    def toggle_pause(self) -> Optional[BackgroundOptimisationJob]:
+        with self._lock:
+            job = self.active_job
+            if job is None or job.status not in ("running", "paused"):
+                return None
+            if job.pause_event.is_set():
+                if job.pause_started_at is not None:
+                    job.paused_total_sec += max(0.0, time.monotonic() - job.pause_started_at)
+                    job.pause_started_at = None
+                job.is_paused = False
+                job.status = "running"
+                job.pause_event.clear()
+                if job.last_progress_item is not None:
+                    pct, text = job.format_progress_status(job.last_progress_item)
+                    job.last_pct = pct
+                    job.last_text = text
+                else:
+                    job.last_text = "Resuming optimisation..."
+            else:
+                job.pause_started_at = time.monotonic()
+                job.is_paused = True
+                job.status = "paused"
+                job.pause_event.set()
+                if job.last_progress_item is not None:
+                    pct, text = job.format_progress_status(job.last_progress_item)
+                    job.last_pct = pct
+                    job.last_text = text
+                else:
+                    job.last_text = "Paused \u2022 Optimisation paused..."
+            return job
+
+    def cancel_active(self) -> Optional[BackgroundOptimisationJob]:
+        with self._lock:
+            job = self.active_job
+            if job is None or job.status not in ("running", "paused"):
+                return None
+            job.cancel_event.set()
+            job.pause_event.clear()
+            job.is_paused = False
+            job.pause_started_at = None
+            job.cancelling = True
+            job.last_text = "Cancelling optimisation..."
+            return job
+
+    def poll_job(self, finalize_done: bool = True) -> Tuple[Optional[BackgroundOptimisationJob], Optional[tuple], Optional[tuple]]:
+        """Drain queued updates from the active job without blocking the UI thread."""
+        with self._lock:
+            job = self.active_job
+        if job is None:
+            return None, None, None
+
+        latest_progress = None
+        done_payload = None
+        while True:
+            try:
+                item = job.progress_queue.get_nowait()
+            except queue.Empty:
+                break
+            if item[0] == "progress":
+                latest_progress = item
+                job.last_progress_item = item
+                job.last_evals = int(item[2])
+            elif item[0] == "done":
+                done_payload = item
+
+        if latest_progress is not None:
+            pct, text = job.format_progress_status(latest_progress)
+            job.last_pct = pct
+            job.last_text = text
+        elif job.last_progress_item is not None and not job.is_paused and not job.cancelling and done_payload is None and job.status == "running":
+            pct, text = job.format_progress_status(job.last_progress_item)
+            job.last_pct = pct
+            job.last_text = text
+
+        if done_payload is not None and finalize_done:
+            job.finalize_status_from_done(done_payload)
+
+        return job, latest_progress, done_payload
+
+    def mark_delivered(self, job: Optional[BackgroundOptimisationJob] = None) -> None:
+        with self._lock:
+            target = job if job is not None else self.active_job
+            if target is not None:
+                target.result_delivered = True
+                if self.active_job is target:
+                    self.active_job = None
+
+    def dismiss_if_finished(self, job: Optional[BackgroundOptimisationJob] = None) -> bool:
+        with self._lock:
+            target = job if job is not None else self.active_job
+            if target is None:
+                return True
+            if target.status in ("running", "paused"):
+                return False
+            target.result_delivered = True
+            if self.active_job is target:
+                self.active_job = None
+            return True
+
+    def cancel_all(self) -> None:
+        with self._lock:
+            job = self.active_job
+            if job is not None:
+                job.cancel_event.set()
+                job.pause_event.clear()
+                job.result_delivered = True
+                self.active_job = None
+
+
+_DEFAULT_MANAGER = OptimiserManager()
+
+
+def get_optimiser_manager() -> OptimiserManager:
+    """Return the process-wide shared OptimiserManager singleton."""
+    return _DEFAULT_MANAGER
+
+
+def reset_optimiser_manager() -> OptimiserManager:
+    """Reset the shared manager (cancelling any active job); primarily for tests."""
+    _DEFAULT_MANAGER.cancel_all()
+    _DEFAULT_MANAGER._next_job_id = 1
+    return _DEFAULT_MANAGER
