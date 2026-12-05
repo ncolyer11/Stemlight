@@ -13,6 +13,25 @@ CRIMSON: NyliumType = 1
 UNCLEARED: ClearedStatus = 0
 CLEARED: ClearedStatus = 1
 
+SOLVER_LIGHT = "light"
+SOLVER_KIRKWOOD = "kirkwood"
+SOLVER_EXACT = "exact"
+DEFAULT_SOLVER = SOLVER_KIRKWOOD
+MAX_EXACT_COMPONENT_M = 14
+SOLVER_DISPLAY_NAMES = {
+    SOLVER_KIRKWOOD: "Pairs + Kirkwood (Recommended)",
+    SOLVER_EXACT: "Exact (2^M Components)",
+    SOLVER_LIGHT: "Light (Uncorrelated Fast)",
+}
+
+OPTIMISER_BNB = "bnb"
+OPTIMISER_SA = "sa"
+DEFAULT_OPTIMISER = OPTIMISER_BNB
+OPTIMISER_DISPLAY_NAMES = {
+    OPTIMISER_BNB: "Exact Branch-and-Bound",
+    OPTIMISER_SA: "Simulated Annealing (Timed Cooling)",
+}
+
 # def get_dpi_scale_factor():
 #     """Get the resolution scale factor based on monitor DPI."""
 #     try:

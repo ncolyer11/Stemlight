@@ -34,7 +34,13 @@ class Dispenser:
     col: int
     timestamp: int
     cleared: ClearedStatus
-    
+
+    def __post_init__(self):
+        self.row = int(self.row)
+        self.col = int(self.col)
+        self.timestamp = float(self.timestamp) if isinstance(self.timestamp, float) or type(self.timestamp).__module__ == "numpy" and np.issubdtype(type(self.timestamp), np.floating) else int(self.timestamp)
+        self.cleared = bool(self.cleared) if isinstance(self.cleared, bool) else int(self.cleared)
+
     def copy(self):
         return Dispenser(self.row, self.col, self.timestamp, self.cleared)
  
@@ -50,10 +56,31 @@ class PlayerlessCore:
     blast_chamber_effic: float
     run_time: int
     additional_property: bool # For future use
+    solver_type: str = "kirkwood"
+    optimiser_mode: str = "bnb"
         
     def to_yaml(self, file_path: str):
+        payload = asdict(self)
+        payload["num_disps"] = int(self.num_disps)
+        payload["cycles"] = int(self.cycles)
+        payload["nylium_type"] = int(self.nylium_type)
+        payload["run_time"] = int(self.run_time)
+        payload["wb_per_fungus"] = float(self.wb_per_fungus)
+        payload["blast_chamber_effic"] = float(self.blast_chamber_effic)
+        payload["additional_property"] = bool(self.additional_property)
+        payload["size"] = {"length": int(self.size.length), "width": int(self.size.width)}
+        payload["blocked_blocks"] = [(int(r), int(c)) for r, c in self.blocked_blocks]
+        payload["disp_coords"] = [
+            {
+                "row": int(d.row),
+                "col": int(d.col),
+                "timestamp": float(d.timestamp) if isinstance(d.timestamp, float) else int(d.timestamp),
+                "cleared": bool(d.cleared) if isinstance(d.cleared, bool) else int(d.cleared),
+            }
+            for d in self.disp_coords
+        ]
         with open(file_path, 'w') as file:
-            yaml.dump(asdict(self), file)
+            yaml.dump(payload, file)
 
     @classmethod
     def from_yaml(cls, file_path: str):
@@ -102,6 +129,7 @@ class PlayerlessCoreOutput:
     bm_total: float
     disp_foliage_grids: np.ndarray
     disp_des_fungi_grids: np.ndarray
+    disp_bm_used: Optional[List[float]] = None
 
 @dataclass
 class PlayerlessCoreDistOutput:
@@ -112,6 +140,7 @@ class PlayerlessCoreDistOutput:
     sprouts_grid: np.ndarray
     twisting_grid: np.ndarray
     bm_for_prod: float
+    disp_bm_used: Optional[List[float]] = None
 
 @dataclass
 class PlayerfulCore:
@@ -153,3 +182,4 @@ class SimAnnealingParams:
     time_budget: float # Seconds the cooling schedule is spread over
     max_iterations: Optional[int] = None # Replaces the clock when set (for deterministic runs)
     iterations: int = 0
+    solver_type: str = "light"
