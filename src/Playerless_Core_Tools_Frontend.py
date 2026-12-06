@@ -719,14 +719,16 @@ class PlayerlessCoreToolsApp:
         zoom = max(0.5, min(2.0, float(getattr(self, "_grid_zoom", 1.0))))
         return max(16, int(round(base_px * zoom)))
 
-    def _get_pil_tile(self, tile_kind: str, tile_px: int, order_num: Optional[int] = None) -> Optional[Image.Image]:
+    def _get_pil_tile(
+        self, tile_kind: str, tile_px: int, order_num: Optional[int] = None, corner: str = "br"
+    ) -> Optional[Image.Image]:
         """Return a Pillow RGBA sprite for tile_kind at tile_px (with optional order badge)."""
         base = self._base_pil_tiles.get(tile_kind)
         if base is None:
             return None
         tile_img = base.resize((tile_px, tile_px), _NEAREST)
         if order_num is not None:
-            tile_img = self._composite_order_badge(tile_img, order_num, tile_px)
+            tile_img = self._composite_order_badge(tile_img, order_num, tile_px, corner=corner)
         return tile_img
 
     def _get_tile_photo(self, tile_kind: str, tile_px: int, order_num: Optional[int] = None):
@@ -772,14 +774,19 @@ class PlayerlessCoreToolsApp:
                 pass
         return None
 
-    def _composite_order_badge(self, tile_img: Image.Image, order_num: int, tile_px: int) -> Image.Image:
-        img = tile_img.copy()
-        draw = ImageDraw.Draw(img)
+    @staticmethod
+    def _measure_order_badge(
+        order_num: int, tile_px: int, corner: str = "br", draw_obj=None
+    ) -> Tuple[int, int, int, int, int, int, int, int, object, str]:
+        """Compute local badge box & text placement inside a tile_px x tile_px tile for corner ('br'|'tl'|'tr'|'bl')."""
         text = str(order_num)
         font_px = max(13, int(round(tile_px * 0.28)))
         font_obj = _load_badge_font(font_px)
         try:
-            bbox = draw.textbbox((0, 0), text, font=font_obj)
+            if draw_obj is None:
+                probe = Image.new("RGBA", (tile_px, tile_px), (0, 0, 0, 0))
+                draw_obj = ImageDraw.Draw(probe)
+            bbox = draw_obj.textbbox((0, 0), text, font=font_obj)
             tw = max(1, bbox[2] - bbox[0])
             th = max(1, bbox[3] - bbox[1])
             ox, oy = bbox[0], bbox[1]
@@ -790,11 +797,30 @@ class PlayerlessCoreToolsApp:
         pad_y = max(2, int(round(tile_px * 0.05)))
         bw = tw + 2 * pad_x
         bh = th + 2 * pad_y
-        x1 = tile_px - 1
-        y1 = tile_px - 1
-        x0 = max(0, x1 - bw)
-        y0 = max(0, y1 - bh)
-        self._badge_rects[(tile_px, int(order_num))] = (x0, y0, x1, y1)
+        if corner == "tl":
+            x0, y0 = 1, 1
+            x1, y1 = min(tile_px - 1, x0 + bw), min(tile_px - 1, y0 + bh)
+        elif corner == "tr":
+            x1, y0 = tile_px - 1, 1
+            x0, y1 = max(0, x1 - bw), min(tile_px - 1, y0 + bh)
+        elif corner == "bl":
+            x0, y1 = 1, tile_px - 1
+            x1, y0 = min(tile_px - 1, x0 + bw), max(0, y1 - bh)
+        else:  # "br"
+            x1, y1 = tile_px - 1, tile_px - 1
+            x0, y0 = max(0, x1 - bw), max(0, y1 - bh)
+        return x0, y0, x1, y1, ox, oy, pad_x, pad_y, font_obj, text
+
+    def _composite_order_badge(
+        self, tile_img: Image.Image, order_num: int, tile_px: int, corner: str = "br"
+    ) -> Image.Image:
+        img = tile_img.copy()
+        draw = ImageDraw.Draw(img)
+        x0, y0, x1, y1, ox, oy, pad_x, pad_y, font_obj, text = self._measure_order_badge(
+            order_num, tile_px, corner=corner, draw_obj=draw
+        )
+        if corner == "br":
+            self._badge_rects[(tile_px, int(order_num))] = (x0, y0, x1, y1)
         draw.rectangle([(x0, y0), (x1, y1)], fill=(16, 16, 18, 235), outline=(95, 95, 100, 255))
         draw.text((x0 + pad_x - ox, y0 + pad_y - oy), text, fill=(248, 248, 248, 255), font=font_obj)
         return img
@@ -3712,25 +3738,14 @@ class PlayerlessCoreToolsApp:
         return out
 
     @staticmethod
-    def _draw_firing_arrows(
-        board_img: Image.Image,
-        placements: List[Tuple[int, int, int]],
-        tile_px: int,
-    ) -> Image.Image:
-        """Overlay crisp sequential firing-order arrows (1 -> 2 -> 3 -> ...) onto a board sprite."""
-        if len(placements) < 2:
-            return board_img
-        img = board_img.convert("RGBA")
-        overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        draw = ImageDraw.Draw(overlay)
-
-        shaft_w = max(2, int(round(tile_px * 0.11)))
-        outline_w = shaft_w + 2
-        head_len = max(6.0, float(tile_px) * 0.28)
-        head_half_w = max(3.5, float(tile_px) * 0.16)
-        trim_start = float(tile_px) * 0.24
-        trim_end = float(tile_px) * 0.28
-
+    def _compute_arrow_segments(
+        placements: List[Tuple[int, int, int]], tile_px: int
+    ) -> List[Tuple[float, float, float, float, float, float, float, float, float, float]]:
+        """Compute sequential arrow segment geometry tuples in board pixel coordinates."""
+        segs = []
+        trim_start = float(tile_px) * 0.22
+        trim_end = float(tile_px) * 0.26
+        head_len = max(5.0, float(tile_px) * 0.21)
         for i in range(len(placements) - 1):
             r1, c1, _ = placements[i]
             r2, c2, _ = placements[i + 1]
@@ -3744,7 +3759,6 @@ class PlayerlessCoreToolsApp:
                 continue
             ux, uy = dx / dist, dy / dist
             px, py = -uy, ux
-
             s_off = min(trim_start, dist * 0.25)
             e_off = min(trim_end, dist * 0.28)
             sx, sy = x1 + ux * s_off, y1 + uy * s_off
@@ -3753,12 +3767,114 @@ class PlayerlessCoreToolsApp:
                 sx, sy, tip_x, tip_y = x1, y1, x2, y2
             base_x = tip_x - ux * head_len
             base_y = tip_y - uy * head_len
+            segs.append((sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py))
+        return segs
 
+    @staticmethod
+    def _dist_box_to_segment(
+        bx0: float, by0: float, bx1: float, by1: float, ax: float, ay: float, bx: float, by: float
+    ) -> float:
+        """Exact Euclidean distance between axis-aligned box [bx0..bx1]x[by0..by1] and segment [A, B]."""
+        dx, dy = bx - ax, by - ay
+        # Sample dense t plus Liang-Barsky intersection check so crossing the box returns 0.0
+        t0, t1 = 0.0, 1.0
+        for p, q in ((-dx, ax - bx0), (dx, bx1 - ax), (-dy, ay - by0), (dy, by1 - ay)):
+            if abs(p) < 1e-12:
+                if q < 0.0:
+                    t0 = 2.0
+                    break
+            else:
+                r = q / p
+                if p < 0.0:
+                    if r > t1:
+                        t0 = 2.0
+                        break
+                    t0 = max(t0, r)
+                else:
+                    if r < t0:
+                        t0 = 2.0
+                        break
+                    t1 = min(t1, r)
+        if t0 <= t1:
+            return 0.0
+
+        def _pt_to_box(qx: float, qy: float) -> float:
+            cx = max(bx0, min(bx1, qx))
+            cy = max(by0, min(by1, qy))
+            return math.hypot(qx - cx, qy - cy)
+
+        def _pt_to_seg(qx: float, qy: float) -> float:
+            l2 = dx * dx + dy * dy
+            if l2 <= 1e-12:
+                return math.hypot(qx - ax, qy - ay)
+            t = max(0.0, min(1.0, ((qx - ax) * dx + (qy - ay) * dy) / l2))
+            return math.hypot(qx - (ax + t * dx), qy - (ay + t * dy))
+
+        best = min(_pt_to_box(ax, ay), _pt_to_box(bx, by))
+        for cx in (bx0, bx1):
+            for cy in (by0, by1):
+                best = min(best, _pt_to_seg(cx, cy))
+        return best
+
+    @classmethod
+    def _pick_badge_corner(
+        cls,
+        row: int,
+        col: int,
+        order_num: int,
+        tile_px: int,
+        arrow_segs: List[Tuple[float, float, float, float, float, float, float, float, float, float]],
+    ) -> str:
+        """Choose the tile corner ('br'|'tl'|'tr'|'bl') with maximum clearance from all arrows."""
+        if not arrow_segs:
+            return "br"
+        shaft_w = max(1, int(round(tile_px * 0.055)))
+        outline_half = (shaft_w + 2) * 0.5
+        head_half_w = max(2.6, float(tile_px) * 0.11)
+        min_safe = outline_half + 1.5
+
+        tile_x = col * tile_px
+        tile_y = row * tile_px
+        scores: Dict[str, float] = {}
+        for corner in ("br", "tl", "tr", "bl"):
+            x0, y0, x1, y1, *_ = cls._measure_order_badge(order_num, tile_px, corner=corner)
+            gx0, gy0, gx1, gy1 = tile_x + x0, tile_y + y0, tile_x + x1, tile_y + y1
+            best_clear = float("inf")
+            for sx, sy, tip_x, tip_y, base_x, base_y, _ux, _uy, _px, _py in arrow_segs:
+                d_shaft = cls._dist_box_to_segment(gx0, gy0, gx1, gy1, sx, sy, tip_x, tip_y) - outline_half
+                d_head = cls._dist_box_to_segment(gx0, gy0, gx1, gy1, base_x, base_y, tip_x, tip_y) - (head_half_w + 1.2)
+                best_clear = min(best_clear, d_shaft, d_head)
+            scores[corner] = best_clear
+
+        if scores["br"] >= min_safe:
+            return "br"
+        return max(("br", "tl", "tr", "bl"), key=lambda k: scores[k])
+
+    @classmethod
+    def _draw_firing_arrows(
+        cls,
+        board_img: Image.Image,
+        placements: List[Tuple[int, int, int]],
+        tile_px: int,
+    ) -> Image.Image:
+        """Overlay sleek sequential firing-order arrows (1 -> 2 -> 3 -> ...) onto a board sprite."""
+        segs = cls._compute_arrow_segments(placements, tile_px)
+        if not segs:
+            return board_img
+        img = board_img.convert("RGBA")
+        overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+
+        shaft_w = max(1, int(round(tile_px * 0.055)))
+        outline_w = shaft_w + 2
+        head_half_w = max(2.6, float(tile_px) * 0.11)
+
+        for sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py in segs:
             draw.line([(sx, sy), (base_x, base_y)], fill=(15, 15, 18, 220), width=outline_w)
             head_outer = [
-                (tip_x + ux * 1.4, tip_y + uy * 1.4),
-                (base_x - ux * 1.0 + px * (head_half_w + 1.3), base_y - uy * 1.0 + py * (head_half_w + 1.3)),
-                (base_x - ux * 1.0 - px * (head_half_w + 1.3), base_y - uy * 1.0 - py * (head_half_w + 1.3)),
+                (tip_x + ux * 1.2, tip_y + uy * 1.2),
+                (base_x - ux * 0.9 + px * (head_half_w + 1.1), base_y - uy * 0.9 + py * (head_half_w + 1.1)),
+                (base_x - ux * 0.9 - px * (head_half_w + 1.1), base_y - uy * 0.9 - py * (head_half_w + 1.1)),
             ]
             draw.polygon(head_outer, fill=(15, 15, 18, 220))
 
@@ -3877,10 +3993,12 @@ class PlayerlessCoreToolsApp:
         page_var = tk.StringVar(value="")
         show_arrows_var = tk.BooleanVar(value=True)
 
-        def _cached_pil_sprite(kind: str, order_num: Optional[int] = None) -> Optional[Image.Image]:
-            s_key = (kind, order_num)
+        def _cached_pil_sprite(
+            kind: str, order_num: Optional[int] = None, corner: str = "br"
+        ) -> Optional[Image.Image]:
+            s_key = (kind, order_num, corner)
             if s_key not in sprite_cache:
-                sprite_cache[s_key] = self._get_pil_tile(kind, tile_px, order_num)
+                sprite_cache[s_key] = self._get_pil_tile(kind, tile_px, order_num, corner=corner)
             return sprite_cache[s_key]
 
         def _build_composite_photo(disp_map: dict, placements: List[Tuple[int, int, int]]):
@@ -3888,6 +4006,7 @@ class PlayerlessCoreToolsApp:
             if base_sprite is None:
                 return None
             try:
+                draw_arrows = bool(show_arrows_var.get()) and len(placements) >= 2
                 board_img = Image.new("RGBA", (cols * tile_px, rows * tile_px), (20, 48, 36, 255))
                 for r in range(rows):
                     y_px = r * tile_px
@@ -3895,7 +4014,8 @@ class PlayerlessCoreToolsApp:
                         if (r, c) in disp_map:
                             order_num, clr = disp_map[(r, c)]
                             kind = "cleared" if clr == CLEARED else "dispenser"
-                            sprite = _cached_pil_sprite(kind, order_num)
+                            # When drawing arrows, paste unbadged dispenser first and stamp corner badges above arrows
+                            sprite = _cached_pil_sprite(kind, None if draw_arrows else order_num)
                         elif (r, c) in blocked_set:
                             sprite = _cached_pil_sprite("blocked")
                         else:
@@ -3903,8 +4023,28 @@ class PlayerlessCoreToolsApp:
                         if sprite is None:
                             return None
                         board_img.paste(sprite, (c * tile_px, y_px))
-                if show_arrows_var.get() and len(placements) >= 2:
+                if draw_arrows:
+                    segs = self._compute_arrow_segments(placements, tile_px)
                     board_img = self._draw_firing_arrows(board_img, placements, tile_px)
+                    draw_board = ImageDraw.Draw(board_img)
+                    for order_i, (dr, dc, _clr) in enumerate(placements, start=1):
+                        if 0 <= dr < rows and 0 <= dc < cols:
+                            corner = self._pick_badge_corner(dr, dc, order_i, tile_px, segs)
+                            x0, y0, x1, y1, ox, oy, pad_x, pad_y, font_obj, text = self._measure_order_badge(
+                                order_i, tile_px, corner=corner, draw_obj=draw_board
+                            )
+                            tx, ty = dc * tile_px, dr * tile_px
+                            draw_board.rectangle(
+                                [(tx + x0, ty + y0), (tx + x1, ty + y1)],
+                                fill=(16, 16, 18, 235),
+                                outline=(95, 95, 100, 255),
+                            )
+                            draw_board.text(
+                                (tx + x0 + pad_x - ox, ty + y0 + pad_y - oy),
+                                text,
+                                fill=(248, 248, 248, 255),
+                                font=font_obj,
+                            )
                 return _create_pil_photo(board_img, master=win)
             except Exception:
                 return None

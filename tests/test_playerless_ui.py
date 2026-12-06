@@ -1994,12 +1994,13 @@ def test_gallery_reflow_sizing_and_firing_order_arrows(monkeypatch):
         assert gallery._show_arrows_var.get() is True
         assert "arrows" in gallery._arrows_chk.cget("text").lower()
 
+        pts = [(0, 0, pct_ui.UNCLEARED), (4, 4, pct_ui.UNCLEARED), (0, 4, pct_ui.CLEARED)]
+        segs = pct_ui.PlayerlessCoreToolsApp._compute_arrow_segments(pts, 30)
+        # Dispenser #1 points down-right through its bottom-right quadrant, so badge shifts away from 'br'
+        assert pct_ui.PlayerlessCoreToolsApp._pick_badge_corner(0, 0, 1, 30, segs) != "br"
+
         blank = Image.new("RGBA", (150, 150), (120, 25, 30, 255))
-        with_arrows = pct_ui.PlayerlessCoreToolsApp._draw_firing_arrows(
-            blank,
-            [(0, 0, pct_ui.UNCLEARED), (4, 4, pct_ui.UNCLEARED), (0, 4, pct_ui.CLEARED)],
-            30,
-        )
+        with_arrows = pct_ui.PlayerlessCoreToolsApp._draw_firing_arrows(blank, pts, 30)
         diff = np.abs(np.asarray(with_arrows, dtype=np.int16) - np.asarray(blank, dtype=np.int16))
         assert int(np.sum(diff > 10)) > 50
 
