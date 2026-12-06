@@ -60,6 +60,7 @@ from src.Playerless_Core_Tools_Backend import (
     calc_huge_fungus_distribution,
     calculate_fungus_distribution,
     collect_viable_coords,
+    compute_fixed_firing_prefix,
     estimate_optimiser_compute_info,
     estimate_solver_compute_info,
     filter_unique_d4_layouts,
@@ -776,11 +777,19 @@ class PlayerlessCoreToolsApp:
 
     @staticmethod
     def _measure_order_badge(
-        order_num: int, tile_px: int, corner: str = "br", draw_obj=None
+        order_num: int, tile_px: int, corner: str = "br", draw_obj=None, compact: bool = False
     ) -> Tuple[int, int, int, int, int, int, int, int, object, str]:
         """Compute local badge box & text placement inside a tile_px x tile_px tile for corner ('br'|'tl'|'tr'|'bl')."""
         text = str(order_num)
-        font_px = max(13, int(round(tile_px * 0.28)))
+        if compact and tile_px < 34:
+            min_font = 9 if tile_px < 28 else 11
+            font_px = max(min_font, int(round(tile_px * 0.34)))
+            pad_x = 2 if tile_px < 28 else 3
+            pad_y = 1 if tile_px < 28 else 2
+        else:
+            font_px = max(13, int(round(tile_px * 0.28)))
+            pad_x = max(3, int(round(tile_px * 0.06)))
+            pad_y = max(2, int(round(tile_px * 0.05)))
         font_obj = _load_badge_font(font_px)
         try:
             if draw_obj is None:
@@ -791,10 +800,8 @@ class PlayerlessCoreToolsApp:
             th = max(1, bbox[3] - bbox[1])
             ox, oy = bbox[0], bbox[1]
         except Exception:
-            tw, th = 8 * len(text), 13
+            tw, th = 7 * len(text), font_px
             ox, oy = 0, 0
-        pad_x = max(3, int(round(tile_px * 0.06)))
-        pad_y = max(2, int(round(tile_px * 0.05)))
         bw = tw + 2 * pad_x
         bh = th + 2 * pad_y
         if corner == "tl":
@@ -3738,17 +3745,53 @@ class PlayerlessCoreToolsApp:
         return out
 
     @staticmethod
+    def _display_labels_for_layout(
+        placements: List[Tuple[int, int, int]], fixed_k: Optional[int] = None
+    ) -> List[Optional[int]]:
+        """Return display badge numbers per dispenser (None when order is irrelevant, k+1 for unordered tails)."""
+        m = len(placements)
+        if m == 0:
+            return []
+        if fixed_k is None:
+            fixed_k = m
+        k = max(0, min(m, int(fixed_k)))
+        if k == 0:
+            return [None] * m
+        if k < m - 1:
+            return [i + 1 if i < k else k + 1 for i in range(m)]
+        return [i + 1 for i in range(m)]
+
+    @staticmethod
     def _compute_arrow_segments(
-        placements: List[Tuple[int, int, int]], tile_px: int
+        placements: List[Tuple[int, int, int]],
+        tile_px: int,
+        fixed_k: Optional[int] = None,
     ) -> List[Tuple[float, float, float, float, float, float, float, float, float, float]]:
-        """Compute sequential arrow segment geometry tuples in board pixel coordinates."""
+        """Compute sequential (and branching to k+1 tail) arrow segments in board pixel coordinates."""
+        m = len(placements)
+        if m < 2:
+            return []
+        k = m if fixed_k is None else max(0, min(m, int(fixed_k)))
+        if k == 0:
+            return []
+
+        edges: List[Tuple[int, int]] = []
+        if k < m - 1:
+            for i in range(k - 1):
+                edges.append((i, i + 1))
+            for j in range(k, m):
+                edges.append((k - 1, j))
+        else:
+            for i in range(m - 1):
+                edges.append((i, i + 1))
+
         segs = []
         trim_start = float(tile_px) * 0.22
         trim_end = float(tile_px) * 0.26
         head_len = max(5.0, float(tile_px) * 0.21)
-        for i in range(len(placements) - 1):
-            r1, c1, _ = placements[i]
-            r2, c2, _ = placements[i + 1]
+        for src_i, dst_i in edges:
+            r1, c1, _ = placements[src_i]
+            r2, c2, _ = placements[dst_i]
             x1 = (c1 + 0.5) * tile_px
             y1 = (r1 + 0.5) * tile_px
             x2 = (c2 + 0.5) * tile_px
@@ -3824,6 +3867,7 @@ class PlayerlessCoreToolsApp:
         order_num: int,
         tile_px: int,
         arrow_segs: List[Tuple[float, float, float, float, float, float, float, float, float, float]],
+        compact: bool = True,
     ) -> str:
         """Choose the tile corner ('br'|'tl'|'tr'|'bl') with maximum clearance from all arrows."""
         if not arrow_segs:
@@ -3837,7 +3881,7 @@ class PlayerlessCoreToolsApp:
         tile_y = row * tile_px
         scores: Dict[str, float] = {}
         for corner in ("br", "tl", "tr", "bl"):
-            x0, y0, x1, y1, *_ = cls._measure_order_badge(order_num, tile_px, corner=corner)
+            x0, y0, x1, y1, *_ = cls._measure_order_badge(order_num, tile_px, corner=corner, compact=compact)
             gx0, gy0, gx1, gy1 = tile_x + x0, tile_y + y0, tile_x + x1, tile_y + y1
             best_clear = float("inf")
             for sx, sy, tip_x, tip_y, base_x, base_y, _ux, _uy, _px, _py in arrow_segs:
@@ -3856,9 +3900,10 @@ class PlayerlessCoreToolsApp:
         board_img: Image.Image,
         placements: List[Tuple[int, int, int]],
         tile_px: int,
+        fixed_k: Optional[int] = None,
     ) -> Image.Image:
-        """Overlay sleek sequential firing-order arrows (1 -> 2 -> 3 -> ...) onto a board sprite."""
-        segs = cls._compute_arrow_segments(placements, tile_px)
+        """Overlay sleek firing-order arrows onto a board sprite respecting invariant tail prefix ``fixed_k``."""
+        segs = cls._compute_arrow_segments(placements, tile_px, fixed_k=fixed_k)
         if not segs:
             return board_img
         img = board_img.convert("RGBA")
@@ -3938,14 +3983,20 @@ class PlayerlessCoreToolsApp:
             anchor="w",
         )
         hdr_title_lbl.pack(fill=tk.X)
-        tk.Label(
+        hdr_sub_lbl = tk.Label(
             hdr_frame,
-            text=f"{rows}x{cols} {fungi_word} platform  \u2022  {self.L.num_disps} dispenser(s)  \u2022  {self.L.cycles} cycle(s)",
+            text=(
+                f"{rows}x{cols} {fungi_word} platform  \u2022  {self.L.num_disps} dispenser(s)  \u2022  "
+                f"{self.L.cycles} cycle(s)  \u2022  Unlabelled / shared numbers = firing order does not matter"
+            ),
             bg=CARD_BG,
             fg=MUTED_FG,
             font=self._scaled_font("Segoe UI", 9),
+            wraplength=max(360, int(sw * 0.56)),
+            justify=tk.LEFT,
             anchor="w",
-        ).pack(fill=tk.X, pady=(self._pad(2), 0))
+        )
+        hdr_sub_lbl.pack(fill=tk.X, pady=(self._pad(2), 0))
 
         body = tk.Frame(win, bg=colours.bg)
         body.pack(fill=tk.BOTH, expand=True, padx=self._pad(10), pady=(0, self._pad(6)))
@@ -3965,7 +4016,7 @@ class PlayerlessCoreToolsApp:
         inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
         unbind_wheel = bind_canvas_mousewheel(win, canvas)
 
-        tile_px = max(24, min(38, int(round(220 * self.ui_scale)) // max(rows, cols)))
+        tile_px = max(26, min(38, int(round(270 * self.ui_scale)) // max(rows, cols)))
         grid_px_w = cols * tile_px
         card_outer_w = grid_px_w + 2 * self._pad(8) + 2 * self._pad(7) + 6
 
@@ -3974,13 +4025,13 @@ class PlayerlessCoreToolsApp:
             fit = max(1, usable // max(1, card_outer_w))
             return max(1, min(fit, max(1, count)))
 
-        max_init_w = max(520, int(sw * 0.86))
+        max_init_w = max(520, int(sw * 0.60))
         desired_init_cols = max(
             1,
             min(
-                6,
+                4,
                 max(1, count),
-                max(2 if count >= 2 else 1, (max_init_w - 48) // max(1, card_outer_w)),
+                max(2 if count >= 2 else 1, (max_init_w - 40) // max(1, card_outer_w)),
             ),
         )
         cols_per_row = [desired_init_cols]
@@ -3989,9 +4040,19 @@ class PlayerlessCoreToolsApp:
         total_pages = max(1, math.ceil(count / page_size))
         current_page = [0]
         page_cards: List[tk.Frame] = []
-        sprite_cache: Dict[Tuple[str, Optional[int]], Optional[Image.Image]] = {}
+        sprite_cache: Dict[Tuple[str, Optional[int], str], Optional[Image.Image]] = {}
+        prefix_cache: Dict[Tuple[Tuple[int, int, int], ...], int] = {}
         page_var = tk.StringVar(value="")
         show_arrows_var = tk.BooleanVar(value=True)
+
+        def _get_fixed_k_for_card(placements: List[Tuple[int, int, int]]) -> int:
+            key = tuple(placements)
+            if key not in prefix_cache:
+                try:
+                    prefix_cache[key] = compute_fixed_firing_prefix(self.L, placements)
+                except Exception:
+                    prefix_cache[key] = len(placements)
+            return prefix_cache[key]
 
         def _cached_pil_sprite(
             kind: str, order_num: Optional[int] = None, corner: str = "br"
@@ -4001,21 +4062,33 @@ class PlayerlessCoreToolsApp:
                 sprite_cache[s_key] = self._get_pil_tile(kind, tile_px, order_num, corner=corner)
             return sprite_cache[s_key]
 
-        def _build_composite_photo(disp_map: dict, placements: List[Tuple[int, int, int]]):
+        def _build_composite_photo(
+            placements: List[Tuple[int, int, int]],
+            labels: List[Optional[int]],
+            fixed_k: int,
+        ):
             base_sprite = _cached_pil_sprite(nylium_key)
             if base_sprite is None:
                 return None
             try:
-                draw_arrows = bool(show_arrows_var.get()) and len(placements) >= 2
+                segs = (
+                    self._compute_arrow_segments(placements, tile_px, fixed_k=fixed_k)
+                    if show_arrows_var.get()
+                    else []
+                )
+                draw_arrows = len(segs) > 0
+                disp_pos_map = {
+                    (r, c): (labels[i], clr)
+                    for i, (r, c, clr) in enumerate(placements)
+                }
                 board_img = Image.new("RGBA", (cols * tile_px, rows * tile_px), (20, 48, 36, 255))
                 for r in range(rows):
                     y_px = r * tile_px
                     for c in range(cols):
-                        if (r, c) in disp_map:
-                            order_num, clr = disp_map[(r, c)]
+                        if (r, c) in disp_pos_map:
+                            lbl_num, clr = disp_pos_map[(r, c)]
                             kind = "cleared" if clr == CLEARED else "dispenser"
-                            # When drawing arrows, paste unbadged dispenser first and stamp corner badges above arrows
-                            sprite = _cached_pil_sprite(kind, None if draw_arrows else order_num)
+                            sprite = _cached_pil_sprite(kind, None if draw_arrows else lbl_num)
                         elif (r, c) in blocked_set:
                             sprite = _cached_pil_sprite("blocked")
                         else:
@@ -4024,14 +4097,14 @@ class PlayerlessCoreToolsApp:
                             return None
                         board_img.paste(sprite, (c * tile_px, y_px))
                 if draw_arrows:
-                    segs = self._compute_arrow_segments(placements, tile_px)
-                    board_img = self._draw_firing_arrows(board_img, placements, tile_px)
+                    board_img = self._draw_firing_arrows(board_img, placements, tile_px, fixed_k=fixed_k)
                     draw_board = ImageDraw.Draw(board_img)
-                    for order_i, (dr, dc, _clr) in enumerate(placements, start=1):
-                        if 0 <= dr < rows and 0 <= dc < cols:
-                            corner = self._pick_badge_corner(dr, dc, order_i, tile_px, segs)
+                    for i, (dr, dc, _clr) in enumerate(placements):
+                        lbl_num = labels[i]
+                        if lbl_num is not None and 0 <= dr < rows and 0 <= dc < cols:
+                            corner = self._pick_badge_corner(dr, dc, lbl_num, tile_px, segs, compact=True)
                             x0, y0, x1, y1, ox, oy, pad_x, pad_y, font_obj, text = self._measure_order_badge(
-                                order_i, tile_px, corner=corner, draw_obj=draw_board
+                                lbl_num, tile_px, corner=corner, draw_obj=draw_board, compact=True
                             )
                             tx, ty = dc * tile_px, dr * tile_px
                             draw_board.rectangle(
@@ -4143,6 +4216,7 @@ class PlayerlessCoreToolsApp:
                 return
             try:
                 hdr_title_lbl.configure(wraplength=max(320, int(w_ev) - self._pad(24)))
+                hdr_sub_lbl.configure(wraplength=max(320, int(w_ev) - self._pad(24)))
             except Exception:
                 pass
             new_cols = _compute_cols_for_width(w_ev)
@@ -4171,7 +4245,9 @@ class PlayerlessCoreToolsApp:
             for local_i, entry in enumerate(layouts[start_idx:end_idx]):
                 global_idx = start_idx + local_i
                 placements = self._extract_gallery_placements(entry)
-                disp_map = {(r, c): (order_i + 1, clr) for order_i, (r, c, clr) in enumerate(placements)}
+                fixed_k = _get_fixed_k_for_card(placements)
+                labels = self._display_labels_for_layout(placements, fixed_k)
+                disp_map = {(r, c): (labels[idx], clr) for idx, (r, c, clr) in enumerate(placements)}
 
                 card = tk.Frame(
                     inner,
@@ -4198,7 +4274,7 @@ class PlayerlessCoreToolsApp:
                     anchor="w",
                 ).pack(fill=tk.X, pady=(0, self._pad(4)))
 
-                composite_photo = _build_composite_photo(disp_map, placements)
+                composite_photo = _build_composite_photo(placements, labels, fixed_k)
                 if composite_photo is not None:
                     win._keep_images.append(composite_photo)
                     board_lbl = tk.Label(card, image=composite_photo, bd=1, relief=tk.SOLID, bg=colours.phtalo_green)
@@ -4277,12 +4353,12 @@ class PlayerlessCoreToolsApp:
             ftr_rh = int(footer.winfo_reqheight())
             req_w = max(inner_rw + 56, hdr_rw + 44, desired_init_cols * card_outer_w + 56)
             req_h = inner_rh + hdr_rh + ftr_rh + 54
-            min_w = min(int(round(820 * self.ui_scale)), int(sw * 0.88))
-            w = max(min_w, min(req_w, int(sw * 0.88)))
-            max_h = min(int(sh * 0.68), int(round(680 * self.ui_scale)))
-            h = max(320, min(req_h, max(320, max_h)))
+            min_w = min(int(round(740 * self.ui_scale)), int(sw * 0.66))
+            w = max(min_w, min(req_w, int(sw * 0.66)))
+            max_h = min(int(sh * 0.80), int(round(820 * self.ui_scale)))
+            h = max(360, min(req_h, max(360, max_h)))
             px = max(0, (sw - w) // 2)
-            py = max(16, min((sh - h) // 2, max(16, sh - h - 88)))
+            py = max(12, min((sh - h) // 2, max(12, sh - h - 68)))
             win.geometry(f"{w}x{h}+{px}+{py}")
             win.deiconify()
             win.lift()

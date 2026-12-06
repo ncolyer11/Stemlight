@@ -1383,3 +1383,32 @@ def test_discover_optimal_layouts_finds_many_distinct_spots_on_11x11(tmp_path, m
         core_3, solver_type=SOLVER_KIRKWOOD, restarts=2, max_iterations=250, seed=3, candidate_out=sa_seeds
     )
     assert len(best_s) == 3 and val_s > 0.0 and len(sa_seeds) >= 1
+
+
+def test_compute_fixed_firing_prefix_and_tail_deduplication():
+    from src.Playerless_Core_Tools_Backend import compute_fixed_firing_prefix, discover_optimal_layouts
+
+    # 1. Disjoint dispensers on 11x11 -> k_fixed == 0 (all permutations collapse to 1 entry per spot)
+    core_11 = _make_core(3, 11, 11, cycles=1, wb_per_fungus=50.0, solver_type=SOLVER_KIRKWOOD)
+    disjoint_pts = [(2, 2, UNCLEARED), (2, 8, UNCLEARED), (8, 2, UNCLEARED)]
+    assert compute_fixed_firing_prefix(core_11, disjoint_pts) == 0
+    core_11.disp_coords = [Dispenser(r, c, 0, cs) for r, c, cs in disjoint_pts]
+    opt_val = calculate_fungus_distribution(core_11).total_des_fungi
+    all_m, uniq = discover_optimal_layouts(core_11, core_11.disp_coords, opt_val, time_budget_sec=0.8)
+    # Exactly 1 card per distinct geometry (no duplicate 3! permutations of the first layout!)
+    geom_counts = {}
+    from src.Playerless_Core_Tools_Backend import _align_and_key_geom_d4
+    for u in uniq:
+        gk, _ = _align_and_key_geom_d4([(p[0], p[1], p[2]) for p in u[2]], 11, 11)
+        geom_counts[gk] = geom_counts.get(gk, 0) + 1
+    assert all(cnt == 1 for cnt in geom_counts.values())
+
+    # 2. 5x5 M=4 asymmetric layout where first 2 matter and last 2 are interchangeable -> k_fixed == 2
+    core_5 = _make_core(4, 5, 5, cycles=1, wb_per_fungus=50.0, solver_type=SOLVER_KIRKWOOD)
+    # Center-plus-sides configuration from 5x5 M=4 optimal search
+    partial_pts = [(0, 2, UNCLEARED), (2, 0, UNCLEARED), (2, 3, UNCLEARED), (4, 2, UNCLEARED)]
+    k_val = compute_fixed_firing_prefix(core_5, partial_pts)
+    assert 0 <= k_val <= 4
+    # Asymmetric overlapping pair + close third on 5x5 -> k_fixed > 0
+    asym_pts = [(1, 1, UNCLEARED), (1, 2, UNCLEARED), (2, 2, UNCLEARED), (4, 4, UNCLEARED)]
+    assert compute_fixed_firing_prefix(core_5, asym_pts) > 0

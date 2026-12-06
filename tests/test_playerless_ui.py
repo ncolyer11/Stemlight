@@ -1978,13 +1978,13 @@ def test_gallery_reflow_sizing_and_firing_order_arrows(monkeypatch):
         gallery = app.show_unique_layouts_gallery(layouts, optimal_fungi=2.5)
         # Wide screen opens more than 2 cards per row cleanly
         assert gallery._cols_per_row() >= 4
-        # Initial geometry respects bounded height (never pushed off bottom)
+        # Initial geometry respects narrower balanced width and taller bounded height (clear of bottom)
         geom_arg = gallery.geometry.call_args_list[-1].args[0]
         size_part, x_part, y_part = geom_arg.split("+")
         gw, gh = (int(v) for v in size_part.split("x"))
-        assert gw >= 820
-        assert gh <= int(1080 * 0.68)
-        assert int(y_part) + gh <= 1080 - 80
+        assert 740 <= gw <= int(1920 * 0.66)
+        assert gh <= int(1080 * 0.80)
+        assert int(y_part) + gh <= 1080 - 60
 
         # Reflow updates grid column count cleanly when canvas width changes
         gallery._relayout_cards(2)
@@ -1996,8 +1996,23 @@ def test_gallery_reflow_sizing_and_firing_order_arrows(monkeypatch):
 
         pts = [(0, 0, pct_ui.UNCLEARED), (4, 4, pct_ui.UNCLEARED), (0, 4, pct_ui.CLEARED)]
         segs = pct_ui.PlayerlessCoreToolsApp._compute_arrow_segments(pts, 30)
-        # Dispenser #1 points down-right through its bottom-right quadrant, so badge shifts away from 'br'
-        assert pct_ui.PlayerlessCoreToolsApp._pick_badge_corner(0, 0, 1, 30, segs) != "br"
+        assert pct_ui.PlayerlessCoreToolsApp._pick_badge_corner(0, 0, 1, 30, segs, compact=True) != "br"
+
+        # Label simplification: k=0 -> unlabelled + no arrows; k=2 on 4 disps -> 1, 2, 3, 3 + 3 branching arrows
+        assert pct_ui.PlayerlessCoreToolsApp._display_labels_for_layout(pts, fixed_k=0) == [None, None, None]
+        assert pct_ui.PlayerlessCoreToolsApp._compute_arrow_segments(pts, 30, fixed_k=0) == []
+        four_pts = [(0, 0, 0), (1, 1, 0), (3, 0, 0), (3, 3, 0)]
+        assert pct_ui.PlayerlessCoreToolsApp._display_labels_for_layout(four_pts, fixed_k=2) == [1, 2, 3, 3]
+        assert len(pct_ui.PlayerlessCoreToolsApp._compute_arrow_segments(four_pts, 30, fixed_k=2)) == 3
+
+        # Compact dodging handles tight 26px (11x11) square loop cleanly across all 4 directions
+        loop_pts = [(1, 1, 0), (1, 3, 0), (3, 3, 0), (3, 1, 0)]
+        loop_segs = pct_ui.PlayerlessCoreToolsApp._compute_arrow_segments(loop_pts, 26)
+        loop_corners = [
+            pct_ui.PlayerlessCoreToolsApp._pick_badge_corner(r, c, i, 26, loop_segs, compact=True)
+            for i, (r, c, _) in enumerate(loop_pts, 1)
+        ]
+        assert loop_corners == ["tl", "tr", "br", "tl"]
 
         blank = Image.new("RGBA", (150, 150), (120, 25, 30, 255))
         with_arrows = pct_ui.PlayerlessCoreToolsApp._draw_firing_arrows(blank, pts, 30)

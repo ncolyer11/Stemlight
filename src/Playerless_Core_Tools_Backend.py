@@ -740,6 +740,174 @@ def _canonical_d4_layout_key(
     return ordered_key
 
 
+def _canonical_simplified_key_d4(
+    pts: List[Tuple[int, int, int]],
+    fixed_k: int,
+    length: int,
+    width: int,
+) -> tuple:
+    """Return D4/D2 canonical key fixing ordered ``pts[:fixed_k]`` and unordered ``pts[fixed_k:]``."""
+    if not pts:
+        return (0, (), ())
+    m = len(pts)
+    k = max(0, min(m, int(fixed_k)))
+    sym_count = 8 if length == width else 4
+    l_max = length - 1
+    w_max = width - 1
+    best_key = None
+    for sym_id in range(sym_count):
+        if sym_id == 0:
+            transformed = pts
+        elif sym_id == 1:
+            transformed = [(l_max - r, c, cs) for r, c, cs in pts]
+        elif sym_id == 2:
+            transformed = [(r, w_max - c, cs) for r, c, cs in pts]
+        elif sym_id == 3:
+            transformed = [(l_max - r, w_max - c, cs) for r, c, cs in pts]
+        elif sym_id == 4:
+            transformed = [(c, r, cs) for r, c, cs in pts]
+        elif sym_id == 5:
+            transformed = [(c, l_max - r, cs) for r, c, cs in pts]
+        elif sym_id == 6:
+            transformed = [(w_max - c, r, cs) for r, c, cs in pts]
+        else:
+            transformed = [(w_max - c, l_max - r, cs) for r, c, cs in pts]
+        key = (k, tuple(transformed[:k]), tuple(sorted(transformed[k:])))
+        if best_key is None or key < best_key:
+            best_key = key
+    return best_key if best_key is not None else (0, (), ())
+
+
+def compute_fixed_firing_prefix(
+    L: PlayerlessCore,
+    placements,
+    *,
+    tol_rel: float = 1e-6,
+) -> int:
+    """Find the smallest ``k`` (``0 <= k <= M``) such that sorting ``placements[k:]`` does not matter.
+
+    - ``k == 0``: Firing order of all ``M`` dispensers is interchangeable (unlabelled).
+    - ``0 < k < M - 1``: First ``k`` dispensers require order ``1..k``; remaining ``M - k`` share ``k + 1``.
+    - ``k >= M - 1``: Every position matters (labelled ``1..M``).
+    """
+    pts = _normalize_placements(placements)
+    m = len(pts)
+    if m <= 1:
+        return m
+
+    # Exact component check: two dispensers can only interact if 5x5 regions overlap (|dr|<=4 and |dc|<=4)
+    parent = list(range(m))
+
+    def _find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for i in range(m):
+        ri, ci, _ = pts[i]
+        for j in range(i + 1, m):
+            rj, cj, _ = pts[j]
+            if abs(ri - rj) <= 4 and abs(ci - cj) <= 4:
+                ai, aj = _find(i), _find(j)
+                if ai != aj:
+                    parent[aj] = ai
+
+    comp_ids = [_find(i) for i in range(m)]
+    eval_solver = getattr(L, "solver_type", DEFAULT_SOLVER) or DEFAULT_SOLVER
+    if eval_solver == SOLVER_EXACT and m > MAX_EXACT_COMPONENT_M:
+        eval_solver = SOLVER_KIRKWOOD
+    eval_core = PlayerlessCore(
+        num_disps=m,
+        disp_coords=[Dispenser(r, c, NULL_TIME, cs) for r, c, cs in pts],
+        size=L.size,
+        nylium_type=L.nylium_type,
+        cycles=L.cycles,
+        blocked_blocks=L.blocked_blocks,
+        wb_per_fungus=L.wb_per_fungus,
+        blast_chamber_effic=L.blast_chamber_effic,
+        run_time=L.run_time,
+        additional_property=False,
+        solver_type=eval_solver,
+        optimiser_mode=getattr(L, "optimiser_mode", DEFAULT_OPTIMISER),
+    )
+
+    ref_out = calculate_fungus_distribution(eval_core)
+    ref_fungi = float(ref_out.total_des_fungi)
+    tol_abs = max(1e-9, abs(ref_fungi) * tol_rel)
+    budget = eval_core.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+
+    def _matches(cand_pts: List[Tuple[int, int, int]]) -> bool:
+        eval_core.disp_coords = [Dispenser(r, c, NULL_TIME, cs) for r, c, cs in cand_pts]
+        out = calculate_fungus_distribution(eval_core)
+        f = float(out.total_des_fungi)
+        bm = float(out.bm_for_prod)
+        if abs(f - ref_fungi) > tol_abs:
+            return False
+        if ref_fungi > 1e-12 and (f <= 1e-12 or (bm / f) >= budget):
+            return False
+        return True
+
+    rng = np.random.default_rng(42)
+    for k in range(m - 1):
+        tail_comps = comp_ids[k:]
+        # If every dispenser in the tail sits in its own isolated component, order among them cannot change output
+        if len(set(tail_comps)) == len(tail_comps):
+            return k
+
+        prefix = pts[:k]
+        tail = pts[k:]
+        tail_len = len(tail)
+
+        # Fast-reject asymmetry probes before exhaustive/sampled tail permutations
+        probes = [tail[::-1]]
+        if tail_len >= 2:
+            sw = list(tail)
+            sw[0], sw[1] = sw[1], sw[0]
+            probes.append(sw)
+            if tail_len >= 3:
+                probes.append(tail[1:] + tail[:1])
+                probes.append([tail[-1]] + tail[:-1])
+
+        ok = True
+        for pr in probes:
+            if not _matches(prefix + pr):
+                ok = False
+                break
+        if not ok:
+            continue
+
+        if tail_len <= 5:
+            seen_probes = {tuple(tail)} | {tuple(p) for p in probes}
+            for perm in itertools.permutations(tail):
+                if perm in seen_probes:
+                    continue
+                if not _matches(prefix + list(perm)):
+                    ok = False
+                    break
+        else:
+            # Test all pairwise swaps + 24 random tail shuffles cleanly
+            for a in range(tail_len):
+                for b in range(a + 1, tail_len):
+                    sw = list(tail)
+                    sw[a], sw[b] = sw[b], sw[a]
+                    if not _matches(prefix + sw):
+                        ok = False
+                        break
+                if not ok:
+                    break
+            if ok:
+                for _ in range(24):
+                    idx_perm = rng.permutation(tail_len)
+                    if not _matches(prefix + [tail[int(idx)] for idx in idx_perm]):
+                        ok = False
+                        break
+        if ok:
+            return k
+
+    return m
+
+
 def filter_unique_d4_layouts(
     metrics: List[Tuple[float, float, list]],
     size: Dimensions,
@@ -949,29 +1117,37 @@ def discover_optimal_layouts(
     if not distinct_geoms:
         return base_metrics, base_unique
 
-    # Build prioritised gallery list: distinct spatial geometries first, then distinct firing orders
+    # Build prioritised gallery list: collapse tail-order duplicates (via compute_fixed_firing_prefix)
+    # so order-invariant layouts appear once instead of repeated firing-order clones.
+    k_cache: dict = {}
+
+    def _get_fixed_k(pts_list: List[Tuple[int, int, int]]) -> int:
+        key = tuple(pts_list)
+        if key not in k_cache:
+            k_cache[key] = compute_fixed_firing_prefix(eval_core, pts_list)
+        return k_cache[key]
+
     unique_prioritized: List[Tuple[float, float, list]] = []
-    seen_ord_keys: set = set()
-    for entry in distinct_geoms:
-        okey = _canonical_d4_layout_key(entry[2], length, width)
-        if okey not in seen_ord_keys:
-            seen_ord_keys.add(okey)
-            unique_prioritized.append(entry)
-    for entry in base_unique:
+    seen_simplified_keys: set = set()
+    for entry in [*distinct_geoms, *base_unique]:
         if len(unique_prioritized) >= max(500, len(distinct_geoms)):
             break
-        okey = _canonical_d4_layout_key(entry[2], length, width)
-        if okey not in seen_ord_keys:
-            seen_ord_keys.add(okey)
+        pts = _normalize_placements(entry[2])
+        k_fixed = _get_fixed_k(pts)
+        skey = _canonical_simplified_key_d4(pts, k_fixed, length, width)
+        if skey not in seen_simplified_keys:
+            seen_simplified_keys.add(skey)
             unique_prioritized.append(entry)
 
     # Combine spatial discoveries + baseline transforms for Alternate Dispenser Placements.txt
     all_metrics: List[Tuple[float, float, list]] = []
-    seen_raw: set = set()
+    seen_raw_simple: set = set()
     for entry in [*distinct_geoms, *base_metrics]:
-        pts_key = tuple(_normalize_placements(entry[2]))
-        if pts_key not in seen_raw:
-            seen_raw.add(pts_key)
+        pts = _normalize_placements(entry[2])
+        k_fixed = _get_fixed_k(pts)
+        raw_skey = (k_fixed, tuple(pts[:k_fixed]), tuple(sorted(pts[k_fixed:])))
+        if raw_skey not in seen_raw_simple:
+            seen_raw_simple.add(raw_skey)
             all_metrics.append(entry)
             if len(all_metrics) >= 1500:
                 break
