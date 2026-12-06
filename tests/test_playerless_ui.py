@@ -1953,3 +1953,58 @@ def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatc
         stage2.set()
         menu.on_close()
         reset_optimiser_manager()
+
+
+def test_gallery_reflow_sizing_and_firing_order_arrows(monkeypatch):
+    from PIL import Image
+    import numpy as np
+
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.size = Dimensions(5, 5)
+        layouts = [
+            (2.5, 1.0, [[0, 0, pct_ui.UNCLEARED], [4, 4, pct_ui.UNCLEARED], [0, 4, pct_ui.CLEARED]])
+            for _ in range(12)
+        ]
+
+        gallery = app.show_unique_layouts_gallery(layouts, optimal_fungi=2.5)
+        # Wide screen opens more than 2 cards per row cleanly
+        assert gallery._cols_per_row() >= 4
+        # Initial geometry respects bounded height (never pushed off bottom)
+        geom_arg = gallery.geometry.call_args_list[-1].args[0]
+        size_part, x_part, y_part = geom_arg.split("+")
+        gw, gh = (int(v) for v in size_part.split("x"))
+        assert gw >= 820
+        assert gh <= int(1080 * 0.68)
+        assert int(y_part) + gh <= 1080 - 80
+
+        # Reflow updates grid column count cleanly when canvas width changes
+        gallery._relayout_cards(2)
+        assert gallery._cols_per_row() == 2
+
+        # Arrows checkbox toggles sequential firing-order arrows cleanly
+        assert gallery._show_arrows_var.get() is True
+        assert "arrows" in gallery._arrows_chk.cget("text").lower()
+
+        blank = Image.new("RGBA", (150, 150), (120, 25, 30, 255))
+        with_arrows = pct_ui.PlayerlessCoreToolsApp._draw_firing_arrows(
+            blank,
+            [(0, 0, pct_ui.UNCLEARED), (4, 4, pct_ui.UNCLEARED), (0, 4, pct_ui.CLEARED)],
+            30,
+        )
+        diff = np.abs(np.asarray(with_arrows, dtype=np.int16) - np.asarray(blank, dtype=np.int16))
+        assert int(np.sum(diff > 10)) > 50
+
+        gallery._show_arrows_var.set(False)
+        gallery._render_page(0)
+        assert len(gallery._keep_images) == 12
+    finally:
+        view["cleanup"]()

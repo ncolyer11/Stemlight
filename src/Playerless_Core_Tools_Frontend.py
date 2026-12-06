@@ -3711,6 +3711,67 @@ class PlayerlessCoreToolsApp:
                 out.append((int(pos[0]), int(pos[1]), clr))
         return out
 
+    @staticmethod
+    def _draw_firing_arrows(
+        board_img: Image.Image,
+        placements: List[Tuple[int, int, int]],
+        tile_px: int,
+    ) -> Image.Image:
+        """Overlay crisp sequential firing-order arrows (1 -> 2 -> 3 -> ...) onto a board sprite."""
+        if len(placements) < 2:
+            return board_img
+        img = board_img.convert("RGBA")
+        overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
+
+        shaft_w = max(2, int(round(tile_px * 0.11)))
+        outline_w = shaft_w + 2
+        head_len = max(6.0, float(tile_px) * 0.28)
+        head_half_w = max(3.5, float(tile_px) * 0.16)
+        trim_start = float(tile_px) * 0.24
+        trim_end = float(tile_px) * 0.28
+
+        for i in range(len(placements) - 1):
+            r1, c1, _ = placements[i]
+            r2, c2, _ = placements[i + 1]
+            x1 = (c1 + 0.5) * tile_px
+            y1 = (r1 + 0.5) * tile_px
+            x2 = (c2 + 0.5) * tile_px
+            y2 = (r2 + 0.5) * tile_px
+            dx, dy = x2 - x1, y2 - y1
+            dist = math.hypot(dx, dy)
+            if dist < 4.0:
+                continue
+            ux, uy = dx / dist, dy / dist
+            px, py = -uy, ux
+
+            s_off = min(trim_start, dist * 0.25)
+            e_off = min(trim_end, dist * 0.28)
+            sx, sy = x1 + ux * s_off, y1 + uy * s_off
+            tip_x, tip_y = x2 - ux * e_off, y2 - uy * e_off
+            if math.hypot(tip_x - sx, tip_y - sy) < 4.0:
+                sx, sy, tip_x, tip_y = x1, y1, x2, y2
+            base_x = tip_x - ux * head_len
+            base_y = tip_y - uy * head_len
+
+            draw.line([(sx, sy), (base_x, base_y)], fill=(15, 15, 18, 220), width=outline_w)
+            head_outer = [
+                (tip_x + ux * 1.4, tip_y + uy * 1.4),
+                (base_x - ux * 1.0 + px * (head_half_w + 1.3), base_y - uy * 1.0 + py * (head_half_w + 1.3)),
+                (base_x - ux * 1.0 - px * (head_half_w + 1.3), base_y - uy * 1.0 - py * (head_half_w + 1.3)),
+            ]
+            draw.polygon(head_outer, fill=(15, 15, 18, 220))
+
+            draw.line([(sx, sy), (base_x, base_y)], fill=(255, 214, 70, 245), width=shaft_w)
+            head_inner = [
+                (tip_x, tip_y),
+                (base_x + px * head_half_w, base_y + py * head_half_w),
+                (base_x - px * head_half_w, base_y - py * head_half_w),
+            ]
+            draw.polygon(head_inner, fill=(255, 214, 70, 245))
+
+        return Image.alpha_composite(img, overlay)
+
     def show_unique_layouts_gallery(self, unique_layouts, optimal_fungi: Optional[float] = None):
         """Open a paginated gallery modal displaying symmetry-unique optimal layouts via composite sprites."""
         layouts = list(unique_layouts or [])
@@ -3738,20 +3799,29 @@ class PlayerlessCoreToolsApp:
         nylium_key = "warped" if self.L.nylium_type == WARPED else "crimson"
         blocked_set = set(map(tuple, self.L.blocked_blocks))
 
+        try:
+            sw = int(win.winfo_screenwidth())
+            sh = int(win.winfo_screenheight())
+        except Exception:
+            sw, sh = 1920, 1080
+        if sw <= 1 or sh <= 1:
+            sw, sh = 1920, 1080
+
         count = len(layouts)
         opt_str = f"  \u2022  Optimal: {self._fmt_num(optimal_fungi)} {fungi_word} Fungi" if optimal_fungi is not None else ""
         hdr_frame = tk.Frame(win, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=self._pad(12), pady=self._pad(8))
         hdr_frame.pack(fill=tk.X, padx=self._pad(10), pady=(self._pad(10), self._pad(6)))
-        tk.Label(
+        hdr_title_lbl = tk.Label(
             hdr_frame,
             text=f"{count:,} Unique Optimal Layout{'s' if count != 1 else ''}{opt_str}",
             bg=CARD_BG,
             fg=colours.fg,
             font=self._scaled_font("Segoe UI Semibold", 11),
-            wraplength=int(round(730 * self.ui_scale)),
+            wraplength=max(420, int(sw * 0.78)),
             justify=tk.LEFT,
             anchor="w",
-        ).pack(fill=tk.X)
+        )
+        hdr_title_lbl.pack(fill=tk.X)
         tk.Label(
             hdr_frame,
             text=f"{rows}x{cols} {fungi_word} platform  \u2022  {self.L.num_disps} dispenser(s)  \u2022  {self.L.cycles} cycle(s)",
@@ -3781,7 +3851,23 @@ class PlayerlessCoreToolsApp:
 
         tile_px = max(24, min(38, int(round(220 * self.ui_scale)) // max(rows, cols)))
         grid_px_w = cols * tile_px
-        cols_per_row = max(1, min(4, int(round(720 * self.ui_scale)) // max(1, grid_px_w + self._pad(30))))
+        card_outer_w = grid_px_w + 2 * self._pad(8) + 2 * self._pad(7) + 6
+
+        def _compute_cols_for_width(avail_w: int) -> int:
+            usable = max(1, int(avail_w) - self._pad(14))
+            fit = max(1, usable // max(1, card_outer_w))
+            return max(1, min(fit, max(1, count)))
+
+        max_init_w = max(520, int(sw * 0.86))
+        desired_init_cols = max(
+            1,
+            min(
+                6,
+                max(1, count),
+                max(2 if count >= 2 else 1, (max_init_w - 48) // max(1, card_outer_w)),
+            ),
+        )
+        cols_per_row = [desired_init_cols]
 
         page_size = GALLERY_PAGE_SIZE
         total_pages = max(1, math.ceil(count / page_size))
@@ -3789,6 +3875,7 @@ class PlayerlessCoreToolsApp:
         page_cards: List[tk.Frame] = []
         sprite_cache: Dict[Tuple[str, Optional[int]], Optional[Image.Image]] = {}
         page_var = tk.StringVar(value="")
+        show_arrows_var = tk.BooleanVar(value=True)
 
         def _cached_pil_sprite(kind: str, order_num: Optional[int] = None) -> Optional[Image.Image]:
             s_key = (kind, order_num)
@@ -3796,7 +3883,7 @@ class PlayerlessCoreToolsApp:
                 sprite_cache[s_key] = self._get_pil_tile(kind, tile_px, order_num)
             return sprite_cache[s_key]
 
-        def _build_composite_photo(disp_map: dict):
+        def _build_composite_photo(disp_map: dict, placements: List[Tuple[int, int, int]]):
             base_sprite = _cached_pil_sprite(nylium_key)
             if base_sprite is None:
                 return None
@@ -3816,6 +3903,8 @@ class PlayerlessCoreToolsApp:
                         if sprite is None:
                             return None
                         board_img.paste(sprite, (c * tile_px, y_px))
+                if show_arrows_var.get() and len(placements) >= 2:
+                    board_img = self._draw_firing_arrows(board_img, placements, tile_px)
                 return _create_pil_photo(board_img, master=win)
             except Exception:
                 return None
@@ -3853,6 +3942,23 @@ class PlayerlessCoreToolsApp:
         next_btn = tk.Button(nav_box, text="Next >", command=lambda: _render_page(current_page[0] + 1), **nav_btn_kwargs)
         next_btn.pack(side=tk.LEFT, padx=(self._pad(6), 0))
 
+        arrows_chk = tk.Checkbutton(
+            footer,
+            text="Show firing order arrows",
+            variable=show_arrows_var,
+            command=lambda: _render_page(current_page[0]),
+            bg=colours.bg,
+            fg=colours.fg,
+            selectcolor=colours.bg_widget,
+            activebackground=colours.bg,
+            activeforeground=colours.fg,
+            font=self._scaled_font("Segoe UI", 9),
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+        )
+        arrows_chk.pack(side=tk.LEFT, padx=(self._pad(16), self._pad(8)))
+
         close_btn = tk.Button(
             footer,
             text="Close",
@@ -3871,6 +3977,43 @@ class PlayerlessCoreToolsApp:
         )
         close_btn.pack(side=tk.RIGHT)
 
+        def _relayout_cards(target_cols: int):
+            cols_per_row[0] = max(1, int(target_cols))
+            n_cols = cols_per_row[0]
+            for local_i, card in enumerate(page_cards):
+                try:
+                    card.grid_configure(
+                        row=local_i // n_cols,
+                        column=local_i % n_cols,
+                        padx=self._pad(7),
+                        pady=self._pad(7),
+                        sticky="n",
+                    )
+                except Exception:
+                    pass
+            try:
+                inner.update_idletasks()
+                canvas.configure(scrollregion=canvas.bbox("all"))
+            except Exception:
+                pass
+
+        def _on_canvas_configure(event):
+            w_ev = getattr(event, "width", 0)
+            if not isinstance(w_ev, int) or w_ev <= 40:
+                return
+            try:
+                hdr_title_lbl.configure(wraplength=max(320, int(w_ev) - self._pad(24)))
+            except Exception:
+                pass
+            new_cols = _compute_cols_for_width(w_ev)
+            if new_cols != cols_per_row[0] and page_cards:
+                _relayout_cards(new_cols)
+
+        try:
+            canvas.bind("<Configure>", _on_canvas_configure, add="+")
+        except Exception:
+            pass
+
         def _render_page(target_page: int):
             p = max(0, min(total_pages - 1, int(target_page)))
             current_page[0] = p
@@ -3882,6 +4025,7 @@ class PlayerlessCoreToolsApp:
             page_cards.clear()
             win._keep_images.clear()
 
+            n_cols = max(1, cols_per_row[0])
             start_idx = p * page_size
             end_idx = min(count, start_idx + page_size)
             for local_i, entry in enumerate(layouts[start_idx:end_idx]):
@@ -3898,8 +4042,8 @@ class PlayerlessCoreToolsApp:
                     pady=self._pad(8),
                 )
                 card.grid(
-                    row=local_i // cols_per_row,
-                    column=local_i % cols_per_row,
+                    row=local_i // n_cols,
+                    column=local_i % n_cols,
                     padx=self._pad(7),
                     pady=self._pad(7),
                     sticky="n",
@@ -3914,7 +4058,7 @@ class PlayerlessCoreToolsApp:
                     anchor="w",
                 ).pack(fill=tk.X, pady=(0, self._pad(4)))
 
-                composite_photo = _build_composite_photo(disp_map)
+                composite_photo = _build_composite_photo(disp_map, placements)
                 if composite_photo is not None:
                     win._keep_images.append(composite_photo)
                     board_lbl = tk.Label(card, image=composite_photo, bd=1, relief=tk.SOLID, bg=colours.phtalo_green)
@@ -3964,6 +4108,10 @@ class PlayerlessCoreToolsApp:
         win._page_cards = page_cards
         win._render_page = _render_page
         win._current_page = lambda: current_page[0]
+        win._cols_per_row = lambda: cols_per_row[0]
+        win._relayout_cards = _relayout_cards
+        win._show_arrows_var = show_arrows_var
+        win._arrows_chk = arrows_chk
 
         def _on_gallery_destroy(event=None):
             if event is None or getattr(event, "widget", None) is win:
@@ -3982,17 +4130,22 @@ class PlayerlessCoreToolsApp:
 
         try:
             win.update_idletasks()
-            sw = win.winfo_screenwidth()
-            sh = win.winfo_screenheight()
-            req_w = max(inner.winfo_reqwidth() + 56, hdr_frame.winfo_reqwidth() + 44)
-            req_h = inner.winfo_reqheight() + hdr_frame.winfo_reqheight() + 110
-            if isinstance(sw, (int, float)) and isinstance(sh, (int, float)) and sw > 0 and sh > 0:
-                min_w = min(int(round(780 * self.ui_scale)), int(sw * 0.85))
-                w = max(min_w, min(int(req_w), int(sw * 0.85)))
-                h = max(320, min(int(req_h), int(sh * 0.82)))
-                win.geometry(f"{w}x{h}")
-            place_window_safely(win, self.host_window)
+            inner_rw = int(inner.winfo_reqwidth())
+            inner_rh = int(inner.winfo_reqheight())
+            hdr_rw = int(hdr_frame.winfo_reqwidth())
+            hdr_rh = int(hdr_frame.winfo_reqheight())
+            ftr_rh = int(footer.winfo_reqheight())
+            req_w = max(inner_rw + 56, hdr_rw + 44, desired_init_cols * card_outer_w + 56)
+            req_h = inner_rh + hdr_rh + ftr_rh + 54
+            min_w = min(int(round(820 * self.ui_scale)), int(sw * 0.88))
+            w = max(min_w, min(req_w, int(sw * 0.88)))
+            max_h = min(int(sh * 0.68), int(round(680 * self.ui_scale)))
+            h = max(320, min(req_h, max(320, max_h)))
+            px = max(0, (sw - w) // 2)
+            py = max(16, min((sh - h) // 2, max(16, sh - h - 88)))
+            win.geometry(f"{w}x{h}+{px}+{py}")
             win.deiconify()
+            win.lift()
         except Exception:
             pass
         return win
