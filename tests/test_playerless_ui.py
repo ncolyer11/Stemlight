@@ -841,3 +841,11 @@ def test_time_estimates_stop_counting_at_50_hours():
     assert _format_eval_duration(50 * 3600) == "≥ 50 hours (too long!!)"
     assert _format_eval_duration(1e18) == "≥ 50 hours (too long!!)"
     assert format_eta(1e12) == "≥ 50 hours left (too long!!)"
+
+
+def test_brute_force_label_shows_the_cleared_term_only_when_cleared_is_searched():
+    label = pct_ui.PlayerlessCoreToolsApp._optimiser_label
+    app = MagicMock()
+    for include, cycles, expected in ((False, 3, "C·BPN"), (True, 1, "C·BPN"), (True, 2, "C·2^N·BPN")):
+        app._include_cleared, app.L.cycles = include, cycles
+        assert label(app, "brute") == f"Brute Force (O({expected}))"

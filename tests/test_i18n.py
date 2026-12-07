@@ -69,7 +69,7 @@ def test_hat_is_never_translated(code):
 
 @pytest.mark.parametrize("code", ["es", "zh"])
 def test_every_optimiser_name_is_translated(code):
-    from src.assets.constants import OPTIMISER_DISPLAY_NAMES
+    from src.assets.constants import OPTIMISER_BRUTE_CLEARED_NAME, OPTIMISER_DISPLAY_NAMES
 
     i18n.set_language(code)
-    assert not [name for name in OPTIMISER_DISPLAY_NAMES.values() if i18n.tr(name) == name]
+    assert not [name for name in [*OPTIMISER_DISPLAY_NAMES.values(), OPTIMISER_BRUTE_CLEARED_NAME] if i18n.tr(name) == name]

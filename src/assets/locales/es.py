@@ -7,7 +7,8 @@ Minecraft terms follow the official es_es lang file (see GLOSSARY.md).
 TRANSLATIONS: dict[str, str] = {
     "Exact Branch-and-Bound (Recommended)": "Branch-and-Bound exacto (recomendado)",
     "Simulated Annealing (Versatile)": "Recocido simulado (versátil)",
-    "Brute Force (O(n!/(n−m)!))": "Fuerza bruta (O(n!/(n−m)!))",
+    "Brute Force (O(C·BPN))": "Fuerza bruta (O(C·BPN))",
+    "Brute Force (O(C·2^N·BPN))": "Fuerza bruta (O(C·2^N·BPN))",
     "Estimated optimisation time for current layout: ≥ 50 hours (too long!!)": "Tiempo estimado de optimización para el diseño actual: ≥ 50 horas (¡¡demasiado!!)",
     'Brute Force checks every layout and firing order.': 'Fuerza bruta revisa todos los diseños y órdenes de disparo.',
     'Brute Force evaluates every layout and firing order.': 'Fuerza bruta evalúa todos los diseños y órdenes de disparo.',

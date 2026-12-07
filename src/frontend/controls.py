@@ -1,5 +1,6 @@
 import tkinter as tk
 from src.assets.constants import (
+    OPTIMISER_BRUTE_CLEARED_NAME,
     AVG_BM_TO_GROW_FUNG,
     CRIMSON,
     DEFAULT_OPTIMISER,
@@ -86,7 +87,7 @@ class ControlsMixin:
 
             self._show_effective_solver()
             self.optimiser_key_var.set(self.L.optimiser_mode)
-            self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[self.L.optimiser_mode]))
+            self.optimiser_label_var.set(self._optimiser_label(self.L.optimiser_mode))
             self._update_optimiser_controls_state()
         finally:
             self._syncing_controls = False
@@ -186,9 +187,26 @@ class ControlsMixin:
             self.run_time_slider.configure(state=state)
         self._update_optimiser_controls_state()
 
+    def _optimiser_label(self, key: str) -> str:
+        """Dropdown name of an optimiser. Brute Force shows the cost of the current settings."""
+        name = OPTIMISER_DISPLAY_NAMES[key]
+        if key == OPTIMISER_BRUTE and self._include_cleared is True and self.L.cycles >= 2:
+            name = OPTIMISER_BRUTE_CLEARED_NAME
+        return _i18n.tr(name)
+
+    def _refresh_optimiser_labels(self):
+        labels = [self._optimiser_label(key) for key in _OPTIMISER_KEY_ORDER]
+        self.optimiser_combo.configure(values=labels)
+        self.optimiser_label_var.set(self._optimiser_label(self._normalize_optimiser(self.L.optimiser_mode)))
+        menu = getattr(self, "optimiser_menu", None)
+        if menu is not None:
+            menu.entryconfigure(_OPTIMISER_KEY_ORDER.index(OPTIMISER_BRUTE),
+                                label=self._optimiser_label(OPTIMISER_BRUTE))
+
     def update_compute_estimate(self):
         """Refresh the live solver & optimiser compute-time estimate."""
         self._recommend_run_time()
+        self._refresh_optimiser_labels()
         solver_info = estimate_solver_compute_info(
             length=self.L.size.length,
             width=self.L.size.width,
@@ -685,12 +703,12 @@ class ControlsMixin:
         """Select optimiser engine (bnb or sa) and toggle Run Time controls."""
         if self._is_optimising:
             self.optimiser_key_var.set(self.L.optimiser_mode)
-            self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[self._normalize_optimiser(self.L.optimiser_mode)]))
+            self.optimiser_label_var.set(self._optimiser_label(self._normalize_optimiser(self.L.optimiser_mode)))
             return
         opt_key = self._normalize_optimiser(opt_key)
         self.L.optimiser_mode = opt_key
         self.optimiser_key_var.set(opt_key)
-        self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[opt_key]))
+        self.optimiser_label_var.set(self._optimiser_label(opt_key))
         self._update_optimiser_controls_state()
         self.update_compute_estimate()
 

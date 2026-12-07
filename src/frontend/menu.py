@@ -86,6 +86,7 @@ class MenuMixin:
 
         opt_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Optimiser Mode", menu=opt_menu)
+        self.optimiser_menu = opt_menu
         for key in _OPTIMISER_KEY_ORDER:
             opt_menu.add_radiobutton(
                 label=OPTIMISER_DISPLAY_NAMES[key],
