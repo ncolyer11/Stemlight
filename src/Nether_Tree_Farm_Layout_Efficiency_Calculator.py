@@ -59,7 +59,7 @@ def _unpack_layout_values(layout_values):
 
 
 def mount(container, *, host_window, embedded=True, on_back=None, saved_state=None):
-    """Mount the Layout Efficiency Calculator UI into `container`."""
+    """Mount the VRM Decoder UI into `container`."""
     ui_scale = get_ui_scale(container)
     pad = max(6, int(round(10 * ui_scale)))
 
@@ -68,7 +68,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     if embedded or on_back is not None:
         header = create_view_header(
             container,
-            "Nether Tree Farm Layout Efficiency Calculator",
+            "VRM Decoder",
             on_back=on_back,
         )
         header.pack(fill=tk.X, side=tk.TOP)
@@ -420,14 +420,14 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         "menu": toolbar,
         "cleanup": cleanup,
         "get_state": get_state,
-        "title": "Nether Tree Farm Layout Efficiency Calculator",
+        "title": "VRM Decoder",
         "size": (int(620 * ui_scale), int(430 * ui_scale)),
         "minsize": (int(560 * ui_scale), int(395 * ui_scale)),
     }
 
 
 def start(root, embedded=False, on_back=None):
-    """Open Layout Efficiency Calculator in a standalone Toplevel window."""
+    """Open the VRM Decoder in a standalone Toplevel window."""
     child = tk.Toplevel(root)
     child.configure(bg=colours.bg)
     view = mount(child, host_window=child, embedded=embedded, on_back=on_back)

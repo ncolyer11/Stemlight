@@ -1,4 +1,5 @@
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -35,6 +36,7 @@ VALID_ENCODING_BLOCKS = {'minecraft:red_concrete', 'minecraft:blue_concrete',
                          'minecraft:cyan_concrete','minecraft:light_blue_concrete'}
 STEMS_SHEET_IDX = 0
 SHROOMS_SHEET_IDX = 1
+WARTS_SHEET_IDX = 2  # No VRM, sheets 3 to 5 are VRM 1 to 3
 
 class ToolTip:
     def __init__(self, widget, tooltip_text):
@@ -1864,13 +1866,17 @@ def comp_probability(success_chance, attempts):
     Calculate the probability of an event not happening after a given number of attempts."""
     return 1 - (1 - success_chance) ** attempts
 
+def _exact_stem_chance(row: int, col: int) -> float:
+    """Stem chances are whole 120ths (see TRUNK_DIST) but the heatmap stores them rounded to 5 places."""
+    return round(float(get_cell_value(STEMS_SHEET_IDX, row, col)) * 120) / 120
+
 def stems_and_shrooms(average_stems, average_shroomlights, 
                         row2, col2, hat_cycles2, trunk_cycles2):
     """
     Computes the instantaneous value of the average stems and shroomlights of the layout
     """
     average_stems += comp_probability(
-        get_cell_value(0, row2, col2), trunk_cycles2) / trunk_cycles2  # 0: stem heatmap
+        _exact_stem_chance(row2, col2), trunk_cycles2) / trunk_cycles2
     
     average_shroomlights += comp_probability(
         get_cell_value(1, row2, col2), hat_cycles2) / hat_cycles2 # 1: shroomlight heatmap
@@ -1994,9 +2000,13 @@ def schem_layout_to_rates_data(path, hat_cycles, trunk_cycles):
 
     # Finding the efficiencies of the layout factoring in the varying cycles
     stem_E = (avg_stems / AVG_STEMS) / trunk_cycles
-    shroomlight_E = (avg_shroomlights / AVG_SHROOMS) / hat_cycles
-    wart_block_E = ((avg_wart_blocks / AVG_WARTS ** 2) * 
-                    ((AVG_WARTS - AVG_TOP_WART) / hat_cycles + 
+    # Compare against the heatmaps' own totals: they're rounded, so AVG_SHROOMS and AVG_WARTS would put a
+    # full layout slightly over or under 100%
+    max_shrooms = math.fsum(heatmap_loader.heatmap_array[SHROOMS_SHEET_IDX].flat)
+    max_warts = math.fsum(heatmap_loader.heatmap_array[WARTS_SHEET_IDX].flat)
+    shroomlight_E = (avg_shroomlights / max_shrooms) / hat_cycles
+    wart_block_E = ((avg_wart_blocks / max_warts ** 2) * 
+                    ((max_warts - AVG_TOP_WART) / hat_cycles + 
                     AVG_TOP_WART / trunk_cycles))
 
     print("Elapsed time:", time.time() - start_time, "seconds")
@@ -2016,6 +2026,9 @@ def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput
     pre-calculated heatmaps in a python array to work out the average stems, shroomlights and wart blocks harvested per
     cycle for that nether tree farm layout.
     For more info on how this & the heatmaps were made visit the huge fungi huggers discord: https://discord.gg/EKKkyfcPPV
+
+    The efficiencies are fractions of what a layout harvesting every position without VRM gets, so only wart
+    blocks can go above 1 (VRM positions yield more than that). All values are returned unrounded.
     """
     start_time = time.time()
     out = PlayerfulCoreOutput(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
@@ -2023,6 +2036,7 @@ def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput
         return out
 
     encoded_blocks = _validate_and_load_encoding_grid(path)
+    stem_values, shroom_values, wart_values = [], [], []
     for _X, _Y, _Z, row, col, blockid in encoded_blocks:
         if blockid == "minecraft:red_concrete":  # vrm 0
             vrm = 2
@@ -2042,14 +2056,23 @@ def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput
                 out.vrm3s += 1
         else:
             continue
-        # calculating average stem, shroomlight and wart block values
-        out.avg_stems += get_cell_value(STEMS_SHEET_IDX, row, col)
-        out.avg_shrooms += get_cell_value(SHROOMS_SHEET_IDX, row, col)
-        out.avg_warts += get_cell_value(vrm, row, col)
+        stem_values.append(get_cell_value(STEMS_SHEET_IDX, row, col))
+        shroom_values.append(get_cell_value(SHROOMS_SHEET_IDX, row, col))
+        wart_values.append(get_cell_value(vrm, row, col))
 
+    # calculating average stem, shroomlight and wart block values
+    # Stem chances are whole 120ths (see TRUNK_DIST) but the heatmap stores them rounded to 5 places,
+    # so recover the real values, which add up to exactly AVG_STEMS
+    out.avg_stems = sum(round(float(value) * 120) for value in stem_values) / 120  # exact 120ths
+    # fsum doesn't depend on the order of the blocks, so a full layout matches the maximum exactly
+    out.avg_shrooms = math.fsum(shroom_values)
+    out.avg_warts = math.fsum(wart_values)
+
+    # The shroomlight and wart block heatmaps are rounded too, so compare them against their own totals
+    # rather than AVG_SHROOMS and AVG_WARTS, which would put a full layout slightly over or under 100%
     out.stems_effic = out.avg_stems / AVG_STEMS
-    out.shrooms_effic = out.avg_shrooms / AVG_SHROOMS
-    out.wb_per_fungus = out.avg_warts / AVG_WARTS
+    out.shrooms_effic = out.avg_shrooms / math.fsum(heatmap_loader.heatmap_array[SHROOMS_SHEET_IDX].flat)
+    out.wb_per_fungus = out.avg_warts / math.fsum(heatmap_loader.heatmap_array[WARTS_SHEET_IDX].flat)
     # wart blocks max doesn't take into account vrm and the actual max warts including VRM is around 82 but that's infeasible in reality
 
     print(f"Elapsed time: {time.time() - start_time} seconds")
