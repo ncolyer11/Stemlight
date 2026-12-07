@@ -262,6 +262,8 @@ class MainMenuApp:
         self.tool_host_frame = None
         self.tool_states: dict = {}
         self._closing = False
+        self._position_hold_id = None
+        self._position_target = (0, 0)
 
         try:
             sw = int(self.root.winfo_screenwidth())
@@ -638,13 +640,13 @@ class MainMenuApp:
                     self._bg_bar_added_h = added
                     min_w, min_h = self.menu_minsize
                     self.root.minsize(min_w, min(min_h + added, max_h))
-                    self.root.geometry(f"{cur_w}x{new_h}")
+                    self._set_size_in_place(f"{cur_w}x{new_h}")
             elif not show and self._bg_bar_added_h > 0:
                 added = self._bg_bar_added_h
                 self._bg_bar_added_h = 0
                 new_h = max(self.menu_minsize[1], cur_h - added)
                 self.root.minsize(*self.menu_minsize)
-                self.root.geometry(f"{cur_w}x{new_h}")
+                self._set_size_in_place(f"{cur_w}x{new_h}")
         except Exception:
             pass
 
@@ -1217,8 +1219,40 @@ class MainMenuApp:
         geometry = clamp_window_geometry(width, height, mon_w, mon_h, x=x, y=y, bounds=bounds)
         size, *position = geometry.split("+")
         if position == [str(x), str(y)]:
-            geometry = size
+            self._set_size_in_place(size)
+            return
+        self._cancel_position_hold()
         self.root.geometry(geometry)
+
+    def _set_size_in_place(self, size: str):
+        """Change the window size and keep its top-left corner where it is.
+
+        Some window managers (WSLg's) move the window on every size change even though no position
+        was asked for, so check afterwards and move it back.
+        """
+        if self._position_hold_id is None:  # else keep the target from before the first resize
+            self._position_target = (self.root.winfo_rootx(), self.root.winfo_rooty())
+        else:
+            self._cancel_position_hold()
+        self.root.geometry(size)
+        self._position_hold_id = self.root.after(80, self._hold_position, 4)
+
+    def _hold_position(self, tries: int):
+        self._position_hold_id = None
+        if self._closing:
+            return
+        dx = self._position_target[0] - self.root.winfo_rootx()
+        dy = self._position_target[1] - self.root.winfo_rooty()
+        if tries <= 0 or (dx, dy) == (0, 0):
+            return
+        x, y = (int(v) for v in self.root.geometry().split("+")[1:])
+        self.root.geometry(f"+{x + dx}+{y + dy}")
+        self._position_hold_id = self.root.after(80, self._hold_position, tries - 1)
+
+    def _cancel_position_hold(self):
+        if self._position_hold_id is not None:
+            self.root.after_cancel(self._position_hold_id)
+            self._position_hold_id = None
 
     def _restore_menu_window_geometry(self):
         """Restore Main Menu window size while staying on its current monitor."""
@@ -1237,7 +1271,7 @@ class MainMenuApp:
                     mon_h = max(240, bounds[3] - bounds[1])
                     self._resize_window(int(w_str), int(h_str), mon_w, mon_h, cur_x, cur_y, bounds)
                     return
-            self.root.geometry(size_part)
+            self._set_size_in_place(size_part)
         except Exception:
             pass
 

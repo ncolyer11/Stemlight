@@ -823,6 +823,16 @@ def test_resizing_main_window_does_not_move_it_unless_it_would_leave_the_screen(
     app = MagicMock()
     bounds = (0, 0, 1920, 1080)
     Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 201, 140, bounds)
-    app.root.geometry.assert_called_with("800x600")
+    app._set_size_in_place.assert_called_with("800x600")
     Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 1800, 140, bounds)
     app.root.geometry.assert_called_with("800x600+1104+140")
+
+
+def test_window_is_moved_back_when_the_window_manager_shifts_it_on_resize():
+    import Main_Menu
+
+    app = MagicMock(_closing=False, _position_target=(500, 400))
+    app.root.winfo_rootx.return_value, app.root.winfo_rooty.return_value = 468, 368
+    app.root.geometry.return_value = "800x600+430+310"
+    Main_Menu.MainMenuApp._hold_position(app, 4)
+    app.root.geometry.assert_called_with("+462+342")
