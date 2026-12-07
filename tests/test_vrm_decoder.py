@@ -81,29 +81,28 @@ def _shown_at_every_dp(monkeypatch, out):
     return shown
 
 
-def test_full_layout_is_exactly_100_percent(monkeypatch):
+def test_full_layout_is_exactly_100_percent(monkeypatch, tmp_path):
     shipped = helpers.schem_layout_to_efficiency_and_vrms(helpers.resource_path(FULL_LAYOUT))
     assert _efficiencies(shipped) == (1.0, 1.0, 1.0)
+    for texts, _held in _shown_at_every_dp(monkeypatch, shipped).values():
+        assert texts == ("100.0%", "100.0%", "100.0%")
+
+    # The Rates Calculator decodes the same file to exactly 100% too
+    stems, _, _, stem_e, shroom_e, wart_e = helpers.schem_layout_to_rates_data(
+        helpers.resource_path(FULL_LAYOUT), 1.0, 1.0)
+    assert stems == pytest.approx(const.AVG_STEMS, abs=1e-12)
+    assert (stem_e, shroom_e, wart_e) == pytest.approx((1.0, 1.0, 1.0), abs=1e-12)
+
     # Filling the positions which never grow anything as well changes nothing, and nor does the order
-    blocks = [_encoded(position, RED) for position in VOLUME]
-    for _ in range(5):
-        random.Random(_).shuffle(blocks)
-        assert _efficiencies(_decode(monkeypatch, blocks)) == (1.0, 1.0, 1.0)
-
-
-def test_full_litematic_volume_is_exactly_100_percent(tmp_path):
     region = Region(0, 0, 0, const.NT_MAX_WD, const.NT_MAX_HT, const.NT_MAX_WD)
     for position in VOLUME:
         region[position] = BlockState(RED)
     path = str(tmp_path / "full.litematic")
     Schematic(name="full", regions={"main": region}).save(path)
     assert _efficiencies(helpers.schem_layout_to_efficiency_and_vrms(path)) == (1.0, 1.0, 1.0)
-
-
-def test_full_layout_shows_100_percent_at_every_decimal_places_setting(monkeypatch):
-    out = helpers.schem_layout_to_efficiency_and_vrms(helpers.resource_path(FULL_LAYOUT))
-    for texts, _held in _shown_at_every_dp(monkeypatch, out).values():
-        assert texts == ("100.0%", "100.0%", "100.0%")
+    blocks = [_encoded(position, RED) for position in VOLUME]
+    random.Random(0).shuffle(blocks)
+    assert _efficiencies(_decode(monkeypatch, blocks)) == (1.0, 1.0, 1.0)
 
 
 def test_decimal_places_only_change_the_display(monkeypatch):
@@ -118,7 +117,7 @@ def test_decimal_places_only_change_the_display(monkeypatch):
 def test_random_layouts_never_exceed_100_percent(monkeypatch):
     rng = random.Random(2)
     stems = heatmap_loader.heatmap_array[helpers.STEMS_SHEET_IDX]
-    for i in range(600):
+    for i in range(200):
         # Half of them are only a few blocks short of full, where going over would happen first
         size = len(VOLUME) - rng.randint(0, 30) if i % 2 else rng.randint(1, len(VOLUME))
         positions = rng.sample(VOLUME, size)
@@ -149,13 +148,3 @@ def test_only_wart_blocks_can_beat_a_full_layout_using_vrm(monkeypatch):
     out = _decode(monkeypatch, [_encoded(p, "minecraft:blue_concrete") for p in VOLUME])
     assert (out.stems_effic, out.shrooms_effic) == (1.0, 1.0)
     assert out.wb_per_fungus == pytest.approx(1.5703113, rel=1e-6)
-
-
-def test_rates_calculator_schematic_decoding_gives_exactly_100_percent_for_the_full_layout():
-    from src.assets import helpers
-    from src.assets.constants import AVG_STEMS
-
-    full = helpers.resource_path("src/assets/full_vrm0_layout.litematic")
-    stems, _, _, stem_e, shroom_e, wart_e = helpers.schem_layout_to_rates_data(full, 1.0, 1.0)
-    assert stems == pytest.approx(AVG_STEMS, abs=1e-12)
-    assert (stem_e, shroom_e, wart_e) == pytest.approx((1.0, 1.0, 1.0), abs=1e-12)

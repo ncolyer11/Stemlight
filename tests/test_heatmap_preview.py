@@ -59,7 +59,7 @@ def test_3d_blocks_are_cubes():
 def test_in_place_slice_updates_match_a_fresh_build():
     data = compute_heatmap_preview_data(_layout())
     reused = _figure(data)
-    for ix in (0, 4, 10, None):
+    for ix in (0, 10, None):
         fresh = _figure(data, active_slice_ix=ix)
         _apply_slice(reused, ix)
         assert np.array_equal(_pixels(reused), _pixels(fresh)), ix

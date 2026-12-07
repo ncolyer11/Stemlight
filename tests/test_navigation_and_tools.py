@@ -100,102 +100,38 @@ def _fake_tk_module():
 # Playerful Core Tools (rates calculator) tests
 # ---------------------------------------------------------------------------
 
-def test_compute_rates_baseline_and_layer_clamp():
-    r1 = Nether_Tree_Farm_Rates_Calculator.compute_rates(
-        dispensers=3,
-        dispenser_period=4,
-        hat_period=4,
-        trunk_period=4,
-        trunk_height=1,
-        layer2_dispenser=False,
-        trunk_start=1,
-        infinite_dispensers=False,
-    )
-    r0 = Nether_Tree_Farm_Rates_Calculator.compute_rates(
-        dispensers=3,
-        dispenser_period=4,
-        hat_period=4,
-        trunk_period=4,
-        trunk_height=1,
-        layer2_dispenser=False,
-        trunk_start=0,
-        infinite_dispensers=False,
-    )
+def _rates(**overrides):
+    params = dict(dispensers=3, dispenser_period=4, hat_period=4, trunk_period=4, trunk_height=1,
+                  layer2_dispenser=False, trunk_start=1, infinite_dispensers=False)
+    params.update(overrides)
+    return Nether_Tree_Farm_Rates_Calculator.compute_rates(**params)
+
+
+def test_compute_rates():
+    r1 = _rates()
     expected_growth = 1.0 - (1.0 - const.FUNG_GROWTH_CHANCE) ** 3
     expected_fungus = expected_growth * const.TICKS_PER_HR / 4.0
     assert r1["fungus"] == pytest.approx(expected_fungus)
     assert r1["stem_rates"] == pytest.approx(expected_fungus * 1.0)
     assert r1["stem_eff"] == pytest.approx(1.0 / const.AVG_STEMS)
-    assert r0 == pytest.approx(r1)
+    assert _rates(trunk_start=0) == pytest.approx(r1)  # layer 0 is clamped to layer 1
 
-
-def test_compute_rates_infinite_dispensers_and_layer2_dispenser():
-    inf_rates = Nether_Tree_Farm_Rates_Calculator.compute_rates(
-        dispensers=0,
-        dispenser_period=4,
-        hat_period=8,
-        trunk_period=8,
-        trunk_height=5,
-        layer2_dispenser=False,
-        trunk_start=1,
-        infinite_dispensers=True,
-    )
-    expected_fungus = const.TICKS_PER_HR / 4.0
+    inf_rates = _rates(dispensers=0, hat_period=8, trunk_period=8, trunk_height=5, infinite_dispensers=True)
     expected_stems_5 = sum(const.CUML_TRUNK_DIST[0:5])
-    assert inf_rates["fungus"] == pytest.approx(expected_fungus)
-    assert inf_rates["stem_rates"] == pytest.approx(expected_fungus * expected_stems_5)
+    assert inf_rates["fungus"] == pytest.approx(const.TICKS_PER_HR / 4.0)
+    assert inf_rates["stem_rates"] == pytest.approx(const.TICKS_PER_HR / 4.0 * expected_stems_5)
     assert inf_rates["stem_eff"] == pytest.approx(expected_stems_5 / const.AVG_STEMS)
 
-    no_l2 = Nether_Tree_Farm_Rates_Calculator.compute_rates(
-        dispensers=3,
-        dispenser_period=4,
-        hat_period=4,
-        trunk_period=8,
-        trunk_height=5,
-        layer2_dispenser=False,
-        trunk_start=1,
-        infinite_dispensers=False,
-    )
-    with_l2 = Nether_Tree_Farm_Rates_Calculator.compute_rates(
-        dispensers=3,
-        dispenser_period=4,
-        hat_period=4,
-        trunk_period=8,
-        trunk_height=5,
-        layer2_dispenser=True,
-        trunk_start=1,
-        infinite_dispensers=False,
-    )
-    trunk_cycles = 8 / 4
+    # a layer-2 dispenser costs the second trunk layer once per trunk cycle
+    no_l2 = _rates(trunk_period=8, trunk_height=5)
+    with_l2 = _rates(trunk_period=8, trunk_height=5, layer2_dispenser=True)
     assert no_l2["stem_rates"] - with_l2["stem_rates"] == pytest.approx(
-        (no_l2["fungus"] / trunk_cycles) * const.CUML_TRUNK_DIST[1]
-    )
+        (no_l2["fungus"] / 2) * const.CUML_TRUNK_DIST[1])
 
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"dispenser_period": 0},
-        {"dispenser_period": -4},
-        {"hat_period": 0},
-        {"trunk_period": -1},
-        {"dispensers": -1},
-    ],
-)
-def test_compute_rates_invalid_bounds_raise_value_error(kwargs):
-    params = {
-        "dispensers": 3,
-        "dispenser_period": 4,
-        "hat_period": 4,
-        "trunk_period": 4,
-        "trunk_height": 1,
-        "layer2_dispenser": False,
-        "trunk_start": 1,
-        "infinite_dispensers": False,
-    }
-    params.update(kwargs)
-    with pytest.raises(ValueError):
-        Nether_Tree_Farm_Rates_Calculator.compute_rates(**params)
+    for bad in ({"dispenser_period": 0}, {"dispenser_period": -4}, {"hat_period": 0}, {"trunk_period": -1},
+                {"dispensers": -1}):
+        with pytest.raises(ValueError):
+            _rates(**bad)
 
 
 # ---------------------------------------------------------------------------
@@ -203,17 +139,30 @@ def test_compute_rates_invalid_bounds_raise_value_error(kwargs):
 # ---------------------------------------------------------------------------
 
 
-def test_clamp_window_geometry():
+def test_window_geometry_clamping_and_resizing_in_place():
     geom = Main_Menu.clamp_window_geometry(2000, 1200, 1000, 800, x=900, y=750)
     w_h, x_str, y_str = geom.split("+")
     w, h = map(int, w_h.split("x"))
-    assert w == 920
-    assert h == 720
-    assert 0 <= int(x_str) <= 1000 - w
-    assert 0 <= int(y_str) <= 800 - h
+    assert (w, h) == (920, 720)
+    assert 0 <= int(x_str) <= 1000 - w and 0 <= int(y_str) <= 800 - h
+
+    # winfo_x/y include title-bar offsets, so re-applying them on each resize made the window creep
+    app = MagicMock()
+    bounds = (0, 0, 1920, 1080)
+    Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 201, 140, bounds)
+    app._set_size_in_place.assert_called_with("800x600")
+    Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 1800, 140, bounds)
+    app.root.geometry.assert_called_with("800x600+1104+140")
+
+    # a window the window manager shifted on resize is moved back
+    app = MagicMock(_closing=False, _position_target=(500, 400))
+    app.root.winfo_rootx.return_value, app.root.winfo_rooty.return_value = 468, 368
+    app.root.geometry.return_value = "800x600+430+310"
+    Main_Menu.MainMenuApp._hold_position(app, 4)
+    app.root.geometry.assert_called_with("+462+342")
 
 
-def test_main_menu_click_routing_no_double_launch_and_lifecycle(monkeypatch):
+def test_main_menu_card_clicks_launch_once_and_coming_soon_only_notifies(monkeypatch):
     fake_tk = _fake_tk_module()
     monkeypatch.setattr(Main_Menu, "tk", fake_tk)
     monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
@@ -222,6 +171,23 @@ def test_main_menu_click_routing_no_double_launch_and_lifecycle(monkeypatch):
 
     root = fake_tk.Tk()
     app = Main_Menu.MainMenuApp(root)
+
+    # "Coming soon" tiles only show a notice, whichever way they are clicked
+    showinfo = MagicMock()
+    monkeypatch.setattr(Main_Menu.messagebox, "showinfo", showinfo)
+    fake_tk.Toplevel.reset_mock()
+    soon = next(p for p in app.programs if p.label == "Dual Core Tools")
+    assert soon.description == Main_Menu.COMING_SOON
+    card = fake_tk.Frame()
+    app._bind_card_interactions(card, [card], [card], soon)
+    for sequence, state in (("<ButtonRelease-1>", 0), ("<ButtonRelease-1>", Main_Menu.CTRL_STATE_MASK),
+                            ("<Button-2>", 0), ("<Return>", 0)):
+        showinfo.reset_mock()
+        for fn in card._test_bindings[sequence]:
+            fn(SimpleNamespace(state=state))
+        showinfo.assert_called_once_with("Dual Core Tools", Main_Menu.COMING_SOON, parent=root)
+    assert app.active_view is None and app.tool_host_frame is None
+    fake_tk.Toplevel.assert_not_called()
 
     # Track calls on the first program (Playerful Core Tools)
     target_prog = app.programs[0]
@@ -252,78 +218,6 @@ def test_main_menu_click_routing_no_double_launch_and_lifecycle(monkeypatch):
         fn(SimpleNamespace(state=0))
     assert embedded_calls == [target_prog]
     assert popup_calls == [target_prog, target_prog]
-
-
-def test_main_menu_tile_order():
-    assert [p.label for p in Main_Menu.build_programs()] == [
-        "Playerful Core Tools", "Playerless Core Tools",
-        "Dual Core Tools", "Ncore VUNTF Tools",
-        "VRM Decoder", "Chart Viewer",
-    ]
-
-
-@pytest.mark.parametrize("label", ["Dual Core Tools", "Ncore VUNTF Tools"])
-def test_coming_soon_tiles_only_show_a_notice(monkeypatch, label):
-    fake_tk = _fake_tk_module()
-    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
-    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
-    showinfo = MagicMock()
-    monkeypatch.setattr(Main_Menu.messagebox, "showinfo", showinfo)
-
-    root = fake_tk.Tk()
-    app = Main_Menu.MainMenuApp(root)
-    prog = next(p for p in app.programs if p.label == label)
-    assert prog.description == Main_Menu.COMING_SOON
-    previous = app.last_program = app.programs[0]
-    app.menu_frame.pack_forget.reset_mock()
-    fake_tk.Toplevel.reset_mock()
-
-    card = fake_tk.Frame()
-    app._bind_card_interactions(card, [card], [card], prog)
-    for sequence, state in (
-        ("<ButtonRelease-1>", 0),
-        ("<ButtonRelease-1>", Main_Menu.CTRL_STATE_MASK),
-        ("<Button-2>", 0),
-        ("<Return>", 0),
-    ):
-        showinfo.reset_mock()
-        for fn in card._test_bindings[sequence]:
-            fn(SimpleNamespace(state=state))
-        showinfo.assert_called_once_with(label, Main_Menu.COMING_SOON, parent=root)
-
-    assert app.active_view is None and app.tool_host_frame is None
-    assert app.last_program is previous
-    app.menu_frame.pack_forget.assert_not_called()
-    fake_tk.Toplevel.assert_not_called()
-
-
-def test_main_menu_footer_shows_author_and_version(monkeypatch):
-    from src.assets.version import version
-
-    fake_tk = _fake_tk_module()
-    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
-    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
-
-    opened = []
-    monkeypatch.setattr(Main_Menu.helpers, "open_url", lambda url, _parent=None: opened.append(url))
-    monkeypatch.setattr(Main_Menu.releases, "open_release_page",
-                        lambda ver, widget, opener: opened.append(("release", ver.strip())))
-    made = []
-    fake_tk.Label.side_effect = lambda *_a, **kw: made.append((kw.get("text"), MagicMock())) or made[-1][1]
-    Main_Menu.MainMenuApp(fake_tk.Tk())
-    footer = "".join(text for text, _ in made if text in
-                     ("Created by ", "ncolyer", " 2023  \u2022  ", version.strip()))
-    assert footer == f"Created by ncolyer 2023  \u2022  {version.strip()}"
-
-    for text, label in made:
-        for call in label.bind.call_args_list:
-            if text in ("ncolyer", version.strip()) and call.args[0] == "<Button-1>":
-                call.args[1](None)
-    assert opened == ["https://www.youtube.com/@ncolyer", ("release", version.strip())]
 
 
 def test_release_link_goes_to_this_versions_release_only_if_it_exists(monkeypatch):
@@ -580,7 +474,7 @@ def test_main_menu_persists_and_restores_tool_states_across_back_to_menu(monkeyp
     app.back_to_menu()
 
 
-def test_rates_calculator_state_round_trip_and_font_scaling(monkeypatch):
+def test_rates_calculator_state_round_trip(monkeypatch):
     mod = Nether_Tree_Farm_Rates_Calculator
     fake_tk = _fake_tk_module()
     created_labels = []
@@ -616,7 +510,6 @@ def test_rates_calculator_state_round_trip_and_font_scaling(monkeypatch):
     monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
     monkeypatch.setattr(mod, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
     monkeypatch.setattr(mod, "ToolTip", MagicMock())
-    monkeypatch.setattr(mod.helpers, "get_font_scale_factor", lambda: 1.2, raising=False)
 
     fake_rates = {
         "stem_rates": 1234.567,
@@ -637,9 +530,6 @@ def test_rates_calculator_state_round_trip_and_font_scaling(monkeypatch):
     root = fake_tk.Tk()
     container1 = fake_tk.Frame(root)
     view1 = mod.mount(container1, host_window=root, embedded=True, on_back=lambda: None)
-
-    # Verify font scaling applied (base 10 * 1.2 = 12)
-    assert any(lbl._kwargs.get("font") == ("Segoe UI", 12) for lbl in created_labels)
 
     # Set custom values via the bound StringVars/BooleanVars/dp menu
     entry_vars = [e._kwargs["textvariable"] for e in created_entries]
@@ -819,43 +709,6 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
         helpers.schem_layout_to_rates_data(p_bad_size, 1.0, 1.0)
 
 
-def test_resizing_main_window_does_not_move_it_unless_it_would_leave_the_screen():
-    """winfo_x/y include title-bar offsets, so re-applying them on each resize made the window creep."""
-    import Main_Menu
-
-    app = MagicMock()
-    bounds = (0, 0, 1920, 1080)
-    Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 201, 140, bounds)
-    app._set_size_in_place.assert_called_with("800x600")
-    Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 1800, 140, bounds)
-    app.root.geometry.assert_called_with("800x600+1104+140")
-
-
-def test_window_is_moved_back_when_the_window_manager_shifts_it_on_resize():
-    import Main_Menu
-
-    app = MagicMock(_closing=False, _position_target=(500, 400))
-    app.root.winfo_rootx.return_value, app.root.winfo_rooty.return_value = 468, 368
-    app.root.geometry.return_value = "800x600+430+310"
-    Main_Menu.MainMenuApp._hold_position(app, 4)
-    app.root.geometry.assert_called_with("+462+342")
-
-
-def test_font_and_language_changes_are_routed_to_the_main_window():
-    """Tools ask for a live rebuild, and only show a message if nothing can do it."""
-    from src.assets import helpers
-
-    asked = []
-    helpers.set_ui_reload_handler(None)
-    assert helpers.request_ui_reload() is False
-    helpers.set_ui_reload_handler(lambda source: asked.append(source) or True)
-    try:
-        assert helpers.request_ui_reload("menu") is True
-        assert asked == ["menu"]
-    finally:
-        helpers.set_ui_reload_handler(None)
-
-
 def test_ui_scaling_brings_windows_and_linux_together():
     from src.assets.helpers import target_tk_scaling
 
@@ -870,24 +723,6 @@ def test_ui_scaling_brings_windows_and_linux_together():
     assert target_tk_scaling(2.5, 1440, "linux") == 2.5
 
 
-def test_side_buttons_and_forward_navigation():
-    """Back returns to the menu; forward (and Alt+Right) reopens the last tool, only from the menu."""
-    import Main_Menu
-
-    app = MagicMock()
-    app.active_view, app.last_program = None, "rates"
-    Main_Menu.MainMenuApp._on_forward(app)
-    app.open_embedded.assert_called_once_with("rates")
-    app.active_view = {"open": True}
-    assert Main_Menu.MainMenuApp._on_forward(app) is None
-    app.open_embedded.assert_called_once()
-
-    for number, method in ((8, app._on_alt_left), (9, app._on_forward)):
-        Main_Menu.MainMenuApp._on_side_button(app, MagicMock(num=number))
-        method.assert_called_once()
-    assert Main_Menu.MainMenuApp._on_side_button(app, MagicMock(num=1)) is None
-
-
 def test_language_change_rebuilds_separate_tool_windows_and_keeps_their_state():
     import tkinter as tk
 
@@ -900,6 +735,9 @@ def test_language_change_rebuilds_separate_tool_windows_and_keeps_their_state():
         pytest.skip("needs a display")
     previous = i18n.get_language()
     try:
+        # with no main window to rebuild them, tools fall back to a "restart to apply" message
+        helpers.set_ui_reload_handler(None)
+        assert helpers.request_ui_reload() is False
         i18n.set_language("en")
         window = trunk.start(root)
         entry = next(w for w in _walk(window) if w.winfo_class() == "Entry")

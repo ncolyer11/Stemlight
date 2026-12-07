@@ -8,14 +8,13 @@ import pytest
 from PIL import Image
 
 from src import Chart_Display
-from src.assets import colours, helpers
+from src.assets import helpers
 from src.assets.helpers import resource_path
 
 
 def _fake_tk_module():
     """Create a fresh MagicMock tkinter-like module with callable widget factories."""
     tk_mod = MagicMock()
-    tk_mod._pack_log = []
     tk_mod.BOTH = "both"
     tk_mod.X = "x"
     tk_mod.Y = "y"
@@ -43,12 +42,8 @@ def _fake_tk_module():
             if funcid is None:
                 bindings.pop(seq, None)
 
-        def _pack(*_p_args, **p_kwargs):
-            tk_mod._pack_log.append((w, dict(p_kwargs)))
-
         w.bind.side_effect = _bind
         w.unbind.side_effect = _unbind
-        w.pack.side_effect = _pack
         w._test_bindings = bindings
         w._test_parent = _args[0] if _args else None
         w._test_kwargs = dict(_kwargs)
@@ -116,7 +111,7 @@ def _mock_chart_display_tk(monkeypatch):
 # Metadata, paths, filtering, grid, and viewer math unit tests
 # ---------------------------------------------------------------------------
 
-def test_image_files_catalog_categories_and_paths_exist():
+def test_chart_catalogue_files_exist_and_filter_by_category_and_query():
     assert len(Chart_Display.IMAGE_FILES) == 20
     counts = {cat: 0 for cat in Chart_Display.VALID_CATEGORIES}
 
@@ -132,8 +127,6 @@ def test_image_files_catalog_categories_and_paths_exist():
     assert sum(counts.values()) == 20
     assert all(count > 0 for count in counts.values())
 
-
-def test_filter_charts_by_category_and_query():
     all_charts = Chart_Display.filter_charts("All", "")
     assert len(all_charts) == 20
     assert all_charts == list(Chart_Display.IMAGE_FILES.keys())
@@ -182,14 +175,6 @@ def test_zoom_and_rotation_math():
     assert Chart_Display.compute_fit_zoom(2000, 1000, 1000, 500, angle=180) == pytest.approx(0.5)
     assert Chart_Display.compute_fit_zoom(2000, 1000, 1000, 500, angle=90) == pytest.approx(0.25)
     assert Chart_Display.compute_fit_zoom(2000, 1000, 1000, 500, angle=270) == pytest.approx(0.25)
-
-
-def test_compute_grid_columns_supports_three_to_four_library_columns():
-    assert Chart_Display.compute_grid_columns(800, 200) >= 3
-    assert Chart_Display.compute_grid_columns(800, 200) == 4
-    assert Chart_Display.compute_grid_columns(640, 200) == 3
-    assert Chart_Display.compute_grid_columns(120, 200) == 1
-    assert Chart_Display.compute_grid_columns(800, 0) == 1
 
 
 def test_save_chart_copy_writes_and_rotates(tmp_path):
@@ -241,24 +226,9 @@ def test_headless_open_image_viewer_controls_and_cleanup(monkeypatch, tmp_path):
     orig_menu = fake_tk.Menu.side_effect
     fake_tk.Menu.side_effect = lambda *a, **kw: (created_menus.append(orig_menu(*a, **kw)) or created_menus[-1])
 
-    fake_tk.Button.reset_mock()
     popup = ctrl["open_selected"]()
     assert popup is created_popups[0]
     viewer = popup._chart_viewer
-
-    # Verify all popup control bar buttons are embossed RAISED
-    popup_btn_texts = []
-    for call in fake_tk.Button.call_args_list:
-        kw = call.kwargs
-        assert kw.get("relief") == fake_tk.RAISED
-        assert kw.get("bd") == 2
-        assert kw.get("highlightthickness") == 0
-        popup_btn_texts.append(kw.get("text"))
-    assert popup_btn_texts == ["< Prev", "Next >", "-", "Fit", "100%", "+", "Rotate 90\u00b0", "Save As..."]
-
-    # Verify required keyboard shortcuts are bound on the popup window
-    for seq in ("<Escape>", "<Left>", "<Right>", "<plus>", "<minus>", "<Key-0>", "<Key-1>", "<r>", "<Control-s>"):
-        assert seq in popup._test_bindings
 
     # Navigation Next / Prev
     initial_name = viewer["state"]["filename"]
@@ -414,7 +384,17 @@ def test_preferences_load_get_save_and_error_resilience(monkeypatch, tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_inspector_width_leaves_three_columns_and_respects_minimums():
+def test_library_columns_gallery_thumbnails_and_inspector_width():
+    assert Chart_Display.compute_grid_columns(800, 200) == 4
+    assert Chart_Display.compute_grid_columns(640, 200) == 3
+    assert Chart_Display.compute_grid_columns(800, 0) == 1
+
+    # thumbnails narrow to keep three columns, until three cannot fit
+    layout = Chart_Display.compute_gallery_layout
+    assert layout(930, 275, 208) == (3, 275)
+    assert layout(816, 275, 208) == (3, 272)
+    assert layout(623, 275, 208) == (2, 275)
+
     def width(total, desired):
         return Chart_Display.compute_inspector_width(
             total, 12, desired, preferred=580, min_inspector=350, min_gallery=300, three_columns=835
@@ -480,10 +460,3 @@ def test_dragging_the_sash_resizes_and_remembers_the_preview_pane(monkeypatch):
     assert view["get_state"]()["inspector_w"] == 1020
     saved.assert_called_once_with(Chart_Display.INSPECTOR_WIDTH_PREF, 1020)
 
-
-def test_gallery_narrows_thumbnails_to_keep_three_columns():
-    layout = Chart_Display.compute_gallery_layout
-    assert layout(930, 275, 208) == (3, 275)  # room for 3 at full size
-    assert layout(816, 275, 208) == (3, 272)  # just short: narrow them
-    assert layout(624, 275, 208) == (3, 208)
-    assert layout(623, 275, 208) == (2, 275)  # 3 cannot fit

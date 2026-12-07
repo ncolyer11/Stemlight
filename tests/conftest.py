@@ -30,3 +30,22 @@ def _default_foliage_collection(monkeypatch):
     from src.assets import helpers
 
     monkeypatch.setattr(helpers, "_foliage_collection_effic", helpers.FOLIAGE_COLLECTION_EFFIC)
+
+
+_chart_images = {}
+
+
+@pytest.fixture(autouse=True)
+def _decode_each_chart_once(monkeypatch):
+    """Chart Viewer tests mount the gallery several times; decoding the 20 PNGs once is enough."""
+    from src import Chart_Display
+
+    real = Chart_Display._load_scaled
+
+    def _cached(path, max_w, max_h):
+        key = (path, max_w, max_h)
+        if key not in _chart_images:
+            _chart_images[key] = real(path, max_w, max_h)
+        return _chart_images[key]
+
+    monkeypatch.setattr(Chart_Display, "_load_scaled", _cached)

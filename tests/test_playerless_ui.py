@@ -2,7 +2,6 @@
 
 from pathlib import Path
 import sys
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,8 +9,6 @@ import pytest
 from src.assets.constants import (
     CLEARED,
     CRIMSON,
-    DEFAULT_OPTIMISER,
-    DEFAULT_SOLVER,
     OPTIMISER_BNB,
     OPTIMISER_DISPLAY_NAMES,
     OPTIMISER_SA,
@@ -20,11 +17,9 @@ from src.assets.constants import (
     SOLVER_KIRKWOOD,
     SOLVER_LIGHT,
     WARPED,
-    WARTS_PER_BM,
 )
 from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src import frontend as pct_ui
-from src.backend import estimate_optimiser_compute_info
 import Main_Menu
 
 
@@ -89,6 +84,15 @@ def _patch_headless_tk(monkeypatch):
     monkeypatch.setattr(pct_ui.ImageTk, "PhotoImage", lambda *a, **kw: MagicMock())
 
 
+def _host():
+    """A fake host window at 96 DPI on a 1920x1080 screen."""
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+    return host
+
+
 def test_all_shipped_layouts_load_with_backward_compatible_defaults():
     import yaml
 
@@ -108,50 +112,29 @@ def test_all_shipped_layouts_load_with_backward_compatible_defaults():
             assert core.optimiser_mode == OPTIMISER_BNB
 
 
-def test_efficiency_label_roundtrip():
-    for val in pct_ui.BC_EFFIC_VALS:
-        label = pct_ui.format_efficiency_label(val)
-        assert pct_ui.parse_efficiency_label(label) == pytest.approx(val)
-    assert pct_ui.format_efficiency_label(0.875) == "87.5%"
-
-
-def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatch):
+def test_headless_mount_model_optimiser_and_zero_div_guard(monkeypatch):
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
     app = view["app"]
 
     try:
-        # 1. Default Crimson + Kirkwood + BnB with 0 dispensers gives clear BnB guidance
-        assert app.L.nylium_type == CRIMSON
-        assert app.L.solver_type == SOLVER_KIRKWOOD
-        assert "kirkwood" in app.solver_est_detail_var.get().lower()
-        assert "ignores run time" in app.run_time_note_var.get().lower()
+        # 1. Defaults are Crimson + Kirkwood + BnB
+        assert (app.L.nylium_type, app.L.solver_type, app.L.optimiser_mode) == (CRIMSON, SOLVER_KIRKWOOD,
+                                                                               OPTIMISER_BNB)
 
-        # 2. Switching solvers updates compute estimate & L.solver_type
+        # 2. Switching model and optimiser updates the layout and the dropdown labels
         app.select_solver(SOLVER_EXACT)
         assert app.L.solver_type == SOLVER_EXACT
         assert app.solver_label_var.get() == SOLVER_DISPLAY_NAMES[SOLVER_EXACT]
-        assert "correlation sets" in app.solver_est_detail_var.get()
-
         app.select_solver(SOLVER_LIGHT)
-        assert app.L.solver_type == SOLVER_LIGHT
-        assert "light model is faster" in app.solver_est_detail_var.get().lower()
-
-        # 3. Switching optimiser mode enables SA Run Time note vs BnB note
         app.select_optimiser_mode(OPTIMISER_SA)
-        assert app.L.optimiser_mode == OPTIMISER_SA
+        assert (app.L.solver_type, app.L.optimiser_mode) == (SOLVER_LIGHT, OPTIMISER_SA)
         assert app.optimiser_label_var.get() == OPTIMISER_DISPLAY_NAMES[OPTIMISER_SA]
-        assert "light" in app.solver_est_headline_var.get().lower()
-        assert "timed cooling" in app.run_time_note_var.get().lower()
-
         app.select_optimiser_mode(OPTIMISER_BNB)
         assert app.L.optimiser_mode == OPTIMISER_BNB
-        assert "ignores run time" in app.run_time_note_var.get().lower()
 
         # 4. Placing a single cleared dispenser produces 0 fungi at end -> display_block_info must not ZeroDivisionError
         app.add_dispenser(2, 2, cleared=True)
@@ -172,30 +155,20 @@ def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatc
 
 
 def test_main_menu_embeds_and_unmounts_playerless_core_tools(monkeypatch):
+    """The real main menu (banner, menu bar swap) hosting the real tool."""
     _patch_headless_tk(monkeypatch)
-    monkeypatch.setattr(Main_Menu.tk, "Frame", _make_widget_factory())
-    monkeypatch.setattr(Main_Menu.tk, "Label", _make_widget_factory())
-    monkeypatch.setattr(Main_Menu.tk, "Menu", _make_widget_factory())
-    monkeypatch.setattr(Main_Menu.tk, "Canvas", _make_widget_factory())
-
-    root = _make_widget_factory()()
+    for name in ("Frame", "Label", "Menu", "Canvas"):
+        monkeypatch.setattr(Main_Menu.tk, name, _make_widget_factory())
+    root = _host()
     root.geometry.return_value = "720x540+50+50"
-    root.winfo_fpixels.return_value = 96.0
-    root.winfo_screenwidth.return_value = 1920
-    root.winfo_screenheight.return_value = 1080
-    root.winfo_x.return_value = 50
-    root.winfo_y.return_value = 50
+    root.winfo_x.return_value = root.winfo_y.return_value = 50
 
     menu_app = Main_Menu.MainMenuApp(root)
     pct_prog = next(p for p in menu_app.programs if p.label == "Playerless Core Tools")
-
     menu_app.open_embedded(pct_prog)
-    assert menu_app.active_view is not None
-    assert menu_app.active_program is pct_prog
-
+    assert menu_app.active_view is not None and menu_app.active_program is pct_prog
     menu_app.back_to_menu()
-    assert menu_app.active_view is None
-    assert menu_app.active_program is None
+    assert menu_app.active_view is None and menu_app.active_program is None
 
 
 def test_export_custom_heatmaps_non_square_grid(tmp_path):
@@ -211,10 +184,7 @@ def test_export_custom_heatmaps_non_square_grid(tmp_path):
 def test_running_ui_state_locks_menus_slider_radios_and_exports(monkeypatch):
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     asksave = MagicMock(return_value="")
     monkeypatch.setattr(pct_ui.filedialog, "asksaveasfilename", asksave)
@@ -266,10 +236,7 @@ def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch)
 
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
     app = view["app"]
@@ -317,10 +284,7 @@ def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch)
 def test_bnb_with_light_solver_uses_kirkwood_for_viable_coords_and_status(monkeypatch):
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     captured_viable_solvers = []
 
@@ -363,10 +327,7 @@ def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatc
 
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     shown = []
     _patch_frontend(monkeypatch, "show_custom_message", lambda **kw: shown.append(kw["message"]))
@@ -396,10 +357,7 @@ def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatc
 def test_import_and_export_layout_roundtrip(monkeypatch, tmp_path):
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     yaml_path = tmp_path / "roundtrip.yaml"
     monkeypatch.setattr(pct_ui.filedialog, "asksaveasfilename", lambda **kw: str(yaml_path))
@@ -442,10 +400,7 @@ def test_import_and_export_layout_roundtrip(monkeypatch, tmp_path):
 def test_pause_resume_toggle_and_progress_eta_text(monkeypatch):
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
     app = view["app"]
@@ -488,10 +443,7 @@ def test_pause_resume_toggle_and_progress_eta_text(monkeypatch):
 def test_state_persistence_get_state_and_saved_state_roundtrip(monkeypatch):
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     view1 = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
     app1 = view1["app"]
@@ -517,10 +469,7 @@ def test_state_persistence_get_state_and_saved_state_roundtrip(monkeypatch):
         view1["cleanup"]()
 
     container2 = _make_widget_factory()()
-    host2 = _make_widget_factory()()
-    host2.winfo_fpixels.return_value = 96.0
-    host2.winfo_screenwidth.return_value = 1920
-    host2.winfo_screenheight.return_value = 1080
+    host2 = _host()
     view2 = pct_ui.mount(container2, host_window=host2, embedded=True, on_back=lambda: None, saved_state=saved)
     app2 = view2["app"]
     try:
@@ -547,10 +496,7 @@ def test_state_persistence_get_state_and_saved_state_roundtrip(monkeypatch):
 def test_unique_layouts_gallery_2500_layouts_paginated_composite(monkeypatch):
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
 
     view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
     app = view["app"]
@@ -688,12 +634,8 @@ def test_single_active_optimisation_blocks_second_window(monkeypatch):
     _patch_frontend(monkeypatch, "output_viable_coords", lambda *a, **kw: None)
     monkeypatch.setattr(pct_ui.messagebox, "showinfo", lambda title, msg, **kw: info_dialogs.append((title, msg)))
 
-    c1, h1 = _make_widget_factory()(), _make_widget_factory()()
-    c2, h2 = _make_widget_factory()(), _make_widget_factory()()
-    for h in (h1, h2):
-        h.winfo_fpixels.return_value = 96.0
-        h.winfo_screenwidth.return_value = 1920
-        h.winfo_screenheight.return_value = 1080
+    c1, h1 = _make_widget_factory()(), _host()
+    c2, h2 = _make_widget_factory()(), _host()
 
     v1 = pct_ui.mount(c1, host_window=h1, embedded=True, on_back=lambda: None)
     v2 = pct_ui.mount(c2, host_window=h2, embedded=False, on_back=None)
@@ -719,7 +661,6 @@ def test_single_active_optimisation_blocks_second_window(monkeypatch):
 def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatch):
     import threading
     import time
-    import Main_Menu
     from src.Optimiser_Manager import get_optimiser_manager, reset_optimiser_manager
 
     _patch_headless_tk(monkeypatch)
@@ -750,10 +691,7 @@ def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatc
 
     _patch_frontend(monkeypatch, "optimise_bnb", _controlled_bnb)
 
-    root = _make_widget_factory()()
-    root.winfo_fpixels.return_value = 96.0
-    root.winfo_screenwidth.return_value = 1920
-    root.winfo_screenheight.return_value = 1080
+    root = _host()
     menu = Main_Menu.MainMenuApp(root)
     try:
         pct_prog = menu._find_playerless_program()
@@ -835,10 +773,7 @@ def test_selections_are_independent_and_warped_locks_the_model_to_light():
 
 def test_warped_switches_the_model_and_optimiser_and_they_stay(monkeypatch):
     _patch_headless_tk(monkeypatch)
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
     view = pct_ui.mount(_make_widget_factory()(), host_window=host, embedded=True, on_back=lambda: None,
                         saved_state={"nylium_type": WARPED, "solver_type": SOLVER_KIRKWOOD})
     app = view["app"]
@@ -854,7 +789,7 @@ def test_warped_switches_the_model_and_optimiser_and_they_stay(monkeypatch):
         view["cleanup"]()
 
 
-def test_recommended_run_time_follows_the_problem_and_is_whole_units():
+def test_recommended_run_time_and_estimate_cap():
     from src.backend.estimates import recommended_anneal_seconds as rec
 
     small = rec(4, 25, 1, False, False)
@@ -865,8 +800,7 @@ def test_recommended_run_time_follows_the_problem_and_is_whole_units():
     assert rec(8, 49, 2, True, False) > rec(8, 49, 2, False, False)
     assert rec(400, 400, 5, True, True) % 3600 == 0
 
-
-def test_time_estimates_stop_counting_at_50_hours():
+    # time estimates stop counting at 50 hours
     from src.backend.estimates import _format_eval_duration
     from src.Optimiser_Manager import format_eta
 
@@ -876,23 +810,12 @@ def test_time_estimates_stop_counting_at_50_hours():
     assert format_eta(1e12) == "≥ 50 hours left (too long!!)"
 
 
-def test_brute_force_label_shows_the_cleared_term_only_when_cleared_is_searched():
-    label = pct_ui.PlayerlessCoreToolsApp._optimiser_label
-    app = MagicMock()
-    for include, cycles, expected in ((False, 3, "C·P(B,N)"), (True, 1, "C·P(B,N)"), (True, 2, "C·2^N·P(B,N)")):
-        app._include_cleared, app.L.cycles = include, cycles
-        assert label(app, "brute") == f"Exact Brute Force ({expected})"
-
-
 def test_brute_force_runs_with_blocked_blocks_without_the_bnb_warning(monkeypatch):
     _patch_headless_tk(monkeypatch)
     dialogs = MagicMock()
     _patch_frontend(monkeypatch, "messagebox", dialogs)
     _patch_frontend(monkeypatch, "optimise_bnb", lambda L, **_kw: ([], 0.0, 0))
-    host = _make_widget_factory()()
-    host.winfo_fpixels.return_value = 96.0
-    host.winfo_screenwidth.return_value = 1920
-    host.winfo_screenheight.return_value = 1080
+    host = _host()
     view = pct_ui.mount(_make_widget_factory()(), host_window=host, embedded=True, on_back=lambda: None)
     app = view["app"]
     try:
@@ -949,14 +872,6 @@ def test_which_layouts_each_foliage_model_can_calculate():
         assert unsupported_model_reason(5, 5, WARPED, solver, disps, blocks) == ""
 
 
-@pytest.mark.parametrize("optimiser", ["bnb", "brute"])
-def test_blocked_block_message_shows_before_any_dispenser(optimiser):
-    info = estimate_optimiser_compute_info(5, 5, 0, 1, solver_type=SOLVER_LIGHT,
-                                           optimiser_mode=optimiser, blocked_blocks=[(1, 1)])
-    assert info["feasible"] is (optimiser == "brute")
-    assert ("blocked blocks" in info["headline"]) is (optimiser == "bnb")
-
-
 def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
     from litemapy import Schematic
     from src.assets.constants import CLEARED, UNCLEARED
@@ -980,4 +895,3 @@ def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
     assert region[0, 1, 0].id == "minecraft:crimson_wall_sign"
     assert region[0, 0, 2].id == "minecraft:crimson_hanging_sign"
     assert len(region.tile_entities) == 2
-

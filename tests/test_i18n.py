@@ -1,11 +1,13 @@
-"""Translation layer: catalogs are well-formed and lookups fall back safely."""
+"""Translation layer: catalogues are well-formed, kept names survive and lookups fall back safely."""
 
-import importlib
 import re
+
 import pytest
 
 from src.assets import i18n
 from src.assets.locales import de, es, sv, zh
+
+CATALOGUES = {"zh": zh, "es": es, "de": de, "sv": sv}
 
 
 @pytest.fixture(autouse=True)
@@ -14,26 +16,30 @@ def _restore_language():
     i18n.set_language("en")
 
 
-@pytest.mark.parametrize("mod", [zh, es, de, sv])
-def test_catalog_placeholders_and_keys(mod):
-    for eng, tra in mod.TEMPLATES.items():
-        assert eng.count("{}") == tra.count("{}"), eng
-    assert not [k for k in mod.TRANSLATIONS if "{}" in k]
+def test_catalogues_keep_placeholders_and_cover_the_same_strings():
+    for code, mod in CATALOGUES.items():
+        for eng, tra in mod.TEMPLATES.items():
+            assert eng.count("{}") == tra.count("{}"), (code, eng)
+        assert not [k for k in mod.TRANSLATIONS if "{}" in k], code
+    for mod in (de, sv):
+        assert set(mod.TRANSLATIONS) >= set(es.TRANSLATIONS) | set(zh.TRANSLATIONS)
+        assert set(mod.TEMPLATES) == set(es.TEMPLATES) | set(zh.TEMPLATES)
 
 
-@pytest.mark.parametrize("code", ["zh", "es", "de", "sv"])
-def test_tr_translates_templates_and_falls_back(code):
-    i18n.set_language(code)
-    assert i18n.tr("Config") != "Config"
-    assert i18n.tr("some string that is not in any catalog") == "some string that is not in any catalog"
-    assert i18n.tr("Stemlight") == "Stemlight"
-
-
-def test_english_is_identity_and_bad_codes_normalise():
+def test_lookups_translate_fall_back_and_prefer_specific_templates():
     i18n.set_language("en")
     assert i18n.tr("Config") == "Config"
     assert i18n.normalise_language("zh_CN") == "zh"
     assert i18n.normalise_language("xx") == "en"
+    for code in CATALOGUES:
+        i18n.set_language(code)
+        assert i18n.tr("Config") != "Config", code
+        assert i18n.tr("not in any catalogue") == "not in any catalogue", code
+        assert i18n.tr("Stemlight") == "Stemlight", code
+        for shown in ("Background Optimisation Error — x", "BnB complete: 5 layouts checked, best 7"):
+            translated = i18n.tr(shown)
+            assert translated != shown and "Error —" not in translated, (code, shown)
+            assert "layouts checked" not in translated, (code, shown)
 
 
 def test_template_placeholder_matches_empty_text():
@@ -49,82 +55,37 @@ def test_template_placeholder_matches_empty_text():
         i18n.set_language("en")
 
 
-@pytest.mark.parametrize("mod", [zh, es, de, sv])
-def test_main_menu_card_descriptions_are_translated(mod):
-    import Main_Menu
-
-    for program in Main_Menu.build_programs():
-        assert program.description in mod.TRANSLATIONS, program.description
-
-
-@pytest.mark.parametrize("code", ["es", "zh", "de", "sv"])
-def test_hat_is_never_translated(code):
-    """'Hat' is nether tree farming jargon and has to survive translation as is."""
-    catalog = importlib.import_module(f"src.assets.locales.{code}")
-    entries = {**catalog.TRANSLATIONS, **getattr(catalog, "TEMPLATES", {})}
+def test_jargon_model_and_optimiser_names_are_never_translated():
+    names = re.compile(r"Simulated Annealing|Annealing|Exact Brute Force|Exact Tracking|Brute Force"
+                       r"|Branch-and-Bound|\bBnB\b|Kirkwood|\bExact\b|\bLight\b(?! blue)")
     hat = re.compile(r"(?<![A-Za-z])hats?(?![A-Za-z])", re.IGNORECASE)
-    lost = [en for en, tr in entries.items() if len(hat.findall(tr)) < len(hat.findall(en))]
-    assert not lost
+    for code, mod in CATALOGUES.items():
+        entries = {**mod.TRANSLATIONS, **mod.TEMPLATES}
+        lost = [
+            (english, name)
+            for english, translated in entries.items()
+            for name in set(names.findall(english))
+            if not re.search(re.escape(name) + r"(?![A-Za-z])", translated)  # "Exacto" isn't "Exact"
+        ]
+        assert not lost, (code, lost[:5])
+        assert not [en for en, tr in entries.items() if len(hat.findall(tr)) < len(hat.findall(en))], code
+        assert not [tr for tr in entries.values() if "分支定界" in tr], code
 
 
-@pytest.mark.parametrize("code", ["es", "zh", "de", "sv"])
-def test_dropdown_entries_keep_the_name_and_translate_the_tag(code):
-    from src.assets.constants import OPTIMISER_DISPLAY_NAMES, SOLVER_DISPLAY_NAMES
-
-    i18n.set_language(code)
-    for entry in [*SOLVER_DISPLAY_NAMES.values(), *OPTIMISER_DISPLAY_NAMES.values()]:
-        name = entry.split(" (")[0]
-        shown = i18n.tr(entry)
-        assert re.match(re.escape(name) + r"\s?[(（]", shown), shown
-        if not name.startswith("Exact Brute Force"):  # its bracket is a formula
-            assert shown != entry, entry
-
-
-@pytest.mark.parametrize("mod", [zh, es, de, sv])
-def test_model_and_optimiser_names_are_never_translated(mod):
-    names = re.compile(r"Simulated Annealing|Annealing|Exact Brute Force|Exact Tracking|Brute Force|Branch-and-Bound|\bBnB\b|Kirkwood"
-                       r"|\bExact\b|\bLight\b(?! blue)")
-    lost = [
-        (english, name)
-        for catalog in (mod.TRANSLATIONS, mod.TEMPLATES)
-        for english, translated in catalog.items()
-        for name in set(names.findall(english))
-        if not re.search(re.escape(name) + r"(?![A-Za-z])", translated)  # "Exacto" isn't "Exact"
-    ]
-    assert not lost, lost[:5]
-
-
-@pytest.mark.parametrize("code", ["es", "zh", "de", "sv"])
-def test_brute_force_tooltips_are_translated(code):
+def test_menu_cards_dropdowns_and_tooltips_are_translated():
+    import Main_Menu
     from src.assets import constants
 
-    i18n.set_language(code)
-    for text in (constants.OPTIMISER_BRUTE_TOOLTIP, constants.OPTIMISER_BRUTE_CLEARED_TOOLTIP):
-        assert i18n.tr(text) != text
-
-
-@pytest.mark.parametrize("language", ["es", "zh", "de", "sv"])
-def test_branch_and_bound_is_never_translated(language):
-    import importlib
-
-    catalogue = importlib.import_module(f"src.assets.locales.{language}")
-    for table in (catalogue.TRANSLATIONS, getattr(catalogue, "TEMPLATES", {})):
-        for english, translated in table.items():
-            for name in ("Branch-and-Bound", "BnB"):
-                if name in english:
-                    assert name in translated, (english, translated)
-            assert "分支定界" not in translated
-
-
-def test_every_language_covers_the_same_strings():
-    for mod in (de, sv):
-        assert set(mod.TRANSLATIONS) >= set(es.TRANSLATIONS) | set(zh.TRANSLATIONS)
-        assert set(mod.TEMPLATES) == set(es.TEMPLATES) | set(zh.TEMPLATES)
-
-
-@pytest.mark.parametrize("code", ["es", "zh", "de", "sv"])
-def test_specific_templates_win_over_generic_ones(code):
-    i18n.set_language(code)
-    for shown in ("Background Optimisation Error \u2014 x", "BnB complete: 5 layouts checked, best 7"):
-        assert "Error \u2014" not in i18n.tr(shown) and "layouts checked" not in i18n.tr(shown)
-        assert i18n.tr(shown) != shown
+    for code, mod in CATALOGUES.items():
+        for program in Main_Menu.build_programs():
+            assert program.description in mod.TRANSLATIONS, (code, program.description)
+        i18n.set_language(code)
+        for text in (constants.OPTIMISER_BRUTE_TOOLTIP, constants.OPTIMISER_BRUTE_CLEARED_TOOLTIP):
+            assert i18n.tr(text) != text, code
+        # dropdown entries keep the model / optimiser name and translate the bracketed tag
+        for entry in [*constants.SOLVER_DISPLAY_NAMES.values(), *constants.OPTIMISER_DISPLAY_NAMES.values()]:
+            name = entry.split(" (")[0]
+            shown = i18n.tr(entry)
+            assert re.match(re.escape(name) + r"\s?[(（]", shown), (code, shown)
+            if not name.startswith("Exact Brute Force"):  # its bracket is a formula
+                assert shown != entry, (code, entry)

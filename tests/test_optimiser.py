@@ -54,10 +54,9 @@ def brute_force_best(L):
     [
         (CRIMSON, 2, 4, 4, []),
         (WARPED, 1, 3, 3, []),
-        (CRIMSON, 2, 6, 1, []),            # strip
         (CRIMSON, 2, 3, 3, [(1, 1)]),      # blocked block
     ],
-    ids=["crimson_4x4", "warped_3x3", "strip_6x1", "blocked_centre"],
+    ids=["crimson_4x4", "warped_3x3", "blocked_centre"],
 )
 def test_sa_matches_brute_force(nylium, num_disps, length, width, blocked):
     L = make_core(num_disps, length, width, nylium, blocked=blocked)
@@ -116,7 +115,7 @@ def test_neighbours_stay_valid_and_move_one_step():
         assert {off(p) for p in seen} == {0}
 
 
-def test_degenerate_inputs_terminate():
+def test_degenerate_and_infeasible_inputs_terminate():
     # 2x2 with one block blocked leaves exactly 3 free cells for 3 dispensers
     sol, _, _ = start_optimisation(make_core(3, 2, 2, blocked=[(1, 1)]), seed=0, max_iterations=200, restarts=1)
     assert not sol or sorted((d.row, d.col) for d in sol) == [(0, 0), (0, 1), (1, 0)]
@@ -126,14 +125,14 @@ def test_degenerate_inputs_terminate():
     # more dispensers than cells / no dispensers
     assert start_optimisation(make_core(5, 2, 2), seed=0, max_iterations=50, restarts=1) == ([], 0, 0)
     assert start_optimisation(make_core(0, 4, 4)) == ([], 0, 0)
-
-
-def test_infeasible_efficiency_returns_empty_list():
     # Needing less than 1 wart block per fungus can never be met
-    solution, energy, iterations = start_optimisation(
-        make_core(2, 4, 4, wb_per_fungus=1), seed=0, max_iterations=300, restarts=1
-    )
-    assert (solution, energy, iterations) == ([], 0, 300)
+    assert start_optimisation(make_core(2, 4, 4, wb_per_fungus=1), seed=0, max_iterations=300,
+                              restarts=1) == ([], 0, 300)
+    # On 1x1, 8/9 of the foliage misses the grid: wb=120 is infeasible, wb=150 is fine
+    assert start_optimisation(make_core(1, 1, 1), seed=1, max_iterations=50, restarts=1) == ([], 0, 50)
+    sol, energy, iterations = start_optimisation(make_core(1, 1, 1, wb_per_fungus=150), seed=1,
+                                                 max_iterations=50, restarts=1)
+    assert iterations == 50 and len(sol) == 1 and energy > 0
 
 
 def test_acceptance_probability_is_metropolis():

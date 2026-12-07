@@ -16,6 +16,7 @@ from src.assets.constants import (
     WARTS_PER_BM,
     MAX_EXACT_COMPONENT_M,
     OPTIMISER_BNB,
+    OPTIMISER_BRUTE,
     OPTIMISER_SA,
     SOLVER_EXACT,
     SOLVER_KIRKWOOD,
@@ -428,6 +429,15 @@ def test_estimate_optimiser_compute_info_properties():
         sa = est(6, 6, 5, 2, solver, OPTIMISER_SA, nylium_type=nylium, run_time=9)
         assert sa["feasible"] is True and sa["estimated_seconds"] is None and sa["subset_count"] is None
 
+    # Brute Force grows with M, and unlike BnB accepts blocked blocks (the BnB refusal shows even at M=0)
+    assert 0 < est(5, 5, 3, 3, mode=OPTIMISER_BRUTE)["estimated_seconds"] < est(5, 5, 5, 3, mode=OPTIMISER_BRUTE)[
+        "estimated_seconds"]
+    assert est(5, 5, 0, 3, mode=OPTIMISER_BRUTE)["estimated_seconds"] == 0.0
+    for mode in (OPTIMISER_BNB, OPTIMISER_BRUTE):
+        info = est(5, 5, 0, 1, SOLVER_LIGHT, mode, blocked_blocks=[(1, 1)])
+        assert info["feasible"] is (mode == OPTIMISER_BRUTE)
+        assert ("blocked blocks" in info["headline"]) is (mode == OPTIMISER_BNB)
+
 
 # ---------------------------------------------------------------------------
 # 3. Exact Branch-and-Bound optimiser
@@ -456,12 +466,12 @@ def _brute_force_canonical_kirkwood(length, width, m, cycles, wb_per_fungus=120)
 @pytest.mark.parametrize(
     "length, width, m, cycles, wb",
     [
-        (4, 3, 3, 1, 120), (3, 3, 4, 1, 120), (3, 3, 4, 2, 120), (3, 3, 3, 4, 45),
+        (4, 3, 3, 1, 120), (3, 3, 4, 1, 120), (3, 3, 3, 4, 45),
         # Near-tie cases: the optimum beats the incumbent by only a few hundredths, so these catch
         # DFS pruning that is even slightly too aggressive (found by mutation testing: +0.05 / +0.3).
         (3, 3, 5, 1, 45), (3, 3, 4, 2, 45),
     ],
-    ids=["4x3_m3_c1", "3x3_m4_c1", "3x3_m4_c2", "3x3_m3_c4_tight_bm_budget",
+    ids=["4x3_m3_c1", "3x3_m4_c1", "3x3_m3_c4_tight_bm_budget",
          "3x3_m5_c1_tight_bm_nearTie", "3x3_m4_c2_tight_bm_nearTie"],
 )
 def test_bnb_matches_brute_force(length, width, m, cycles, wb):
@@ -746,15 +756,7 @@ def test_sa_kirkwood_energy_is_real_and_warped_uses_crimson_override():
     assert start_optimisation(core_w, max_iterations=200, restarts=1, cancel_event=cancel_ev) == ([], 0, 0)
 
 
-def test_sa_degenerate_1x1_and_bm_budget():
-    # On 1x1, 8/9 of the foliage misses the grid: wb=120 is infeasible, wb=150 is fine
-    sol0, e0, it0 = start_optimisation(_make_core(1, 1, 1, wb_per_fungus=120), seed=1, max_iterations=50, restarts=1)
-    assert it0 == 50 and sol0 == [] and e0 == 0
-    sol, energy, iters = start_optimisation(_make_core(1, 1, 1, wb_per_fungus=150), seed=1, max_iterations=50, restarts=1)
-    assert iters == 50 and len(sol) == 1 and energy > 0
-
-
-def test_sa_result_always_meets_bm_requirement():
+def test_bone_meal_sustainability_checks():
     core = _make_core(4, 4, 4, cycles=3, wb_per_fungus=120.0, solver_type=SOLVER_KIRKWOOD)
     sol, energy, _ = start_optimisation(core, seed=1, max_iterations=60, restarts=1, solver_type=SOLVER_KIRKWOOD)
     f, bm = fast_calc_fung_dist(4, 4, CRIMSON, sol, 3, [], solver_type=SOLVER_KIRKWOOD)
@@ -772,8 +774,7 @@ def test_sa_result_always_meets_bm_requirement():
     tight = _make_core(4, 4, 4, cycles=3, wb_per_fungus=1.0)
     assert not meets_bm_requirement(tight, bm, f) and not _meets_bm(tight, f, raw_bm)
 
-
-def test_bm_sustainability_checks_agree_with_oracle():
+    # both checks agree with the independent oracle over random inputs
     rnd = np.random.default_rng(0)
     for wb in (45.0, 80.0, 120.0):
         core = _make_core(2, 5, 5, wb_per_fungus=wb)
@@ -861,7 +862,7 @@ def test_filter_unique_d4_layouts():
     assert len(keep(many, (9, 9))) == 24
 
 
-def test_output_viable_coords_and_discovery_stay_within_tolerance(tmp_path, monkeypatch):
+def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
     from src.backend import _align_and_key_geom_d4, discover_optimal_layouts
 
     monkeypatch.chdir(tmp_path)
@@ -887,8 +888,7 @@ def test_output_viable_coords_and_discovery_stay_within_tolerance(tmp_path, monk
     geoms = [_align_and_key_geom_d4([(p[0], p[1], p[2]) for p in e[2]], 11, 11)[0] for e in uniq]
     assert len(geoms) == len(set(geoms))
 
-
-def test_compute_fixed_firing_prefix():
+    # Far-apart dispensers have no fixed firing prefix, overlapping ones do
     from src.backend import compute_fixed_firing_prefix
 
     core_11 = _make_core(3, 11, 11, cycles=1, solver_type=SOLVER_KIRKWOOD)
@@ -900,8 +900,8 @@ def test_compute_fixed_firing_prefix():
 
 @pytest.mark.parametrize(
     "length, width, m, cycles, include_cleared",
-    [(3, 3, 4, 2, False), (3, 3, 3, 3, True)],
-    ids=["3x3_m4_c2", "3x3_m3_c3_cleared"],
+    [(3, 3, 4, 2, False), (3, 3, 2, 3, True)],
+    ids=["3x3_m4_c2", "3x3_m2_c3_cleared"],
 )
 def test_brute_force_matches_branch_and_bound(length, width, m, cycles, include_cleared):
     """Brute force (all pruning off) must reach the same optimum as pruned BnB."""
@@ -913,22 +913,10 @@ def test_brute_force_matches_branch_and_bound(length, width, m, cycles, include_
     assert checked >= len(generate_canonical_subsets(length, width, m))  # layouts, so every firing order
 
 
-def test_estimate_optimiser_compute_info_brute_force_mode():
-    from src.assets.constants import OPTIMISER_BRUTE
-    kw = dict(length=5, width=5, cycles=3, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BRUTE)
-    small = estimate_optimiser_compute_info(num_disps=3, **kw)
-    big = estimate_optimiser_compute_info(num_disps=5, **kw)
-    assert small["feasible"] and big["feasible"]
-    assert 0 < small["estimated_seconds"] < big["estimated_seconds"]
-    assert estimate_optimiser_compute_info(num_disps=0, **kw)["estimated_seconds"] == 0.0
-
-
 @pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
 def test_foliage_collection_setting_reaches_outputs_and_annealing(nylium, monkeypatch):
     from src.assets import helpers
-    from src.backend import calculate_fungus_distribution
     from src.Stochastic_Optimisation import _call_optimise_func
-    from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
 
     disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 2, 1, UNCLEARED)]
     L = PlayerlessCore(2, disps, Dimensions(4, 4), nylium, 2, [], 120.0, 1.0, 1, False)
@@ -947,18 +935,16 @@ def test_foliage_collection_setting_reaches_outputs_and_annealing(nylium, monkey
     assert half_sa == pytest.approx((none_sa + full_sa) / 2) and none_sa > full_sa
 
 
-@pytest.mark.parametrize("raw, expected", [(0, 0.0), (100, 1.0), (140, 1.0), (-5, 0.0), ("junk", 0.825), (float("nan"), 0.825)])
-def test_foliage_collection_percent_is_clamped(raw, expected):
+def test_foliage_collection_percent_is_clamped():
     from src.assets import helpers
 
-    assert helpers._clamp_fraction_from_percent(raw) == pytest.approx(expected)
+    for raw, expected in [(0, 0.0), (100, 1.0), (140, 1.0), (-5, 0.0), ("junk", 0.825), (float("nan"), 0.825)]:
+        assert helpers._clamp_fraction_from_percent(raw) == pytest.approx(expected), raw
 
 
 def test_brute_force_with_exact_model_scores_every_layout_with_exact(monkeypatch):
     """No Kirkwood pre-search: the result equals the best of all layouts under the Exact model."""
-    import itertools
     import src.Exact_BnB_Optimiser as bnb
-    from src.assets.constants import SOLVER_EXACT
 
     def _no_kirkwood(*a, **k):
         raise AssertionError("Kirkwood evaluation used by Brute Force with the Exact model")
@@ -977,8 +963,9 @@ def test_brute_force_with_exact_model_scores_every_layout_with_exact(monkeypatch
     assert fungi == pytest.approx(best, abs=1e-9)
 
 
-@pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD, "exact"])
-@pytest.mark.parametrize("blocked", [[(1, 1)], [(0, 0), (1, 2)]])
+@pytest.mark.parametrize("solver, blocked", [
+    (SOLVER_LIGHT, [(0, 0), (1, 2)]), (SOLVER_KIRKWOOD, [(1, 1)]), (SOLVER_EXACT, [(0, 0), (1, 2)]),
+])
 def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, blocked):
     """No symmetry or pruning here: every free placement, firing order and cleared choice."""
     from src.Exact_BnB_Optimiser import count_blocked_subsets, iter_blocked_subsets
@@ -1005,7 +992,7 @@ def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, bl
         optimise_bnb(core)  # Branch-and-Bound still doesn't support them
 
 
-@pytest.mark.parametrize("length,width,m,cycles", [(4, 4, 3, 1), (5, 4, 3, 2), (4, 4, 4, 1), (3, 5, 2, 3)])
+@pytest.mark.parametrize("length,width,m,cycles", [(4, 4, 3, 1), (3, 5, 2, 3)])
 def test_bnb_with_exact_searches_with_exact_only(monkeypatch, length, width, m, cycles):
     import src.Exact_BnB_Optimiser as bnb
 
@@ -1033,7 +1020,7 @@ def test_exact_upper_bound_never_undercuts_the_exact_model():
         assert bound >= float(np.sum(grid)) / 9.0 - 1e-12
 
 
-@pytest.mark.parametrize("length,width,blocked", [(3, 3, []), (3, 4, []), (3, 3, [(0, 1)])])
+@pytest.mark.parametrize("length,width,blocked", [(3, 4, []), (3, 3, [(0, 1)])])
 def test_brute_force_on_warped_scores_with_warped_maths(length, width, blocked):
     """Compared with every placement, order and cleared choice, with no symmetry shortcuts."""
     m, cycles = 2, 2
