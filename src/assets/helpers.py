@@ -760,6 +760,12 @@ class ClickMenuBar:
                 highlightthickness=0,
             )
             text_lbl.pack(side=left_side, fill=x_fill, expand=True, padx=(0, 14), pady=4)
+            icon_name = str(self._safe_menu_cget(menu, idx, "image", "") or "")
+            if icon_name:
+                try:
+                    text_lbl.configure(image=icon_name, compound="left", text=f" {label}")
+                except Exception:
+                    pass
 
             row_widgets = [row, ind_lbl, text_lbl]
             right_lbl = None
@@ -2050,18 +2056,131 @@ def add_global_config_menu(toolbar, menu_parent, menu_font):
         )
 
     language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
-    config_menu.add_cascade(label="Language", menu=language_menu)
+    add_language_cascade(config_menu, language_menu)
 
     def _on_language(code):
         i18n.set_language(code, persist=True)
         lang_var.set(i18n.get_language())
-        _notify("Language updated. Restart Stemlight to apply it to windows that are already open.")
+        try:
+            prompt_language_restart(menu_parent)
+        except Exception:
+            pass
 
     for code, name in i18n.LANGUAGES.items():
         language_menu.add_radiobutton(
             label=name, variable=lang_var, value=code, command=lambda c=code: _on_language(c)
         )
     return config_menu
+
+
+LANGUAGE_UPDATED_MESSAGE = "Language updated. Restart Stemlight to apply it to windows that are already open."
+
+
+def _globe_icon(master):
+    """Small globe image for the Language menu entry (drawn, as many systems lack a globe emoji font)."""
+    if not isinstance(master, tk.Misc):
+        return None
+    try:
+        from PIL import Image, ImageDraw, ImageTk
+
+        size = max(14, int(round(15 * get_font_scale_factor())))
+        big = size * 4
+        image = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        line, colour = 5, (64, 190, 190, 255)
+        edge, mid = 3, big // 2
+        draw.ellipse((edge, edge, big - edge, big - edge), outline=colour, width=line)
+        draw.ellipse((big * 0.30, edge, big * 0.70, big - edge), outline=colour, width=line)
+        draw.line((edge, mid, big - edge, mid), fill=colour, width=line)
+        for y in (big * 0.27, big * 0.73):
+            draw.line((big * 0.12, y, big * 0.88, y), fill=colour, width=line)
+        return ImageTk.PhotoImage(image.resize((size, size), Image.LANCZOS), master=master)
+    except Exception:
+        return None
+
+
+def add_language_cascade(config_menu, language_menu):
+    """Add the Language submenu to a Config menu, with a globe icon beside its label."""
+    icon = _globe_icon(language_menu)
+    if icon is None:
+        config_menu.add_cascade(label="Language", menu=language_menu)
+        return
+    language_menu._globe_icon = icon  # keep a reference so Tk doesn't drop the image
+    config_menu.add_cascade(label="Language", menu=language_menu, image=icon, compound="left")
+
+
+def restart_app(parent):
+    """Start a fresh copy of Stemlight and close this one. Returns False if it was not restarted."""
+    from tkinter import messagebox
+    from src.Optimiser_Manager import get_optimiser_manager
+
+    if get_optimiser_manager().is_running() and not messagebox.askyesno(
+        "Restart", "An optimisation is still running. Restart anyway and cancel it?", parent=parent
+    ):
+        return False
+    frozen = getattr(sys, "frozen", False)
+    command = [sys.executable] + (sys.argv[1:] if frozen else sys.orig_argv[1:])
+    env = dict(os.environ)
+    if frozen:
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    try:
+        subprocess.Popen(command, env=env)
+    except OSError as err:
+        messagebox.showerror("Restart", f"Could not restart Stemlight:\n{err}", parent=parent)
+        return False
+    root = parent._root()
+    close_handler = root.protocol("WM_DELETE_WINDOW")
+    if close_handler:
+        root.tk.call(close_handler)  # same clean-up as closing the window by hand
+    else:
+        root.destroy()
+    return True
+
+
+def prompt_language_restart(parent):
+    """Tell the user a restart is needed, offering OK or Restart Now."""
+    from tkinter import messagebox
+
+    parent = getattr(parent, "frame", parent)  # some tools pass their ClickMenuBar
+    if not isinstance(parent, tk.Misc):
+        messagebox.showinfo("Language", LANGUAGE_UPDATED_MESSAGE)
+        return
+    parent = parent.winfo_toplevel()
+    dialog = tk.Toplevel(parent)
+    dialog.withdraw()
+    set_title_and_icon(dialog, "Language", skip_prg_name=True)
+    dialog.title("Language")
+    dialog.configure(bg="#1c1c1c")
+    dialog.resizable(False, False)
+    tk.Label(
+        dialog, text=LANGUAGE_UPDATED_MESSAGE, wraplength=380, justify=tk.LEFT,
+        bg="#1c1c1c", fg="#F0F0F0", font=scaled_font("Segoe UI", 10),
+    ).pack(padx=18, pady=(16, 12))
+    buttons = tk.Frame(dialog, bg="#1c1c1c")
+    buttons.pack(pady=(0, 14))
+    choice = {"restart": False}
+
+    def _restart():
+        choice["restart"] = True
+        dialog.destroy()
+
+    for text, command, bg in (("OK", dialog.destroy, "#C9C9C9"), ("Restart Now", _restart, "#40BEBE")):
+        tk.Button(
+            buttons, text=text, command=command, bg=bg, fg="#111111",
+            font=scaled_font("Segoe UI Semibold", 10), padx=14, pady=4, cursor="hand2",
+        ).pack(side=tk.LEFT, padx=6)
+    dialog.bind("<Escape>", lambda _e: dialog.destroy(), add="+")
+    dialog.update_idletasks()
+    _center_dialog_over_parent(dialog, dialog.winfo_reqwidth(), dialog.winfo_reqheight(), parent=parent)
+    dialog.transient(parent)
+    dialog.deiconify()
+    try:
+        dialog.grab_set()
+    except tk.TclError:
+        pass
+    parent.wait_window(dialog)
+    if choice["restart"]:
+        restart_app(parent)
 
 
 # Apply the persisted UI language and make Tk widgets translate their text transparently.

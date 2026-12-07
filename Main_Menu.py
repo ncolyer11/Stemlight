@@ -312,7 +312,7 @@ class MainMenuApp:
                 command=lambda p=preset: self._on_select_font_size(p),
             )
         language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
-        config_menu.add_cascade(label="Language", menu=language_menu)
+        helpers.add_language_cascade(config_menu, language_menu)
         self.language_var = tk.StringVar(value=i18n.get_language())
         for code, name in i18n.LANGUAGES.items():
             language_menu.add_radiobutton(
@@ -867,10 +867,7 @@ class MainMenuApp:
         i18n.set_language(code, persist=True)
         self.language_var.set(i18n.get_language())
         try:
-            messagebox.showinfo(
-                "Language",
-                "Language updated. Restart Stemlight to apply it to windows that are already open.",
-            )
+            helpers.prompt_language_restart(self.root)
         except Exception:
             pass
 

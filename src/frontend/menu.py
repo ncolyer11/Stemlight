@@ -114,7 +114,7 @@ class MenuMixin:
             )
 
         language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
-        config_menu.add_cascade(label="Language", menu=language_menu)
+        _helpers_mod.add_language_cascade(config_menu, language_menu)
         for code, name in _i18n.LANGUAGES.items():
             language_menu.add_radiobutton(
                 label=name,

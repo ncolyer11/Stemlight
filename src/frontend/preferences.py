@@ -1,7 +1,6 @@
 import src.assets.helpers as _helpers_mod
 from src.assets import i18n as _i18n
 from src.assets.helpers import all_program_instances
-from tkinter import messagebox
 
 
 class PreferencesMixin:
@@ -77,10 +76,7 @@ class PreferencesMixin:
                 except Exception:
                     pass
         try:
-            messagebox.showinfo(
-                "Language",
-                "Language updated. Restart Stemlight to apply it to windows that are already open.",
-            )
+            _helpers_mod.prompt_language_restart(self.host_window)
         except Exception:
             pass
 

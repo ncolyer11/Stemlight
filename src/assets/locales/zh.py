@@ -4,6 +4,10 @@ Term decisions: see GLOSSARY.md (Mandarin section). Generated entries (variants 
 Crimson/Warped, etc.) exist because words substituted into f-strings are not translated individually.
 """
 TRANSLATIONS: dict[str, str] = {
+    'Restart Now': '立即重启',
+    'OK': '确定',
+    'Restart': '重启',
+    'An optimisation is still running. Restart anyway and cancel it?': '优化仍在运行。是否仍要重启并取消优化？',
     'A program that calculates the rates of a nether tree farm from basic info or an encoded ntf layout schematic file': '根据基本信息或编码后的下界树场布局原理图计算下界树场产率的程序。',
     'Displays charts on various nether tree farm related statistics and phenomena.': '显示下界树场相关统计数据与现象的图表。',
     'Calculates distribution of fungus, and bone meal usage, for a given grid of nylium, and placement and fire order of dispensers.': '根据菌岩网格及发射器的位置与顺序，计算菌的分布和骨粉用量。',
