@@ -609,6 +609,16 @@ def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatc
         app.print_viable_coords(2)
         expected = 4 * math.factorial(9) - 4
         assert shown and f"{expected:,}" in shown[0]
+
+        shown.clear()
+        app.L.num_disps = 2
+        app.print_viable_coords(0)
+        assert shown and "0 alternate" not in shown[0].lower()
+        assert "best layout found has been applied" in shown[0].lower()
+
+        shown.clear()
+        app.print_viable_coords(1)
+        assert shown and "found 1 optimal layout" in shown[0].lower()
     finally:
         view["cleanup"]()
 
@@ -2293,3 +2303,186 @@ def test_bm_slider_outputs_brackets_annealing_label_clipboard_and_position_termi
         assert "#8E4845" in fill_colors
     finally:
         view["cleanup"]()
+
+
+def test_sa_post_optimisation_alt_progress_bar(monkeypatch):
+    import time
+    from src.Playerless_Core_Tools_Backend import discover_optimal_layouts
+
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    # Verify discover_optimal_layouts emits real monotonic progress callbacks
+    probe_core = PlayerlessCore(
+        num_disps=2,
+        disp_coords=[Dispenser(2, 2, 0, 0), Dispenser(1, 2, 1, 0)],
+        size=Dimensions(5, 5),
+        nylium_type=CRIMSON,
+        cycles=1,
+        blocked_blocks=[],
+        wb_per_fungus=120.0,
+        blast_chamber_effic=1.0,
+        run_time=1,
+        additional_property=False,
+        solver_type=SOLVER_KIRKWOOD,
+        optimiser_mode=OPTIMISER_SA,
+    )
+    prog_events = []
+    _all_m, uniq = discover_optimal_layouts(
+        probe_core,
+        probe_core.disp_coords,
+        1.0,
+        time_budget_sec=0.15,
+        progress_callback=lambda pct, chk, tot, found: prog_events.append((pct, chk, tot, found)),
+    )
+    assert len(prog_events) >= 2
+    assert prog_events[-1][0] == pytest.approx(100.0)
+    assert len(uniq) >= 1
+
+    sa_calls = []
+
+    def _fake_sa(layout, solver_type=None, eval_nylium_type=None, progress_callback=None, cancel_event=None, pause_event=None, include_cleared=False, candidate_out=None):
+        sa_calls.append(True)
+        if progress_callback:
+            progress_callback(10, 10, 1.5)
+        return [Dispenser(1, 1, 0, 0)], 1.5, 10
+
+    def _slow_discover(L_v, best_coords, best_val, seed_layouts=None, cancel_event=None, progress_callback=None):
+        if progress_callback is not None:
+            progress_callback(25.0, 4, 16, 1)
+            time.sleep(0.05)
+            progress_callback(75.0, 12, 16, 2)
+            time.sleep(0.05)
+            progress_callback(100.0, 16, 16, 2)
+        return [(best_val, 2.0, [(1, 1, 0)]), (best_val, 2.0, [(3, 3, 0)])], [
+            (best_val, 2.0, [(1, 1, 0)]),
+            (best_val, 2.0, [(3, 3, 0)]),
+        ]
+
+    monkeypatch.setattr(pct_ui, "start_optimisation", _fake_sa)
+    monkeypatch.setattr(pct_ui._backend_mod, "discover_optimal_layouts", _slow_discover, raising=False)
+    monkeypatch.setattr(pct_ui, "output_viable_coords", lambda *a, **kw: 2)
+    monkeypatch.setattr(pct_ui.messagebox, "askyesno", lambda *a, **kw: False)
+    monkeypatch.setattr(pct_ui.messagebox, "showinfo", lambda *a, **kw: None)
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        # Initially View -> Optimal Layouts... is disabled before an optimisation finishes
+        app._view_menu.add_command.assert_any_call(
+            label="Optimal Layouts...",
+            command=app.reopen_last_optimal_layouts,
+            state=pct_ui.tk.DISABLED,
+        )
+        app.add_dispenser(1, 1, cleared=False)
+        app.select_optimiser_mode(OPTIMISER_SA)
+        app.optimise()
+        saw_alt_running = False
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            app._poll_optimise_queue()
+            if app._alt_progress_visible and not app._is_optimising:
+                break
+            if app._alt_progress_visible and app.alt_progress_pct_var.get() > 0.0:
+                saw_alt_running = True
+            time.sleep(0.015)
+
+        assert sa_calls == [True]
+        assert app._alt_progress_visible is True
+        assert app.alt_progress_pct_var.get() == pytest.approx(100.0)
+        assert "2 unique optimal versions found" in app.alt_progress_text_var.get()
+        assert saw_alt_running or "Finished generating layout versions" in app.alt_progress_text_var.get()
+
+        # View -> Optimal Layouts... is enabled and reopens the most recent optimal layouts
+        app._view_menu.entryconfigure.assert_any_call("Optimal Layouts...", state=pct_ui.tk.NORMAL)
+        opened_galleries = []
+        orig_gallery_fn = app.show_unique_layouts_gallery
+        monkeypatch.setattr(
+            app,
+            "show_unique_layouts_gallery",
+            lambda ul, of=None, **kw: opened_galleries.append((ul, of, kw)) or orig_gallery_fn(ul, of, **kw),
+        )
+        app.reopen_last_optimal_layouts()
+        assert len(opened_galleries) == 1
+        assert len(opened_galleries[0][0]) == 2
+        saved_snapshot_state = app.get_state()
+        assert saved_snapshot_state["last_optimal_snapshot"] is not None
+
+        # BnB does not show the SA post-optimisation bar
+        app.select_optimiser_mode(OPTIMISER_BNB)
+        monkeypatch.setattr(pct_ui, "optimise_bnb", lambda *a, **kw: ([Dispenser(1, 1, 0, 0)], 1.5, 4))
+        app.optimise()
+        assert app._alt_progress_visible is False
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and app._is_optimising:
+            app._poll_optimise_queue()
+            time.sleep(0.01)
+        assert app._alt_progress_visible is False
+    finally:
+        view["cleanup"]()
+
+    # Preserved across view navigation / saved_state restoration
+    c2 = _make_widget_factory()()
+    h2 = _make_widget_factory()()
+    h2.winfo_fpixels.return_value = 96.0
+    h2.winfo_screenwidth.return_value = 1920
+    h2.winfo_screenheight.return_value = 1080
+    view2 = pct_ui.mount(c2, host_window=h2, embedded=True, on_back=lambda: None, saved_state=saved_snapshot_state)
+    try:
+        view2["app"]._view_menu.add_command.assert_any_call(
+            label="Optimal Layouts...",
+            command=view2["app"].reopen_last_optimal_layouts,
+            state=pct_ui.tk.NORMAL,
+        )
+    finally:
+        view2["cleanup"]()
+
+
+def test_config_font_size_in_playerless_and_gallery_top_lift(monkeypatch):
+    import src.Assets.helpers as helpers_mod
+
+    _patch_headless_tk(monkeypatch)
+    prefs = {}
+    monkeypatch.setattr(helpers_mod, "get_preference", lambda k, d=None: prefs.get(k, d))
+    monkeypatch.setattr(helpers_mod, "save_preference", lambda k, v: (prefs.__setitem__(k, v), prefs)[1])
+
+    c1 = _make_widget_factory()()
+    h1 = _make_widget_factory()()
+    h1.winfo_fpixels.return_value = 96.0
+    h1.winfo_screenwidth.return_value = 1920
+    h1.winfo_screenheight.return_value = 1080
+    c2 = _make_widget_factory()()
+    h2 = _make_widget_factory()()
+    h2.winfo_fpixels.return_value = 96.0
+    h2.winfo_screenwidth.return_value = 1920
+    h2.winfo_screenheight.return_value = 1080
+
+    orig_preset = helpers_mod.get_font_size_preset()
+    view1 = pct_ui.mount(c1, host_window=h1, embedded=True, on_back=lambda: None)
+    view2 = pct_ui.mount(c2, host_window=h2, embedded=False)
+    app1, app2 = view1["app"], view2["app"]
+    try:
+        config_cascades = [call.kwargs.get("label") for call in app1._config_menu.add_cascade.call_args_list]
+        assert "Font Size" in config_cascades
+
+        app1._on_select_font_size("Large")
+        assert helpers_mod.get_font_size_preset() == "large"
+        assert prefs.get("font_size") == "large"
+        assert app1.font_size_var.get() == "Large"
+        assert app2.font_size_var.get() == "Large"
+
+        # Gallery sets transient + topmost lift so Windows doesn't bury it behind main screen
+        gal = app1.show_unique_layouts_gallery([(2.0, 4.0, [[1, 1, 0]])], 2.0)
+        gal.transient.assert_called()
+        gal.lift.assert_called()
+        assert any(
+            call.args == ("-topmost", True) for call in gal.attributes.call_args_list
+        )
+    finally:
+        helpers_mod.set_font_size_preset(orig_preset)
+        view1["cleanup"]()
+        view2["cleanup"]()

@@ -426,6 +426,8 @@ class PlayerlessCoreToolsApp:
         self._include_cleared: bool = False
         self._active_job: Optional[BackgroundOptimisationJob] = None
         self._heatmap_preview_win: Optional[tk.Toplevel] = None
+        self._optimal_gallery_win: Optional[tk.Toplevel] = None
+        self._last_optimal_snapshot: Optional[dict] = None
 
         # Grid button matrix & tile image cache
         self.grid_buttons: List[List[tk.Button]] = []
@@ -437,6 +439,7 @@ class PlayerlessCoreToolsApp:
         self._keep_images: List[object] = []
         self._utility_buttons: List[tk.Button] = []
         self._file_menu = None
+        self._view_menu = None
         self._config_menu = None
         self._font_badge = None
         self._order_popup_menu: Optional[tk.Menu] = None
@@ -462,6 +465,7 @@ class PlayerlessCoreToolsApp:
         )
         self.disable_bm_check_var = tk.BooleanVar(value=bool(self._disable_bm_check))
         self.dp_var = tk.IntVar(value=self._dp_value)
+        self.font_size_var = tk.StringVar(value=self._current_font_preset_title())
         self.show_warped_notice_var = tk.BooleanVar(
             value=not bool(self._get_pref("hide_warped_notice", False))
         )
@@ -481,6 +485,9 @@ class PlayerlessCoreToolsApp:
 
         self.progress_pct_var = tk.DoubleVar(value=0.0)
         self.progress_text_var = tk.StringVar(value="Ready.")
+        self.alt_progress_pct_var = tk.DoubleVar(value=0.0)
+        self.alt_progress_text_var = tk.StringVar(value="")
+        self._alt_progress_visible: bool = False
         self.solver_est_headline_var = tk.StringVar(value="")
         self.solver_est_detail_var = tk.StringVar(value="")
         self.evals_status_var = tk.StringVar(value="Last calc: 0 evals")
@@ -488,6 +495,7 @@ class PlayerlessCoreToolsApp:
         self.bm_band_var = tk.StringVar(value="")
         self._bm_band_info: dict = {"feasible": False, "bm_min": None, "bm_max": None, "current_bm": None}
 
+        self._font_scale_applied = self._font_scale()
         self._load_base_tile_images()
         self._configure_ttk_styles()
         self._build_ui()
@@ -561,6 +569,94 @@ class PlayerlessCoreToolsApp:
                 pass
         scaled_size = max(7, int(round(size * self._font_scale())))
         return (family, scaled_size, *styles) if styles else (family, scaled_size)
+
+    @staticmethod
+    def _current_font_preset_title() -> str:
+        fn = getattr(_helpers_mod, "get_font_size_preset", None)
+        if callable(fn):
+            try:
+                val = str(fn()).strip().capitalize()
+                if val in ("Small", "Medium", "Large"):
+                    return val
+            except Exception:
+                pass
+        return "Medium"
+
+    def _on_select_font_size(self, preset: str):
+        key = str(preset).strip().lower()
+        title = key.capitalize()
+        set_fn = getattr(_helpers_mod, "set_font_size_preset", None)
+        if callable(set_fn):
+            try:
+                set_fn(key, persist=True)
+            except TypeError:
+                set_fn(key)
+                self._save_pref("font_size", key)
+            except Exception:
+                pass
+        else:
+            self._save_pref("font_size", key)
+        for inst in list(all_program_instances.values()):
+            fn = getattr(inst, "_on_global_pref_change", None)
+            if callable(fn):
+                try:
+                    fn("font_size", key)
+                except Exception:
+                    pass
+        if self not in all_program_instances.values():
+            try:
+                self.font_size_var.set(title)
+            except Exception:
+                pass
+            self._refresh_live_fonts()
+
+    def _refresh_live_fonts(self) -> None:
+        """Rescale visible UI fonts in place when the global font size preset changes."""
+        new_scale = self._font_scale()
+        prev_scale = getattr(self, "_font_scale_applied", new_scale) or 1.0
+        self._font_scale_applied = new_scale
+        self._configure_ttk_styles()
+
+        root_widget = getattr(self, "container", None)
+        if root_widget is not None:
+            stack = [root_widget]
+            seen = set()
+            while stack:
+                w = stack.pop()
+                wid = id(w)
+                if wid in seen:
+                    continue
+                seen.add(wid)
+                try:
+                    children = w.winfo_children()
+                    if isinstance(children, (list, tuple)):
+                        stack.extend(children)
+                except Exception:
+                    pass
+                try:
+                    spec = getattr(w, "_stemlight_base_font", None)
+                    if spec is None:
+                        cur_font = w.cget("font")
+                        if not cur_font:
+                            continue
+                        if isinstance(cur_font, (tuple, list)) and len(cur_font) >= 2:
+                            fam = str(cur_font[0])
+                            sz = abs(int(cur_font[1]))
+                            extra = tuple(cur_font[2:])
+                        else:
+                            from tkinter import font as tkfont
+                            actual = tkfont.Font(font=cur_font).actual()
+                            fam = str(actual.get("family", "Segoe UI"))
+                            sz = abs(int(actual.get("size", 10)))
+                            extra = ()
+                        base_pt = max(6.0, float(sz) / float(prev_scale))
+                        spec = (fam, base_pt, extra)
+                        setattr(w, "_stemlight_base_font", spec)
+                    fam, base_pt, extra = spec
+                    new_pt = max(7, int(round(base_pt * new_scale)))
+                    w.configure(font=(fam, new_pt, *extra) if extra else (fam, new_pt))
+                except Exception:
+                    pass
 
     def _apply_saved_state(self, saved_state: Optional[dict]):
         """Restore layout parameters and UI preferences from a saved state dict."""
@@ -651,6 +747,10 @@ class PlayerlessCoreToolsApp:
             and saved_state["show_wb_in_outputs"] is not None
         ):
             self._show_wb_in_outputs = bool(saved_state["show_wb_in_outputs"])
+        if isinstance(saved_state.get("last_optimal_snapshot"), dict):
+            snap = saved_state["last_optimal_snapshot"]
+            if snap.get("layouts"):
+                self._last_optimal_snapshot = snap
 
     def get_state(self) -> dict:
         """Return a serialisable snapshot of layout parameters and UI preferences."""
@@ -678,6 +778,7 @@ class PlayerlessCoreToolsApp:
             "show_wb_in_outputs": bool(self._show_wb_in_outputs),
             "_grid_zoom": float(self._grid_zoom),
             "include_cleared": bool(self._include_cleared),
+            "last_optimal_snapshot": self._last_optimal_snapshot,
         }
 
     @staticmethod
@@ -1001,11 +1102,19 @@ class PlayerlessCoreToolsApp:
             command=self._handle_file_exit,
         )
 
+        view_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
+        toolbar.add_cascade(label="View", menu=view_menu)
+        view_menu.add_command(
+            label="Optimal Layouts...",
+            command=self.reopen_last_optimal_layouts,
+            state=tk.NORMAL if self._last_optimal_snapshot else tk.DISABLED,
+        )
+
         config_menu = tk.Menu(
             menu_master,
             tearoff=0,
             font=menu_font,
-            postcommand=lambda: self._sync_hide_wb_pref_from_disk(refresh_ui=False),
+            postcommand=self._sync_config_menu_from_disk,
         )
         toolbar.add_cascade(label="Config", menu=config_menu)
 
@@ -1039,6 +1148,16 @@ class PlayerlessCoreToolsApp:
                 command=lambda d=dp: self.set_decimal_places(d),
             )
 
+        font_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Font Size", menu=font_menu)
+        for preset in ("Small", "Medium", "Large"):
+            font_menu.add_radiobutton(
+                label=preset,
+                variable=self.font_size_var,
+                value=preset,
+                command=lambda p=preset: self._on_select_font_size(p),
+            )
+
         config_menu.add_separator()
         config_menu.add_checkbutton(
             label="Show Warped Notice",
@@ -1058,6 +1177,7 @@ class PlayerlessCoreToolsApp:
         help_menu.add_command(label="Advanced Features", command=self.show_advanced_features)
 
         self._file_menu = file_menu
+        self._view_menu = view_menu
         self._config_menu = config_menu
         return toolbar
 
@@ -1551,6 +1671,29 @@ class PlayerlessCoreToolsApp:
             pady=self._pad(2),
         )
         self.progress_label.pack(fill=tk.X)
+
+        self.alt_progress_frame = tk.Frame(prog_box, bg=CARD_BG)
+        self.alt_progress_bar = ttk.Progressbar(
+            self.alt_progress_frame,
+            orient="horizontal",
+            mode="determinate",
+            maximum=100.0,
+            variable=self.alt_progress_pct_var,
+            style="Stemlight.Horizontal.TProgressbar",
+        )
+        self.alt_progress_bar.pack(fill=tk.X, pady=(self._pad(4), 0))
+        self.alt_progress_label = tk.Label(
+            self.alt_progress_frame,
+            textvariable=self.alt_progress_text_var,
+            bg=CARD_BG,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI", 9),
+            wraplength=int(round(440 * self.ui_scale)),
+            justify=tk.LEFT,
+            anchor="w",
+            pady=self._pad(2),
+        )
+        self.alt_progress_label.pack(fill=tk.X)
 
     def _make_stepper(
         self,
@@ -2319,8 +2462,47 @@ class PlayerlessCoreToolsApp:
                 pass
 
     def _on_global_pref_change(self, key: str, value):
-        if key == "hide_wb_in_outputs" and not self._cleaned_up:
+        if self._cleaned_up:
+            return
+        if key == "hide_wb_in_outputs":
             self._apply_hide_wb_in_outputs(bool(value), refresh_ui=True)
+        elif key == "font_size":
+            preset = str(value).strip().capitalize()
+            if preset in ("Small", "Medium", "Large"):
+                set_fn = getattr(_helpers_mod, "set_font_size_preset", None)
+                if callable(set_fn):
+                    try:
+                        set_fn(preset.lower(), persist=False)
+                    except TypeError:
+                        set_fn(preset.lower())
+                    except Exception:
+                        pass
+                try:
+                    self.font_size_var.set(preset)
+                except Exception:
+                    pass
+                self._refresh_live_fonts()
+
+    def _sync_config_menu_from_disk(self):
+        self._sync_hide_wb_pref_from_disk(refresh_ui=False)
+        disk_font = self._get_pref("font_size", None)
+        if disk_font is not None:
+            preset = str(disk_font).strip().capitalize()
+            if preset in ("Small", "Medium", "Large"):
+                set_fn = getattr(_helpers_mod, "set_font_size_preset", None)
+                if callable(set_fn):
+                    try:
+                        set_fn(preset.lower(), persist=False)
+                    except TypeError:
+                        set_fn(preset.lower())
+                    except Exception:
+                        pass
+                try:
+                    if self.font_size_var.get() != preset:
+                        self.font_size_var.set(preset)
+                        self._refresh_live_fonts()
+                except Exception:
+                    pass
 
     def _sync_hide_wb_pref_from_disk(self, *, refresh_ui: bool = True):
         pref_val = self._get_pref("hide_wb_in_outputs", None)
@@ -3684,6 +3866,10 @@ class PlayerlessCoreToolsApp:
 
             self.progress_pct_var.set(job.last_pct)
             self.progress_text_var.set(job.last_text)
+            if getattr(job, "alt_active", False):
+                self._show_alt_progress(job.alt_pct, job.alt_text)
+            else:
+                self._hide_alt_progress()
             if job.last_evals > 0:
                 self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
             self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
@@ -3697,6 +3883,11 @@ class PlayerlessCoreToolsApp:
                 if job.last_evals > 0:
                     self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
                 _, _mode, best_coords, best_val, _cnt, alt_count, unique_layouts, was_cancelled, error = payload
+                if best_coords and error is None:
+                    self._record_last_optimal_layouts(
+                        unique_layouts or self._fallback_unique_d4_layouts(best_coords, best_val),
+                        best_val,
+                    )
                 if error is not None:
                     self.host_window.after(
                         20,
@@ -3813,6 +4004,7 @@ class PlayerlessCoreToolsApp:
             start_text = f"{warped_prefix}Starting Simulated Annealing ({self.run_time_label_var.get()})..."
         self.progress_pct_var.set(0.0)
         self.progress_text_var.set(start_text)
+        self._hide_alt_progress()
 
         nylium_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
         mode_word = "BnB" if chosen_mode == OPTIMISER_BNB else "Annealing"
@@ -3847,6 +4039,9 @@ class PlayerlessCoreToolsApp:
         def _on_sa_progress(checked: int, total: int, best_val: float):
             pq.put(("progress", "sa", checked, total, best_val, 0))
 
+        def _on_alt_progress(pct: float, checked: int, total: int, found: int):
+            pq.put(("alt_progress", int(checked), int(total), int(found), float(pct)))
+
         def _worker():
             try:
                 search_cleared = bool(job.include_cleared)
@@ -3876,17 +4071,21 @@ class PlayerlessCoreToolsApp:
                 alt_count = None
                 unique_layouts = None
                 if best_coords and not cancel_ev.is_set():
+                    if chosen_mode == OPTIMISER_SA:
+                        pq.put(("alt_progress", 0, 0, 0, 0.0))
                     L_viable = self._viable_coords_layout(L_opt, chosen_mode)
                     all_metrics = None
                     try:
                         discover_fn = getattr(_backend_mod, "discover_optimal_layouts", None)
                         if callable(discover_fn):
-                            all_metrics, unique_layouts = discover_fn(
+                            all_metrics, unique_layouts = self._call_with_supported_kwargs(
+                                discover_fn,
                                 L_viable,
                                 best_coords,
                                 best_val,
                                 seed_layouts=solver_candidates,
                                 cancel_event=cancel_ev,
+                                progress_callback=_on_alt_progress if chosen_mode == OPTIMISER_SA else None,
                             )
                     except Exception:
                         all_metrics = None
@@ -3925,6 +4124,26 @@ class PlayerlessCoreToolsApp:
         job.worker_thread = self._worker_thread
         self._worker_thread.start()
         self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
+
+    def _show_alt_progress(self, pct: float, text: str) -> None:
+        if not self._alt_progress_visible:
+            try:
+                self.alt_progress_frame.pack(fill=tk.X, pady=(self._pad(2), 0))
+            except Exception:
+                pass
+            self._alt_progress_visible = True
+        self.alt_progress_pct_var.set(min(100.0, max(0.0, float(pct))))
+        self.alt_progress_text_var.set(str(text))
+
+    def _hide_alt_progress(self) -> None:
+        if self._alt_progress_visible:
+            try:
+                self.alt_progress_frame.pack_forget()
+            except Exception:
+                pass
+            self._alt_progress_visible = False
+        self.alt_progress_pct_var.set(0.0)
+        self.alt_progress_text_var.set("")
 
     def _active_elapsed_seconds(self) -> float:
         now = time.monotonic()
@@ -4033,7 +4252,11 @@ class PlayerlessCoreToolsApp:
                 self._last_progress_item = job.last_progress_item
                 if job.last_evals > 0:
                     self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
-                if latest_progress is not None or (job.last_progress_item is not None and not self._is_paused and done_payload is None):
+                if job.alt_active:
+                    self.progress_pct_var.set(100.0)
+                    self.progress_text_var.set(job.last_text)
+                    self._show_alt_progress(job.alt_pct, job.alt_text)
+                elif latest_progress is not None or (job.last_progress_item is not None and not self._is_paused and done_payload is None):
                     self.progress_pct_var.set(job.last_pct)
                     self.progress_text_var.set(job.last_text)
             if done_payload is not None:
@@ -4045,6 +4268,7 @@ class PlayerlessCoreToolsApp:
 
         done_payload = None
         latest_progress = None
+        latest_alt = None
         while True:
             try:
                 item = self._progress_queue.get_nowait()
@@ -4054,10 +4278,17 @@ class PlayerlessCoreToolsApp:
                 latest_progress = item
                 self._last_progress_item = item
                 self.evals_status_var.set(f"Evals done: {item[2]:,}")
+            elif item[0] == "alt_progress":
+                latest_alt = item
             elif item[0] == "done":
                 done_payload = item
 
-        if latest_progress is not None:
+        if latest_alt is not None:
+            alt_pct, alt_text = BackgroundOptimisationJob.format_alt_progress_status(latest_alt)
+            self.progress_pct_var.set(100.0)
+            self.progress_text_var.set("Annealing complete — checking for other optimal layout versions...")
+            self._show_alt_progress(alt_pct, alt_text)
+        elif latest_progress is not None:
             pct, text = self._format_progress_status(latest_progress)
             self.progress_pct_var.set(pct)
             self.progress_text_var.set(text)
@@ -4082,12 +4313,14 @@ class PlayerlessCoreToolsApp:
         self._worker_thread = None
 
         if error is not None:
+            self._hide_alt_progress()
             self.progress_pct_var.set(0.0)
             self.progress_text_var.set(f"Optimisation error: {error}")
             messagebox.showwarning("Optimisation Error", str(error), parent=self.host_window)
             return
 
         if not best_coords or len(best_coords) == 0:
+            self._hide_alt_progress()
             self.progress_pct_var.set(0.0)
             msg = (
                 "Cancelled before a feasible layout was found."
@@ -4106,6 +4339,10 @@ class PlayerlessCoreToolsApp:
         self._refresh_grid_tile_images()
         self.recalculate_all()
         self.evals_status_var.set(f"Evals done: {count:,}")
+        self._record_last_optimal_layouts(
+            unique_layouts or self._fallback_unique_d4_layouts(best_coords, best_val),
+            best_val,
+        )
 
         warped_tail = (
             " (Crimson objective used; Warped metrics shown)"
@@ -4114,6 +4351,7 @@ class PlayerlessCoreToolsApp:
         )
         unit_word = "positions" if mode == OPTIMISER_BNB else "layouts"
         if was_cancelled:
+            self._hide_alt_progress()
             self.progress_text_var.set(
                 f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f}){warped_tail}"
             )
@@ -4122,6 +4360,15 @@ class PlayerlessCoreToolsApp:
             self.progress_text_var.set(
                 f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}{warped_tail}"
             )
+            if mode == OPTIMISER_SA:
+                n_u = len(unique_layouts) if unique_layouts is not None else (int(alt_count) if alt_count is not None else 1)
+                ver_word = "version" if n_u == 1 else "versions"
+                self._show_alt_progress(
+                    100.0,
+                    f"Finished generating layout versions: {n_u:,} unique optimal {ver_word} found.",
+                )
+            else:
+                self._hide_alt_progress()
             if alt_count is not None:
                 self.print_viable_coords(alt_count, unique_layouts=unique_layouts, optimal_fungi=best_val)
 
@@ -4234,6 +4481,13 @@ class PlayerlessCoreToolsApp:
             except Exception:
                 pass
             self._heatmap_preview_win = None
+        if self._optimal_gallery_win is not None:
+            try:
+                if self._optimal_gallery_win.winfo_exists():
+                    self._optimal_gallery_win.destroy()
+            except Exception:
+                pass
+            self._optimal_gallery_win = None
         try:
             from src.Heatmap_Preview import open_heatmap_preview
 
@@ -4483,7 +4737,15 @@ class PlayerlessCoreToolsApp:
 
         return Image.alpha_composite(img, overlay)
 
-    def show_unique_layouts_gallery(self, unique_layouts, optimal_fungi: Optional[float] = None):
+    def show_unique_layouts_gallery(
+        self,
+        unique_layouts,
+        optimal_fungi: Optional[float] = None,
+        *,
+        size_override: Optional[Tuple[int, int]] = None,
+        nylium_override: Optional[int] = None,
+        blocked_override: Optional[list] = None,
+    ):
         """Open a paginated gallery modal displaying symmetry-unique optimal layouts via composite sprites."""
         layouts = list(unique_layouts or [])
         if not layouts and self.L.disp_coords:
@@ -4495,8 +4757,10 @@ class PlayerlessCoreToolsApp:
                 )
             ]
 
-        rows = max(1, int(self.L.size.length))
-        cols = max(1, int(self.L.size.width))
+        rows = max(1, int(size_override[0] if size_override is not None else self.L.size.length))
+        cols = max(1, int(size_override[1] if size_override is not None else self.L.size.width))
+        nylium_val = int(nylium_override if nylium_override is not None else self.L.nylium_type)
+        blocked_src = blocked_override if blocked_override is not None else self.L.blocked_blocks
         pos_buckets: Dict[tuple, list] = {}
         for entry in layouts:
             pts = self._extract_gallery_placements(entry)
@@ -4522,6 +4786,12 @@ class PlayerlessCoreToolsApp:
         num_positions = len(pos_totals)
 
         win = tk.Toplevel(self.host_window)
+        self._optimal_gallery_win = win
+        try:
+            top_parent = self.host_window.winfo_toplevel() if hasattr(self.host_window, "winfo_toplevel") else self.host_window
+            win.transient(top_parent)
+        except Exception:
+            pass
         try:
             win.withdraw()
         except Exception:
@@ -4530,9 +4800,9 @@ class PlayerlessCoreToolsApp:
         win.configure(bg=colours.bg)
         win._keep_images = []
 
-        fungi_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
-        nylium_key = "warped" if self.L.nylium_type == WARPED else "crimson"
-        blocked_set = set(map(tuple, self.L.blocked_blocks))
+        fungi_word = "Warped" if nylium_val == WARPED else "Crimson"
+        nylium_key = "warped" if nylium_val == WARPED else "crimson"
+        blocked_set = set(map(tuple, blocked_src))
 
         try:
             mon_l, mon_t, mon_r, mon_b = get_monitor_work_area(self.host_window)
@@ -5137,6 +5407,8 @@ class PlayerlessCoreToolsApp:
                         except Exception:
                             pass
                 win._keep_images.clear()
+                if self._optimal_gallery_win is win:
+                    self._optimal_gallery_win = None
 
         try:
             win.bind("<Destroy>", _on_gallery_destroy, add="+")
@@ -5163,12 +5435,86 @@ class PlayerlessCoreToolsApp:
             win.geometry(f"{w}x{h}+{px}+{py}")
             win.deiconify()
             win.lift()
+            try:
+                win.attributes("-topmost", True)
+                win.after(
+                    80,
+                    lambda g_win=win: (
+                        g_win.winfo_exists() and g_win.attributes("-topmost", False),
+                        g_win.winfo_exists() and g_win.lift(),
+                    ),
+                )
+            except Exception:
+                pass
+            try:
+                win.focus_force()
+            except Exception:
+                pass
         except Exception:
             pass
         return win
 
+    def _record_last_optimal_layouts(self, unique_layouts, optimal_fungi: Optional[float] = None) -> None:
+        """Store a lightweight snapshot of the most recent optimal layouts and enable View menu."""
+        if not unique_layouts:
+            return
+        serialized = []
+        for entry in unique_layouts:
+            pts = self._extract_gallery_placements(entry)
+            if isinstance(entry, dict):
+                f_val = float(entry.get("fungi", optimal_fungi or 0.0))
+                bm_val = float(entry.get("bm", 0.0))
+            elif isinstance(entry, (tuple, list)) and len(entry) >= 2:
+                f_val = float(entry[0])
+                bm_val = float(entry[1])
+            else:
+                f_val = float(optimal_fungi or 0.0)
+                bm_val = 0.0
+            serialized.append((f_val, bm_val, [[r, c, clr] for r, c, clr in pts]))
+        self._last_optimal_snapshot = {
+            "layouts": serialized,
+            "optimal_fungi": float(optimal_fungi) if optimal_fungi is not None else None,
+            "size": (int(self.L.size.length), int(self.L.size.width)),
+            "nylium_type": int(self.L.nylium_type),
+            "blocked_blocks": [(int(r), int(c)) for r, c in self.L.blocked_blocks],
+        }
+        if self._view_menu is not None:
+            try:
+                self._view_menu.entryconfigure("Optimal Layouts...", state=tk.NORMAL)
+            except Exception:
+                pass
+
+    def reopen_last_optimal_layouts(self):
+        """Reopen the most recent Optimal Layouts gallery window (or bring it to front)."""
+        if self._optimal_gallery_win is not None:
+            try:
+                if self._optimal_gallery_win.winfo_exists():
+                    self._optimal_gallery_win.deiconify()
+                    self._optimal_gallery_win.lift()
+                    return self._optimal_gallery_win
+            except Exception:
+                pass
+            self._optimal_gallery_win = None
+
+        snap = self._last_optimal_snapshot
+        if not snap or not snap.get("layouts"):
+            messagebox.showinfo(
+                "Optimal Layouts",
+                "No optimal layout results are available yet. Run Optimise first.",
+                parent=self.host_window,
+            )
+            return None
+        return self.show_unique_layouts_gallery(
+            snap["layouts"],
+            snap.get("optimal_fungi"),
+            size_override=snap.get("size"),
+            nylium_override=snap.get("nylium_type"),
+            blocked_override=snap.get("blocked_blocks"),
+        )
+
     def print_viable_coords(self, result, unique_layouts=None, optimal_fungi: Optional[float] = None):
         if isinstance(result, (int, float)) and not isinstance(result, BaseException):
+            n_layouts = int(result)
             transforms = 8 if self.L.size.length == self.L.size.width else 4
             trimmed_count = max(0, transforms * math.factorial(self.L.num_disps) - transforms)
             trimmed_string = (
@@ -5177,16 +5523,25 @@ class PlayerlessCoreToolsApp:
                 "for computational reasons."
             )
             file_path = "Alternate Dispenser Placements.txt"
-            message = (
-                f"Successfully exported {result} alternate "
-                f"placement{'s' if result != 1 else ''} to {file_path}."
-                f"{trimmed_string if self.L.num_disps > 8 else ''}"
-            )
+            if n_layouts <= 0:
+                message = (
+                    "Optimisation complete. No additional matching placements within 0.1% of the best "
+                    "were found; the best layout found has been applied on the grid."
+                )
+            elif n_layouts == 1:
+                message = f"Optimisation complete: found 1 optimal layout (exported to {file_path})."
+            else:
+                message = (
+                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts within 0.1% "
+                    f"of the best (exported to {file_path})."
+                )
+            message = f"{message}{trimmed_string if self.L.num_disps > 8 else ''}"
             layouts_for_gallery = (
                 unique_layouts
                 if unique_layouts
                 else self._fallback_unique_d4_layouts(self.L.disp_coords, optimal_fungi or 0.0)
             )
+            self._record_last_optimal_layouts(layouts_for_gallery, optimal_fungi)
             self._call_with_supported_kwargs(
                 show_custom_message,
                 title="Success",
@@ -5267,6 +5622,13 @@ class PlayerlessCoreToolsApp:
             except Exception:
                 pass
             self._heatmap_preview_win = None
+        if self._optimal_gallery_win is not None:
+            try:
+                if self._optimal_gallery_win.winfo_exists():
+                    self._optimal_gallery_win.destroy()
+            except Exception:
+                pass
+            self._optimal_gallery_win = None
         detach_running_embedded = (
             self.embedded
             and self._active_job is not None

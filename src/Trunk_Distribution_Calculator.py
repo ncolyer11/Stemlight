@@ -107,7 +107,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     dp = tk.IntVar(value=2)
     trunk_start_var = tk.StringVar(value="1")
-    trunk_end_var = tk.StringVar(value="1")
+    trunk_end_var = tk.StringVar(value="13")
     layer2_dispenser_var = tk.BooleanVar(value=False)
     last_values = [None]
 

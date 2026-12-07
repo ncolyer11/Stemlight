@@ -796,6 +796,17 @@ def test_font_size_presets_and_scaled_font_chart_labels(monkeypatch):
         assert ("Segoe UI Semibold", 18) in label_fonts
         assert ("Segoe UI", 14) in label_fonts
         view["cleanup"]()
+
+        assert helpers.font_size_presets_for_platform(is_windows=False) == {
+            "small": 1.0,
+            "medium": 1.18,
+            "large": 1.36,
+        }
+        assert helpers.font_size_presets_for_platform(is_windows=True) == {
+            "small": 0.85,
+            "medium": 1.0,
+            "large": 1.18,
+        }
     finally:
         helpers.set_font_size_preset(orig_preset)
 
@@ -1200,6 +1211,23 @@ def test_click_menu_bar_dark_popup_introspection_submenus_and_dismiss(monkeypatc
     assert len(bar._popup_windows) == 1
     # Click outside menu bar & popup Toplevels closes popups
     click_handlers[-1](SimpleNamespace(widget=outside_widget))
+    assert len(bar._popup_windows) == 0
+    assert bar._active_menu is None
+
+    # Click on empty space on the menu bar frame itself DOES dismiss the popup
+    btn_file._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 1
+    click_handlers = root._test_bindings.get("<Button-1>", [])
+    click_handlers[-1](SimpleNamespace(widget=bar.frame))
+    assert len(bar._popup_windows) == 0
+    assert bar._active_menu is None
+
+    # Reopen and test Window Deactivate / Unmap dismissal (prevents popup floating over Chrome on Windows)
+    btn_file._test_kwargs["command"]()
+    assert len(bar._popup_windows) == 1
+    deact_handlers = root._test_bindings.get("<Deactivate>", [])
+    assert deact_handlers
+    deact_handlers[-1](SimpleNamespace())
     assert len(bar._popup_windows) == 0
     assert bar._active_menu is None
 

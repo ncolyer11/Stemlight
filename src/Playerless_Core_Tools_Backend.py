@@ -919,7 +919,12 @@ def filter_unique_d4_layouts(
 
 
 def collect_viable_coords(
-    L: PlayerlessCore, optimal_coords, optimal_value
+    L: PlayerlessCore,
+    optimal_coords,
+    optimal_value,
+    *,
+    cancel_event=None,
+    progress_callback=None,
 ) -> Tuple[List[Tuple[float, float, list]], float, float]:
     """Evaluate all reflections, rotations, and firing-order permutations of ``optimal_coords``.
 
@@ -931,8 +936,15 @@ def collect_viable_coords(
     worst_value = float(optimal_value)
     coords_list_metrics: List[Tuple[float, float, list]] = []
     budget = float("inf") if float(L.wb_per_fungus) >= 10_000.0 else (L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
+    transforms = generate_transformations(optimal_coords, L.size)
+    total_transforms = len(transforms)
+    emit_step = max(1, total_transforms // 32) if total_transforms > 0 else 1
+    if progress_callback is not None:
+        progress_callback(0, total_transforms, 0)
     try:
-        for coords in generate_transformations(optimal_coords, L.size):
+        for idx, coords in enumerate(transforms, start=1):
+            if cancel_event is not None and cancel_event.is_set():
+                break
             L.disp_coords = [
                 Dispenser(pos[0], pos[1], NULL_TIME, pos[2]) for pos in coords
             ]
@@ -949,6 +961,8 @@ def collect_viable_coords(
                 and bm_req
             ):
                 coords_list_metrics.append((total_des_fungi, bm_for_prod, coords))
+            if progress_callback is not None and (idx % emit_step == 0 or idx == total_transforms):
+                progress_callback(idx, total_transforms, len(coords_list_metrics))
     finally:
         L.disp_coords = org_disp_coords
 
@@ -967,17 +981,30 @@ def discover_optimal_layouts(
     max_evals: int = 3500,
     time_budget_sec: float = 0.75,
     cancel_event=None,
+    progress_callback=None,
 ) -> Tuple[List[Tuple[float, float, list]], List[Tuple[float, float, list]]]:
     """Explore distinct spatial dispenser placements within ``tol`` of ``optimal_value``.
 
     Expands outward from ``optimal_coords`` and any solver ``seed_layouts`` via BFS over
     single-dispenser relocations, deduplicating D4/D2 symmetry orbits so large platforms
-    surface many distinct spatial layouts instead of only firing-order permutations of one.
+    surface many distinct spatial geometries instead of only firing-order permutations of one.
     Returns ``(all_metrics, unique_prioritized)`` with distinct spatial geometries ordered first.
     """
-    base_metrics, _, _ = collect_viable_coords(L, optimal_coords, optimal_value)
+    base_checked = [0]
+
+    def _on_base_prog(done_i: int, total_i: int, found_i: int):
+        base_checked[0] = done_i
+        if progress_callback is not None:
+            pct = (45.0 * done_i / total_i) if total_i > 0 else 45.0
+            progress_callback(pct, done_i, total_i + max_evals, found_i)
+
+    base_metrics, _, _ = collect_viable_coords(
+        L, optimal_coords, optimal_value, cancel_event=cancel_event, progress_callback=_on_base_prog
+    )
     base_unique = filter_unique_d4_layouts(base_metrics, L.size)
     if not optimal_coords or optimal_value <= 1e-12:
+        if progress_callback is not None:
+            progress_callback(100.0, base_checked[0], base_checked[0], len(base_unique))
         return base_metrics, base_unique
 
     length, width = int(L.size.length), int(L.size.width)
@@ -1054,6 +1081,7 @@ def discover_optimal_layouts(
             q.append(pts)
 
     branch_limit = min(len(free_cells), 48)
+    last_emit_t = t_start
     while (
         q
         and len(geom_entries) < max_unique_geoms
@@ -1094,6 +1122,23 @@ def discover_optimal_layouts(
                 if res is not None:
                     geom_entries[gkey] = (res[0], res[1], aligned)
                     q.append(cand)
+                if progress_callback is not None and (
+                    eval_count % 25 == 0 or (time.perf_counter() - last_emit_t) >= 0.05
+                ):
+                    now_t = time.perf_counter()
+                    last_emit_t = now_t
+                    bfs_frac = max(
+                        eval_count / max(1, max_evals),
+                        (now_t - t_start) / max(0.05, time_budget_sec),
+                        len(geom_entries) / max(1, max_unique_geoms),
+                    )
+                    pct = 45.0 + 45.0 * min(1.0, bfs_frac)
+                    progress_callback(
+                        pct,
+                        base_checked[0] + eval_count,
+                        base_checked[0] + max_evals,
+                        max(len(base_unique), len(geom_entries)),
+                    )
             if (
                 len(geom_entries) >= max_unique_geoms
                 or eval_count >= max_evals
@@ -1103,7 +1148,17 @@ def discover_optimal_layouts(
 
     distinct_geoms = sorted(geom_entries.values(), key=lambda row: row[0], reverse=True)
     if not distinct_geoms:
+        if progress_callback is not None:
+            progress_callback(100.0, base_checked[0] + eval_count, base_checked[0] + eval_count, len(base_unique))
         return base_metrics, base_unique
+
+    if progress_callback is not None:
+        progress_callback(
+            92.0,
+            base_checked[0] + eval_count,
+            base_checked[0] + eval_count,
+            max(len(base_unique), len(geom_entries)),
+        )
 
     # Build prioritised gallery list: collapse tail-order duplicates (via compute_fixed_firing_prefix)
     # so order-invariant layouts appear once instead of repeated firing-order clones.
@@ -1147,6 +1202,8 @@ def discover_optimal_layouts(
             if len(all_metrics) >= 1500:
                 break
     all_metrics.sort(key=lambda row: row[0], reverse=True)
+    if progress_callback is not None:
+        progress_callback(100.0, base_checked[0] + eval_count, base_checked[0] + eval_count, len(unique_prioritized))
     return all_metrics, unique_prioritized
 
 
@@ -1257,7 +1314,7 @@ def _estimate_bm_window_cached(
         idxs = rng.choice(len(free), size=num_disps, replace=False)
         uncl_cands.append([free[int(i)] for i in idxs])
 
-    fast_solver = SOLVER_LIGHT if nylium_type == CRIMSON else SOLVER_KIRKWOOD
+    fast_solver = SOLVER_LIGHT
     eval_core = PlayerlessCore(
         num_disps=num_disps,
         disp_coords=[],

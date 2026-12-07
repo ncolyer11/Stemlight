@@ -244,17 +244,31 @@ def save_preference(key: str, value) -> dict:
     return prefs
 
 
-FONT_SIZE_PRESETS = {"small": 1.0, "medium": 1.18, "large": 1.36}
-_font_size_preset = "medium"
+_IS_WINDOWS = os.name == "nt" or sys.platform.startswith("win")
+_LINUX_FONT_SIZE_PRESETS = {"small": 1.0, "medium": 1.18, "large": 1.36}
+_WINDOWS_FONT_SIZE_PRESETS = {"small": 0.85, "medium": 1.0, "large": 1.18}
 
 
-def set_font_size_preset(preset: str) -> str:
+def font_size_presets_for_platform(is_windows: bool | None = None) -> dict[str, float]:
+    """Return font scale presets tuned for Windows vs non-Windows text sizing."""
+    win = _IS_WINDOWS if is_windows is None else bool(is_windows)
+    return dict(_WINDOWS_FONT_SIZE_PRESETS if win else _LINUX_FONT_SIZE_PRESETS)
+
+
+FONT_SIZE_PRESETS = font_size_presets_for_platform()
+_init_font_pref = str(get_preference("font_size", "medium") or "medium").strip().lower()
+_font_size_preset = _init_font_pref if _init_font_pref in FONT_SIZE_PRESETS else "medium"
+
+
+def set_font_size_preset(preset: str, *, persist: bool = False) -> str:
     """Set the active global font size preset ('small', 'medium', or 'large')."""
     global _font_size_preset
     key = str(preset).strip().lower()
     if key not in FONT_SIZE_PRESETS:
         raise ValueError(f"Unknown font size preset: {preset!r}")
     _font_size_preset = key
+    if persist:
+        save_preference("font_size", _font_size_preset)
     return _font_size_preset
 
 
@@ -450,8 +464,10 @@ class ClickMenuBar:
         widget = getattr(event, "widget", None)
         if widget is None:
             return False
-        if self._widget_in_subtree(widget, self.frame):
-            return True
+        for entry in self._cascades:
+            btn = entry.get("button")
+            if btn is not None and self._widget_in_subtree(widget, btn):
+                return True
         for entry in self._popup_stack:
             if self._widget_in_subtree(widget, entry.get("window")):
                 return True
@@ -468,6 +484,42 @@ class ClickMenuBar:
         if self._popup_stack or self._active_menu is not None:
             self._close_active_menu()
 
+    def _on_window_deactivate(self, _event=None):
+        if self._popup_stack or self._active_menu is not None:
+            self._close_active_menu()
+
+    def _on_window_focus_out(self, _event=None):
+        if not self._popup_stack and self._active_menu is None:
+            return
+        try:
+            top = self.frame.winfo_toplevel()
+        except Exception:
+            return
+        if not hasattr(top, "after"):
+            return
+
+        def _check():
+            if not self._popup_stack and self._active_menu is None:
+                return
+            try:
+                focused = top.focus_get()
+            except Exception:
+                focused = None
+            if focused is None:
+                self._close_active_menu()
+                return
+            if self._widget_in_subtree(focused, top) or self._widget_in_subtree(focused, self.frame):
+                return
+            for entry in self._popup_stack:
+                if self._widget_in_subtree(focused, entry.get("window")):
+                    return
+            self._close_active_menu()
+
+        try:
+            top.after(20, _check)
+        except Exception:
+            pass
+
     def _bind_dismiss_handlers(self):
         if self._dismiss_bindings:
             return
@@ -477,7 +529,13 @@ class ClickMenuBar:
             top = None
         if top is None:
             return
-        for seq, handler in (("<Button-1>", self._on_toplevel_click), ("<Escape>", self._on_escape_key)):
+        for seq, handler in (
+            ("<Button-1>", self._on_toplevel_click),
+            ("<Escape>", self._on_escape_key),
+            ("<Deactivate>", self._on_window_deactivate),
+            ("<Unmap>", self._on_window_deactivate),
+            ("<FocusOut>", self._on_window_focus_out),
+        ):
             try:
                 funcid = top.bind(seq, handler, add="+")
                 self._dismiss_bindings.append((top, seq, funcid))
@@ -582,6 +640,11 @@ class ClickMenuBar:
         except Exception:
             pass
         try:
+            top = self.frame.winfo_toplevel()
+            popup.transient(top)
+        except Exception:
+            pass
+        try:
             popup.overrideredirect(True)
         except Exception:
             pass
@@ -594,11 +657,8 @@ class ClickMenuBar:
         except Exception:
             pass
         try:
-            popup.attributes("-topmost", True)
-        except Exception:
-            pass
-        try:
             popup.bind("<Escape>", lambda _e: self._close_active_menu(), add="+")
+            popup.bind("<Deactivate>", lambda _e: self._close_active_menu(), add="+")
         except Exception:
             pass
 
@@ -1398,6 +1458,10 @@ def show_custom_message(
         dialog.destroy()
 
     def extra_and_close():
+        try:
+            dialog.grab_release()
+        except Exception:
+            pass
         dialog.destroy()
         if extra_button_command is not None:
             extra_button_command()
@@ -1725,69 +1789,120 @@ def stems_and_shrooms(average_stems, average_shroomlights,
     
     return average_stems, average_shroomlights
 
+NYLIUM_BLOCKS = {"minecraft:crimson_nylium", "minecraft:warped_nylium"}
+
+
+def _read_region_block_id(reg, x: int, y: int, z: int) -> str:
+    """Return block ID at (x, y, z) across litemapy versions and mock regions."""
+    try:
+        blk = reg[x, y, z]
+        bid = getattr(blk, "id", None) or getattr(blk, "blockid", None)
+        if bid:
+            return str(bid)
+    except Exception:
+        pass
+    blk = reg.getblock(x, y, z)
+    return str(getattr(blk, "id", None) or getattr(blk, "blockid", ""))
+
+
+def _validate_and_load_encoding_grid(path: str) -> list[tuple[int, int, int, int, int, str]]:
+    """Validate an encoded 7x27x7 or 7x28x7 (center-nylium-base) NTF schematic and extract encoding blocks."""
+    if not path:
+        return []
+    schem = Schematic.load(path)
+    regions = list(getattr(schem, "regions", {}).values())
+    if not regions:
+        raise ValueError("Invalid schematic: no regions found in the .litematic file.")
+    reg = regions[0]
+
+    Xrange = list(reg.xrange())
+    Yrange = list(reg.yrange())
+    Zrange = list(reg.zrange())
+    if not Xrange or not Yrange or not Zrange:
+        raise ValueError("Invalid schematic: empty region bounds.")
+
+    x_len, y_len, z_len = len(Xrange), len(Yrange), len(Zrange)
+    if x_len != NT_MAX_WD or z_len != NT_MAX_WD or y_len not in (NT_MAX_HT, NT_MAX_HT + 1):
+        raise ValueError(
+            f"Invalid schematic dimensions {x_len}x{y_len}x{z_len} (X x Y x Z): "
+            f"expected {NT_MAX_WD}x{NT_MAX_HT}x{NT_MAX_WD} (above nylium) or "
+            f"{NT_MAX_WD}x{NT_MAX_HT + 1}x{NT_MAX_WD} (including center nylium at base)."
+        )
+
+    min_x, min_y, min_z = min(Xrange), min(Yrange), min(Zrange)
+    has_base_nylium_layer = y_len == NT_MAX_HT + 1
+    if has_base_nylium_layer:
+        center_bid = _read_region_block_id(reg, min_x + NT_MAX_RAD, min_y, min_z + NT_MAX_RAD)
+        if center_bid not in NYLIUM_BLOCKS:
+            raise ValueError(
+                "Invalid 7x28x7 schematic: missing Crimson or Warped Nylium at center base position (3, 0, 3)."
+            )
+
+    encoded_blocks: list[tuple[int, int, int, int, int, str]] = []
+    for y in Yrange:
+        Y_raw = y - min_y
+        if has_base_nylium_layer:
+            if Y_raw == 0:
+                continue
+            Y = Y_raw - 1
+        else:
+            Y = Y_raw
+        row = NT_MAX_HT - 1 - Y
+        for x in Xrange:
+            X = x - min_x
+            for z in Zrange:
+                Z = z - min_z
+                bid = _read_region_block_id(reg, x, y, z)
+                if bid in NYLIUM_BLOCKS:
+                    raise ValueError(
+                        "Invalid schematic: unexpected Nylium inside the 7x27x7 concrete encoding volume "
+                        "(check bottom Y alignment)."
+                    )
+                if bid in VALID_ENCODING_BLOCKS:
+                    col = X + (NT_MAX_WD * Z)
+                    encoded_blocks.append((X, Y, Z, row, col, bid))
+
+    if not encoded_blocks:
+        raise ValueError(
+            "Invalid schematic: missing encoded concrete blocks "
+            "(red, blue, cyan, or light blue concrete) in the 7x27x7 encoding volume."
+        )
+    return encoded_blocks
+
+
 def schem_layout_to_rates_data(path, hat_cycles, trunk_cycles):
-    """A helper function that takes an input of a 7x27x7 (XYZ) schematic in the .litematic format, representing the blocks a
+    """A helper function that takes an input of a 7x27x7 or 7x28x7 (XYZ) schematic in the .litematic format, representing the blocks a
     given nether tree farm layout harvests per cycle, and decodes the 3D data inside that file to compare it to
     pre-calculated heatmaps in a .xlsx file to work out the average stems, shroomlights and wart blocks harvested per cycle
     for that nether tree farm layout"""
-    
-    # To fix empty input bug
-    if path == '':
-        path = resource_path('src/Assets/empty_layout.litematic')
-
-    schem = Schematic.load(path)
-    reg = list(schem.regions.values())[0]
-
     start_time = time.time()
-    # Skipping unnecessary calculations if layout schematic is empty
-    if schem == 'empty_layout.litematic':
-        end_time = time.time()
-        elapsed_time = end_time - start_time
-        print("\nElapsed time:", elapsed_time, "seconds")
+    if path == '':
         return 0, 0, 0, 0, 0, 0
 
-    Xrange, Yrange, Zrange = reg.xrange(), reg.yrange(), reg.zrange()
+    encoded_blocks = _validate_and_load_encoding_grid(path)
     avg_shroomlights, avg_wart_blocks, avg_stems = 0, 0, 0
-    valid_encoding_blocks = {'minecraft:red_concrete', 'minecraft:blue_concrete',
-                             'minecraft:cyan_concrete', 'minecraft:light_blue_concrete'}
-    for y in Yrange:
-        for x in Xrange:
-            for z in Zrange:
-                block = reg.getblock(x, y, z)
-                X, Y, Z = x, y, z
-                if min(Xrange) < 0:
-                    X += NT_MAX_WD - 1
-                if min(Yrange) < 0:
-                    Y += NT_MAX_HT - 1
-                if min(Zrange) < 0:
-                    Z += NT_MAX_WD - 1
+    for X, _Y, Z, row, col, blockid in encoded_blocks:
+        if blockid == "minecraft:red_concrete":
+            vrm = 0
+        elif blockid == "minecraft:blue_concrete":
+            vrm = 1
+        elif blockid == "minecraft:cyan_concrete":
+            vrm = 2
+        elif blockid == "minecraft:light_blue_concrete":
+            vrm = 3
+        else:
+            continue
 
-                # 3D data is stored in 'slices' on a 2D spreadsheet, hence some math is needed to convert between them
-                col = X + (NT_MAX_WD * Z)
-                row = NT_MAX_HT - 1 - Y
-
-                # Setting vrm value
-                if block.blockid not in valid_encoding_blocks:
-                    continue
-                elif block.blockid == "minecraft:red_concrete":
-                    vrm = 0
-                elif block.blockid == "minecraft:blue_concrete":
-                    vrm = 1
-                elif block.blockid == "minecraft:cyan_concrete":
-                    vrm = 2
-                elif block.blockid == "minecraft:light_blue_concrete":
-                    vrm = 3
-
-                # Calculating stems and shroomlight values
-                avg_stems, avg_shroomlights = stems_and_shrooms(
-                    avg_stems, avg_shroomlights, row, col, hat_cycles, trunk_cycles)
-                # Calculating wart block values
-                if X == 0 and Z == 0:
-                    avg_wart_blocks += comp_probability(
-                        get_cell_value(vrm + 2, row, col), trunk_cycles) / trunk_cycles
-                else:
-                    avg_wart_blocks += comp_probability(
-                        get_cell_value(vrm + 2, row, col), hat_cycles) / hat_cycles
+        # Calculating stems and shroomlight values
+        avg_stems, avg_shroomlights = stems_and_shrooms(
+            avg_stems, avg_shroomlights, row, col, hat_cycles, trunk_cycles)
+        # Calculating wart block values
+        if X == 0 and Z == 0:
+            avg_wart_blocks += comp_probability(
+                get_cell_value(vrm + 2, row, col), trunk_cycles) / trunk_cycles
+        else:
+            avg_wart_blocks += comp_probability(
+                get_cell_value(vrm + 2, row, col), hat_cycles) / hat_cycles
 
     # Finding the efficiencies of the layout factoring in the varying cycles
     stem_E = (avg_stems / AVG_STEMS) / trunk_cycles
@@ -1808,66 +1923,41 @@ def get_cell_value(sheet_name: int, row_number: int, column_number: int) -> floa
 
 def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput:
     """
-    A helper function that takes an input of a 7x27x7 (XYZ) schematic in the .litematic format, representing the blocks a
+    A helper function that takes an input of a 7x27x7 or 7x28x7 (XYZ) schematic in the .litematic format, representing the blocks a
     given nether tree farm layout harvests per cycle, and decodes the 3D data inside that file to compare it to
     pre-calculated heatmaps in a python array to work out the average stems, shroomlights and wart blocks harvested per
     cycle for that nether tree farm layout.
     For more info on how this & the heatmaps were made visit the huge fungi huggers discord: https://discord.gg/EKKkyfcPPV
     """
-    
-    # To fix empty input bug
-    if path == '':
-        path = resource_path('src/Assets/empty_layout.litematic')
-    schem = Schematic.load(path)
-    reg = list(schem.regions.values())[0]
-
-    # start tracking time
     start_time = time.time()
-
-    # initialising values
-    Xrange, Yrange, Zrange = reg.xrange(), reg.yrange(), reg.zrange()
     out = PlayerfulCoreOutput(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    if not path:
+        return out
 
-    for y in Yrange:
-        for x in Xrange:
-            for z in Zrange:
-                block = reg.getblock(x, y, z)
-
-                X, Y, Z = x, y, z
-                if min(Xrange) < 0:
-                    X += NT_MAX_WD - 1
-                if min(Yrange) < 0:
-                    Y += NT_MAX_HT - 1
-                if min(Zrange) < 0:
-                    Z += NT_MAX_WD - 1
-
-                if block.blockid != "minecraft:air":
-                    # 3D data is stored in a excel spreadsheet format in a 3D array,
-                    # hence some math is needed to convert between them
-                    col = X + (NT_MAX_WD * Z)
-                    row = NT_MAX_HT - 1 - Y
-                    if block.blockid not in VALID_ENCODING_BLOCKS:
-                        continue
-                    elif block.blockid == "minecraft:red_concrete":  # vrm 0
-                        vrm = 2
-                        if get_cell_value(vrm, row, col) > 0:
-                            out.vrm0s += 1
-                    elif block.blockid == "minecraft:blue_concrete":  # vrm 1
-                        vrm = 3
-                        if get_cell_value(vrm, row, col) > 0:
-                            out.vrm1s += 1
-                    elif block.blockid == "minecraft:cyan_concrete":  # vrm 2
-                        vrm = 4
-                        if get_cell_value(vrm, row, col) > 0:
-                            out.vrm2s += 1
-                    elif block.blockid == "minecraft:light_blue_concrete":  # vrm 3
-                        vrm = 5
-                        if get_cell_value(vrm, row, col) > 0:
-                            out.vrm3s += 1
-                    # calculating average stem, shroomlight and wart block values
-                    out.avg_stems += get_cell_value(STEMS_SHEET_IDX, row, col)
-                    out.avg_shrooms += get_cell_value(SHROOMS_SHEET_IDX, row, col)
-                    out.avg_warts += get_cell_value(vrm, row, col)
+    encoded_blocks = _validate_and_load_encoding_grid(path)
+    for _X, _Y, _Z, row, col, blockid in encoded_blocks:
+        if blockid == "minecraft:red_concrete":  # vrm 0
+            vrm = 2
+            if get_cell_value(vrm, row, col) > 0:
+                out.vrm0s += 1
+        elif blockid == "minecraft:blue_concrete":  # vrm 1
+            vrm = 3
+            if get_cell_value(vrm, row, col) > 0:
+                out.vrm1s += 1
+        elif blockid == "minecraft:cyan_concrete":  # vrm 2
+            vrm = 4
+            if get_cell_value(vrm, row, col) > 0:
+                out.vrm2s += 1
+        elif blockid == "minecraft:light_blue_concrete":  # vrm 3
+            vrm = 5
+            if get_cell_value(vrm, row, col) > 0:
+                out.vrm3s += 1
+        else:
+            continue
+        # calculating average stem, shroomlight and wart block values
+        out.avg_stems += get_cell_value(STEMS_SHEET_IDX, row, col)
+        out.avg_shrooms += get_cell_value(SHROOMS_SHEET_IDX, row, col)
+        out.avg_warts += get_cell_value(vrm, row, col)
 
     out.stems_effic = out.avg_stems / AVG_STEMS
     out.shrooms_effic = out.avg_shrooms / AVG_SHROOMS

@@ -35,7 +35,11 @@ CARD_SUBTITLE_FG = "#C4C4C4"
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 FONT_SIZE_PRESETS = ("Small", "Medium", "Large")
-_FALLBACK_FONT_SCALES = {"Small": 1.0, "Medium": 1.18, "Large": 1.36}
+_FALLBACK_FONT_SCALES = (
+    {"Small": 0.85, "Medium": 1.0, "Large": 1.18}
+    if (getattr(helpers, "_IS_WINDOWS", False))
+    else {"Small": 1.0, "Medium": 1.18, "Large": 1.36}
+)
 _fallback_font_preset = ["Medium"]
 
 
@@ -59,15 +63,31 @@ def _get_font_size_preset() -> str:
     return _fallback_font_preset[0]
 
 
-def _set_font_size_preset(preset: str) -> None:
+def _set_font_size_preset(preset: str, *, persist: bool = False) -> None:
     if preset in FONT_SIZE_PRESETS:
         _fallback_font_preset[0] = preset
     fn = getattr(helpers, "set_font_size_preset", None)
     if callable(fn):
         try:
-            fn(preset)
+            if persist:
+                try:
+                    fn(preset, persist=True)
+                except TypeError:
+                    fn(preset)
+                    save_fn = getattr(helpers, "save_preference", None)
+                    if callable(save_fn):
+                        save_fn("font_size", preset.lower())
+            else:
+                fn(preset)
         except Exception:
             pass
+    elif persist:
+        save_fn = getattr(helpers, "save_preference", None)
+        if callable(save_fn):
+            try:
+                save_fn("font_size", preset.lower())
+            except Exception:
+                pass
 
 
 def _get_font_scale_factor() -> float:
@@ -671,7 +691,7 @@ class MainMenuApp:
             self._adjust_menu_height_for_bg_bar(show=True)
 
         self.bg_progress_var.set(max(0.0, min(100.0, float(job.last_pct))))
-        self.bg_detail_var.set(job.last_text)
+        self.bg_detail_var.set(job.alt_text if getattr(job, "alt_active", False) else job.last_text)
 
         running = job.status in ("running", "paused")
         if job.status == "paused":
@@ -829,7 +849,7 @@ class MainMenuApp:
             self.open_embedded(prog)
 
     def _on_select_font_size(self, preset: str):
-        _set_font_size_preset(preset)
+        _set_font_size_preset(preset, persist=True)
         self.font_size_var.set(_get_font_size_preset())
         self._refresh_card_fonts()
 
@@ -838,9 +858,20 @@ class MainMenuApp:
         helpers.save_preference("hide_wb_in_outputs", hide)
 
     def _on_global_pref_change(self, key: str, value):
-        if key == "hide_wb_in_outputs" and not self._closing:
+        if self._closing:
+            return
+        if key == "hide_wb_in_outputs":
             try:
                 self.hide_wb_in_outputs_var.set(bool(value))
+            except Exception:
+                pass
+        elif key == "font_size":
+            try:
+                preset = str(value).strip().capitalize()
+                if preset in FONT_SIZE_PRESETS:
+                    _set_font_size_preset(preset, persist=False)
+                    self.font_size_var.set(preset)
+                    self._refresh_card_fonts()
             except Exception:
                 pass
 
@@ -848,6 +879,11 @@ class MainMenuApp:
         if self._closing:
             return
         try:
+            disk_font = helpers.get_preference("font_size", None)
+            if disk_font is not None:
+                preset = str(disk_font).strip().capitalize()
+                if preset in FONT_SIZE_PRESETS:
+                    _set_font_size_preset(preset, persist=False)
             self.font_size_var.set(_get_font_size_preset())
             self.hide_wb_in_outputs_var.set(
                 bool(helpers.get_preference("hide_wb_in_outputs", False))

@@ -396,7 +396,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     dispenser_period_val = tk.StringVar(value="4")
     hat_period_val = tk.StringVar(value="4")
     trunk_period_val = tk.StringVar(value="4")
-    trunk_height_val = tk.StringVar(value="1")
+    trunk_height_val = tk.StringVar(value="13")
     layer2_dispenser_val = tk.BooleanVar(value=False)
     trunk_start_val = tk.StringVar(value="1")
     infinite_dispenser_val = tk.BooleanVar(value=False)
@@ -463,7 +463,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             " - VRM2: Cyan concrete (2 blocks above a pre-placed wart block).\n"
             " - VRM3: Light blue concrete (3 blocks above a pre-placed wart block).\n\n"
             "Note in some layouts there may be intermediary types of VRM which can generally be approximated by selecting the closest integer VRM.\n\n"
-            "Once you've encoded all your layout with concrete, take a 7x7x27 tall schematic with the bottom face centred just above the base nylium block."
+            "Once you've encoded all your layout with concrete, take either a 7x27x7 schematic centred just above the base nylium block, or a 7x28x7 schematic including the center Crimson/Warped nylium at the bottom (3, 0, 3)."
         )
         help_dialog = getattr(helpers, "show_help_dialog", None)
         if callable(help_dialog):
@@ -778,9 +778,12 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             pass
         if not file_path:
             return
+        prev_path = schematic_path_val.get()
         schematic_path_val.set(file_path)
         _update_schematic_pill()
-        _run_calculate(silent_error=False)
+        if not _run_calculate(silent_error=False):
+            schematic_path_val.set(prev_path)
+            _update_schematic_pill()
 
     def _accept_dropped_schematic_paths(paths):
         cleaned = _parse_dropped_paths(paths)
@@ -794,9 +797,13 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 parent=host_window,
             )
             return False
+        prev_path = schematic_path_val.get()
         schematic_path_val.set(chosen)
         _update_schematic_pill()
-        _run_calculate(silent_error=False)
+        if not _run_calculate(silent_error=False):
+            schematic_path_val.set(prev_path)
+            _update_schematic_pill()
+            return False
         return True
 
     def _on_pill_enter(_event=None):
@@ -851,7 +858,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                     "Please enter valid numeric values for all fields.",
                     parent=host_window,
                 )
-            return
+            return False
 
         try:
             rates = compute_rates(
@@ -867,8 +874,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             )
         except ValueError as exc:
             if not silent_error:
-                messagebox.showwarning("Invalid Input", str(exc), parent=host_window)
-            return
+                messagebox.showerror("Invalid Schematic", str(exc), parent=host_window)
+            return False
         except Exception as exc:
             if not silent_error:
                 messagebox.showerror(
@@ -876,10 +883,11 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                     f"Could not calculate rates:\n{exc}",
                     parent=host_window,
                 )
-            return
+            return False
 
         last_rates[0] = rates
         _render_rates()
+        return True
 
     btn_row = tk.Frame(inputs_card, bg=col.off_black)
     btn_row.grid(row=10, column=0, columnspan=3, sticky="ew", pady=(pad, 0))

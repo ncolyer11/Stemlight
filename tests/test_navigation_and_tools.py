@@ -947,6 +947,12 @@ def test_steppers_replace_spinbox_and_clamp_1_to_27(monkeypatch):
         # Identify stepper entries (those with justify=CENTER and width=4)
         stepper_entries = [e for e in created_entries if e._kwargs.get("justify") == fake_tk.CENTER]
         assert len(stepper_entries) == 2
+        if mod is Trunk_Distribution_Calculator:
+            assert stepper_entries[0]._kwargs["textvariable"].get() == "1"
+            assert stepper_entries[1]._kwargs["textvariable"].get() == "13"
+        elif mod is Nether_Tree_Farm_Rates_Calculator:
+            assert stepper_entries[0]._kwargs["textvariable"].get() == "13"
+            assert stepper_entries[1]._kwargs["textvariable"].get() == "1"
 
         for idx, entry in enumerate(stepper_entries):
             var = entry._kwargs["textvariable"]
@@ -1749,3 +1755,71 @@ def test_multimonitor_window_and_popup_clamping(monkeypatch):
     monkeypatch.setattr(helpers, "get_monitor_work_area", lambda _w=None, x=None, y=None: (1920, 0, 3840, 1080))
     helpers.place_window_safely(child, parent=mon_parent)
     child.geometry.assert_called_with("+2124+144")
+
+
+def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
+    from litemapy import BlockState, Region, Schematic
+    from src.Assets import helpers
+
+    def _save(reg, name: str) -> str:
+        out = tmp_path / name
+        schem = Schematic(name=name, author="test", description="", regions={"main": reg})
+        schem.save(str(out))
+        return str(out)
+
+    # 1. Existing 7x27x7 full_vrm0_layout.litematic stays valid
+    full_path = helpers.resource_path("src/Assets/full_vrm0_layout.litematic")
+    rates_27 = helpers.schem_layout_to_rates_data(full_path, 1.0, 1.0)
+    eff_27 = helpers.schem_layout_to_efficiency_and_vrms(full_path)
+    assert rates_27[0] > 0.0 and eff_27.vrm0s > 0
+
+    # 2. Valid 7x28x7 with center nylium at (3, 0, 3) + concrete above matches 7x27x7
+    r27 = Region(0, 0, 0, 7, 27, 7)
+    r27[3, 0, 3] = BlockState("minecraft:red_concrete")
+    r27[3, 1, 3] = BlockState("minecraft:red_concrete")
+    p27 = _save(r27, "valid_7x27x7.litematic")
+
+    r28 = Region(0, 0, 0, 7, 28, 7)
+    r28[3, 0, 3] = BlockState("minecraft:crimson_nylium")
+    r28[3, 1, 3] = BlockState("minecraft:red_concrete")
+    r28[3, 2, 3] = BlockState("minecraft:red_concrete")
+    p28 = _save(r28, "valid_7x28x7.litematic")
+
+    assert helpers.schem_layout_to_rates_data(p28, 1.0, 1.0) == pytest.approx(
+        helpers.schem_layout_to_rates_data(p27, 1.0, 1.0)
+    )
+    assert helpers.schem_layout_to_efficiency_and_vrms(p28).avg_stems == pytest.approx(
+        helpers.schem_layout_to_efficiency_and_vrms(p27).avg_stems
+    )
+
+    # 3. 7x28x7 missing nylium at (3, 0, 3) -> ValueError
+    r28_no_nylium = Region(0, 0, 0, 7, 28, 7)
+    r28_no_nylium[3, 1, 3] = BlockState("minecraft:red_concrete")
+    p_no_ny = _save(r28_no_nylium, "missing_nylium.litematic")
+    with pytest.raises(ValueError, match="missing Crimson or Warped Nylium"):
+        helpers.schem_layout_to_rates_data(p_no_ny, 1.0, 1.0)
+    with pytest.raises(ValueError, match="missing Crimson or Warped Nylium"):
+        helpers.schem_layout_to_efficiency_and_vrms(p_no_ny)
+
+    # 4. 7x27x7 containing nylium (misaligned bottom layer) -> ValueError
+    r27_bad_nylium = Region(0, 0, 0, 7, 27, 7)
+    r27_bad_nylium[3, 0, 3] = BlockState("minecraft:warped_nylium")
+    r27_bad_nylium[3, 1, 3] = BlockState("minecraft:red_concrete")
+    p_bad_ny = _save(r27_bad_nylium, "misaligned_nylium.litematic")
+    with pytest.raises(ValueError, match="unexpected Nylium"):
+        helpers.schem_layout_to_rates_data(p_bad_ny, 1.0, 1.0)
+
+    # 5. Missing encoded concrete (e.g. netherrack / air only) -> ValueError
+    r28_no_conc = Region(0, 0, 0, 7, 28, 7)
+    r28_no_conc[3, 0, 3] = BlockState("minecraft:crimson_nylium")
+    r28_no_conc[3, 1, 3] = BlockState("minecraft:netherrack")
+    p_no_conc = _save(r28_no_conc, "missing_concrete.litematic")
+    with pytest.raises(ValueError, match="missing encoded concrete"):
+        helpers.schem_layout_to_efficiency_and_vrms(p_no_conc)
+
+    # 6. Wrong schematic size -> ValueError
+    r_bad_size = Region(0, 0, 0, 5, 27, 5)
+    r_bad_size[2, 0, 2] = BlockState("minecraft:red_concrete")
+    p_bad_size = _save(r_bad_size, "wrong_size.litematic")
+    with pytest.raises(ValueError, match="Invalid schematic dimensions"):
+        helpers.schem_layout_to_rates_data(p_bad_size, 1.0, 1.0)
