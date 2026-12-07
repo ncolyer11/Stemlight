@@ -1,6 +1,0 @@
-- to do:
-huge fungi simulator
-
-fungus distribution simulator
-
-vrm/vines region simulator
