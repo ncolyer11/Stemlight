@@ -61,6 +61,7 @@ class StateMixin:
             self.L.blast_chamber_effic = max(0.0, min(1.0, float(saved_state["blast_chamber_effic"])))
         if "run_time" in saved_state and saved_state["run_time"] is not None:
             self.L.run_time = max(1, int(saved_state["run_time"]))
+        self._rt_recommended = bool(saved_state.get("run_time_recommended", False))
         if "solver_type" in saved_state:
             self.L.solver_type = self._normalize_solver(saved_state["solver_type"])
         if "optimiser_mode" in saved_state:
@@ -140,6 +141,7 @@ class StateMixin:
             "disable_bm_check": bool(self._disable_bm_check),
             "blast_chamber_effic": float(self.L.blast_chamber_effic),
             "run_time": int(self.L.run_time),
+            "run_time_recommended": bool(getattr(self, "_rt_recommended", False)),
             "solver_type": self._normalize_solver(self.L.solver_type),
             "optimiser_mode": self._normalize_optimiser(self.L.optimiser_mode),
             "dp": dp,

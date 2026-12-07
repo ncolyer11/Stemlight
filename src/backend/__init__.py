@@ -11,6 +11,7 @@ from .foliage import (
 from .estimates import (
     _format_eval_duration,
     estimate_solver_compute_info,
+    recommended_anneal_seconds,
     estimate_optimiser_compute_info,
     _estimate_bm_window_cached,
     estimate_bm_efficiency_window,

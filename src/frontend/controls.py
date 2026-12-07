@@ -26,6 +26,7 @@ from src.backend import (
     estimate_bm_efficiency_window,
     estimate_optimiser_compute_info,
     estimate_solver_compute_info,
+    recommended_anneal_seconds,
 )
 from .constants import (
     _OPTIMISER_KEY_ORDER,
@@ -134,7 +135,8 @@ class ControlsMixin:
                 self.run_time_slider.configure(state=tk.NORMAL)
             self.rt_title_lbl.config(fg=colours.fg)
             self.rt_readout_lbl.config(bg=colours.bg_widget, fg=colours.fg)
-            self.run_time_note_var.set(f"Simulated Annealing runs timed cooling for {self.run_time_label_var.get()}.")
+            tag = " (recommended)" if getattr(self, "_rt_recommended", False) is True else ""
+            self.run_time_note_var.set(f"Simulated Annealing runs timed cooling for {self.run_time_label_var.get()}{tag}.")
         else:
             self.run_time_slider.configure(state=tk.DISABLED)
             self.rt_title_lbl.config(fg="#585856")
@@ -145,8 +147,48 @@ class ControlsMixin:
                 self.run_time_note_var.set("Branch-and-Bound proves optimality automatically (ignores Run Time).")
         self._refresh_rt_unit_buttons()
 
+    def _rt_problem(self) -> tuple:
+        """The settings that decide how long an annealing run should be."""
+        return (
+            self.L.num_disps,
+            self.L.size.length,
+            self.L.size.width,
+            self.L.cycles,
+            self.L.nylium_type,
+            bool(self._include_cleared),
+        )
+
+    def _recommend_run_time(self):
+        """Set the recommended run time whenever the problem being optimised changes."""
+        previous = getattr(self, "_rt_signature", None)
+        if not isinstance(previous, tuple) or self._is_optimising:
+            return  # still being built (a restored run time is kept), or mid-run
+        problem = self._rt_problem()
+        if problem == previous:
+            return
+        self._rt_signature = problem
+        num_disps, length, width, cycles, nylium_type, include_cleared = problem
+        if num_disps == 0:
+            self._rt_recommended = False
+        else:
+            seconds = recommended_anneal_seconds(
+                num_disps, length * width - len(self.L.blocked_blocks), cycles,
+                nylium_type == WARPED, include_cleared,
+            )
+            self._rt_recommended = True
+            self.L.run_time = seconds
+            value, self._rt_unit = decompose_run_time(seconds)
+            self.run_time_label_var.set(f"{value} {self._rt_unit}")
+            # a disabled Tk scale ignores set(), so enable it for the moment
+            state = str(self.run_time_slider.cget("state"))
+            self.run_time_slider.configure(state=tk.NORMAL)
+            self.run_time_slider.set(value)
+            self.run_time_slider.configure(state=state)
+        self._update_optimiser_controls_state()
+
     def update_compute_estimate(self):
         """Refresh the live solver & optimiser compute-time estimate."""
+        self._recommend_run_time()
         solver_info = estimate_solver_compute_info(
             length=self.L.size.length,
             width=self.L.size.width,
@@ -604,6 +646,9 @@ class ControlsMixin:
             val = max(1, min(MAX_RT_SLIDER, int(round(float(val_str)))))
         except Exception:
             return
+        if val * _RT_UNIT_SECONDS[self._rt_unit] == self.L.run_time:
+            return  # the slider reporting a value set by the program, not a change by the user
+        self._rt_recommended = False
         self.L.run_time = val * _RT_UNIT_SECONDS[self._rt_unit]
         self.run_time_label_var.set(f"{val} {self._rt_unit}")
         self._update_optimiser_controls_state()
@@ -616,6 +661,8 @@ class ControlsMixin:
             val = max(1, min(MAX_RT_SLIDER, int(round(float(self.run_time_slider.get())))))
         except Exception:
             val = 1
+        if val * _RT_UNIT_SECONDS[unit] != self.L.run_time:
+            self._rt_recommended = False
         self.L.run_time = val * _RT_UNIT_SECONDS[unit]
         self.run_time_label_var.set(f"{val} {unit}")
         self._update_optimiser_controls_state()
@@ -671,6 +718,7 @@ class ControlsMixin:
         if self._is_optimising:
             return
         sec = max(1, int(seconds))
+        self._rt_recommended = False
         self.L.run_time = sec
         rt_val, rt_unit = decompose_run_time(sec)
         self._rt_unit = rt_unit

@@ -493,10 +493,10 @@ def test_state_persistence_get_state_and_saved_state_roundtrip(monkeypatch):
         app1.L.wb_per_fungus = 88.5
         app1.set_bce(0.85)
         app1.select_optimiser_mode(OPTIMISER_SA)
-        app1.set_rt(120)
         app1.select_solver(SOLVER_LIGHT)
         app1.set_decimal_places(4)
         app1.update_nylium_type(WARPED)
+        app1.set_rt(120)  # after the problem edits, which each recommend a run time
         app1._hide_warped_notice()
         app1.set_grid_zoom(1.4)
 
@@ -819,3 +819,15 @@ def test_selections_are_independent_and_warped_locks_the_model_to_light():
     app._is_optimising = False
     pct_ui.PlayerlessCoreToolsApp.select_solver(app, "kirkwood")
     assert app.L.solver_type == "exact"  # the Crimson choice survives a visit to Warped
+
+
+def test_recommended_run_time_follows_the_problem_and_is_whole_units():
+    from src.backend.estimates import recommended_anneal_seconds as rec
+
+    small = rec(4, 25, 1, False, False)
+    big = rec(30, 121, 2, False, False)
+    assert 1 <= small < big
+    assert big >= 60 and big % 60 == 0
+    assert rec(14, 81, 3, False, True) > rec(14, 81, 3, False, False)
+    assert rec(8, 49, 2, True, False) > rec(8, 49, 2, False, False)
+    assert rec(400, 400, 5, True, True) % 3600 == 0

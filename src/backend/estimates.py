@@ -572,3 +572,20 @@ def estimate_bm_efficiency_window(
         "bm_max": bm_max,
         "current_bm": float(current_bm_per_fungus) if current_bm_per_fungus is not None else None,
     }
+
+
+def recommended_anneal_seconds(num_disps: int, free_cells: int, cycles: int, warped: bool,
+                               include_cleared: bool) -> int:
+    """Suggested Simulated Annealing run time, rounded to a whole second, minute or hour.
+
+    A rule of thumb: about 30 moves per dispenser per free cell (twice that when cleared states
+    are searched too), at a per-evaluation cost measured on a 6 core machine.
+    """
+    num_disps = max(1, min(int(num_disps), max(1, int(free_cells))))
+    moves = 30 * num_disps * max(1, int(free_cells)) * (2 if include_cleared else 1)
+    seconds = moves * (0.00015 + 0.000035 * num_disps * max(1, int(cycles))) * (2 if warped else 1)
+    if seconds < 59.5:
+        return max(1, round(seconds))
+    if seconds < 3570:
+        return 60 * round(seconds / 60)
+    return 3600 * min(60, max(1, round(seconds / 3600)))

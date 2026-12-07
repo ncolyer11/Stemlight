@@ -516,6 +516,7 @@ TEMPLATES: dict[str, str] = {
     'Searches with Kirkwood, then checks top layouts with {}.': '使用 Kirkwood 搜索，然后用 {} 检验最优布局。',
     'Selected Slice X = {}': '所选切片 X = {}',
     'Simulated Annealing runs timed cooling for {}.': '模拟退火按定时降温运行 {}。',
+    'Simulated Annealing runs timed cooling for {} (recommended).': '模拟退火按定时降温运行 {}（推荐）。',
     'Stems per Cycle: {}\nStem Efficiency: {}%': '每周期菌柄数：{}\n菌柄效率：{}%',
     'layers 1-{}': '第 1-{} 层',
     'x-coords for {} dispensers': '{} 个发射器的 x 坐标',

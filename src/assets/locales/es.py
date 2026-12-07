@@ -639,6 +639,7 @@ TEMPLATES: dict[str, str] = {
     "Page {} / {} (#{}–#{} of {})": "Página {} / {} (#{}–#{} de {})",
     "Position {}{}{}  •  {} {}": "Posición {}{}{}  •  {} {}",
     "Simulated Annealing runs timed cooling for {}.": "El recocido simulado realiza un enfriamiento temporizado durante {}.",
+    "Simulated Annealing runs timed cooling for {} (recommended).": "El recocido simulado realiza un enfriamiento temporizado durante {} (recomendado).",
     "{}\n\nRun Simulated Annealing for {} instead?": "{}\n\n¿Ejecutar en su lugar el recocido simulado durante {}?",
     "{}Starting Exact Branch-and-Bound...": "{}Iniciando Branch-and-Bound exacto...",
     "{}Starting Simulated Annealing ({})...": "{}Iniciando recocido simulado ({})...",

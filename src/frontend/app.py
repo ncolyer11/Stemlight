@@ -207,6 +207,7 @@ class PlayerlessCoreToolsApp(
         self._sync_controls_from_layout()
         self.rebuild_grid()
         self.recalculate_all()
+        self._rt_signature = self._rt_problem()
         self._reattach_background_optimisation()
         try:
             self._destroy_bind_id = self.container.bind("<Destroy>", self._on_container_destroy, add="+")
