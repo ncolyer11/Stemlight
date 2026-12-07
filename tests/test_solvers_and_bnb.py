@@ -951,3 +951,26 @@ def test_foliage_collection_percent_is_clamped(raw, expected):
     from src.assets import helpers
 
     assert helpers._clamp_fraction_from_percent(raw) == pytest.approx(expected)
+
+
+def test_brute_force_with_exact_model_scores_every_layout_with_exact(monkeypatch):
+    """No Kirkwood pre-search: the result equals the best of all layouts under the Exact model."""
+    import itertools
+    import src.Exact_BnB_Optimiser as bnb
+    from src.assets.constants import SOLVER_EXACT
+
+    def _no_kirkwood(*a, **k):
+        raise AssertionError("Kirkwood evaluation used by Brute Force with the Exact model")
+
+    monkeypatch.setattr(bnb._KirkwoodGridEngine, "eval_order", _no_kirkwood)
+    monkeypatch.setattr(bnb._KirkwoodGridEngine, "eval_1cycle_leaf", _no_kirkwood)
+    L = _make_core(3, 3, 3, cycles=2, solver_type=SOLVER_EXACT)
+    L.wb_per_fungus = 120_000.0
+    _, fungi, _ = bnb.optimise_bnb(L, brute_force=True)
+
+    best = 0.0
+    for cells in itertools.permutations(range(9), 3):
+        disps = [Dispenser(c // 3, c % 3, i, UNCLEARED) for i, c in enumerate(cells)]
+        grid, _bm = calc_crimson_grid(3, 3, disps, 2, [], solver_type=SOLVER_EXACT)
+        best = max(best, float(np.sum(grid)) / 9.0)
+    assert fungi == pytest.approx(best, abs=1e-9)

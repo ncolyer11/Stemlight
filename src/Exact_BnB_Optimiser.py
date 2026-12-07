@@ -1151,8 +1151,9 @@ def optimise_bnb(
 
     With ``brute_force=True`` every upper-bound prune is disabled, so every canonical subset,
     firing order (and cleared mask when ``include_cleared``) is evaluated exhaustively.
-    Same objective, symmetry reduction, BM filter and exact re-scoring as Branch-and-Bound;
-    only the pruning differs (useful as an independent cross-check of the pruned search).
+    Same objective, symmetry reduction and BM filter as Branch-and-Bound (useful as an
+    independent cross-check of the pruned search). It scores every layout with the selected
+    foliage model, so with Exact it does not search with Kirkwood first.
 
     Evaluates using Crimson mechanics even when ``L.nylium_type == WARPED``.
     When ``include_cleared`` is True and ``L.cycles >= 2``, searches cleared vs
@@ -1176,7 +1177,8 @@ def optimise_bnb(
     use_light = solver_type == SOLVER_LIGHT
     engine: _GridEngineBase = _LightGridEngine(length, width) if use_light else _KirkwoodGridEngine(length, width)
     smap = _build_symmetry_maps(length, width)
-    use_exact_rescore = solver_type == SOLVER_EXACT
+    exact_every_layout = brute_force and solver_type == SOLVER_EXACT
+    use_exact_rescore = solver_type == SOLVER_EXACT and not exact_every_layout
     search_cleared = bool(include_cleared) and cycles >= 2
     collect_cands = use_exact_rescore or (candidate_out is not None)
 
@@ -1202,6 +1204,14 @@ def optimise_bnb(
                     candidate_orders.sort(key=lambda c: c[0], reverse=True)
                     candidate_orders = candidate_orders[:2000]
 
+    def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
+        """Return (fungi, raw_bm) for one firing order."""
+        if not exact_every_layout:
+            return engine.eval_order(order, m, cycles, cleared_cells=cl_t)
+        disps = _to_dispensers(order, width, set(cl_t))
+        fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
+        return float(np.sum(fg)) / 9.0, raw_bm
+
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
     if total_subsets > 1:
         warm_list = _warm_start_subsets(length, width, m, smap)
@@ -1210,7 +1220,7 @@ def optimise_bnb(
                 break
             warm_clears = ((), sub) if search_cleared else ((),)
             for cl_t in warm_clears:
-                f, raw_bm = engine.eval_order(sub, m, cycles, cleared_cells=cl_t)
+                f, raw_bm = _evaluate(sub, cl_t)
                 if _meets_bm(L, f, raw_bm):
                     _record_cand(f, sub, cl_t)
         if best_order is not None and m >= 3 and not _wait_if_paused(pause_event, cancel_event):
@@ -1220,7 +1230,7 @@ def optimise_bnb(
                 for j in range(i + 1, m):
                     cur[i], cur[j] = cur[j], cur[i]
                     cand = tuple(cur)
-                    f, raw_bm = engine.eval_order(cand, m, cycles, cleared_cells=cl_cur)
+                    f, raw_bm = _evaluate(cand, cl_cur)
                     if _meets_bm(L, f, raw_bm) and f > best_fungi:
                         _record_cand(f, cand, cl_cur)
                     else:
@@ -1278,7 +1288,7 @@ def optimise_bnb(
         fresh = engine.fresh_box(m)
         s_list = list(sub)
         if m == 1:
-            f, raw_bm = engine.eval_order(sub, 1, cycles, cleared_cells=cl_t)
+            f, raw_bm = _evaluate(sub, cl_t)
             if _meets_bm(L, f, raw_bm):
                 _record_cand(f, sub, cl_t)
             return False
@@ -1299,10 +1309,10 @@ def optimise_bnb(
 
             if h >= m - 1:
                 leaf_order = tuple(cur_order)
-                if cycles == 1 and st.is_exact:
+                if cycles == 1 and st.is_exact and not exact_every_layout:
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                 else:
-                    f, raw_bm = engine.eval_order(leaf_order, m, cycles, cleared_cells=cl_t)
+                    f, raw_bm = _evaluate(leaf_order, cl_t)
                 if _meets_bm(L, f, raw_bm):
                     _record_cand(f, leaf_order, cl_t)
                 return

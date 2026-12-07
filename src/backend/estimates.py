@@ -236,10 +236,7 @@ def estimate_optimiser_compute_info(
         if nylium_type == WARPED:
             detail += " Optimises using Crimson calculations."
         if is_brute:
-            detail = (
-                "Brute Force evaluates every layout and firing order (guaranteed best; "
-                "no pruning, so large searches take far longer)."
-            )
+            detail = "Brute Force evaluates every layout and firing order."
         return {
             "estimated_seconds": 0.0,
             "formatted_time": "0.00 ms",
@@ -315,7 +312,14 @@ def estimate_optimiser_compute_info(
         eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
         est_sec = gen_cost + 3.0 * evals * eval_cost
 
-    if solver_type == SOLVER_EXACT:
+    if solver_type == SOLVER_EXACT and is_brute:
+        # Brute Force runs the Exact model on every layout and firing order
+        exact_info = estimate_solver_compute_info(
+            length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT
+        )
+        exact_eval = exact_info["estimated_seconds"] if exact_info["feasible"] else (0.001 * c_eff)
+        est_sec = gen_cost + evals * exact_eval
+    elif solver_type == SOLVER_EXACT:
         exact_info = estimate_solver_compute_info(
             length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT
         )
@@ -348,10 +352,15 @@ def estimate_optimiser_compute_info(
         else:
             detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
     if is_brute:
-        detail = (
-            "Brute Force evaluates every layout and firing order (guaranteed best; no pruning). "
-            + detail
-        )
+        detail = "Brute Force evaluates every layout and firing order."
+        if nylium_type == WARPED:
+            detail += " Optimises using Crimson calculations."
+        if solver_type == SOLVER_LIGHT:
+            detail += " Light model enabled (slightly less accurate when dispensers overlap)."
+        elif solver_type == SOLVER_EXACT:
+            detail += " Exact model enabled for every layout."
+        else:
+            detail += " Kirkwood model enabled (accurate for overlapping dispensers)."
     if include_cleared and c_eff < 2:
         detail += " Cleared dispensers only apply on 2+ cycles."
 
