@@ -126,7 +126,7 @@ def test_image_files_catalog_categories_and_paths_exist():
         assert isinstance(details["notes"], str) and details["notes"].strip()
         counts[details["category"]] += 1
 
-        disk_path = Path(resource_path(f"src/assets/images/{filename}"))
+        disk_path = Path(resource_path(f"src/assets/images/charts/{filename}"))
         assert disk_path.is_file(), f"Missing chart file: {disk_path}"
 
     assert sum(counts.values()) == 20
@@ -149,8 +149,8 @@ def test_filter_charts_by_category_and_query():
 
     # Caption match (case-insensitive)
     vrm_hits = Chart_Display.filter_charts("All", "vrm")
-    assert "vrm optimal placements heatmap.png" in vrm_hits
-    assert "vrm raw placements heatmap.png" in vrm_hits
+    assert "vrm_optimal_placements_heatmap.png" in vrm_hits
+    assert "vrm_raw_placements_heatmap.png" in vrm_hits
 
     # Notes match (case-insensitive)
     notes_hits = Chart_Display.filter_charts("Growth & Heights", "1 block higher")

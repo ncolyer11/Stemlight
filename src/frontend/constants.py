@@ -60,11 +60,11 @@ DISABLED_FG = "#7A7A7A"
 BTN_DARK_FG = "#111111"
 
 _TILE_TEXTURE_PATHS = {
-    "dispenser": "src/assets/images/dispenser.png",
-    "cleared": "src/assets/images/cleared_dispenser.png",
-    "crimson": "src/assets/images/crimson_nylium.png",
-    "warped": "src/assets/images/warped_nylium.png",
-    "blocked": "src/assets/images/blocked_block.png",
+    "dispenser": "src/assets/images/sprites/dispenser.png",
+    "cleared": "src/assets/images/sprites/cleared_dispenser.png",
+    "crimson": "src/assets/images/sprites/crimson_nylium.png",
+    "warped": "src/assets/images/sprites/warped_nylium.png",
+    "blocked": "src/assets/images/sprites/blocked_block.png",
 }
 _PKG_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

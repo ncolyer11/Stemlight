@@ -351,7 +351,7 @@ class MainMenuApp:
         if callable(sub_fn):
             sub_fn(self._pref_listener)
 
-        self._banner_source = load_cropped_banner(resource_path("src/assets/images/stemlight_banner.png"))
+        self._banner_source = load_cropped_banner(resource_path("src/assets/images/sprites/stemlight_banner.png"))
         self._banner_photo = None
         self._banner_resize_after_id = None
         self._last_banner_width = 0

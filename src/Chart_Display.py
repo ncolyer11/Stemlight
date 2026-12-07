@@ -39,7 +39,7 @@ MAX_ZOOM = 5.0
 ZOOM_STEP = 1.25
 
 IMAGE_FILES = {
-    "7 different regions.png": {
+    "7_different_regions.png": {
         "caption": "Different Regions",
         "category": "Regions & VRM",
         "tooltip": "Note that the 3rd (light blue), vines layer\nfor the far left tree should be VL1 (dark blue)",
@@ -48,19 +48,19 @@ IMAGE_FILES = {
             "(light blue) vines layer for the far left tree should be VL1 (dark blue)."
         ),
     },
-    "Shroomlight Heatmap v2 3D.jpg": {
+    "shroomlight_heatmap_v2_3d.jpg": {
         "caption": "Shroomlight Heatmap",
         "category": "Regions & VRM",
         "tooltip": "",
         "notes": "3D spatial probability heatmap showing where shroomlights generate around a grown fungus.",
     },
-    "Wart Block Heatmap v2 3D.jpg": {
+    "wart_block_heatmap_v2_3d.jpg": {
         "caption": "Wart Block Heatmap",
         "category": "Regions & VRM",
         "tooltip": "",
         "notes": "3D spatial probability heatmap showing where nether wart blocks generate around a grown fungus.",
     },
-    "Shroomlight Distribution.png": {
+    "shroomlight_distribution.png": {
         "caption": "Shroomlight Distribution",
         "category": "Growth & Heights",
         "tooltip": "",
@@ -78,13 +78,13 @@ IMAGE_FILES = {
         "tooltip": "Chance of a certain trunk height being picked after a fungus grows",
         "notes": "Chance of a certain trunk height being picked after a fungus grows.",
     },
-    "shrooms per layer v2.jpg": {
+    "shrooms_per_layer_v2.jpg": {
         "caption": "Shroomlights per Layer",
         "category": "Growth & Heights",
         "tooltip": "",
         "notes": "Average number of shroomlights generated at each vertical Y-layer.",
     },
-    "warts per layer v2.jpg": {
+    "warts_per_layer_v2.jpg": {
         "caption": "Wart Blocks per Layer",
         "category": "Growth & Heights",
         "tooltip": "",
@@ -141,13 +141,13 @@ IMAGE_FILES = {
         "tooltip": "Chance of a wart block generating in just the vines region (no VRM)",
         "notes": "Chance of a wart block generating in just the vines region (without VRM).",
     },
-    "vrm optimal placements heatmap.png": {
+    "vrm_optimal_placements_heatmap.png": {
         "caption": "Wart Blocks per VRM",
         "category": "Regions & VRM",
         "tooltip": "Additional wart blocks generated per cycle for a\npre-placed VRM wart block placed at that given position",
         "notes": "Additional wart blocks generated per cycle for a pre-placed VRM wart block at that position.",
     },
-    "vrm raw placements heatmap.png": {
+    "vrm_raw_placements_heatmap.png": {
         "caption": "Raw Wart Blocks per VRM",
         "category": "Regions & VRM",
         "tooltip": (
@@ -248,7 +248,7 @@ def compute_fit_zoom(
 
 def resolve_chart_path(filename: str) -> str:
     """Resolve the disk path for a chart image using `resource_path`."""
-    return resource_path(f"src/assets/images/{filename}")
+    return resource_path(f"src/assets/images/charts/{filename}")
 
 
 def save_chart_copy(source_path: str, dest_path: str, *, angle: int = 0) -> None:
