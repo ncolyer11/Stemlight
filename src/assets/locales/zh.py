@@ -4,6 +4,9 @@ Term decisions: see GLOSSARY.md (Mandarin section). Generated entries (variants 
 Crimson/Warped, etc.) exist because words substituted into f-strings are not translated individually.
 """
 TRANSLATIONS: dict[str, str] = {
+    "Exact Branch-and-Bound (Recommended)": "精确分支定界（推荐）",
+    "Simulated Annealing (Versatile)": "模拟退火（通用）",
+    "Brute Force (O(n!/(n−m)!))": "暴力搜索 (O(n!/(n−m)!))",
     "Estimated optimisation time for current layout: ≥ 50 hours (too long!!)": "当前布局的预估优化时间：≥ 50 小时（太久了！！）",
     'Brute Force checks every layout and firing order.': '暴力搜索会检查每种布局和发射顺序。',
     'Brute Force evaluates every layout and firing order.': '暴力搜索会评估每种布局和发射顺序。',

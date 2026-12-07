@@ -31,7 +31,7 @@ DEFAULT_OPTIMISER = OPTIMISER_BNB
 OPTIMISER_DISPLAY_NAMES = {
     OPTIMISER_BNB: "Exact Branch-and-Bound (Recommended)",
     OPTIMISER_SA: "Simulated Annealing (Versatile)",
-    OPTIMISER_BRUTE: "Brute Force ([replace with the N in O(N) here])",
+    OPTIMISER_BRUTE: "Brute Force (O(n!/(n−m)!))",
 }
 
 # def get_dpi_scale_factor():

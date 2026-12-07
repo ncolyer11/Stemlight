@@ -65,3 +65,11 @@ def test_hat_is_never_translated(code):
     hat = re.compile(r"(?<![A-Za-z])hats?(?![A-Za-z])", re.IGNORECASE)
     lost = [en for en, tr in entries.items() if len(hat.findall(tr)) < len(hat.findall(en))]
     assert not lost
+
+
+@pytest.mark.parametrize("code", ["es", "zh"])
+def test_every_optimiser_name_is_translated(code):
+    from src.assets.constants import OPTIMISER_DISPLAY_NAMES
+
+    i18n.set_language(code)
+    assert not [name for name in OPTIMISER_DISPLAY_NAMES.values() if i18n.tr(name) == name]
