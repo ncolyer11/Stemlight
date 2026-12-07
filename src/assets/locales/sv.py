@@ -10,7 +10,7 @@ TRANSLATIONS: dict[str, str] = {
     'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not':
         'C = antal cykler\nB = antal block (längd × bredd − blockerade)\nN = antal automater\nP(B,N) = permutationer: B! / (B−N)!\n2^N = varje automat rensad eller inte',
     'Exact Branch-and-Bound (Recommended)':
-        'Exact Branch-and-Bound (bäst val)',
+        'Exact Branch-and-Bound (rekommenderas)',
     'Simulated Annealing (Versatile)':
         'Simulated Annealing (mångsidig)',
     'Brute Force (C·P(B,N))':
@@ -748,7 +748,7 @@ TRANSLATIONS: dict[str, str] = {
     'Chart Viewer Shortcuts':
         'Genvägar i diagramvisaren',
     'Gallery Navigation:\n• Click any chart card to inspect it on the right.\n• Double-click a card or press Enter to open the Photo Window.\n• Filter by category or search captions and notes.\n\nPop-Out Photo Window Shortcuts:\n• Drag image to pan, mousewheel to zoom\n• Left / Right: Previous / Next chart\n• + / -: Zoom in / out\n• 0 / 1: Fit to window / Actual size (100%)\n• R: Rotate 90° clockwise\n• Ctrl+S: Save copy as...\n• Esc: Close viewer':
-        'Navigering i galleriet:\n• Klicka på ett diagramkort för att granska det till höger.\n• Dubbelklicka på ett kort eller tryck på Enter för att öppna bildfönstret.\n• Filtrera efter kategori eller sök i bildtexter och anteckningar.\n\nGenvägar i det fristående bildfönstret:\n• Dra bilden för att panorera, mushjulet zoomar\n• Vänster / Höger: förra / nästa diagram\n• + / -: zooma in / ut\n• 0 / 1: anpassa till fönstret / verklig storlek (100 %)\n• R: rotera 90° medurs\n• Ctrl+S: spara kopia som...\n• Esc: stäng visaren',
+        'Navigering i galleriet:\n• Klicka på ett diagramkort för att granska det till höger.\n• Dubbelklicka på ett kort eller tryck på Enter för att öppna bildfönstret.\n• Filtrera efter kategori eller sök i bildtexter och anteckningar.\n\nGenvägar i det fristående bildfönstret:\n• Dra bilden för att panorera, mushjulet zoomar\n• Vänster / Höger: föregående / nästa diagram\n• + / -: zooma in / ut\n• 0 / 1: anpassa till fönstret / verklig storlek (100 %)\n• R: rotera 90° medurs\n• Ctrl+S: spara kopia som...\n• Esc: stäng visaren',
     'Filter:':
         'Filter:',
     'Filter charts...':

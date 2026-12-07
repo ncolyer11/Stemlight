@@ -196,5 +196,4 @@ Space before % in Swedish text; decimal points left as in code. "Nether" compoun
 * Counted stems are "stamblock" so they are not confused with the trunk ("stam").
 * One term for the clearing/cleared dispenser ("rensad automat"); the grid's clear action in the tooltip is now "Ta bort".
 * Wording fixes: Branch-and-Bound has one gender (en), "Warped" is no longer used without a noun ("förvrängd nycel"), "Raw ... per VRM" = "(brutto)", firing-order variants, "Föregående", clearer error titles.
-* The optimiser dropdown tag is "(bäst val)" for "(Recommended)": "(rekommenderas)" was cut off after "Exact Branch-and-Bound". Elsewhere "rekommenderas" is used.
 * For a native speaker: rensad automat, rensningskolvar, kärna (core), Netherträdfarm, Nethersvamp, stamblock, "Mellan" (font size), the gender of the English loans Foliage, Schematic and Branch-and-Bound.
