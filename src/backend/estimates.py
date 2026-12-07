@@ -33,7 +33,7 @@ from src.Fast_Dispenser_Distribution import (
     _extract_disp_specs,
     _partition_connected_components,
 )
-from src.Exact_BnB_Optimiser import count_canonical_subsets
+from src.Exact_BnB_Optimiser import count_blocked_subsets, count_canonical_subsets
 from functools import lru_cache
 from .constants import NULL_TIME
 from .foliage import calculate_fungus_distribution
@@ -250,7 +250,10 @@ def estimate_optimiser_compute_info(
             "subset_count": 0,
         }
 
-    if blocked_blocks:
+    blocked = {
+        (int(r), int(c)) for r, c in (blocked_blocks or ()) if 0 <= int(r) < length and 0 <= int(c) < width
+    }
+    if blocked and not is_brute:
         return {
             "estimated_seconds": None,
             "formatted_time": "N/A",
@@ -260,7 +263,7 @@ def estimate_optimiser_compute_info(
             "subset_count": None,
         }
 
-    n_cells = max(0, int(length)) * max(0, int(width))
+    n_cells = max(0, int(length)) * max(0, int(width)) - len(blocked)
     if length < 1 or width < 1 or num_disps > n_cells:
         return {
             "estimated_seconds": None,
@@ -271,7 +274,10 @@ def estimate_optimiser_compute_info(
             "subset_count": 0,
         }
 
-    subset_count = count_canonical_subsets(length, width, num_disps)
+    if blocked:
+        subset_count = count_blocked_subsets(length, width, num_disps, blocked)
+    else:
+        subset_count = count_canonical_subsets(length, width, num_disps)
     c_eff = max(1, int(cycles))
     comb_count = math.comb(n_cells, num_disps)
 
@@ -316,7 +322,15 @@ def estimate_optimiser_compute_info(
         eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
         est_sec = gen_cost + 3.0 * evals * eval_cost
 
-    if solver_type == SOLVER_EXACT and is_brute:
+    if blocked:
+        # every layout is scored with the full model, as for a single output calculation
+        single = estimate_solver_compute_info(
+            length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=solver_type,
+            blocked_blocks=sorted(blocked),
+        )
+        eval_sec = single["estimated_seconds"] if single["feasible"] else (0.001 * c_eff)
+        est_sec = gen_cost + evals * eval_sec
+    elif solver_type == SOLVER_EXACT and is_brute:
         # Brute Force runs the Exact model on every layout and firing order
         exact_info = estimate_solver_compute_info(
             length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT

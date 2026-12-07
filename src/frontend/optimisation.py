@@ -356,7 +356,7 @@ class OptimisationMixin:
         )
 
         if chosen_mode == OPTIMISER_BNB:
-            feasible, reason = check_bnb_feasibility(L_opt)
+            feasible, reason = check_bnb_feasibility(L_opt, brute_force)
             if not feasible:
                 use_sa = messagebox.askyesno(
                     "Branch-and-Bound Not Applicable",

@@ -849,3 +849,24 @@ def test_brute_force_label_shows_the_cleared_term_only_when_cleared_is_searched(
     for include, cycles, expected in ((False, 3, "C·P(B,N)"), (True, 1, "C·P(B,N)"), (True, 2, "C·2^N·P(B,N)")):
         app._include_cleared, app.L.cycles = include, cycles
         assert label(app, "brute") == f"Brute Force ({expected})"
+
+
+def test_brute_force_runs_with_blocked_blocks_without_the_bnb_warning(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    dialogs = MagicMock()
+    _patch_frontend(monkeypatch, "messagebox", dialogs)
+    _patch_frontend(monkeypatch, "optimise_bnb", lambda L, **_kw: ([], 0.0, 0))
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+    view = pct_ui.mount(_make_widget_factory()(), host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.add_dispenser(1, 1)
+        app.set_cleared_or_blocked(2, 2)
+        app.select_optimiser_mode("brute")
+        app.optimise()
+        dialogs.askyesno.assert_not_called()
+    finally:
+        view["cleanup"]()

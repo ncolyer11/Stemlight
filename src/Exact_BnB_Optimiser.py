@@ -5,6 +5,7 @@ Ports the Paper 02 Pairs + Kirkwood interval-bound Branch-and-Bound algorithm
 bounds) to arbitrary rectangular (L, W) unblocked uncleared platforms.
 """
 
+import itertools
 import math
 import time
 from typing import Any, Callable, Iterator, List, Optional, Tuple
@@ -13,6 +14,7 @@ import numpy as np
 
 from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
+    SOLVER_KIRKWOOD,
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     FOLIAGE_PER_BM,
@@ -121,29 +123,81 @@ def iter_canonical_subsets(length: int, width: int, m: int) -> Iterator[Tuple[in
     yield from gen(0, 0)
 
 
+def _blocked_indices(length: int, width: int, blocked_blocks) -> set[int]:
+    return {
+        int(r) * width + int(c)
+        for r, c in blocked_blocks
+        if 0 <= int(r) < length and 0 <= int(c) < width
+    }
+
+
+def _blocked_symmetry_maps(length: int, width: int, blocked: set[int]) -> List[List[int]]:
+    """The rotations/mirrors that map the blocked blocks onto themselves (identity first)."""
+    return [
+        sym for sym in _build_symmetry_maps(length, width)
+        if all(sym[idx] in blocked for idx in blocked)
+    ]
+
+
+def count_blocked_subsets(length: int, width: int, m: int, blocked_blocks) -> int:
+    """Number of symmetry-unique M-element placements on the unblocked cells (Burnside)."""
+    blocked = _blocked_indices(length, width, blocked_blocks)
+    maps = _blocked_symmetry_maps(length, width, blocked)
+    total = 0
+    for sym in maps:
+        # a placement is unchanged by `sym` when it is made of whole cycles of `sym`
+        ways = [1] + [0] * m
+        seen = set(blocked)
+        for start in range(length * width):
+            size, idx = 0, start
+            while idx not in seen:
+                seen.add(idx)
+                size += 1
+                idx = sym[idx]
+            if size:
+                for k in range(m, size - 1, -1):
+                    ways[k] += ways[k - size]
+        total += ways[m]
+    return total // len(maps)
+
+
+def iter_blocked_subsets(length: int, width: int, m: int, blocked_blocks) -> Iterator[Tuple[int, ...]]:
+    """Lazily yield the symmetry-unique M-element placements on the unblocked cells."""
+    blocked = _blocked_indices(length, width, blocked_blocks)
+    maps = _blocked_symmetry_maps(length, width, blocked)[1:]
+    free = [idx for idx in range(length * width) if idx not in blocked]
+    for sub in itertools.combinations(free, m):
+        if all(sub <= tuple(sorted(sym[idx] for idx in sub)) for sym in maps):
+            yield sub
+
+
 def generate_canonical_subsets(length: int, width: int, m: int) -> List[Tuple[int, ...]]:
     """Generate all D4/D2 canonical M-element dispenser subsets on an L x W grid."""
     return list(iter_canonical_subsets(length, width, m))
 
 
-def check_bnb_feasibility(L: PlayerlessCore) -> Tuple[bool, str]:
-    """Check whether Exact Branch-and-Bound can safely run on ``L``."""
+def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple[bool, str]:
+    """Check whether Exact Branch-and-Bound (or Brute Force) can safely run on ``L``."""
     if L.num_disps < 1:
         return False, "Exact Branch-and-Bound requires at least 1 dispenser."
     if L.cycles < 1:
         return False, "Cycles must be at least 1."
     if L.size.length < 1 or L.size.width < 1:
         return False, "Platform dimensions must be positive."
-    n_cells = L.size.length * L.size.width
+    blocked = _blocked_indices(L.size.length, L.size.width, L.blocked_blocks)
+    n_cells = L.size.length * L.size.width - len(blocked)
     if L.num_disps > n_cells:
         return False, "More dispensers than available platform cells."
-    if L.blocked_blocks:
+    if blocked and not brute_force:
         return (
             False,
             "Exact Branch-and-Bound does not support blocked blocks; "
             "please use Simulated Annealing.",
         )
-    canon_count = count_canonical_subsets(L.size.length, L.size.width, L.num_disps)
+    if blocked:
+        canon_count = count_blocked_subsets(L.size.length, L.size.width, L.num_disps, L.blocked_blocks)
+    else:
+        canon_count = count_canonical_subsets(L.size.length, L.size.width, L.num_disps)
     sub_word = "subset" if canon_count == 1 else "subsets"
     return True, f"Feasible ({canon_count:,} canonical {sub_word})."
 
@@ -1167,18 +1221,25 @@ def optimise_bnb(
             progress_callback(0, 0, 0.0, 0)
         return [], 0.0, 0
 
-    feasible, reason = check_bnb_feasibility(L)
+    feasible, reason = check_bnb_feasibility(L, brute_force)
     if not feasible:
         raise ValueError(reason)
 
     length, width, m, cycles = L.size.length, L.size.width, L.num_disps, L.cycles
-    total_subsets = count_canonical_subsets(length, width, m)
+    # Only Brute Force gets here with blocked blocks: the search engines below don't model them
+    blocked = _blocked_indices(length, width, L.blocked_blocks)
+    if blocked:
+        total_subsets = count_blocked_subsets(length, width, m, L.blocked_blocks)
+    else:
+        total_subsets = count_canonical_subsets(length, width, m)
     solver_type = getattr(L, "solver_type", None)
     use_light = solver_type == SOLVER_LIGHT
     engine: _GridEngineBase = _LightGridEngine(length, width) if use_light else _KirkwoodGridEngine(length, width)
-    smap = _build_symmetry_maps(length, width)
+    smap = _blocked_symmetry_maps(length, width, blocked)
     exact_every_layout = brute_force and solver_type == SOLVER_EXACT
     use_exact_rescore = solver_type == SOLVER_EXACT and not exact_every_layout
+    full_eval = exact_every_layout or bool(blocked)  # score with the same maths as the outputs
+    full_solver = solver_type if solver_type in (SOLVER_LIGHT, SOLVER_EXACT) else SOLVER_KIRKWOOD
     search_cleared = bool(include_cleared) and cycles >= 2
     collect_cands = use_exact_rescore or (candidate_out is not None)
 
@@ -1206,14 +1267,14 @@ def optimise_bnb(
 
     def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
         """Return (fungi, raw_bm) for one firing order."""
-        if not exact_every_layout:
+        if not full_eval:
             return engine.eval_order(order, m, cycles, cleared_cells=cl_t)
         disps = _to_dispensers(order, width, set(cl_t))
-        fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
+        fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver)
         return float(np.sum(fg)) / 9.0, raw_bm
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
-    if total_subsets > 1:
+    if total_subsets > 1 and not blocked:
         warm_list = _warm_start_subsets(length, width, m, smap)
         for sub in warm_list:
             if _wait_if_paused(pause_event, cancel_event):
@@ -1285,6 +1346,18 @@ def optimise_bnb(
         first_choices: List[int],
     ) -> bool:
         """Search all permutations of `sub` for a fixed cleared cell set `cl_t`."""
+        if blocked:
+            for first in first_choices:
+                others = sub[:first] + sub[first + 1:]
+                for rest in itertools.permutations(others):
+                    if _wait_if_paused(pause_event, cancel_event):
+                        return False
+                    order = (sub[first],) + rest
+                    f, raw_bm = _evaluate(order, cl_t)
+                    if _meets_bm(L, f, raw_bm):
+                        _record_cand(f, order, cl_t)
+            return False
+
         fresh = engine.fresh_box(m)
         s_list = list(sub)
         if m == 1:
@@ -1402,7 +1475,11 @@ def optimise_bnb(
                 all_pruned = False
         return all_pruned
 
-    for sub in iter_canonical_subsets(length, width, m):
+    if blocked:
+        subsets = iter_blocked_subsets(length, width, m, L.blocked_blocks)
+    else:
+        subsets = iter_canonical_subsets(length, width, m)
+    for sub in subsets:
         if _wait_if_paused(pause_event, cancel_event):
             break
         if _search_subset(sub):

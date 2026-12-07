@@ -974,3 +974,30 @@ def test_brute_force_with_exact_model_scores_every_layout_with_exact(monkeypatch
         grid, _bm = calc_crimson_grid(3, 3, disps, 2, [], solver_type=SOLVER_EXACT)
         best = max(best, float(np.sum(grid)) / 9.0)
     assert fungi == pytest.approx(best, abs=1e-9)
+
+
+@pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD, "exact"])
+@pytest.mark.parametrize("blocked", [[(1, 1)], [(0, 0), (1, 2)]])
+def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, blocked):
+    """No symmetry or pruning here: every free placement, firing order and cleared choice."""
+    from src.Exact_BnB_Optimiser import count_blocked_subsets, iter_blocked_subsets
+
+    length, width, m, cycles = 3, 3, 2, 2
+    free = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked]
+    best = 0.0
+    for order in itertools.permutations(free, m):
+        for flags in itertools.product((0, 1), repeat=m):
+            disps = [Dispenser(r, c, i, cl) for i, ((r, c), cl) in enumerate(zip(order, flags))]
+            grid, _ = calc_crimson_grid(length, width, disps, cycles, blocked, solver_type=solver)
+            best = max(best, float(np.sum(grid)) / 9.0)
+
+    core = PlayerlessCore(m, [], Dimensions(length, width), CRIMSON, cycles, list(blocked),
+                          120000.0, 1.0, 1, False, solver_type=solver)
+    coords, value, checked = optimise_bnb(core, brute_force=True, include_cleared=True)
+    assert value == pytest.approx(best, abs=1e-9)
+    assert not {(d.row, d.col) for d in coords} & set(blocked)
+    assert checked == count_blocked_subsets(length, width, m, blocked)
+    assert checked == len(list(iter_blocked_subsets(length, width, m, blocked)))
+
+    with pytest.raises(ValueError, match="blocked"):
+        optimise_bnb(core)  # Branch-and-Bound still doesn't support them
