@@ -179,7 +179,7 @@ Space before % in Swedish text; decimal points left as in code. "Nether" compoun
 | cleared / clearing dispenser | rensad automat | descriptive; one term for both |
 | blocked block | blockerat block | |
 | Playerless / Playerful / Dual Core Tools | Verktyg för spelarlösa kärnor / kärnor med spelare / dubbelkärnor | tool names, translated |
-| Ncore VUNTF Tools | Ncore VUNTF-verktyg | |
+| Ncore VUNTF Tools | Verktyg för Ncore VUNTF | |
 | nether tree farm | Netherträdfarm | descriptive, not a game term |
 
 ### Swedish notes

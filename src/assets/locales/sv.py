@@ -1006,7 +1006,7 @@ TRANSLATIONS: dict[str, str] = {
     'Dual Core Tools':
         'Verktyg för dubbelkärnor',
     'Ncore VUNTF Tools':
-        'Ncore VUNTF-verktyg',
+        'Verktyg för Ncore VUNTF',
     'Coming soon!':
         'Kommer snart!',
     'Created by ncolyer 2023':
