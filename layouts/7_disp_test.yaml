@@ -1,0 +1,42 @@
+additional_property: false
+blast_chamber_effic: 1.0
+blocked_blocks: []
+cycles: 1
+disp_coords:
+- cleared: 0
+  col: 1
+  row: 2
+  timestamp: 1796602538.1559296
+- cleared: 0
+  col: 0
+  row: 4
+  timestamp: 1796602538.1560335
+- cleared: 0
+  col: 3
+  row: 4
+  timestamp: 1796602538.1561348
+- cleared: 0
+  col: 4
+  row: 2
+  timestamp: 1796602538.1562355
+- cleared: 0
+  col: 2
+  row: 1
+  timestamp: 1796602538.156336
+- cleared: 0
+  col: 3
+  row: 0
+  timestamp: 1796602538.1564367
+- cleared: 0
+  col: 0
+  row: 0
+  timestamp: 1796602538.1565373
+num_disps: 7
+nylium_type: 1
+optimiser_mode: bnb
+run_time: 7
+size:
+  length: 5
+  width: 5
+solver_type: light
+wb_per_fungus: 120.0
