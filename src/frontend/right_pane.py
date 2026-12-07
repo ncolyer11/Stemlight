@@ -353,6 +353,7 @@ class RightPaneMixin:
             cursor="hand2",
         )
         self.include_cleared_chk.grid(row=13, column=0, columnspan=2, sticky="w", pady=(self._pad(4), 0))
+        self.cleared_tooltip = ToolTip(self.include_cleared_chk, "")
 
         # Card 2: Grouped Persistent Outputs (preserving self.D.output_label/value[0..6] indices)
         _, out_body = self._build_and_place_card(self.right_pane, "Outputs", row=1)

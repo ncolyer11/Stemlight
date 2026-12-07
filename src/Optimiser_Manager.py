@@ -131,20 +131,15 @@ class BackgroundOptimisationJob:
             )
             return self.last_pct, self.last_text
 
-        warped_tail = (
-            " (Crimson objective used; Warped metrics shown)"
-            if self.nylium_type == WARPED and mode == OPTIMISER_BNB
-            else ""
-        )
         unit_word = "positions" if mode == OPTIMISER_BNB else "layouts"
         if was_cancelled:
             self.status = "cancelled"
-            self.last_text = f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f}){warped_tail}"
+            self.last_text = f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f})"
         else:
             self.status = "completed"
             self.last_pct = 100.0
             mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
-            self.last_text = f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}{warped_tail}"
+            self.last_text = f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}"
             if mode != OPTIMISER_BNB:
                 n_u = len(unique_layouts) if unique_layouts is not None else (int(alt_count) if alt_count is not None else 1)
                 ver_word = "version" if n_u == 1 else "versions"

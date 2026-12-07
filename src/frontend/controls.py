@@ -1,4 +1,5 @@
 import tkinter as tk
+from src.backend.estimates import BLOCKED_ADVICE_KIRKWOOD, unsupported_model_reason
 from src.assets.constants import (
     OPTIMISER_BNB,
     OPTIMISER_BRUTE_CLEARED_TOOLTIP,
@@ -13,6 +14,7 @@ from src.assets.constants import (
     OPTIMISER_SA,
     SOLVER_DISPLAY_NAMES,
     SOLVER_KIRKWOOD,
+    SOLVER_EXACT,
     SOLVER_LIGHT,
     UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
@@ -158,13 +160,29 @@ class ControlsMixin:
             [mode == OPTIMISER_BNB and self.L.nylium_type == WARPED for mode in _OPTIMISER_KEY_ORDER],
         )
 
-    def _kirkwood_annealing(self) -> bool:
-        """Simulated Annealing with Kirkwood has no cleared or blocked block maths yet."""
-        return self._effective_optimiser() == OPTIMISER_SA and self._effective_solver() == SOLVER_KIRKWOOD
+    def _unsupported_model_reason(self) -> str:
+        """Why the current foliage model can't calculate the grid as it is, or ""."""
+        return unsupported_model_reason(
+            self.L.size.length, self.L.size.width, self.L.nylium_type, self._effective_solver(),
+            self.L.disp_coords, self.L.blocked_blocks,
+        )
+
+    def _cleared_reasons(self) -> list:
+        """Every reason "Include cleared in search" is unavailable right now."""
+        reasons = []
+        if self.L.cycles < 2:
+            reasons.append("Cycles must be 2 or more.")
+        if self._effective_optimiser() == OPTIMISER_BNB:
+            reasons.append("Exact Branch-and-Bound does not support cleared dispensers yet.")
+        solver = self._effective_solver()
+        if solver == SOLVER_KIRKWOOD:
+            reasons.append("The Kirkwood foliage model does not support cleared dispensers yet.")
+        elif solver == SOLVER_EXACT:
+            reasons.append("The Exact foliage model does not support cleared dispensers yet.")
+        return reasons
 
     def _cleared_unavailable(self) -> bool:
-        # Branch-and-Bound's bounds don't cover cleared dispensers, and clearing needs 2+ cycles
-        return self._effective_optimiser() == OPTIMISER_BNB or self._kirkwood_annealing() or self.L.cycles < 2
+        return bool(self._cleared_reasons())
 
     def _search_cleared(self) -> bool:
         return bool(self._include_cleared) and not self._cleared_unavailable()
@@ -172,6 +190,12 @@ class ControlsMixin:
     def _show_effective_cleared(self):
         """Grey out the checkbox where cleared can't be searched, keeping the user's choice."""
         self.include_cleared_var.set(self._search_cleared())
+        tooltip = getattr(self, "cleared_tooltip", None)
+        if tooltip is not None:
+            reasons = self._cleared_reasons()
+            tooltip.tooltip_text = "\n".join(
+                [_i18n.tr("Unavailable because:")] + ["\u2022 " + _i18n.tr(r) for r in reasons]
+            ) if reasons else ""
         if not self._is_optimising:
             self.include_cleared_chk.configure(state=tk.DISABLED if self._cleared_unavailable() else tk.NORMAL)
 
@@ -290,6 +314,18 @@ class ControlsMixin:
             blocked_blocks=self.L.blocked_blocks,
             include_cleared=self._search_cleared(),
         )
+
+        reason = self._unsupported_model_reason()
+        if reason:
+            mode = self._effective_optimiser()
+            if mode == OPTIMISER_BNB and self.L.blocked_blocks and self._effective_solver() == SOLVER_KIRKWOOD:
+                reason = BLOCKED_ADVICE_KIRKWOOD
+            self.solver_est_headline_var.set(
+                opt_info["headline"] if mode == OPTIMISER_SA else "Foliage model unavailable for this layout"
+            )
+            self.solver_est_detail_var.set(reason)
+            self.est_headline_lbl.config(fg=colours.dark_orange)
+            return solver_info
 
         if not solver_info.get("feasible", True):
             self.solver_est_headline_var.set(solver_info["headline"])

@@ -125,12 +125,20 @@ class LayoutIOMixin:
         except Exception as err:
             messagebox.showerror("Export Error", f"Could not copy layout to clipboard:\n{err}", parent=self.host_window)
 
+    def _heatmaps_unsupported(self) -> bool:
+        reason = self._unsupported_model_reason()
+        if reason:
+            messagebox.showinfo("Foliage Model Unavailable", reason, parent=self.host_window)
+        return bool(reason)
+
     def preview_heatmap(self):
         """Open an interactive matplotlib 3D/2D heatmap preview for the active platform."""
         if self._is_optimising:
             return
         self._on_dimension_edit()
         self._on_cycles_edit()
+        if self._heatmaps_unsupported():
+            return
         if self._heatmap_preview_win is not None:
             try:
                 if self._heatmap_preview_win.winfo_exists():
@@ -170,6 +178,8 @@ class LayoutIOMixin:
             return
         self._on_dimension_edit()
         self._on_cycles_edit()
+        if self._heatmaps_unsupported():
+            return
         out_path = filedialog.asksaveasfilename(
             title="Export Custom Heatmaps",
             initialdir=outputs_dir(),

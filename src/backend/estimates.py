@@ -67,7 +67,35 @@ BLOCKED_ADVICE = (
     "Branch-and-Bound does not support blocked blocks; "
     "switch Optimiser to Brute Force or Simulated Annealing."
 )
-BLOCKED_ADVICE_KIRKWOOD = "Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force."
+BLOCKED_ADVICE_KIRKWOOD = (
+    "Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to "
+    "Brute Force or Simulated Annealing and Foliage Model to Light or Exact."
+)
+KIRKWOOD_NO_BLOCKED_OR_CLEARED = (
+    "Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light."
+)
+KIRKWOOD_NO_BLOCKED = "Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact."
+KIRKWOOD_NO_CLEARED = "Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light."
+EXACT_NO_CLEARED = "Exact does not support cleared dispensers yet; switch Foliage Model to Light."
+
+
+def unsupported_model_reason(length, width, nylium_type, solver_type, disp_coords, blocked_blocks) -> str:
+    """Why the foliage model can't calculate this layout, or "" if it can.
+
+    Cleared dispensers are only worked out for Light, and blocked blocks not for Kirkwood.
+    Warped always uses its own Light maths.
+    """
+    if nylium_type == WARPED or solver_type == SOLVER_LIGHT:
+        return ""
+    cleared = any(getattr(d, "cleared", UNCLEARED) == CLEARED for d in (disp_coords or ()))
+    if solver_type == SOLVER_EXACT:
+        return EXACT_NO_CLEARED if cleared else ""
+    blocked = bool(_on_grid(blocked_blocks, length, width))
+    if blocked and cleared:
+        return KIRKWOOD_NO_BLOCKED_OR_CLEARED
+    if blocked:
+        return KIRKWOOD_NO_BLOCKED
+    return KIRKWOOD_NO_CLEARED if cleared else ""
 
 
 def _on_grid(blocked_blocks, length: int, width: int) -> set:
@@ -92,9 +120,7 @@ def estimate_solver_compute_info(
 
     warped_note = ""
     if nylium_type == WARPED:
-        warped_note = (
-            " Uses native Warped calculations; optimisation uses Crimson calculations."
-        )
+        warped_note = " Uses native Warped calculations."
 
     if num_disps <= 0:
         if solver_type == SOLVER_LIGHT:
@@ -156,9 +182,7 @@ def estimate_solver_compute_info(
         est_sec = c_eff * m_eff * (4.0e-5 + 2.5e-7 * length * width)
         formatted = _format_eval_duration(est_sec)
         headline = f"Native Warped ({formatted})"
-        detail = (
-            "Uses native Warped calculations; optimisation uses Crimson calculations."
-        )
+        detail = "Uses native Warped calculations."
     elif solver_type == SOLVER_LIGHT:
         est_sec = 2.0e-5 + c_eff * m_eff * 1.1e-5
         formatted = _format_eval_duration(est_sec)
@@ -223,8 +247,6 @@ def estimate_optimiser_compute_info(
         elif solver_type == SOLVER_KIRKWOOD:
             headline = "Foliage Model: Kirkwood (accurate but slower)"
             detail = "Captures multi-dispenser overlap correlations accurately."
-            if _on_grid(blocked_blocks, length, width):
-                detail = "Simulated Annealing with Kirkwood does not support blocked blocks yet."
         else:
             headline = f"Foliage Model: {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}"
             detail = EXACT_DETAIL
@@ -233,16 +255,24 @@ def estimate_optimiser_compute_info(
             "formatted_time": "",
             "headline": headline,
             "detail": detail,
-            "feasible": not (
-                nylium_type != WARPED and solver_type == SOLVER_KIRKWOOD
-                and _on_grid(blocked_blocks, length, width)
-            ),
+            "feasible": True,
             "subset_count": None,
         }
 
     # OPTIMISER_BNB / OPTIMISER_BRUTE
     is_brute = optimiser_mode == OPTIMISER_BRUTE
     algo_name = "Brute Force" if is_brute else "Branch-and-Bound"
+    blocked = _on_grid(blocked_blocks, length, width)
+    if blocked and not is_brute:
+        return {
+            "estimated_seconds": None,
+            "formatted_time": "N/A",
+            "headline": f"{algo_name} unavailable with blocked blocks",
+            "detail": BLOCKED_ADVICE_KIRKWOOD if solver_type == SOLVER_KIRKWOOD else BLOCKED_ADVICE,
+            "feasible": False,
+            "subset_count": None,
+        }
+
     if num_disps <= 0:
         if is_brute:
             detail = "Brute Force evaluates every layout and firing order."
@@ -262,17 +292,6 @@ def estimate_optimiser_compute_info(
             "detail": detail,
             "feasible": True,
             "subset_count": 0,
-        }
-
-    blocked = _on_grid(blocked_blocks, length, width)
-    if blocked and not is_brute:
-        return {
-            "estimated_seconds": None,
-            "formatted_time": "N/A",
-            "headline": f"{algo_name} unavailable with blocked blocks",
-            "detail": BLOCKED_ADVICE_KIRKWOOD if solver_type == SOLVER_KIRKWOOD else BLOCKED_ADVICE,
-            "feasible": False,
-            "subset_count": None,
         }
 
     n_cells = max(0, int(length)) * max(0, int(width)) - len(blocked)
@@ -334,10 +353,13 @@ def estimate_optimiser_compute_info(
         eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
         est_sec = gen_cost + 3.0 * evals * eval_cost
 
-    if blocked:
+    if blocked or (is_brute and nylium_type == WARPED):
         # every layout is scored with the full model, as for a single output calculation
+        evals = subset_count * math.factorial(int(num_disps))
+        if include_cleared and c_eff >= 2:
+            evals *= 2 ** int(num_disps)
         single = estimate_solver_compute_info(
-            length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=solver_type,
+            length, width, num_disps, cycles, nylium_type=nylium_type, solver_type=solver_type,
             blocked_blocks=sorted(blocked),
         )
         eval_sec = single["estimated_seconds"] if single["feasible"] else (0.001 * c_eff)
@@ -372,8 +394,8 @@ def estimate_optimiser_compute_info(
     if is_brute:
         detail = "Brute Force evaluates every layout and firing order."
         if nylium_type == WARPED:
-            detail += " Optimises using Crimson calculations."
-        if solver_type == SOLVER_LIGHT:
+            detail += " Uses native Warped calculations."
+        elif solver_type == SOLVER_LIGHT:
             detail += " Light model enabled (slightly less accurate when dispensers overlap)."
         elif solver_type == SOLVER_EXACT:
             detail += " " + EXACT_DETAIL
@@ -516,9 +538,9 @@ def _estimate_bm_window_cached(
                     sampled.append((f_clr, bm_clr, list(pts), CLEARED))
 
     # Refine Pareto endpoints with Kirkwood on Crimson so bounds align with BnB thresholds
-    if nylium_type == CRIMSON:
-        min_pt = min(sampled, key=lambda item: item[1])
-        max_pt = max(sampled, key=lambda item: item[0])
+    min_pt = min(sampled, key=lambda item: item[1])
+    max_pt = max(sampled, key=lambda item: item[0])
+    if nylium_type == CRIMSON and not blocked_set and CLEARED not in (min_pt[3], max_pt[3]):
         kirk_core = PlayerlessCore(
             num_disps=num_disps,
             disp_coords=[],

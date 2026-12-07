@@ -14,6 +14,7 @@ import numpy as np
 
 from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
+    WARPED,
     SOLVER_KIRKWOOD,
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
@@ -25,7 +26,8 @@ from src.assets.constants import (
     WARTS_PER_BM,
 )
 from src.assets.data_classes import Dispenser, PlayerlessCore
-from src.Fast_Dispenser_Distribution import calc_crimson_grid
+from src.Fast_Dispenser_Distribution import calc_crimson_grid, warped_calc_fung_dist
+from src.Stochastic_Optimisation import meets_bm_requirement
 
 MAX_BNB_SUBSETS = 250000
 NULL_TIME = 0
@@ -1227,7 +1229,8 @@ def optimise_bnb(
     Same objective, symmetry reduction and BM filter as Branch-and-Bound (useful as an
     independent cross-check of the pruned search).
 
-    Evaluates using Crimson mechanics even when ``L.nylium_type == WARPED``.
+    Brute Force on Warped scores with the Warped maths. Branch-and-Bound has no Warped bounds
+    and evaluates Crimson mechanics (the app does not offer it for Warped).
     When ``include_cleared`` is True and ``L.cycles >= 2``, searches cleared vs
     uncleared states per dispenser cleanly alongside positions and firing orders.
     When ``candidate_out`` is provided, populates it with distinct near-optimal
@@ -1256,7 +1259,8 @@ def optimise_bnb(
     engine: _GridEngineBase = _LightGridEngine(length, width) if use_light else _KirkwoodGridEngine(length, width)
     smap = _blocked_symmetry_maps(length, width, blocked)
     # The engines' own bounds only hold for Light and Kirkwood maths and have no blocked blocks
-    full_eval = exact_search or bool(blocked)  # score with the same maths as the outputs
+    warped = brute_force and L.nylium_type == WARPED
+    full_eval = exact_search or bool(blocked) or warped  # score with the same maths as the outputs
     full_solver = solver_type if solver_type in (SOLVER_LIGHT, SOLVER_EXACT) else SOLVER_KIRKWOOD
     search_cleared = bool(include_cleared) and cycles >= 2
     collect_cands = candidate_out is not None
@@ -1267,6 +1271,9 @@ def optimise_bnb(
     pruned_count = 0
     checked_subsets = 0
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
+
+    def _meets(fungi: float, bm: float) -> bool:
+        return meets_bm_requirement(L, bm, fungi) if warped else _meets_bm(L, fungi, bm)
 
     def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...]) -> None:
         nonlocal best_fungi, best_order, best_cleared, candidate_orders
@@ -1288,6 +1295,11 @@ def optimise_bnb(
         if not full_eval:
             return engine.eval_order(order, m, cycles, cleared_cells=cl_t)
         disps = _to_dispensers(order, width, set(cl_t))
+        if warped:  # returns bone meal already net of composting
+            fungi, net_bm = warped_calc_fung_dist(
+                length, width, disps, cycles, L.blocked_blocks, get_foliage_collection_effic()
+            )
+            return float(fungi), float(net_bm)
         fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver)
         return float(np.sum(fg)) / 9.0, raw_bm
 
@@ -1300,7 +1312,7 @@ def optimise_bnb(
             warm_clears = ((), sub) if search_cleared else ((),)
             for cl_t in warm_clears:
                 f, raw_bm = _evaluate(sub, cl_t)
-                if _meets_bm(L, f, raw_bm):
+                if _meets(f, raw_bm):
                     _record_cand(f, sub, cl_t)
         if best_order is not None and m >= 3 and not _wait_if_paused(pause_event, cancel_event):
             cur = list(best_order)
@@ -1310,7 +1322,7 @@ def optimise_bnb(
                     cur[i], cur[j] = cur[j], cur[i]
                     cand = tuple(cur)
                     f, raw_bm = _evaluate(cand, cl_cur)
-                    if _meets_bm(L, f, raw_bm) and f > best_fungi:
+                    if _meets(f, raw_bm) and f > best_fungi:
                         _record_cand(f, cand, cl_cur)
                     else:
                         cur[i], cur[j] = cur[j], cur[i]
@@ -1374,7 +1386,7 @@ def optimise_bnb(
                         return False
                     order = (sub[first],) + rest
                     f, raw_bm = _evaluate(order, cl_t)
-                    if _meets_bm(L, f, raw_bm):
+                    if _meets(f, raw_bm):
                         _record_cand(f, order, cl_t)
             return False
 
@@ -1382,7 +1394,7 @@ def optimise_bnb(
         s_list = list(sub)
         if m == 1:
             f, raw_bm = _evaluate(sub, cl_t)
-            if _meets_bm(L, f, raw_bm):
+            if _meets(f, raw_bm):
                 _record_cand(f, sub, cl_t)
             return False
 
@@ -1406,7 +1418,7 @@ def optimise_bnb(
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                 else:
                     f, raw_bm = _evaluate(leaf_order, cl_t)
-                if _meets_bm(L, f, raw_bm):
+                if _meets(f, raw_bm):
                     _record_cand(f, leaf_order, cl_t)
                 return
 

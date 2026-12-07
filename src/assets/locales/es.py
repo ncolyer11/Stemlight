@@ -751,3 +751,22 @@ TRANSLATIONS.update({
     'Blocked Blocks Not Supported': 'Bloques bloqueados no admitidos',
     'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'El cálculo nativo para necelio distorsionado usa recocido simulado (que prueba distintos órdenes de disparo en cada ejecución), por lo que muestra un subconjunto de los diseños óptimos en lugar de todos. Branch-and-Bound exacto todavía no está disponible para necelio distorsionado. Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.',
 })
+
+# Foliage model limits
+TRANSLATIONS.update({
+    'Brute Force evaluates every layout and firing order. Uses native Warped calculations.': 'Fuerza bruta evalúa todos los diseños y órdenes de disparo. Usa los cálculos nativos de distorsionado.',
+    'Exact does not support cleared dispensers yet; switch Foliage Model to Light.': 'Exacto todavía no admite dispensadores despejados; cambia el modelo de follaje a Light.',
+    'Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite bloques bloqueados ni dispensadores despejados; cambia el modelo de follaje a Light.',
+    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact.': 'Kirkwood todavía no admite bloques bloqueados; cambia el modelo de follaje a Light o Exacto.',
+    'Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite dispensadores despejados; cambia el modelo de follaje a Light.',
+    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light or Exact.': 'Ni Branch-and-Bound ni Kirkwood admiten bloques bloqueados todavía; cambia el optimizador a Fuerza bruta o Recocido simulado y el modelo de follaje a Light o Exacto.',
+    'Unavailable because:': 'No disponible porque:',
+    'Cycles must be 2 or more.': 'Los ciclos deben ser 2 o más.',
+    'Exact Branch-and-Bound does not support cleared dispensers yet.': 'Branch-and-Bound exacto todavía no admite dispensadores despejados.',
+    'The Exact foliage model does not support cleared dispensers yet.': 'El modelo de follaje Exacto todavía no admite dispensadores despejados.',
+    'The Kirkwood foliage model does not support cleared dispensers yet.': 'El modelo de follaje Kirkwood todavía no admite dispensadores despejados.',
+    'Foliage model unavailable for this layout': 'Modelo de follaje no disponible para este diseño',
+    'Foliage Model Unavailable': 'Modelo de follaje no disponible',
+    'Uses native Warped calculations.': 'Usa los cálculos nativos de distorsionado.',
+    'Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'El necelio distorsionado se optimiza con recocido simulado o fuerza bruta usando sus cálculos nativos. El recocido prueba distintos órdenes de disparo en cada ejecución, por lo que muestra un subconjunto de los diseños óptimos. Branch-and-Bound exacto todavía no está disponible para necelio distorsionado. Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.',
+})

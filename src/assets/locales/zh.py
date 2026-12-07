@@ -664,3 +664,22 @@ TRANSLATIONS.update({
     'Blocked Blocks Not Supported': '不支持被阻挡的方块',
     'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '原生诡异使用模拟退火（每次运行会尝试不同的发射顺序），因此只显示最优布局的一个子集，而不是全部。精确分支定界暂不支持诡异。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
 })
+
+# Foliage model limits
+TRANSLATIONS.update({
+    'Brute Force evaluates every layout and firing order. Uses native Warped calculations.': '暴力搜索会评估每种布局和发射顺序。使用原生诡异计算。',
+    'Exact does not support cleared dispensers yet; switch Foliage Model to Light.': 'Exact 暂不支持清除发射器；请将 Foliage 模型改为 Light。',
+    'Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood 暂不支持被阻挡的方块和清除发射器；请将 Foliage 模型改为 Light。',
+    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact.': 'Kirkwood 暂不支持被阻挡的方块；请将 Foliage 模型改为 Light 或 Exact。',
+    'Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood 暂不支持清除发射器；请将 Foliage 模型改为 Light。',
+    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light or Exact.': '分支定界和 Kirkwood 都暂不支持被阻挡的方块；请将优化器改为暴力搜索或模拟退火，并将 Foliage 模型改为 Light 或 Exact。',
+    'Unavailable because:': '不可用的原因：',
+    'Cycles must be 2 or more.': '周期数必须为 2 或更多。',
+    'Exact Branch-and-Bound does not support cleared dispensers yet.': '精确分支定界暂不支持清除发射器。',
+    'The Exact foliage model does not support cleared dispensers yet.': 'Exact Foliage 模型暂不支持清除发射器。',
+    'The Kirkwood foliage model does not support cleared dispensers yet.': 'Kirkwood Foliage 模型暂不支持清除发射器。',
+    'Foliage model unavailable for this layout': '该布局无法使用此 Foliage 模型',
+    'Foliage Model Unavailable': 'Foliage 模型不可用',
+    'Uses native Warped calculations.': '使用原生诡异计算。',
+    'Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '诡异使用模拟退火或暴力搜索进行优化，并采用原生诡异计算。退火每次运行会尝试不同的发射顺序，因此只显示最优布局的一个子集。精确分支定界暂不支持诡异。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
+})

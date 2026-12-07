@@ -8,8 +8,9 @@ from src.Optimiser_Manager import (
     format_eta,
     get_optimiser_manager,
 )
-from src.backend.estimates import BLOCKED_ADVICE_KIRKWOOD
+from src.backend.estimates import BLOCKED_ADVICE_KIRKWOOD, KIRKWOOD_NO_BLOCKED
 from src.assets.constants import (
+    SOLVER_LIGHT,
     SOLVER_KIRKWOOD,
     UNCLEARED,
     CRIMSON,
@@ -342,19 +343,19 @@ class OptimisationMixin:
         brute_force = mode == OPTIMISER_BRUTE
         chosen_mode = OPTIMISER_BNB if brute_force else mode
         eff_solver = self._effective_solver()
-        # Simulated Annealing with Kirkwood has no cleared or blocked block maths yet
         kirkwood_blocked = (
             eff_solver == SOLVER_KIRKWOOD and self.L.nylium_type != WARPED and bool(self.L.blocked_blocks)
         )
-        if mode == OPTIMISER_SA and kirkwood_blocked:
+        if kirkwood_blocked:
             messagebox.showinfo(
                 "Blocked Blocks Not Supported",
-                "Simulated Annealing with Kirkwood does not support blocked blocks yet.",
+                BLOCKED_ADVICE_KIRKWOOD if mode == OPTIMISER_BNB else KIRKWOOD_NO_BLOCKED,
                 parent=self.host_window,
             )
             return
 
-        eval_nylium = self.L.nylium_type if chosen_mode == OPTIMISER_SA else CRIMSON
+        # Brute Force and Annealing have Warped maths; Branch-and-Bound is Crimson only
+        eval_nylium = CRIMSON if mode == OPTIMISER_BNB else self.L.nylium_type
         L_opt = PlayerlessCore(
             num_disps=self.L.num_disps,
             disp_coords=[d.copy() for d in self.L.disp_coords],
@@ -373,10 +374,6 @@ class OptimisationMixin:
         if chosen_mode == OPTIMISER_BNB:
             feasible, reason = check_bnb_feasibility(L_opt, brute_force)
             if not feasible:
-                if kirkwood_blocked:
-                    messagebox.showinfo("Branch-and-Bound Not Applicable", BLOCKED_ADVICE_KIRKWOOD,
-                                        parent=self.host_window)
-                    return
                 use_sa = messagebox.askyesno(
                     "Branch-and-Bound Not Applicable",
                     f"{reason}\n\nRun Simulated Annealing for {self.run_time_label_var.get()} instead?",
@@ -388,8 +385,9 @@ class OptimisationMixin:
                 eval_nylium = self.L.nylium_type
                 L_opt = replace(L_opt, nylium_type=eval_nylium, optimiser_mode=OPTIMISER_SA)
 
-        # Annealing would search cleared states if any dispenser on the grid is cleared
-        if chosen_mode == OPTIMISER_SA and (mode != OPTIMISER_SA or self._kirkwood_annealing()):
+        # Annealing searches cleared states if any dispenser on the grid is cleared
+        cleared_maths = eff_solver == SOLVER_LIGHT or self.L.nylium_type == WARPED
+        if chosen_mode == OPTIMISER_SA and (mode != OPTIMISER_SA or not cleared_maths):
             for dispenser in L_opt.disp_coords:
                 dispenser.cleared = UNCLEARED
 
@@ -759,21 +757,16 @@ class OptimisationMixin:
             best_val,
         )
 
-        warped_tail = (
-            " (Crimson objective used; Warped metrics shown)"
-            if self.L.nylium_type == WARPED and mode == OPTIMISER_BNB
-            else ""
-        )
         unit_word = "positions" if mode == OPTIMISER_BNB else "layouts"
         if was_cancelled:
             self._hide_alt_progress()
             self.progress_text_var.set(
-                f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f}){warped_tail}"
+                f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f})"
             )
         else:
             mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
             self.progress_text_var.set(
-                f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}{warped_tail}"
+                f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}"
             )
             if mode == OPTIMISER_SA:
                 n_u = len(unique_layouts) if unique_layouts is not None else (int(alt_count) if alt_count is not None else 1)

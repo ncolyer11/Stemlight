@@ -38,6 +38,7 @@ from src.Exact_BnB_Optimiser import (
     optimise_bnb,
 )
 from src.Fast_Dispenser_Distribution import (
+    warped_calc_fung_dist,
     calc_crimson_grid,
     calc_crimson_grid_with_bm,
     fast_calc_fung_dist,
@@ -1029,3 +1030,21 @@ def test_exact_upper_bound_never_undercuts_the_exact_model():
         grid, _ = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
         bound = _independent_upper_bound(_KirkwoodGridEngine(length, width), tuple(cells), cycles, cleared)
         assert bound >= float(np.sum(grid)) / 9.0 - 1e-12
+
+
+@pytest.mark.parametrize("length,width,blocked", [(3, 3, []), (3, 4, []), (3, 3, [(0, 1)])])
+def test_brute_force_on_warped_scores_with_warped_maths(length, width, blocked):
+    """Compared with every placement, order and cleared choice, with no symmetry shortcuts."""
+    m, cycles = 2, 2
+    free = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked]
+    best = 0.0
+    for order in itertools.permutations(free, m):
+        for flags in itertools.product((0, 1), repeat=m):
+            disps = [Dispenser(r, c, i, cl) for i, ((r, c), cl) in enumerate(zip(order, flags))]
+            best = max(best, warped_calc_fung_dist(length, width, disps, cycles, blocked)[0])
+
+    core = PlayerlessCore(m, [], Dimensions(length, width), WARPED, cycles, list(blocked),
+                          120000.0, 1.0, 1, False, solver_type=SOLVER_LIGHT)
+    coords, value, _ = optimise_bnb(core, brute_force=True, include_cleared=True)
+    assert value == pytest.approx(best, abs=1e-9)
+    assert warped_calc_fung_dist(length, width, coords, cycles, blocked)[0] == pytest.approx(value, abs=1e-12)

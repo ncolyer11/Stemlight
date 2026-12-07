@@ -47,6 +47,9 @@ class ResultsMixin:
         self.update_job = None
         self.update_compute_estimate()
         eval_layout = self.L
+        if self._unsupported_model_reason():
+            self._show_outputs_unavailable()
+            return None
 
         t0 = time.perf_counter()
         try:
@@ -71,6 +74,9 @@ class ResultsMixin:
 
     def calculate(self, dist_data: Optional[PlayerlessCoreOutput] = None):
         """Update persistent Output rows without recreating widgets."""
+        if self._unsupported_model_reason():
+            self._show_outputs_unavailable()
+            return
         if dist_data is None:
             dist_data = calculate_fungus_distribution(self.L)
         self._last_dist_data = dist_data
@@ -126,6 +132,16 @@ class ResultsMixin:
                 val_fg = colours.aqua_green if net_bm >= 0 else colours.vermillion
             val_lbl.config(text=vals[idx], fg=val_fg)
 
+    def _show_outputs_unavailable(self):
+        """Blank every number rather than show one the model can't work out."""
+        self._last_dist_data = None
+        for row_pair in self._output_rows:
+            if row_pair is not None:
+                row_pair[1].config(text="\u2014", fg=colours.fg)
+        self._clear_block_stats()
+        self.evals_status_var.set("")
+        self._refresh_bm_efficiency_band()
+
     def _clear_block_stats(self):
         self.D.selected_block = ()
         self.block_hint_lbl.grid()
@@ -136,6 +152,9 @@ class ResultsMixin:
     def display_block_info(self, row: Optional[int] = None, col: Optional[int] = None, dist_data: Optional[PlayerlessCoreOutput] = None):
         """Show per-block and per-dispenser stats cleanly, guarding zero-output dispensers."""
         length, width = self.L.size.length, self.L.size.width
+        if self._unsupported_model_reason():
+            self._clear_block_stats()
+            return None
         if row is not None and col is not None:
             if (row, col) == self.D.selected_block:
                 self._clear_block_stats()

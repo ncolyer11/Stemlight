@@ -160,6 +160,7 @@ def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatc
         assert app.D.selected_block == (2, 2)
 
         # 5. Warped toggle shows Warped notice without error
+        app._warped_notice_hidden = False  # whatever the machine's saved preference says
         app.update_nylium_type(WARPED)
         assert app.L.nylium_type == WARPED
         app.warped_notice_frame.grid.assert_called()
@@ -274,6 +275,7 @@ def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch)
     app = view["app"]
     try:
         app.L.cycles = 3
+        app.L.solver_type = SOLVER_LIGHT  # the only model that handles cleared dispensers
         app.add_dispenser(2, 2, cleared=True)
 
         # Zeroed disp_foliage_grids at (2, 2) would overcount as 3.0 without disp_bm_used
@@ -878,18 +880,46 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app._include_cleared = True
     app._normalize_optimiser = lambda mode: mode
     app._effective_optimiser = lambda: cls._effective_optimiser(app)
-    app._kirkwood_annealing = lambda: cls._kirkwood_annealing(app)
+    app._cleared_reasons = lambda: cls._cleared_reasons(app)
     app._cleared_unavailable = lambda: cls._cleared_unavailable(app)
-    for nylium, mode, solver, cycles, optimiser, cleared in (
-        (CRIMSON, "bnb", "light", 2, "bnb", False),
-        (CRIMSON, "brute", "kirkwood", 2, "brute", True),
-        (CRIMSON, "brute", "light", 1, "brute", False),
-        (CRIMSON, "sa", "light", 2, "sa", True),
-        (CRIMSON, "sa", "kirkwood", 2, "sa", False),
-        (WARPED, "bnb", "light", 2, "sa", True),
+    for nylium, mode, solver, cycles, optimiser, reasons in (
+        (CRIMSON, "bnb", "light", 2, "bnb", 1),
+        (CRIMSON, "bnb", "exact", 1, "bnb", 3),
+        (CRIMSON, "brute", "kirkwood", 2, "brute", 1),
+        (CRIMSON, "brute", "exact", 2, "brute", 1),
+        (CRIMSON, "brute", "light", 1, "brute", 1),
+        (CRIMSON, "brute", "light", 2, "brute", 0),
+        (CRIMSON, "sa", "light", 2, "sa", 0),
+        (CRIMSON, "sa", "kirkwood", 2, "sa", 1),
+        (WARPED, "bnb", "light", 2, "sa", 0),
     ):
         app.L.nylium_type, app.L.optimiser_mode, app.L.cycles = nylium, mode, cycles
         app._effective_solver = lambda: solver
         assert cls._effective_optimiser(app) == optimiser
-        assert cls._search_cleared(app) is cleared
+        assert len(cls._cleared_reasons(app)) == reasons
+        assert cls._search_cleared(app) is (reasons == 0)
     assert app._include_cleared is True  # the choice is kept for where it does apply
+
+
+def test_which_layouts_each_foliage_model_can_calculate():
+    from src.backend.estimates import unsupported_model_reason
+
+    cleared, plain, blocked = [Dispenser(0, 0, 0, CLEARED)], [Dispenser(0, 0, 0, 0)], [(1, 1)]
+    for solver, disps, blocks, supported in (
+        (SOLVER_LIGHT, cleared, blocked, True),
+        (SOLVER_KIRKWOOD, plain, [], True),
+        (SOLVER_KIRKWOOD, plain, blocked, False),
+        (SOLVER_KIRKWOOD, cleared, [], False),
+        (SOLVER_EXACT, plain, blocked, True),
+        (SOLVER_EXACT, cleared, [], False),
+    ):
+        assert (unsupported_model_reason(5, 5, CRIMSON, solver, disps, blocks) == "") is supported
+        assert unsupported_model_reason(5, 5, WARPED, solver, disps, blocks) == ""
+
+
+@pytest.mark.parametrize("optimiser", ["bnb", "brute"])
+def test_blocked_block_message_shows_before_any_dispenser(optimiser):
+    info = estimate_optimiser_compute_info(5, 5, 0, 1, solver_type=SOLVER_LIGHT,
+                                           optimiser_mode=optimiser, blocked_blocks=[(1, 1)])
+    assert info["feasible"] is (optimiser == "brute")
+    assert ("blocked blocks" in info["headline"]) is (optimiser == "bnb")
