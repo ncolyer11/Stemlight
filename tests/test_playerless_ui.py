@@ -2003,7 +2003,16 @@ def test_gallery_reflow_sizing_and_firing_order_arrows(monkeypatch):
         assert pct_ui.PlayerlessCoreToolsApp._compute_arrow_segments(pts, 30, fixed_k=0) == []
         four_pts = [(0, 0, 0), (1, 1, 0), (3, 0, 0), (3, 3, 0)]
         assert pct_ui.PlayerlessCoreToolsApp._display_labels_for_layout(four_pts, fixed_k=2) == [1, 2, 3, 3]
-        assert len(pct_ui.PlayerlessCoreToolsApp._compute_arrow_segments(four_pts, 30, fixed_k=2)) == 3
+        branch_segs = pct_ui.PlayerlessCoreToolsApp._compute_arrow_segments(four_pts, 30, fixed_k=2)
+        assert len(branch_segs) == 3
+        assert [bool(s[10]) for s in branch_segs] == [False, True, True]
+
+        blank_orange = Image.new("RGBA", (150, 150), (0, 0, 0, 0))
+        with_branch = pct_ui.PlayerlessCoreToolsApp._draw_firing_arrows(blank_orange, four_pts, 30, fixed_k=2)
+        arr_px = np.asarray(with_branch)
+        # Sequential edge renders gold (R=255, G=214, B=70); unordered branches render orange (R=255, G=140, B=32)
+        assert np.any((arr_px[:, :, 0] == 255) & (arr_px[:, :, 1] == 214) & (arr_px[:, :, 2] == 70))
+        assert np.any((arr_px[:, :, 0] == 255) & (arr_px[:, :, 1] == 140) & (arr_px[:, :, 2] == 32))
 
         # Compact dodging handles tight 26px (11x11) square loop cleanly across all 4 directions
         loop_pts = [(1, 1, 0), (1, 3, 0), (3, 3, 0), (3, 1, 0)]

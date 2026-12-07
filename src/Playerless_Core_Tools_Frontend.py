@@ -3766,8 +3766,8 @@ class PlayerlessCoreToolsApp:
         placements: List[Tuple[int, int, int]],
         tile_px: int,
         fixed_k: Optional[int] = None,
-    ) -> List[Tuple[float, float, float, float, float, float, float, float, float, float]]:
-        """Compute sequential (and branching to k+1 tail) arrow segments in board pixel coordinates."""
+    ) -> List[Tuple[float, float, float, float, float, float, float, float, float, float, bool]]:
+        """Compute firing-order arrow segments ``(..., is_unordered_tail)`` in board pixels."""
         m = len(placements)
         if m < 2:
             return []
@@ -3775,21 +3775,21 @@ class PlayerlessCoreToolsApp:
         if k == 0:
             return []
 
-        edges: List[Tuple[int, int]] = []
+        edges: List[Tuple[int, int, bool]] = []
         if k < m - 1:
             for i in range(k - 1):
-                edges.append((i, i + 1))
+                edges.append((i, i + 1, False))
             for j in range(k, m):
-                edges.append((k - 1, j))
+                edges.append((k - 1, j, True))
         else:
             for i in range(m - 1):
-                edges.append((i, i + 1))
+                edges.append((i, i + 1, False))
 
         segs = []
         trim_start = float(tile_px) * 0.22
         trim_end = float(tile_px) * 0.26
         head_len = max(5.0, float(tile_px) * 0.21)
-        for src_i, dst_i in edges:
+        for src_i, dst_i, is_unordered in edges:
             r1, c1, _ = placements[src_i]
             r2, c2, _ = placements[dst_i]
             x1 = (c1 + 0.5) * tile_px
@@ -3810,7 +3810,7 @@ class PlayerlessCoreToolsApp:
                 sx, sy, tip_x, tip_y = x1, y1, x2, y2
             base_x = tip_x - ux * head_len
             base_y = tip_y - uy * head_len
-            segs.append((sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py))
+            segs.append((sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py, is_unordered))
         return segs
 
     @staticmethod
@@ -3884,7 +3884,7 @@ class PlayerlessCoreToolsApp:
             x0, y0, x1, y1, *_ = cls._measure_order_badge(order_num, tile_px, corner=corner, compact=compact)
             gx0, gy0, gx1, gy1 = tile_x + x0, tile_y + y0, tile_x + x1, tile_y + y1
             best_clear = float("inf")
-            for sx, sy, tip_x, tip_y, base_x, base_y, _ux, _uy, _px, _py in arrow_segs:
+            for sx, sy, tip_x, tip_y, base_x, base_y, _ux, _uy, _px, _py, *_rest in arrow_segs:
                 d_shaft = cls._dist_box_to_segment(gx0, gy0, gx1, gy1, sx, sy, tip_x, tip_y) - outline_half
                 d_head = cls._dist_box_to_segment(gx0, gy0, gx1, gy1, base_x, base_y, tip_x, tip_y) - (head_half_w + 1.2)
                 best_clear = min(best_clear, d_shaft, d_head)
@@ -3914,7 +3914,8 @@ class PlayerlessCoreToolsApp:
         outline_w = shaft_w + 2
         head_half_w = max(2.6, float(tile_px) * 0.11)
 
-        for sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py in segs:
+        for sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py, is_unordered in segs:
+            arrow_fill = (255, 140, 32, 245) if is_unordered else (255, 214, 70, 245)
             draw.line([(sx, sy), (base_x, base_y)], fill=(15, 15, 18, 220), width=outline_w)
             head_outer = [
                 (tip_x + ux * 1.2, tip_y + uy * 1.2),
@@ -3923,13 +3924,13 @@ class PlayerlessCoreToolsApp:
             ]
             draw.polygon(head_outer, fill=(15, 15, 18, 220))
 
-            draw.line([(sx, sy), (base_x, base_y)], fill=(255, 214, 70, 245), width=shaft_w)
+            draw.line([(sx, sy), (base_x, base_y)], fill=arrow_fill, width=shaft_w)
             head_inner = [
                 (tip_x, tip_y),
                 (base_x + px * head_half_w, base_y + py * head_half_w),
                 (base_x - px * head_half_w, base_y - py * head_half_w),
             ]
-            draw.polygon(head_inner, fill=(255, 214, 70, 245))
+            draw.polygon(head_inner, fill=arrow_fill)
 
         return Image.alpha_composite(img, overlay)
 
@@ -3987,7 +3988,7 @@ class PlayerlessCoreToolsApp:
             hdr_frame,
             text=(
                 f"{rows}x{cols} {fungi_word} platform  \u2022  {self.L.num_disps} dispenser(s)  \u2022  "
-                f"{self.L.cycles} cycle(s)  \u2022  Unlabelled / shared numbers = firing order does not matter"
+                f"{self.L.cycles} cycle(s)  \u2022  Unlabelled / shared numbers & orange arrows = order does not matter"
             ),
             bg=CARD_BG,
             fg=MUTED_FG,
