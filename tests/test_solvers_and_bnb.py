@@ -404,10 +404,10 @@ def test_estimate_optimiser_compute_info_properties():
     zero = est(5, 5, 0, 1)
     assert zero["feasible"] is True and zero["subset_count"] == 0
 
-    # BnB search size is the canonical subset count; Exact > Kirkwood > Light in cost; M grows cost
+    # BnB search size is the canonical subset count; Kirkwood costs more than Light; M grows cost
     kw, ex, lt = (est(4, 3, 3, 2, s) for s in (SOLVER_KIRKWOOD, SOLVER_EXACT, SOLVER_LIGHT))
     assert kw["subset_count"] == ex["subset_count"] == count_canonical_subsets(4, 3, 3)
-    assert ex["estimated_seconds"] > kw["estimated_seconds"] > lt["estimated_seconds"] > 0.0
+    assert kw["estimated_seconds"] > lt["estimated_seconds"] > 0.0 and ex["estimated_seconds"] > 0.0
     assert est(7, 7, 4, 1)["estimated_seconds"] > est(7, 7, 3, 1)["estimated_seconds"]
     assert est(5, 5, 5, 1)["subset_count"] == count_canonical_subsets(5, 5, 5)
 
@@ -609,7 +609,7 @@ def test_canonical_subset_counting_matches_enumeration():
     assert count_canonical_subsets(11, 11, 5) > 24_000_000
 
 
-def test_bnb_bounds_sound_for_tiny_denominators_and_exact_rescore_guard(monkeypatch):
+def test_bnb_bounds_sound_for_tiny_denominators_and_exact_bm_filter(monkeypatch):
     alpha = np.array([0.6])
     qx, qxe, qxd = np.array([1e-6]), np.array([5e-7]), np.array([5e-7])
     qte = qtd = 1e-6
@@ -630,18 +630,18 @@ def test_bnb_bounds_sound_for_tiny_denominators_and_exact_rescore_guard(monkeypa
         g_pt = _eval_g_vec(alpha, qxe_s, qxd_s, np.array([qed_s]), np.array([qx_pt]), qte_s, qtd_s)
         assert lo_s[0] <= g_pt[0] + 1e-15 and hi_s[0] >= g_pt[0] - 1e-15
 
-    # Exact rescore must not fall back to a Kirkwood candidate when every candidate fails Exact
+    # With the Exact model, no layout may be returned when every one fails Exact's bone meal check
     import src.Exact_BnB_Optimiser as bnb_mod
 
     orig_calc = bnb_mod.calc_crimson_grid
     calls = []
 
-    def _infeasible_rescore(*args, **kwargs):
+    def _infeasible(*args, **kwargs):
         fg, bm = orig_calc(*args, **kwargs)
         calls.append(bm)
         return fg, bm + 1e6
 
-    monkeypatch.setattr(bnb_mod, "calc_crimson_grid", _infeasible_rescore)
+    monkeypatch.setattr(bnb_mod, "calc_crimson_grid", _infeasible)
     sol, f, checked = optimise_bnb(_make_core(2, 3, 3, cycles=2, solver_type=SOLVER_EXACT))
     assert calls and sol == [] and f == 0.0 and checked > 0
 
@@ -1001,3 +1001,31 @@ def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, bl
 
     with pytest.raises(ValueError, match="blocked"):
         optimise_bnb(core)  # Branch-and-Bound still doesn't support them
+
+
+@pytest.mark.parametrize("length,width,m,cycles", [(4, 4, 3, 1), (5, 4, 3, 2), (4, 4, 4, 1), (3, 5, 2, 3)])
+def test_bnb_with_exact_searches_with_exact_only(monkeypatch, length, width, m, cycles):
+    import src.Exact_BnB_Optimiser as bnb
+
+    def _no_kirkwood(*_a, **_k):
+        raise AssertionError("Kirkwood maths used while searching with the Exact model")
+
+    for name in ("eval_order", "eval_1cycle_leaf", "exact_step_box", "fast_1box_tail_tight"):
+        monkeypatch.setattr(bnb._KirkwoodGridEngine, name, _no_kirkwood)
+    core = _make_core(m, length, width, cycles=cycles, solver_type=SOLVER_EXACT)
+    assert optimise_bnb(core)[1] == pytest.approx(optimise_bnb(core, brute_force=True)[1], abs=1e-12)
+
+
+def test_exact_upper_bound_never_undercuts_the_exact_model():
+    from src.Exact_BnB_Optimiser import _independent_upper_bound
+
+    rng = np.random.default_rng(7)
+    for _ in range(200):
+        length, width = (int(v) for v in rng.integers(2, 6, 2))
+        m, cycles = int(rng.integers(1, min(5, length * width) + 1)), int(rng.integers(1, 4))
+        cells = [int(v) for v in rng.choice(length * width, m, replace=False)]
+        cleared = tuple(c for c in cells if rng.random() < 0.4)
+        disps = [Dispenser(c // width, c % width, i, int(c in cleared)) for i, c in enumerate(cells)]
+        grid, _ = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
+        bound = _independent_upper_bound(_KirkwoodGridEngine(length, width), tuple(cells), cycles, cleared)
+        assert bound >= float(np.sum(grid)) / 9.0 - 1e-12

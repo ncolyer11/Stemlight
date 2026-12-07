@@ -256,6 +256,7 @@ class RightPaneMixin:
         ).grid(row=9, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
         self.optimiser_combo = ttk.Combobox(
             params_body,
+            postcommand=self._style_optimiser_dropdown,
             textvariable=self.optimiser_label_var,
             values=[_i18n.tr(OPTIMISER_DISPLAY_NAMES[k]) for k in _OPTIMISER_KEY_ORDER],
             state="readonly",

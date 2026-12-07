@@ -62,6 +62,20 @@ def _format_eval_duration(seconds: float) -> str:
     return TOO_LONG_TEXT
 
 
+EXACT_DETAIL = "Works out all correlation sets (can be very slow)."
+BLOCKED_ADVICE = (
+    "Branch-and-Bound does not support blocked blocks; "
+    "switch Optimiser to Brute Force or Simulated Annealing."
+)
+BLOCKED_ADVICE_KIRKWOOD = "Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force."
+
+
+def _on_grid(blocked_blocks, length: int, width: int) -> set:
+    return {
+        (int(r), int(c)) for r, c in (blocked_blocks or ()) if 0 <= int(r) < length and 0 <= int(c) < width
+    }
+
+
 def estimate_solver_compute_info(
     length: int,
     width: int,
@@ -201,23 +215,28 @@ def estimate_optimiser_compute_info(
 
     if optimiser_mode == OPTIMISER_SA:
         if nylium_type == WARPED:
-            headline = "Foliage Model: Native Warped"
+            headline = "Foliage Model: Light (Native Warped)"
             detail = "Uses native Warped calculations (it just takes a bit longer versus Crimson)."
         elif solver_type == SOLVER_LIGHT:
             headline = "Foliage Model: Light (Fast)"
             detail = "Fastest updates; slightly less accurate when dispensers overlap."
         elif solver_type == SOLVER_KIRKWOOD:
-            headline = "Foliage Model: Kirkwood"
+            headline = "Foliage Model: Kirkwood (accurate but slower)"
             detail = "Captures multi-dispenser overlap correlations accurately."
+            if _on_grid(blocked_blocks, length, width):
+                detail = "Simulated Annealing with Kirkwood does not support blocked blocks yet."
         else:
             headline = f"Foliage Model: {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}"
-            detail = "100% exact foliage math (exponential in overlap size; check estimated time above)."
+            detail = EXACT_DETAIL
         return {
             "estimated_seconds": None,
             "formatted_time": "",
             "headline": headline,
             "detail": detail,
-            "feasible": True,
+            "feasible": not (
+                nylium_type != WARPED and solver_type == SOLVER_KIRKWOOD
+                and _on_grid(blocked_blocks, length, width)
+            ),
             "subset_count": None,
         }
 
@@ -225,22 +244,17 @@ def estimate_optimiser_compute_info(
     is_brute = optimiser_mode == OPTIMISER_BRUTE
     algo_name = "Brute Force" if is_brute else "Branch-and-Bound"
     if num_disps <= 0:
-        if solver_type == SOLVER_LIGHT:
+        if is_brute:
+            detail = "Brute Force evaluates every layout and firing order."
+        elif solver_type == SOLVER_LIGHT:
             detail = (
-                "Branch-and-Bound finds the guaranteed best layout using Light math "
+                "Branch-and-Bound searches for the best layout using Light math "
                 "(fast; slightly less accurate when dispensers overlap)."
             )
         elif solver_type == SOLVER_EXACT:
-            detail = (
-                f"Branch-and-Bound finds the guaranteed best layout by searching with "
-                f"Kirkwood and checking top layouts with {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
-            )
+            detail = EXACT_DETAIL
         else:
-            detail = "Branch-and-Bound finds the guaranteed best layout using the Kirkwood model."
-        if nylium_type == WARPED:
-            detail += " Optimises using Crimson calculations."
-        if is_brute:
-            detail = "Brute Force evaluates every layout and firing order."
+            detail = "Branch-and-Bound searches for the best layout using the Kirkwood model."
         return {
             "estimated_seconds": 0.0,
             "formatted_time": "0.00 ms",
@@ -250,15 +264,13 @@ def estimate_optimiser_compute_info(
             "subset_count": 0,
         }
 
-    blocked = {
-        (int(r), int(c)) for r, c in (blocked_blocks or ()) if 0 <= int(r) < length and 0 <= int(c) < width
-    }
+    blocked = _on_grid(blocked_blocks, length, width)
     if blocked and not is_brute:
         return {
             "estimated_seconds": None,
             "formatted_time": "N/A",
             "headline": f"{algo_name} unavailable with blocked blocks",
-            "detail": f"{algo_name} does not support blocked blocks; switch Optimiser to Simulated Annealing.",
+            "detail": BLOCKED_ADVICE_KIRKWOOD if solver_type == SOLVER_KIRKWOOD else BLOCKED_ADVICE,
             "feasible": False,
             "subset_count": None,
         }
@@ -330,20 +342,18 @@ def estimate_optimiser_compute_info(
         )
         eval_sec = single["estimated_seconds"] if single["feasible"] else (0.001 * c_eff)
         est_sec = gen_cost + evals * eval_sec
-    elif solver_type == SOLVER_EXACT and is_brute:
-        # Brute Force runs the Exact model on every layout and firing order
-        exact_info = estimate_solver_compute_info(
-            length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT
-        )
-        exact_eval = exact_info["estimated_seconds"] if exact_info["feasible"] else (0.001 * c_eff)
-        est_sec = gen_cost + evals * exact_eval
     elif solver_type == SOLVER_EXACT:
+        # The Exact model runs on every layout and firing order, apart from the placements
+        # Branch-and-Bound can rule out (roughly 40% at 1 cycle, few with more)
         exact_info = estimate_solver_compute_info(
             length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT
         )
         exact_eval = exact_info["estimated_seconds"] if exact_info["feasible"] else (0.001 * c_eff)
-        exact_rescore_factor = (1.0 + 0.5 * min(max(1, int(num_disps)), 4)) if (include_cleared and c_eff >= 2) else 1.0
-        est_sec = est_sec * 1.15 + min(subset_count, 16) * exact_eval * exact_rescore_factor
+        searched = 1.0 if is_brute else (0.6 if c_eff == 1 else 0.9)
+        evals = subset_count * math.factorial(int(num_disps))
+        if is_brute and include_cleared and c_eff >= 2:
+            evals *= 2 ** int(num_disps)
+        est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
     formatted = _format_eval_duration(est_sec)
     display_fmt = formatted if formatted.startswith(("~", "<", "≥")) else f"~{formatted}"
@@ -353,22 +363,12 @@ def estimate_optimiser_compute_info(
     else:
         headline = f"Estimated optimisation time for current layout: {display_fmt}"
 
-    if nylium_type == WARPED:
-        detail = "Optimises using Crimson calculations."
-        if solver_type == SOLVER_LIGHT:
-            detail += " Uses Light search (fast; slightly less accurate when dispensers overlap)."
-        elif solver_type == SOLVER_EXACT:
-            detail += f" Verifies top layouts with {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
+    if solver_type == SOLVER_LIGHT:
+        detail = "Light model enabled (fast Branch-and-Bound; slightly less accurate when dispensers overlap)."
+    elif solver_type == SOLVER_EXACT:
+        detail = EXACT_DETAIL
     else:
-        if solver_type == SOLVER_LIGHT:
-            detail = "Light model enabled (fast Branch-and-Bound; slightly less accurate when dispensers overlap)."
-        elif solver_type == SOLVER_EXACT:
-            detail = (
-                f"Searches with Kirkwood, then checks top layouts with "
-                f"{SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
-            )
-        else:
-            detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
+        detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
     if is_brute:
         detail = "Brute Force evaluates every layout and firing order."
         if nylium_type == WARPED:
@@ -376,7 +376,7 @@ def estimate_optimiser_compute_info(
         if solver_type == SOLVER_LIGHT:
             detail += " Light model enabled (slightly less accurate when dispensers overlap)."
         elif solver_type == SOLVER_EXACT:
-            detail += " Exact model enabled for every layout."
+            detail += " " + EXACT_DETAIL
         else:
             detail += " Kirkwood model enabled (accurate for overlapping dispensers)."
     if include_cleared and c_eff < 2:

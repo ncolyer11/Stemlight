@@ -649,3 +649,18 @@ TRANSLATIONS.update({
     'Left-click any tool: Open inside the main window (← Back to Menu or Alt+Left to return)\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool': '左键点击任意工具：在主窗口内打开（← 返回菜单 或 Alt+Left 返回）\n中键或 Ctrl+左键点击任意工具：在单独窗口中打开\n鼠标后退键或 Alt+左方向键：返回菜单\n鼠标前进键或 Alt+右方向键：重新打开上次的工具',
     'Playerless Core Tools': '无玩家核心工具',
 })
+
+# Optimiser availability and Exact search messages
+TRANSLATIONS.update({
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force or Simulated Annealing.': '分支定界不支持被阻挡的方块；请将优化器改为暴力搜索或模拟退火。',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force.': '分支定界不支持被阻挡的方块；请将优化器改为暴力搜索。',
+    'Branch-and-Bound searches for the best layout (ignores Run Time).': '分支定界搜索最佳布局（忽略运行时间）。',
+    'Works out all correlation sets (can be very slow).': '计算所有相关集合（可能非常慢）。',
+    'Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).': '暴力搜索会评估每种布局和发射顺序。计算所有相关集合（可能非常慢）。',
+    'Foliage Model: Exact (2^N, Very Slow)': 'Foliage 模型：Exact（2^N，极慢）',
+    'Foliage Model: Kirkwood (accurate but slower)': 'Foliage 模型：Kirkwood（准确但较慢）',
+    'Foliage Model: Light (Native Warped)': 'Foliage 模型：Light（原生诡异）',
+    'Simulated Annealing with Kirkwood does not support blocked blocks yet.': '使用 Kirkwood 的模拟退火暂不支持被阻挡的方块。',
+    'Blocked Blocks Not Supported': '不支持被阻挡的方块',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '原生诡异使用模拟退火（每次运行会尝试不同的发射顺序），因此只显示最优布局的一个子集，而不是全部。精确分支定界暂不支持诡异。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
+})

@@ -12,6 +12,7 @@ from src.assets.constants import (
     OPTIMISER_DISPLAY_NAMES,
     OPTIMISER_SA,
     SOLVER_DISPLAY_NAMES,
+    SOLVER_KIRKWOOD,
     SOLVER_LIGHT,
     UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
@@ -89,14 +90,13 @@ class ControlsMixin:
             )
 
             self._show_effective_solver()
-            self.optimiser_key_var.set(self.L.optimiser_mode)
-            self.optimiser_label_var.set(self._optimiser_label(self.L.optimiser_mode))
+            self._show_effective_optimiser()
             self._update_optimiser_controls_state()
         finally:
             self._syncing_controls = False
 
     def _refresh_rt_unit_buttons(self):
-        is_sa = self.L.optimiser_mode == OPTIMISER_SA
+        is_sa = self._effective_optimiser() == OPTIMISER_SA
         for unit, btn in self.rt_unit_buttons.items():
             selected = unit == self._rt_unit
             if not is_sa or self._is_optimising:
@@ -132,20 +132,53 @@ class ControlsMixin:
             self.warped_lbl.config(fg=MUTED_FG)
             self.warped_notice_frame.grid_remove()
 
+    def _effective_optimiser(self) -> str:
+        """Optimiser actually used: Branch-and-Bound has no Warped maths yet. The pick is kept."""
+        mode = self._normalize_optimiser(self.L.optimiser_mode)
+        if mode == OPTIMISER_BNB and self.L.nylium_type == WARPED:
+            return OPTIMISER_SA
+        return mode
+
+    def _show_effective_optimiser(self):
+        key = self._effective_optimiser()
+        self.optimiser_key_var.set(key)
+        self.optimiser_label_var.set(self._optimiser_label(key))
+        menu = getattr(self, "optimiser_menu", None)
+        if menu is not None:
+            for index, mode in enumerate(_OPTIMISER_KEY_ORDER):
+                unavailable = mode == OPTIMISER_BNB and self.L.nylium_type == WARPED
+                try:
+                    menu.entryconfigure(index, state=tk.DISABLED if unavailable else tk.NORMAL)
+                except Exception:
+                    pass
+
+    def _style_optimiser_dropdown(self):
+        self._grey_dropdown_rows(
+            self.optimiser_combo,
+            [mode == OPTIMISER_BNB and self.L.nylium_type == WARPED for mode in _OPTIMISER_KEY_ORDER],
+        )
+
+    def _kirkwood_annealing(self) -> bool:
+        """Simulated Annealing with Kirkwood has no cleared or blocked block maths yet."""
+        return self._effective_optimiser() == OPTIMISER_SA and self._effective_solver() == SOLVER_KIRKWOOD
+
+    def _cleared_unavailable(self) -> bool:
+        # Branch-and-Bound's bounds don't cover cleared dispensers, and clearing needs 2+ cycles
+        return self._effective_optimiser() == OPTIMISER_BNB or self._kirkwood_annealing() or self.L.cycles < 2
+
     def _search_cleared(self) -> bool:
-        """Whether the search includes cleared states. Not for Branch-and-Bound: its bounds
-        haven't been worked out for cleared dispensers yet."""
-        return bool(self._include_cleared) and self.L.optimiser_mode != OPTIMISER_BNB
+        return bool(self._include_cleared) and not self._cleared_unavailable()
 
     def _show_effective_cleared(self):
-        """Grey out the checkbox under Branch-and-Bound, keeping the user's choice for later."""
+        """Grey out the checkbox where cleared can't be searched, keeping the user's choice."""
         self.include_cleared_var.set(self._search_cleared())
         if not self._is_optimising:
-            unavailable = self.L.optimiser_mode == OPTIMISER_BNB
-            self.include_cleared_chk.configure(state=tk.DISABLED if unavailable else tk.NORMAL)
+            self.include_cleared_chk.configure(state=tk.DISABLED if self._cleared_unavailable() else tk.NORMAL)
 
     def _update_optimiser_controls_state(self):
-        is_sa = self.L.optimiser_mode == OPTIMISER_SA
+        self._show_effective_optimiser()
+        mode = self._effective_optimiser()
+        is_sa = mode == OPTIMISER_SA
         if is_sa:
             if not self._is_optimising:
                 self.run_time_slider.configure(state=tk.NORMAL)
@@ -157,10 +190,10 @@ class ControlsMixin:
             self.run_time_slider.configure(state=tk.DISABLED)
             self.rt_title_lbl.config(fg="#585856")
             self.rt_readout_lbl.config(bg="#222220", fg="#585856")
-            if self.L.optimiser_mode == OPTIMISER_BRUTE:
+            if mode == OPTIMISER_BRUTE:
                 self.run_time_note_var.set("Brute Force checks every layout and firing order.")
             else:
-                self.run_time_note_var.set("Branch-and-Bound proves optimality automatically (ignores Run Time).")
+                self.run_time_note_var.set("Branch-and-Bound searches for the best layout (ignores Run Time).")
         self._show_effective_cleared()
         self._refresh_rt_unit_buttons()
 
@@ -212,7 +245,7 @@ class ControlsMixin:
 
     def _optimiser_tooltip_text(self) -> str:
         """Key to the letters in the Brute Force label; the other optimisers have no tooltip."""
-        if self.L.optimiser_mode != OPTIMISER_BRUTE:
+        if self._effective_optimiser() != OPTIMISER_BRUTE:
             return ""
         cleared = self._include_cleared is True and self.L.cycles >= 2
         return _i18n.tr(OPTIMISER_BRUTE_CLEARED_TOOLTIP if cleared else OPTIMISER_BRUTE_TOOLTIP)
@@ -220,7 +253,7 @@ class ControlsMixin:
     def _refresh_optimiser_labels(self):
         labels = [self._optimiser_label(key) for key in _OPTIMISER_KEY_ORDER]
         self.optimiser_combo.configure(values=labels)
-        self.optimiser_label_var.set(self._optimiser_label(self._normalize_optimiser(self.L.optimiser_mode)))
+        self.optimiser_label_var.set(self._optimiser_label(self._effective_optimiser()))
         tooltip = getattr(self, "optimiser_tooltip", None)
         if tooltip is not None:
             tooltip.tooltip_text = self._optimiser_tooltip_text()
@@ -233,6 +266,7 @@ class ControlsMixin:
         """Refresh the live solver & optimiser compute-time estimate."""
         self._recommend_run_time()
         self._refresh_optimiser_labels()
+        self._update_optimiser_controls_state()
         solver_info = estimate_solver_compute_info(
             length=self.L.size.length,
             width=self.L.size.width,
@@ -251,7 +285,7 @@ class ControlsMixin:
             cycles=self.L.cycles,
             nylium_type=self.L.nylium_type,
             solver_type=self._effective_solver(),
-            optimiser_mode=self.L.optimiser_mode,
+            optimiser_mode=self._effective_optimiser(),
             run_time=int(self.L.run_time),
             blocked_blocks=self.L.blocked_blocks,
             include_cleared=self._search_cleared(),
@@ -263,7 +297,7 @@ class ControlsMixin:
             self.est_headline_lbl.config(fg=colours.crimson)
             return solver_info
 
-        if self.L.optimiser_mode in _BNB_FAMILY and isinstance(opt_info, dict):
+        if self._effective_optimiser() in _BNB_FAMILY and isinstance(opt_info, dict):
             headline = opt_info["headline"]
             detail = solver_info.get("warning") or opt_info["detail"]
             self.solver_est_headline_var.set(headline)
@@ -657,17 +691,20 @@ class ControlsMixin:
                     pass
 
     def _style_solver_dropdown(self):
+        self._grey_dropdown_rows(
+            self.solver_combo,
+            [self.L.nylium_type == WARPED and solver != SOLVER_LIGHT for solver in _SOLVER_KEY_ORDER],
+        )
+
+    def _grey_dropdown_rows(self, combo, unavailable_rows):
         """Grey the unavailable rows of the open dropdown (ttk has no per-item disabled state)."""
         try:
-            popdown = self.solver_combo.tk.eval(f"ttk::combobox::PopdownWindow {self.solver_combo}")
+            popdown = combo.tk.eval(f"ttk::combobox::PopdownWindow {combo}")
             listbox = f"{popdown}.f.l"
-            self.solver_combo.tk.eval(f"ttk::combobox::ConfigureListbox {self.solver_combo}")
-            for index, solver in enumerate(_SOLVER_KEY_ORDER):
-                unavailable = self.L.nylium_type == WARPED and solver != SOLVER_LIGHT
+            combo.tk.eval(f"ttk::combobox::ConfigureListbox {combo}")
+            for index, unavailable in enumerate(unavailable_rows):
                 colour = DISABLED_FG if unavailable else ""
-                self.solver_combo.tk.call(
-                    listbox, "itemconfigure", index, "-foreground", colour, "-selectforeground", colour
-                )
+                combo.tk.call(listbox, "itemconfigure", index, "-foreground", colour, "-selectforeground", colour)
         except Exception:
             pass
 
@@ -679,7 +716,7 @@ class ControlsMixin:
 
     def _on_optimiser_combo_change(self, _event=None):
         key = self._picked_key(self.optimiser_combo, _OPTIMISER_KEY_ORDER, _OPTIMISER_LABEL_TO_KEY,
-                               self.optimiser_label_var.get(), self.L.optimiser_mode)
+                               self.optimiser_label_var.get(), self._effective_optimiser())
         self._clear_combobox_highlight(self.optimiser_combo)
         self.select_optimiser_mode(key)
 
@@ -698,7 +735,7 @@ class ControlsMixin:
         self._update_optimiser_controls_state()
 
     def _select_rt_unit(self, unit: str):
-        if self._is_optimising or self.L.optimiser_mode != OPTIMISER_SA or unit not in _RT_UNIT_SECONDS:
+        if self._is_optimising or self._effective_optimiser() != OPTIMISER_SA or unit not in _RT_UNIT_SECONDS:
             return
         self._rt_unit = unit
         try:
@@ -728,13 +765,13 @@ class ControlsMixin:
     def select_optimiser_mode(self, opt_key: str):
         """Select optimiser engine (bnb or sa) and toggle Run Time controls."""
         if self._is_optimising:
-            self.optimiser_key_var.set(self.L.optimiser_mode)
-            self.optimiser_label_var.set(self._optimiser_label(self._normalize_optimiser(self.L.optimiser_mode)))
+            self._show_effective_optimiser()
             return
         opt_key = self._normalize_optimiser(opt_key)
+        if opt_key == OPTIMISER_BNB and self.L.nylium_type == WARPED:
+            self._show_effective_optimiser()
+            return
         self.L.optimiser_mode = opt_key
-        self.optimiser_key_var.set(opt_key)
-        self.optimiser_label_var.set(self._optimiser_label(opt_key))
         self._update_optimiser_controls_state()
         self.update_compute_estimate()
 

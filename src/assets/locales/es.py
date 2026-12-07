@@ -736,3 +736,18 @@ TRANSLATIONS.update({
     'Left-click any tool: Open inside the main window (← Back to Menu or Alt+Left to return)\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool': 'Clic izquierdo en una herramienta: abrirla dentro de la ventana principal (← Volver al menú o Alt+Izquierda para regresar)\nClic central o Ctrl+clic izquierdo en una herramienta: abrirla en una ventana aparte\nBotón atrás del ratón o Alt+Izquierda: volver al menú\nBotón adelante del ratón o Alt+Derecha: reabrir la última herramienta',
     'Playerless Core Tools': 'Herramientas de núcleo sin jugador',
 })
+
+# Optimiser availability and Exact search messages
+TRANSLATIONS.update({
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force or Simulated Annealing.': 'Branch-and-Bound no admite bloques bloqueados; cambia el optimizador a Fuerza bruta o Recocido simulado.',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force.': 'Branch-and-Bound no admite bloques bloqueados; cambia el optimizador a Fuerza bruta.',
+    'Branch-and-Bound searches for the best layout (ignores Run Time).': 'Branch-and-Bound busca el mejor diseño (ignora el tiempo de ejecución).',
+    'Works out all correlation sets (can be very slow).': 'Calcula todos los conjuntos de correlación (puede ser muy lento).',
+    'Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).': 'Fuerza bruta evalúa cada diseño y orden de disparo. Calcula todos los conjuntos de correlación (puede ser muy lento).',
+    'Foliage Model: Exact (2^N, Very Slow)': 'Modelo de follaje: Exacto (2^N, muy lento)',
+    'Foliage Model: Kirkwood (accurate but slower)': 'Modelo de follaje: Kirkwood (preciso pero más lento)',
+    'Foliage Model: Light (Native Warped)': 'Modelo de follaje: Light (distorsionado nativo)',
+    'Simulated Annealing with Kirkwood does not support blocked blocks yet.': 'El recocido simulado con Kirkwood todavía no admite bloques bloqueados.',
+    'Blocked Blocks Not Supported': 'Bloques bloqueados no admitidos',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'El cálculo nativo para necelio distorsionado usa recocido simulado (que prueba distintos órdenes de disparo en cada ejecución), por lo que muestra un subconjunto de los diseños óptimos en lugar de todos. Branch-and-Bound exacto todavía no está disponible para necelio distorsionado. Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.',
+})

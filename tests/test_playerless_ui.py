@@ -136,7 +136,7 @@ def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatc
         app.select_solver(SOLVER_EXACT)
         assert app.L.solver_type == SOLVER_EXACT
         assert app.solver_label_var.get() == SOLVER_DISPLAY_NAMES[SOLVER_EXACT]
-        assert "2^n" in app.solver_est_detail_var.get().lower() or "exact" in app.solver_est_detail_var.get().lower()
+        assert "correlation sets" in app.solver_est_detail_var.get()
 
         app.select_solver(SOLVER_LIGHT)
         assert app.L.solver_type == SOLVER_LIGHT
@@ -872,11 +872,24 @@ def test_brute_force_runs_with_blocked_blocks_without_the_bnb_warning(monkeypatc
         view["cleanup"]()
 
 
-def test_branch_and_bound_never_searches_cleared_states():
-    search = pct_ui.PlayerlessCoreToolsApp._search_cleared
+def test_where_cleared_and_branch_and_bound_are_unavailable():
+    cls = pct_ui.PlayerlessCoreToolsApp
     app = MagicMock()
     app._include_cleared = True
-    for mode, expected in (("bnb", False), ("sa", True), ("brute", True)):
-        app.L.optimiser_mode = mode
-        assert search(app) is expected
-    assert app._include_cleared is True  # the choice is kept for the other optimisers
+    app._normalize_optimiser = lambda mode: mode
+    app._effective_optimiser = lambda: cls._effective_optimiser(app)
+    app._kirkwood_annealing = lambda: cls._kirkwood_annealing(app)
+    app._cleared_unavailable = lambda: cls._cleared_unavailable(app)
+    for nylium, mode, solver, cycles, optimiser, cleared in (
+        (CRIMSON, "bnb", "light", 2, "bnb", False),
+        (CRIMSON, "brute", "kirkwood", 2, "brute", True),
+        (CRIMSON, "brute", "light", 1, "brute", False),
+        (CRIMSON, "sa", "light", 2, "sa", True),
+        (CRIMSON, "sa", "kirkwood", 2, "sa", False),
+        (WARPED, "bnb", "light", 2, "sa", True),
+    ):
+        app.L.nylium_type, app.L.optimiser_mode, app.L.cycles = nylium, mode, cycles
+        app._effective_solver = lambda: solver
+        assert cls._effective_optimiser(app) == optimiser
+        assert cls._search_cleared(app) is cleared
+    assert app._include_cleared is True  # the choice is kept for where it does apply

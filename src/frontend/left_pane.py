@@ -271,7 +271,8 @@ class LeftPaneMixin:
             self.warped_notice_frame,
             text=(
                 "Native Warped uses Simulated Annealing (which tries different firing orders across runs), "
-                "so it shows a subset of optimal layouts rather than all optimal layouts like Exact Branch-and-Bound (which uses Crimson). "
+                "so it shows a subset of optimal layouts rather than all of them. "
+                "Exact Branch-and-Bound is not available for Warped yet. "
                 "Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts."
             ),
             bg=CARD_BG,

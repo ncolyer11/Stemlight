@@ -8,7 +8,10 @@ from src.Optimiser_Manager import (
     format_eta,
     get_optimiser_manager,
 )
+from src.backend.estimates import BLOCKED_ADVICE_KIRKWOOD
 from src.assets.constants import (
+    SOLVER_KIRKWOOD,
+    UNCLEARED,
     CRIMSON,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
@@ -335,9 +338,21 @@ class OptimisationMixin:
                 self.L.wb_per_fungus = self._bm_to_wb(slider_bm)
 
         # Brute Force reuses the Branch-and-Bound pipeline (same progress/results plumbing) with pruning off.
-        brute_force = self.L.optimiser_mode == OPTIMISER_BRUTE
-        chosen_mode = OPTIMISER_BNB if brute_force else self.L.optimiser_mode
+        mode = self._effective_optimiser()
+        brute_force = mode == OPTIMISER_BRUTE
+        chosen_mode = OPTIMISER_BNB if brute_force else mode
         eff_solver = self._effective_solver()
+        # Simulated Annealing with Kirkwood has no cleared or blocked block maths yet
+        kirkwood_blocked = (
+            eff_solver == SOLVER_KIRKWOOD and self.L.nylium_type != WARPED and bool(self.L.blocked_blocks)
+        )
+        if mode == OPTIMISER_SA and kirkwood_blocked:
+            messagebox.showinfo(
+                "Blocked Blocks Not Supported",
+                "Simulated Annealing with Kirkwood does not support blocked blocks yet.",
+                parent=self.host_window,
+            )
+            return
 
         eval_nylium = self.L.nylium_type if chosen_mode == OPTIMISER_SA else CRIMSON
         L_opt = PlayerlessCore(
@@ -358,6 +373,10 @@ class OptimisationMixin:
         if chosen_mode == OPTIMISER_BNB:
             feasible, reason = check_bnb_feasibility(L_opt, brute_force)
             if not feasible:
+                if kirkwood_blocked:
+                    messagebox.showinfo("Branch-and-Bound Not Applicable", BLOCKED_ADVICE_KIRKWOOD,
+                                        parent=self.host_window)
+                    return
                 use_sa = messagebox.askyesno(
                     "Branch-and-Bound Not Applicable",
                     f"{reason}\n\nRun Simulated Annealing for {self.run_time_label_var.get()} instead?",
@@ -368,6 +387,11 @@ class OptimisationMixin:
                 chosen_mode = OPTIMISER_SA
                 eval_nylium = self.L.nylium_type
                 L_opt = replace(L_opt, nylium_type=eval_nylium, optimiser_mode=OPTIMISER_SA)
+
+        # Annealing would search cleared states if any dispenser on the grid is cleared
+        if chosen_mode == OPTIMISER_SA and (mode != OPTIMISER_SA or self._kirkwood_annealing()):
+            for dispenser in L_opt.disp_coords:
+                dispenser.cleared = UNCLEARED
 
         self._cancel_event = threading.Event()
         self._pause_event = threading.Event()

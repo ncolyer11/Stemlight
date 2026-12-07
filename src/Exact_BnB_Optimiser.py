@@ -192,7 +192,7 @@ def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple
         return (
             False,
             "Exact Branch-and-Bound does not support blocked blocks; "
-            "please use Simulated Annealing.",
+            "please use Brute Force or Simulated Annealing.",
         )
     if blocked:
         canon_count = count_blocked_subsets(L.size.length, L.size.width, L.num_disps, L.blocked_blocks)
@@ -1192,6 +1192,22 @@ def _warm_start_subsets(
     return warm
 
 
+def _independent_upper_bound(
+    engine: "_GridEngineBase", cells: Tuple[int, ...], cycles: int, cleared_cells: Tuple[int, ...] = ()
+) -> float:
+    """Fungi upper bound for a placement under the Exact model, valid for every firing order.
+
+    A firing can only leave a block empty with probability at least ``1 - s`` times what it was,
+    equality being when the dispenser is never obstructed. So assume every dispenser always fires.
+    """
+    per_cycle = np.prod(1.0 - engine.s_cell[list(cells)], axis=0)
+    empty = per_cycle ** cycles
+    if cleared_cells:  # a cleared block only keeps what grew on it in the last cycle
+        cleared = list(cleared_cells)
+        empty[cleared] = per_cycle[cleared]
+    return float(np.sum(1.0 - empty)) / 9.0
+
+
 def optimise_bnb(
     L: PlayerlessCore,
     progress_callback: Optional[Callable[[int, int, float, int], None]] = None,
@@ -1201,13 +1217,15 @@ def optimise_bnb(
     candidate_out: Optional[List[List[Dispenser]]] = None,
     brute_force: bool = False,
 ) -> Tuple[List[Dispenser], float, int]:
-    """Find the exact optimal Crimson dispenser layout via Branch-and-Bound.
+    """Find the optimal Crimson dispenser layout via Branch-and-Bound.
+
+    With the Exact model every layout and firing order is scored with Exact, and a placement is
+    only skipped when ``_independent_upper_bound`` shows it can't beat the best found.
 
     With ``brute_force=True`` every upper-bound prune is disabled, so every canonical subset,
     firing order (and cleared mask when ``include_cleared``) is evaluated exhaustively.
     Same objective, symmetry reduction and BM filter as Branch-and-Bound (useful as an
-    independent cross-check of the pruned search). It scores every layout with the selected
-    foliage model, so with Exact it does not search with Kirkwood first.
+    independent cross-check of the pruned search).
 
     Evaluates using Crimson mechanics even when ``L.nylium_type == WARPED``.
     When ``include_cleared`` is True and ``L.cycles >= 2``, searches cleared vs
@@ -1234,14 +1252,14 @@ def optimise_bnb(
         total_subsets = count_canonical_subsets(length, width, m)
     solver_type = getattr(L, "solver_type", None)
     use_light = solver_type == SOLVER_LIGHT
+    exact_search = solver_type == SOLVER_EXACT
     engine: _GridEngineBase = _LightGridEngine(length, width) if use_light else _KirkwoodGridEngine(length, width)
     smap = _blocked_symmetry_maps(length, width, blocked)
-    exact_every_layout = brute_force and solver_type == SOLVER_EXACT
-    use_exact_rescore = solver_type == SOLVER_EXACT and not exact_every_layout
-    full_eval = exact_every_layout or bool(blocked)  # score with the same maths as the outputs
+    # The engines' own bounds only hold for Light and Kirkwood maths and have no blocked blocks
+    full_eval = exact_search or bool(blocked)  # score with the same maths as the outputs
     full_solver = solver_type if solver_type in (SOLVER_LIGHT, SOLVER_EXACT) else SOLVER_KIRKWOOD
     search_cleared = bool(include_cleared) and cycles >= 2
-    collect_cands = use_exact_rescore or (candidate_out is not None)
+    collect_cands = candidate_out is not None
 
     best_fungi = 0.0
     best_order: Optional[Tuple[int, ...]] = None
@@ -1256,10 +1274,10 @@ def optimise_bnb(
             best_fungi = f_val
             best_order = ord_t
             best_cleared = cl_t
-        if collect_cands and f_val >= best_fungi * 0.98 - 1e-12:
+        if collect_cands and f_val >= best_fungi * 0.999 - 1e-12:
             candidate_orders.append((f_val, ord_t, cl_t))
             if len(candidate_orders) > 4000:
-                cutoff = best_fungi * (0.98 if use_exact_rescore else 0.999) - 1e-12
+                cutoff = best_fungi * 0.999 - 1e-12
                 candidate_orders = [c for c in candidate_orders if c[0] >= cutoff]
                 if len(candidate_orders) > 4000:
                     candidate_orders.sort(key=lambda c: c[0], reverse=True)
@@ -1297,7 +1315,6 @@ def optimise_bnb(
                     else:
                         cur[i], cur[j] = cur[j], cur[i]
 
-    prune_margin = 0.98 if use_exact_rescore else 1.0
     last_cb_time = time.perf_counter()
     if progress_callback is not None:
         progress_callback(0, total_subsets, best_fungi, 0)
@@ -1346,7 +1363,10 @@ def optimise_bnb(
         first_choices: List[int],
     ) -> bool:
         """Search all permutations of `sub` for a fixed cleared cell set `cl_t`."""
-        if blocked:
+        if full_eval:
+            if not brute_force:
+                if _independent_upper_bound(engine, sub, cycles, cl_t) < best_fungi - 1e-12:
+                    return True
             for first in first_choices:
                 others = sub[:first] + sub[first + 1:]
                 for rest in itertools.permutations(others):
@@ -1366,7 +1386,7 @@ def optimise_bnb(
                 _record_cand(f, sub, cl_t)
             return False
 
-        threshold = best_fungi * prune_margin
+        threshold = best_fungi
         if not brute_force:
             root_ub = engine.upper_bound_fast(
                 fresh, s_list, m, 0, cycles, threshold, allow_split=True, cleared_cells=cl_t
@@ -1382,7 +1402,7 @@ def optimise_bnb(
 
             if h >= m - 1:
                 leaf_order = tuple(cur_order)
-                if cycles == 1 and st.is_exact and not exact_every_layout:
+                if cycles == 1 and st.is_exact:
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                 else:
                     f, raw_bm = _evaluate(leaf_order, cl_t)
@@ -1391,7 +1411,7 @@ def optimise_bnb(
                 return
 
             if not brute_force and h > 0 and m - h > 2:
-                thr = best_fungi * prune_margin
+                thr = best_fungi
                 ub = engine.upper_bound_fast(
                     st,
                     cur_order,
@@ -1416,7 +1436,7 @@ def optimise_bnb(
                         nxt_st.p_ub[[h, idx]] = nxt_st.p_ub[[idx, h]]
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
-                    thr = best_fungi * prune_margin
+                    thr = best_fungi
                     c_ub = engine.run_1box_ub(
                         nxt_st, cur_order, m, h + 1, cycles, cleared_cells=cl_t
                     )
@@ -1428,7 +1448,7 @@ def optimise_bnb(
                 for c_ub, picked_cell, nxt_st, nxt_bm in children:
                     if _wait_if_paused(pause_event, cancel_event):
                         return
-                    if not brute_force and c_ub < best_fungi * prune_margin - 1e-12:
+                    if not brute_force and c_ub < best_fungi - 1e-12:
                         break
                     swap_i = cur_order.index(picked_cell, h)
                     cur_order[h], cur_order[swap_i] = cur_order[swap_i], cur_order[h]
@@ -1456,9 +1476,9 @@ def optimise_bnb(
         sub_set = set(sub)
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
 
-        if search_cleared and m >= 2 and not brute_force:
+        if search_cleared and m >= 2 and not brute_force and not full_eval:
             fresh_u = engine.fresh_box(m)
-            thr_u = best_fungi * prune_margin
+            thr_u = best_fungi
             union_ub = engine.upper_bound_fast(
                 fresh_u, list(sub), m, 0, cycles, thr_u, allow_split=True, union_clear=True
             )
@@ -1488,47 +1508,9 @@ def optimise_bnb(
 
         if progress_callback is not None:
             now = time.perf_counter()
-            if now - last_cb_time >= 0.05 or (not use_exact_rescore and checked_subsets == total_subsets):
-                reported = min(checked_subsets, total_subsets - 1) if use_exact_rescore else checked_subsets
-                progress_callback(reported, total_subsets, best_fungi, pruned_count)
+            if now - last_cb_time >= 0.05 or checked_subsets == total_subsets:
+                progress_callback(checked_subsets, total_subsets, best_fungi, pruned_count)
                 last_cb_time = now
-
-    if use_exact_rescore and candidate_orders and not (cancel_event is not None and cancel_event.is_set()):
-        # Re-evaluate top feasible Kirkwood candidates deterministically using Exact 2^M solver
-        thr_final = best_fungi * prune_margin - 1e-12
-        seen_cands: set[Tuple[Tuple[int, ...], Tuple[int, ...]]] = set()
-        unique_candidates: List[Tuple[Tuple[int, ...], Tuple[int, ...]]] = []
-        for f_k, ord_t, cl_t in candidate_orders:
-            if f_k >= thr_final and (ord_t, cl_t) not in seen_cands:
-                seen_cands.add((ord_t, cl_t))
-                unique_candidates.append((ord_t, cl_t))
-        unique_candidates.sort()
-        best_exact_fungi = -1.0
-        best_exact_order: Optional[Tuple[int, ...]] = None
-        best_exact_cleared: Tuple[int, ...] = ()
-        exact_scored: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
-        for ord_t, cl_t in unique_candidates:
-            if _wait_if_paused(pause_event, cancel_event):
-                break
-            disps = _to_dispensers(ord_t, width, set(cl_t))
-            fg, bm_raw = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
-            f_exact = float(np.sum(fg)) / 9.0
-            if _meets_bm(L, f_exact, bm_raw):
-                exact_scored.append((f_exact, ord_t, cl_t))
-                if f_exact > best_exact_fungi:
-                    best_exact_fungi = f_exact
-                    best_exact_order = ord_t
-                    best_exact_cleared = cl_t
-        if best_exact_order is not None:
-            best_fungi = best_exact_fungi
-            best_order = best_exact_order
-            best_cleared = best_exact_cleared
-            if candidate_out is not None:
-                candidate_orders = exact_scored
-        else:
-            best_fungi = 0.0
-            best_order = None
-            best_cleared = ()
 
     if candidate_out is not None and best_order is not None:
         tol_floor = best_fungi * 0.999 - 1e-12
