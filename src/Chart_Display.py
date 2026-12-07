@@ -39,6 +39,10 @@ CATEGORIES = (
 )
 VALID_CATEGORIES = frozenset(CATEGORIES[1:])
 
+# Gallery thumbnails shrink from the full to the minimum width (before UI scaling) to keep 3 columns
+THUMB_WIDTH, THUMB_HEIGHT = 180, 132
+MIN_THUMB_WIDTH = 130
+
 MIN_ZOOM = 0.1
 MAX_ZOOM = 5.0
 ZOOM_STEP = 1.25
@@ -202,6 +206,14 @@ def compute_grid_columns(available_width: int, cell_width: int, max_cols: int = 
     if cell_width <= 0:
         return 1
     return max(1, min(max_cols, available_width // cell_width))
+
+
+def compute_gallery_layout(available_width: int, full_cell: int, min_cell: int) -> tuple[int, int]:
+    """Return `(columns, cell_width)`, narrowing the cells where that is what it takes to fit 3."""
+    columns = compute_grid_columns(available_width, full_cell)
+    if columns < 3 and available_width >= min_cell * 3:
+        return 3, available_width // 3
+    return columns, full_cell
 
 
 def filter_charts(category: str = "All", query: str = "") -> list[str]:
@@ -680,7 +692,9 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     preview_notes_lbl.pack(fill=tk.BOTH, expand=True)
 
     preview_photo_ref = [None]
-    thumb_photos = []
+    thumb_photos = {}
+    thumb_sources = {}
+    thumb_labels = {}
     image_dimensions = {}
     cards_by_filename = {}
     last_cols = [None]
@@ -1217,8 +1231,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         _update_inspector(filename)
 
     # Build Gallery Cards (compact ~180x132 thumbnails for 3-4+ columns)
-    thumb_w = int(round(180 * ui_scale))
-    thumb_h = int(round(132 * ui_scale))
+    thumb_w = int(round(THUMB_WIDTH * ui_scale))
+    thumb_h = int(round(THUMB_HEIGHT * ui_scale))
+    min_thumb_w = int(round(MIN_THUMB_WIDTH * ui_scale))
+    shown_thumb_w = [thumb_w]
     card_pad = max(4, int(round(4 * ui_scale)))
     grid_pad = max(4, int(round(5 * ui_scale)))
     cell_width = thumb_w + (card_pad * 2) + (grid_pad * 2) + 2
@@ -1231,7 +1247,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         if dims is not None:
             image_dimensions[filename] = dims
         if photo is not None:
-            thumb_photos.append(photo)
+            thumb_photos[filename] = photo
+            thumb_sources[filename] = thumb
 
         card = tk.Frame(
             scrollable_frame,
@@ -1264,6 +1281,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             cursor="hand2",
         )
         caption_lbl.pack(padx=card_pad, pady=(2, card_pad))
+        thumb_labels[filename] = (thumb_lbl, caption_lbl)
 
         def _on_card_click(_e, fname=filename):
             _select_chart(fname)
@@ -1315,6 +1333,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         card_req = card_info["card"].winfo_reqwidth()
         if isinstance(card_req, int):
             cell_width = max(cell_width, card_req + grid_pad * 2)
+    card_chrome = cell_width - thumb_w  # what a cell adds around its thumbnail
     # ask for one column only, so a wide preview pane never makes the window grow
     canvas.configure(width=cell_width)
 
@@ -1445,12 +1464,29 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         x_pos = max(0, (canvas_width - req_w) // 2)
         canvas.coords(frame_window_id, x_pos, 0)
 
+    def _resize_thumbnails(width):
+        if width == shown_thumb_w[0]:
+            return
+        shown_thumb_w[0] = width
+        height = int(round(width * THUMB_HEIGHT / THUMB_WIDTH))
+        for fname, (thumb_lbl, caption_lbl) in thumb_labels.items():
+            # captions have no fixed height, so they take as many lines as the new width needs
+            caption_lbl.configure(wraplength=width)
+            if fname not in thumb_sources:
+                continue
+            photo = _fitted_photo(thumb_sources[fname], width, height, colours.off_black)
+            if photo is not None:
+                thumb_lbl.configure(image=photo)
+                thumb_photos[fname] = photo
+
     def _layout_visible_cards(canvas_width, *, force=False):
         # the width passed in can be out of date while the panes are still being sized
         actual_w = canvas.winfo_width()
         if isinstance(actual_w, int) and actual_w > 1:
             canvas_width = actual_w
-        cols = compute_grid_columns(max(cell_width, canvas_width - grid_pad * 2), cell_width)
+        cols, cell = compute_gallery_layout(canvas_width, cell_width, min_thumb_w + card_chrome)
+        # steps of 4px, so dragging the sash doesn't redraw every thumbnail on every pixel
+        _resize_thumbnails(thumb_w if cell == cell_width else max(min_thumb_w, (cell - card_chrome) // 4 * 4))
         visible = state["visible"]
         if force or cols != last_cols[0]:
             last_cols[0] = cols
@@ -1479,7 +1515,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         width = getattr(event, "width", canvas.winfo_width())
         if width <= 1:
             return
-        if abs(width - last_canvas_width[0]) < 4 and last_cols[0] is not None:
+        if width == last_canvas_width[0] and last_cols[0] is not None:
             return
         last_canvas_width[0] = width
         _layout_visible_cards(width)
@@ -1766,6 +1802,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 pass
         open_popups.clear()
         thumb_photos.clear()
+        thumb_sources.clear()
         preview_photo_ref[0] = None
         preview_source[0] = None
 

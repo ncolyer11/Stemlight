@@ -479,3 +479,11 @@ def test_dragging_the_sash_resizes_and_remembers_the_preview_pane(monkeypatch):
     fire("<ButtonRelease-1>", 300)
     assert view["get_state"]()["inspector_w"] == 1020
     saved.assert_called_once_with(Chart_Display.INSPECTOR_WIDTH_PREF, 1020)
+
+
+def test_gallery_narrows_thumbnails_to_keep_three_columns():
+    layout = Chart_Display.compute_gallery_layout
+    assert layout(930, 275, 208) == (3, 275)  # room for 3 at full size
+    assert layout(816, 275, 208) == (3, 272)  # just short: narrow them
+    assert layout(624, 275, 208) == (3, 208)
+    assert layout(623, 275, 208) == (2, 275)  # 3 cannot fit
