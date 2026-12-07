@@ -838,6 +838,6 @@ def test_time_estimates_stop_counting_at_50_hours():
     from src.Optimiser_Manager import format_eta
 
     assert _format_eval_duration(49 * 3600) == "~49.0 hr"
-    assert _format_eval_duration(50 * 3600) == ">= 50 hours (too long!!)"
-    assert _format_eval_duration(1e18) == ">= 50 hours (too long!!)"
-    assert format_eta(1e12) == ">= 50 hours left (too long!!)"
+    assert _format_eval_duration(50 * 3600) == "≥ 50 hours (too long!!)"
+    assert _format_eval_duration(1e18) == "≥ 50 hours (too long!!)"
+    assert format_eta(1e12) == "≥ 50 hours left (too long!!)"

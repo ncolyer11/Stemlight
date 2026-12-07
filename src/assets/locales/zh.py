@@ -4,7 +4,7 @@ Term decisions: see GLOSSARY.md (Mandarin section). Generated entries (variants 
 Crimson/Warped, etc.) exist because words substituted into f-strings are not translated individually.
 """
 TRANSLATIONS: dict[str, str] = {
-    "Estimated optimisation time for current layout: >= 50 hours (too long!!)": "当前布局的预估优化时间：>= 50 小时（太久了！！）",
+    "Estimated optimisation time for current layout: ≥ 50 hours (too long!!)": "当前布局的预估优化时间：≥ 50 小时（太久了！！）",
     'Brute Force checks every layout and firing order.': '暴力搜索会检查每种布局和发射顺序。',
     'Brute Force evaluates every layout and firing order.': '暴力搜索会评估每种布局和发射顺序。',
     'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).': '暴力搜索会评估每种布局和发射顺序。已启用 Light 模型（发射器重叠时精度略低）。',

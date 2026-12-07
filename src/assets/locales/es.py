@@ -5,7 +5,7 @@ Minecraft terms follow the official es_es lang file (see GLOSSARY.md).
 """
 
 TRANSLATIONS: dict[str, str] = {
-    "Estimated optimisation time for current layout: >= 50 hours (too long!!)": "Tiempo estimado de optimización para el diseño actual: >= 50 horas (¡¡demasiado!!)",
+    "Estimated optimisation time for current layout: ≥ 50 hours (too long!!)": "Tiempo estimado de optimización para el diseño actual: ≥ 50 horas (¡¡demasiado!!)",
     'Brute Force checks every layout and firing order.': 'Fuerza bruta revisa todos los diseños y órdenes de disparo.',
     'Brute Force evaluates every layout and firing order.': 'Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
     'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).': 'Fuerza bruta evalúa todos los diseños y órdenes de disparo. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan).',
