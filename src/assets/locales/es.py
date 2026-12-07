@@ -5,8 +5,8 @@ Minecraft terms follow the official es_es lang file (see GLOSSARY.md).
 """
 
 TRANSLATIONS: dict[str, str] = {
-    'C = number of cycles\nB = number of blocks (length × width)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!': 'C = número de ciclos\nB = número de bloques (largo × ancho)\nN = número de dispensadores\nP(B,N) = permutaciones: B! / (B−N)!',
-    'C = number of cycles\nB = number of blocks (length × width)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not': 'C = número de ciclos\nB = número de bloques (largo × ancho)\nN = número de dispensadores\nP(B,N) = permutaciones: B! / (B−N)!\n2^N = cada dispensador despejado o no',
+    'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!': 'C = número de ciclos\nB = número de bloques (largo × ancho − bloqueados)\nN = número de dispensadores\nP(B,N) = permutaciones: B! / (B−N)!',
+    'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not': 'C = número de ciclos\nB = número de bloques (largo × ancho − bloqueados)\nN = número de dispensadores\nP(B,N) = permutaciones: B! / (B−N)!\n2^N = cada dispensador despejado o no',
     "Exact Branch-and-Bound (Recommended)": "Branch-and-Bound exacto (recomendado)",
     "Simulated Annealing (Versatile)": "Recocido simulado (versátil)",
     "Brute Force (C·P(B,N))": "Fuerza bruta (C·P(B,N))",

@@ -4,8 +4,8 @@ Term decisions: see GLOSSARY.md (Mandarin section). Generated entries (variants 
 Crimson/Warped, etc.) exist because words substituted into f-strings are not translated individually.
 """
 TRANSLATIONS: dict[str, str] = {
-    'C = number of cycles\nB = number of blocks (length × width)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!': 'C = 周期数\nB = 方块数（长 × 宽）\nN = 发射器数量\nP(B,N) = 排列数：B! / (B−N)!',
-    'C = number of cycles\nB = number of blocks (length × width)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not': 'C = 周期数\nB = 方块数（长 × 宽）\nN = 发射器数量\nP(B,N) = 排列数：B! / (B−N)!\n2^N = 每个发射器是否清除',
+    'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!': 'C = 周期数\nB = 方块数（长 × 宽 − 阻挡方块）\nN = 发射器数量\nP(B,N) = 排列数：B! / (B−N)!',
+    'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not': 'C = 周期数\nB = 方块数（长 × 宽 − 阻挡方块）\nN = 发射器数量\nP(B,N) = 排列数：B! / (B−N)!\n2^N = 每个发射器是否清除',
     "Exact Branch-and-Bound (Recommended)": "精确分支定界（推荐）",
     "Simulated Annealing (Versatile)": "模拟退火（通用）",
     "Brute Force (C·P(B,N))": "暴力搜索 (C·P(B,N))",

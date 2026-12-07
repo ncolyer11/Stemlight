@@ -35,7 +35,7 @@ OPTIMISER_DISPLAY_NAMES = {
 }
 # Shown instead when cleared states are searched too (needs 2+ cycles): C cycles, B blocks, N dispensers
 OPTIMISER_BRUTE_CLEARED_NAME = "Brute Force (C·2^N·P(B,N))"
-OPTIMISER_BRUTE_TOOLTIP = 'C = number of cycles\nB = number of blocks (length × width)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!'
+OPTIMISER_BRUTE_TOOLTIP = 'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!'
 OPTIMISER_BRUTE_CLEARED_TOOLTIP = OPTIMISER_BRUTE_TOOLTIP + "\n2^N = each dispenser cleared or not"
 
 # def get_dpi_scale_factor():
