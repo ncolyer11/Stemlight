@@ -137,7 +137,7 @@ def build_programs():
             Nether_Tree_Farm_Rates_Calculator,
             "Playerful Core Tools",
             "Hourly drops, bonemeal balance, and layout efficiency",
-            colours.warped,
+            colours.dark_orange,
         ),
         Program(
             3,
@@ -153,7 +153,7 @@ def build_programs():
             Nether_Tree_Farm_Layout_Efficiency_Calculator,
             "VRM Decoder",
             "Analyse encoded .litematic layouts and VRM counts",
-            colours.dark_orange,
+            colours.warped,
         ),
         Program(
             2,
