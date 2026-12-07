@@ -63,8 +63,8 @@ def _format_eval_duration(seconds: float) -> str:
 
 
 # One description per foliage model, shown the same way whichever optimiser is picked
-LIGHT_DETAIL = "Light uses fast uncorrelated math; slightly less accurate when dispensers overlap."
-KIRKWOOD_DETAIL = "Kirkwood uses multi-dispenser overlap correlations accurately."
+LIGHT_DETAIL = "Light model is faster but slightly less accurate when dispensers overlap."
+KIRKWOOD_DETAIL = "Kirkwood deals with multi-dispenser correlations accurately."
 EXACT_DETAIL = "Exact works out all correlation sets (can be very slow)."
 WARPED_DETAIL = "Light uses native Warped calculations (it just takes a bit longer versus Crimson)."
 BRUTE_DETAIL = "Brute Force evaluates every layout and firing order."
@@ -78,35 +78,39 @@ BLOCKED_ADVICE = (
     "Branch-and-Bound does not support blocked blocks; "
     "switch Optimiser to Brute Force or Simulated Annealing."
 )
-BLOCKED_ADVICE_KIRKWOOD = (
-    "Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to "
-    "Brute Force or Simulated Annealing and Foliage Model to Light or Exact."
+BLOCKED_ADVICE_NOT_LIGHT = (
+    "Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch "
+    "Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light."
 )
-KIRKWOOD_NO_BLOCKED_OR_CLEARED = (
-    "Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light."
-)
-KIRKWOOD_NO_BLOCKED = "Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact."
-KIRKWOOD_NO_CLEARED = "Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light."
-EXACT_NO_CLEARED = "Exact does not support cleared dispensers yet; switch Foliage Model to Light."
+MODEL_NO_BLOCKED_OR_CLEARED = {
+    SOLVER_KIRKWOOD: "Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.",
+    SOLVER_EXACT: "Exact does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.",
+}
+MODEL_NO_BLOCKED = {
+    SOLVER_KIRKWOOD: "Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.",
+    SOLVER_EXACT: "Exact does not support blocked blocks yet; switch Foliage Model to Light.",
+}
+MODEL_NO_CLEARED = {
+    SOLVER_KIRKWOOD: "Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.",
+    SOLVER_EXACT: "Exact does not support cleared dispensers yet; switch Foliage Model to Light.",
+}
 
 
 def unsupported_model_reason(length, width, nylium_type, solver_type, disp_coords, blocked_blocks) -> str:
     """Why the foliage model can't calculate this layout, or "" if it can.
 
-    Cleared dispensers are only worked out for Light, and blocked blocks not for Kirkwood.
+    Blocked blocks and cleared dispensers are only worked out for Light.
     Warped always uses its own Light maths.
     """
     if nylium_type == WARPED or solver_type == SOLVER_LIGHT:
         return ""
     cleared = any(getattr(d, "cleared", UNCLEARED) == CLEARED for d in (disp_coords or ()))
-    if solver_type == SOLVER_EXACT:
-        return EXACT_NO_CLEARED if cleared else ""
     blocked = bool(_on_grid(blocked_blocks, length, width))
     if blocked and cleared:
-        return KIRKWOOD_NO_BLOCKED_OR_CLEARED
+        return MODEL_NO_BLOCKED_OR_CLEARED[solver_type]
     if blocked:
-        return KIRKWOOD_NO_BLOCKED
-    return KIRKWOOD_NO_CLEARED if cleared else ""
+        return MODEL_NO_BLOCKED[solver_type]
+    return MODEL_NO_CLEARED[solver_type] if cleared else ""
 
 
 def _on_grid(blocked_blocks, length: int, width: int) -> set:
@@ -276,7 +280,7 @@ def estimate_optimiser_compute_info(
             "estimated_seconds": None,
             "formatted_time": "N/A",
             "headline": f"{algo_name} unavailable with blocked blocks",
-            "detail": BLOCKED_ADVICE_KIRKWOOD if solver_type == SOLVER_KIRKWOOD else BLOCKED_ADVICE,
+            "detail": BLOCKED_ADVICE if solver_type == SOLVER_LIGHT else BLOCKED_ADVICE_NOT_LIGHT,
             "feasible": False,
             "subset_count": None,
         }

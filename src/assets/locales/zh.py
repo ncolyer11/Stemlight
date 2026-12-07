@@ -695,3 +695,15 @@ TRANSLATIONS.update({
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson).': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order.': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。暴力搜索会评估每种布局和发射顺序。',
 })
+
+# Light/Kirkwood wording and blocked block limits
+TRANSLATIONS.update({
+    'Light model is faster but slightly less accurate when dispensers overlap.': 'Light 模型更快，但发射器重叠时精度略低。',
+    'Kirkwood deals with multi-dispenser correlations accurately.': 'Kirkwood 能准确处理多发射器相关性。',
+    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light.': 'Branch-and-Bound 暂不支持被阻挡的方块，此 Foliage 模型也不支持；请将优化器改为暴力搜索或模拟退火，并将 Foliage 模型改为 Light。',
+    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.': 'Kirkwood 暂不支持被阻挡的方块；请将 Foliage 模型改为 Light。',
+    'Exact does not support blocked blocks yet; switch Foliage Model to Light.': 'Exact 暂不支持被阻挡的方块；请将 Foliage 模型改为 Light。',
+    'Exact does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Exact 暂不支持被阻挡的方块和清除发射器；请将 Foliage 模型改为 Light。',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'Light 模型更快，但发射器重叠时精度略低。暴力搜索会评估每种布局和发射顺序。',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood 能准确处理多发射器相关性。暴力搜索会评估每种布局和发射顺序。',
+})

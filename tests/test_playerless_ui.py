@@ -140,7 +140,7 @@ def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatc
 
         app.select_solver(SOLVER_LIGHT)
         assert app.L.solver_type == SOLVER_LIGHT
-        assert "uncorrelated math" in app.solver_est_detail_var.get().lower()
+        assert "light model is faster" in app.solver_est_detail_var.get().lower()
 
         # 3. Switching optimiser mode enables SA Run Time note vs BnB note
         app.select_optimiser_mode(OPTIMISER_SA)
@@ -910,7 +910,8 @@ def test_which_layouts_each_foliage_model_can_calculate():
         (SOLVER_KIRKWOOD, plain, [], True),
         (SOLVER_KIRKWOOD, plain, blocked, False),
         (SOLVER_KIRKWOOD, cleared, [], False),
-        (SOLVER_EXACT, plain, blocked, True),
+        (SOLVER_EXACT, plain, blocked, False),
+        (SOLVER_EXACT, plain, [], True),
         (SOLVER_EXACT, cleared, [], False),
     ):
         assert (unsupported_model_reason(5, 5, CRIMSON, solver, disps, blocks) == "") is supported

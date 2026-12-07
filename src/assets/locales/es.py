@@ -782,3 +782,15 @@ TRANSLATIONS.update({
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson).': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí).',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
 })
+
+# Light/Kirkwood wording and blocked block limits
+TRANSLATIONS.update({
+    'Light model is faster but slightly less accurate when dispensers overlap.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan.',
+    'Kirkwood deals with multi-dispenser correlations accurately.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores.',
+    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light.': 'Branch-and-Bound todavía no admite bloques bloqueados, ni tampoco este modelo de follaje; cambia el optimizador a Fuerza bruta o Recocido simulado y el modelo de follaje a Light.',
+    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite bloques bloqueados; cambia el modelo de follaje a Light.',
+    'Exact does not support blocked blocks yet; switch Foliage Model to Light.': 'Exacto todavía no admite bloques bloqueados; cambia el modelo de follaje a Light.',
+    'Exact does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Exacto todavía no admite bloques bloqueados ni dispensadores despejados; cambia el modelo de follaje a Light.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
+})

@@ -1,5 +1,5 @@
 import tkinter as tk
-from src.backend.estimates import BLOCKED_ADVICE_KIRKWOOD, unsupported_model_reason
+from src.backend.estimates import BLOCKED_ADVICE_NOT_LIGHT, unsupported_model_reason
 from src.assets.constants import (
     OPTIMISER_BNB,
     OPTIMISER_BRUTE_CLEARED_TOOLTIP,
@@ -318,8 +318,8 @@ class ControlsMixin:
         reason = self._unsupported_model_reason()
         if reason:
             mode = self._effective_optimiser()
-            if mode == OPTIMISER_BNB and self.L.blocked_blocks and self._effective_solver() == SOLVER_KIRKWOOD:
-                reason = BLOCKED_ADVICE_KIRKWOOD
+            if mode == OPTIMISER_BNB and self.L.blocked_blocks:
+                reason = BLOCKED_ADVICE_NOT_LIGHT
             self.solver_est_headline_var.set(
                 opt_info["headline"] if mode == OPTIMISER_SA else "Foliage model unavailable for this layout"
             )
