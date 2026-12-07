@@ -872,7 +872,7 @@ def test_output_viable_coords_and_discovery_stay_within_tolerance(tmp_path, monk
     assert len(metrics) >= 1 and opt_val == pytest.approx(opt) and worst <= opt_val
     assert all(abs(f - opt) / opt <= 0.001 + 1e-9 for f, _, _ in metrics)  # only near-optimal placements
     assert output_viable_coords(core, best, opt) == len(metrics)
-    assert (tmp_path / "outputs" / "Alternate Dispenser Placements.txt").exists()
+    assert (tmp_path / "outputs" / "alternate_dispenser_placements.txt").exists()
 
     # Discovery on a roomy board: every returned layout is within 0.1% of the optimum, and each
     # spatial geometry is reported once (not once per firing order)

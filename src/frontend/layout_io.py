@@ -194,7 +194,7 @@ class LayoutIOMixin:
                 "alternate placements (permutations of firing order) were trimmed "
                 "for computational reasons."
             )
-            file_path = os.path.join(outputs_dir(), "Alternate Dispenser Placements.txt")
+            file_path = os.path.join(outputs_dir(), "alternate_dispenser_placements.txt")
             if n_layouts <= 0:
                 message = (
                     "Optimisation complete. No additional matching placements within 0.1% of the best "

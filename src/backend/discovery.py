@@ -433,7 +433,7 @@ def discover_optimal_layouts(
     # in order of first appearance (highest-fungi Positions first).
     unique_prioritized = [entry for group in pos_groups.values() for entry in group]
 
-    # Combine spatial discoveries + baseline transforms for Alternate Dispenser Placements.txt
+    # Combine spatial discoveries + baseline transforms for alternate_dispenser_placements.txt
     all_metrics: List[Tuple[float, float, list]] = []
     seen_raw_simple: set = set()
     for entry in [*distinct_geoms, *base_metrics]:
@@ -473,7 +473,7 @@ def export_alt_placements(size: Dimensions, metrics, optimal_value, worst_value,
     """Write the sorted list to a file"""
     num_alt_placements = len(metrics)
     blocked_set = {(int(r), int(c)) for r, c in blocked_blocks}
-    with open(os.path.join(outputs_dir(), "Alternate Dispenser Placements.txt"), "w") as f:
+    with open(os.path.join(outputs_dir(), "alternate_dispenser_placements.txt"), "w") as f:
         f.write(f"Number of alternate placements: {num_alt_placements}\n")
         lost_f = optimal_value - worst_value
         worst_loss = round(lost_f / optimal_value * 100, 5) if optimal_value > 1e-12 else 0.0

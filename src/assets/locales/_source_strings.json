@@ -172,7 +172,7 @@
   ]
  },
  {
-  "en": "Alternate Dispenser Placements.txt",
+  "en": "alternate_dispenser_placements.txt",
   "where": [
    "src/Playerless_Core_Tools_Frontend.py:5560"
   ]
