@@ -4,6 +4,7 @@ Term decisions: see GLOSSARY.md (Mandarin section). Generated entries (variants 
 Crimson/Warped, etc.) exist because words substituted into f-strings are not translated individually.
 """
 TRANSLATIONS: dict[str, str] = {
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.': '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n已知限制（清除发射器）：在 2 个及以上周期中，生长发射器在每个周期都会比清除活塞早一瞬间发射，因此真菌可能在每个周期结束时生长，而不仅是最后一个周期。生长出的真菌还可能在附近的空气空隙中生成疣块，从而阻止后续周期在这些位置生成植被。目前尚未对此建模，所以含清除发射器的多周期布局结果仅为近似值。目前被清除方块上的植被只按最后一个周期计算，而实际上它会在每次生长尝试之后立即被清除，并且仍会计入用于堆肥的植被。',
     'Brute Force': '暴力搜索',
     'Brute Force checks every layout and firing order (ignores Run Time).': '暴力搜索会检查每种布局和发射顺序（忽略运行时间）。',
     'Font size updated. Reopen this tool (or restart Stemlight) to apply it to open windows.': '字体大小已更新。请重新打开此工具（或重启 Stemlight）以应用到已打开的窗口。',
@@ -430,6 +431,7 @@ TRANSLATIONS: dict[str, str] = {
 }
 
 TEMPLATES: dict[str, str] = {
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound, Brute Force, or Simulated Annealing) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": '每个无玩家下界树场核心都使用一块带有 1 个或多个发射器的菌岩平台。\n\n1. 用 - / + 按钮或文本框设置长度、宽度和周期数。\n2. 左键点击方块按发射顺序放置发射器，并在右侧查看实时输出。点击已放置发射器右下角的顺序编号可交换发射顺序。\n3. 点击优化前，选择 Foliage 模型（{}、{}或{}）和优化器模式（精确分支定界、暴力搜索或模拟退火）。\n4. 优化期间可使用暂停 / 继续或取消，并可随时调整 设置 -> 小数位数（1-5）。',
     '\n\nNote {} possible alternate placements (permutations of firing order) were trimmed for computational reasons.': '\n\n注意：为控制计算量，已省略 {} 种可能的备选摆放方案（发射顺序的排列）。',
     '1+2*{} = {}-Dimensional (projected down) plot<br>for total desired {} fungi for {} dispensers': '1+2*{} = {} 维（降维投影）图<br>共 {} 株目标菌，{} 个发射器',
     'Active range: {}–{} (efficient ◀ ▶ max fungi)': '有效范围：{}–{}（高效率 ◀ ▶ 最大产菌量）',

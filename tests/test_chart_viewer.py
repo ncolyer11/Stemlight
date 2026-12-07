@@ -349,6 +349,8 @@ def test_preferences_load_get_save_and_error_resilience(monkeypatch, tmp_path):
     monkeypatch.setattr(helpers.os, "name", "posix")
     monkeypatch.setattr(helpers.sys, "platform", "linux")
     monkeypatch.setattr(helpers.Path, "home", lambda: tmp_path)
+    # CI runners (and many desktops) export XDG_CONFIG_HOME, which would override ~/.config
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
 
     posix_path = helpers._preferences_path()
     assert posix_path == tmp_path / ".config" / "Stemlight" / "preferences.json"
