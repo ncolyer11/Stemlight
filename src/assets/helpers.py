@@ -1466,7 +1466,7 @@ def set_title_and_icon(root, program_name, skip_prg_name=False):
     """Set the title and icon of the tkinter window"""
     version_string = f"Stemlight{version}: "
     root.title(f"{'' if skip_prg_name else version_string}"
-               f"{program_name}")
+               f"{i18n.tr(program_name)}")
     try:
         # Try to use the .ico file
         icon_path = resource_path('src/assets/icon.ico')
@@ -2096,6 +2096,20 @@ def request_ui_reload(source=None) -> bool:
     if _ui_reload_handler is None:
         return False
     return bool(_ui_reload_handler(source))
+
+
+def windows_side_buttons(window):
+    """(back, forward) mouse button state on Windows, only while `window` has focus."""
+    try:
+        from ctypes import windll
+
+        user32 = windll.user32
+        if user32.GetForegroundWindow() != user32.GetAncestor(window.winfo_id(), 2):
+            return False, False
+        # VK_XBUTTON1 / VK_XBUTTON2
+        return tuple(bool(user32.GetAsyncKeyState(key) & 0x8000) for key in (0x05, 0x06))
+    except (ImportError, AttributeError, OSError, tk.TclError):
+        return False, False
 
 
 def grow_to_fit(window, max_w: int, max_h: int):

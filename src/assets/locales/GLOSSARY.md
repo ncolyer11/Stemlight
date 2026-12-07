@@ -32,7 +32,8 @@ Style: informal "tu" imperative in instructions ("Haz clic", "Arrastra"); short 
 | optimiser / optimise | optimizador / optimizar | es_es spelling with z |
 | Simulated Annealing | recocido simulado | standard Spanish term; "Annealing" -> "Recocido" |
 | Branch-and-Bound, Kirkwood, Light, Markov, BnB, SA, VRM | kept as-is | method/proper names and abbreviations |
-| Stemlight, ncolyer, litemapy, Playerless Core Tools | kept as-is | program/author/tool names |
+| Stemlight, ncolyer, litemapy | kept as-is | program/author names |
+| Playerless Core Tools | Herramientas de núcleo sin jugador / 无玩家核心工具 | a tool name, translated like the other tools (owner decision) |
 
 ## Mandarin (zh)
 

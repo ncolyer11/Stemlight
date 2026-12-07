@@ -643,3 +643,9 @@ TEMPLATES: dict[str, str] = {
     'Position {}{}{}  •  {} {}': '位置 {}{}{}  •  {} {}',
     'Optimises using Crimson calculations. Verifies top layouts with {}.': '使用绯红计算进行优化。用 {} 检验最优布局。',
 }
+
+# Tool name and navigation help (later entries override the ones above)
+TRANSLATIONS.update({
+    'Left-click any tool: Open inside the main window (← Back to Menu or Alt+Left to return)\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool': '左键点击任意工具：在主窗口内打开（← 返回菜单 或 Alt+Left 返回）\n中键或 Ctrl+左键点击任意工具：在单独窗口中打开\n鼠标后退键或 Alt+左方向键：返回菜单\n鼠标前进键或 Alt+右方向键：重新打开上次的工具',
+    'Playerless Core Tools': '无玩家核心工具',
+})

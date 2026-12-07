@@ -730,3 +730,9 @@ TEMPLATES: dict[str, str] = {
     "Could not save chart copy:\n{}": "No se pudo guardar la copia del gráfico:\n{}",
     "Evals done: {}": "Evaluaciones realizadas: {}",
 }
+
+# Tool name and navigation help (later entries override the ones above)
+TRANSLATIONS.update({
+    'Left-click any tool: Open inside the main window (← Back to Menu or Alt+Left to return)\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool': 'Clic izquierdo en una herramienta: abrirla dentro de la ventana principal (← Volver al menú o Alt+Izquierda para regresar)\nClic central o Ctrl+clic izquierdo en una herramienta: abrirla en una ventana aparte\nBotón atrás del ratón o Alt+Izquierda: volver al menú\nBotón adelante del ratón o Alt+Derecha: reabrir la última herramienta',
+    'Playerless Core Tools': 'Herramientas de núcleo sin jugador',
+})

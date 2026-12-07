@@ -1,5 +1,6 @@
 import inspect
 import multiprocessing
+import sys
 import time
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -234,7 +235,9 @@ def show_navigation_help(parent=None):
     title = "Controls & Navigation"
     message = (
         "Left-click any tool: Open inside the main window (\u2190 Back to Menu or Alt+Left to return)\n"
-        "Middle-click or Ctrl+Left-click any tool: Open in a separate window"
+        "Middle-click or Ctrl+Left-click any tool: Open in a separate window\n"
+        "Mouse back button or Alt+Left: Return to the menu\n"
+        "Mouse forward button or Alt+Right: Reopen the last tool"
     )
     help_dialog = getattr(helpers, "show_help_dialog", None)
     if callable(help_dialog):
@@ -261,6 +264,9 @@ class MainMenuApp:
         self.active_program = None
         self.active_tool_menu = None
         self.tool_host_frame = None
+        self.last_program = None
+        self._side_button_job = None
+        self._side_buttons_down = (False, False)
         self.tool_states: dict = {}
         self._closing = False
         self._position_hold_id = None
@@ -294,7 +300,7 @@ class MainMenuApp:
         swap_window_menu(self.root, self.menu_bar)
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
-        self.root.bind("<Alt-Left>", self._on_alt_left, add="+")
+        self._bind_navigation()
         self.root.bind("<FocusIn>", lambda _e: self._sync_config_menu_vars(), add="+")
         self.root.bind("<Destroy>", self._on_root_destroy, add="+")
         self._pref_listener = self._on_global_pref_change
@@ -1221,6 +1227,7 @@ class MainMenuApp:
             self.active_tool_menu = swap_window_menu(self.root, tool_menu, prev_menu=None)
             self.active_view = view
             self.active_program = program
+            self.last_program = program
         except Exception as exc:
             if isinstance(view, dict):
                 cleanup = view.get("cleanup")
@@ -1393,6 +1400,41 @@ class MainMenuApp:
             return "break"
         return None
 
+    def _on_forward(self, _event=None):
+        """From the menu, reopen the tool that was last open."""
+        if self.active_view is None and self.last_program is not None:
+            self.open_embedded(self.last_program)
+            return "break"
+        return None
+
+    def _bind_navigation(self):
+        """Alt+Left / Alt+Right and the mouse's back / forward buttons."""
+        self.root.bind("<Alt-Left>", self._on_alt_left, add="+")
+        self.root.bind("<Alt-Right>", self._on_forward, add="+")
+        # Tk 8.6 has no pattern for the side buttons; X11 reports them as buttons 8 and 9
+        self.root.bind("<ButtonPress>", self._on_side_button, add="+")
+        if sys.platform.startswith("win"):  # and Windows Tk doesn't report them at all
+            self._poll_side_buttons()
+
+    def _on_side_button(self, event):
+        if event.num == 8:
+            return self._on_alt_left()
+        if event.num == 9:
+            return self._on_forward()
+        return None
+
+    def _poll_side_buttons(self):
+        if self._closing:
+            return
+        back, forward = helpers.windows_side_buttons(self.root)
+        was_back, was_forward = self._side_buttons_down
+        self._side_buttons_down = (back, forward)
+        if back and not was_back:
+            self._on_alt_left()
+        elif forward and not was_forward:
+            self._on_forward()
+        self._side_button_job = self.root.after(30, self._poll_side_buttons)
+
     def _on_root_destroy(self, event=None):
         if event is not None and getattr(event, "widget", None) is not self.root:
             return
@@ -1425,6 +1467,9 @@ class MainMenuApp:
             unsub_fn(self._pref_listener)
         self._stop_bg_poll()
         get_optimiser_manager().cancel_all()
+        if self._side_button_job is not None:
+            self.root.after_cancel(self._side_button_job)
+            self._side_button_job = None
 
         if self._banner_resize_after_id is not None:
             try:

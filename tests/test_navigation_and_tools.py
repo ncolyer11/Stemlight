@@ -865,3 +865,21 @@ def test_ui_scaling_brings_windows_and_linux_together():
     assert target_tk_scaling(base, 1080, "linux") == pytest.approx(base * 1.18)
     # an already larger Linux scaling is never reduced
     assert target_tk_scaling(2.5, 1440, "linux") == 2.5
+
+
+def test_side_buttons_and_forward_navigation():
+    """Back returns to the menu; forward (and Alt+Right) reopens the last tool, only from the menu."""
+    import Main_Menu
+
+    app = MagicMock()
+    app.active_view, app.last_program = None, "trunk"
+    Main_Menu.MainMenuApp._on_forward(app)
+    app.open_embedded.assert_called_once_with("trunk")
+    app.active_view = {"open": True}
+    assert Main_Menu.MainMenuApp._on_forward(app) is None
+    app.open_embedded.assert_called_once()
+
+    for number, method in ((8, app._on_alt_left), (9, app._on_forward)):
+        Main_Menu.MainMenuApp._on_side_button(app, MagicMock(num=number))
+        method.assert_called_once()
+    assert Main_Menu.MainMenuApp._on_side_button(app, MagicMock(num=1)) is None
