@@ -717,3 +717,19 @@ TRANSLATIONS.update({
 TRANSLATIONS.update({
     'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.': '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“骨粉 / 菌”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
 })
+
+TRANSLATIONS.update({
+    'Exact Branch-and-Bound does not support blocked blocks; please use Exact Brute Force or Simulated Annealing.': 'Exact Branch-and-Bound 不支持被阻挡的方块；请使用 Exact Brute Force 或 Simulated Annealing。',
+    'Light model is faster but slightly less accurate when dispensers overlap. Cleared dispensers only apply on 2+ cycles.': 'Light 模型更快，但发射器重叠时精度略低。清除发射器仅在 2 个及以上周期时生效。',
+    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light 模型更快，但发射器重叠时精度略低。Exact Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
+    'Kirkwood deals with multi-dispenser correlations accurately. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood 能准确处理多发射器相关性。清除发射器仅在 2 个及以上周期时生效。',
+    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood 能准确处理多发射器相关性。Exact Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
+    'Exact Tracking works out all correlation sets (can be very slow). Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking 计算所有相关集合（可能非常慢）。清除发射器仅在 2 个及以上周期时生效。',
+    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking 计算所有相关集合（可能非常慢）。Exact Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Cleared dispensers only apply on 2+ cycles.': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。清除发射器仅在 2 个及以上周期时生效。',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。Exact Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
+})
+
+TEMPLATES.update({
+    'Exact Brute Force complete: {} positions checked, best {}': 'Exact Brute Force 完成：已检查 {} 个位置，最佳值 {}',
+})

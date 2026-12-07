@@ -63,8 +63,8 @@ class ControlsMixin:
         self._syncing_controls = True
         try:
             self.L.solver_type = self._normalize_solver(getattr(self.L, "solver_type", DEFAULT_SOLVER))
-            self._set_light_on_warped()
             self.L.optimiser_mode = self._normalize_optimiser(getattr(self.L, "optimiser_mode", DEFAULT_OPTIMISER))
+            self._apply_warped_choices()
             self.length_var.set(str(self.L.size.length))
             self.width_var.set(str(self.L.size.width))
             self.cycles_var.set(str(self.L.cycles))
@@ -136,7 +136,7 @@ class ControlsMixin:
             self.warped_notice_frame.grid_remove()
 
     def _effective_optimiser(self) -> str:
-        """Optimiser actually used: Branch-and-Bound has no Warped maths yet. The pick is kept."""
+        """Optimiser actually used: Branch-and-Bound has no Warped maths yet."""
         mode = self._normalize_optimiser(self.L.optimiser_mode)
         if mode == OPTIMISER_BNB and self.L.nylium_type == WARPED:
             return OPTIMISER_SA
@@ -713,10 +713,12 @@ class ControlsMixin:
             return SOLVER_LIGHT
         return self._normalize_solver(self.L.solver_type)
 
-    def _set_light_on_warped(self):
-        """Warped switches the model to Light, and it stays Light until the user picks another."""
+    def _apply_warped_choices(self):
+        """Warped switches to what it supports, and that stays until the user picks something else."""
         if self.L.nylium_type == WARPED:
             self.L.solver_type = SOLVER_LIGHT
+            if self.L.optimiser_mode == OPTIMISER_BNB:
+                self.L.optimiser_mode = OPTIMISER_SA
 
     def _show_effective_solver(self):
         """Show the model in use and grey out the ones unavailable for the current nylium."""
@@ -872,7 +874,8 @@ class ControlsMixin:
         else:
             self.L.nylium_type = CRIMSON if nylium_type == CRIMSON else WARPED
             self.nylium_switch.assign(self.L.nylium_type)
-        self._set_light_on_warped()
+        self._apply_warped_choices()
+        self._update_optimiser_controls_state()
 
         self._refresh_nylium_labels_and_notice()
         self._refresh_grid_tile_images()

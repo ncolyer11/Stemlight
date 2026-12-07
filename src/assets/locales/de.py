@@ -722,3 +722,19 @@ TEMPLATES: dict[str, str] = {
     'Position {} (cont.)  •  {}  •  {} firing-order layouts': 'Position {} (Forts.)  •  {}  •  {} Feuerreihenfolge-Varianten',
     'Optimises using Crimson calculations. Verifies top layouts with {}.': 'Optimiert mit Karmesin-Berechnungen. Prüft die besten Layouts mit {}.',
 }
+
+TRANSLATIONS.update({
+    'Exact Branch-and-Bound does not support blocked blocks; please use Exact Brute Force or Simulated Annealing.': 'Exact Branch-and-Bound unterstützt keine blockierten Blöcke; bitte nutze Exact Brute Force oder Simulated Annealing.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Cleared dispensers only apply on 2+ cycles.': 'Das Light-Modell ist schneller, aber etwas ungenauer, wenn sich Werfer überlappen. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Das Light-Modell ist schneller, aber etwas ungenauer, wenn sich Werfer überlappen. Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood behandelt Korrelationen mehrerer Werfer genau. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood behandelt Korrelationen mehrerer Werfer genau. Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Exact Tracking works out all correlation sets (can be very slow). Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking berechnet alle Korrelationsmengen (kann sehr langsam sein). Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking berechnet alle Korrelationsmengen (kann sehr langsam sein). Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Cleared dispensers only apply on 2+ cycles.': 'Light nutzt native Wirr-Berechnungen (dauert nur etwas länger als Karmesin). Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light nutzt native Wirr-Berechnungen (dauert nur etwas länger als Karmesin). Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
+})
+
+TEMPLATES.update({
+    'Exact Brute Force complete: {} positions checked, best {}': 'Exact Brute Force fertig: {} Positionen geprüft, bester Wert {}',
+})

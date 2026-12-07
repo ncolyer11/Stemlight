@@ -1,4 +1,5 @@
 import src.assets.helpers as _helpers_mod
+from src.assets import i18n
 import tkinter as tk
 from src.assets.constants import (
     SOLVER_DISPLAY_NAMES,
@@ -43,8 +44,8 @@ class HelpMixin:
             "2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. "
             "Click a placed dispenser's bottom-right order number to swap firing order.\n"
             "3. Choose Foliage Model "
-            f"({SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD]}, {SOLVER_DISPLAY_NAMES[SOLVER_LIGHT]}, or "
-            f"{SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}) and Optimiser Mode "
+            f"({i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD])}, {i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_LIGHT])}, or "
+            f"{i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_EXACT])}) and Optimiser Mode "
             "(Exact Branch-and-Bound, Simulated Annealing, or Exact Brute Force) before clicking Optimise.\n"
             "4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.",
         )

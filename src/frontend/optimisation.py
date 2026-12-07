@@ -245,6 +245,7 @@ class OptimisationMixin:
             self._pause_started_at = job.pause_started_at
             self._active_run_time = job.active_run_time
             self._active_opt_mode = job.chosen_mode
+            self._active_brute_force = job.brute_force
             self._last_progress_item = job.last_progress_item
             self._is_paused = job.is_paused
 
@@ -369,7 +370,7 @@ class OptimisationMixin:
             if not feasible:
                 use_sa = messagebox.askyesno(
                     "Branch-and-Bound Not Applicable",
-                    f"{reason}\n\nRun Simulated Annealing for {self.run_time_label_var.get()} instead?",
+                    f"{_i18n.tr(reason)}\n\nRun Simulated Annealing for {self.run_time_label_var.get()} instead?",
                     parent=self.host_window,
                 )
                 if not use_sa:
@@ -393,6 +394,7 @@ class OptimisationMixin:
         self._pause_started_at = None
         self._active_run_time = max(1, int(L_opt.run_time))
         self._active_opt_mode = chosen_mode
+        self._active_brute_force = brute_force and chosen_mode == OPTIMISER_BNB
         self._last_progress_item = None
 
         if self.L.nylium_type == WARPED:
@@ -419,6 +421,7 @@ class OptimisationMixin:
             embedded=bool(self.embedded),
             platform_label=f"{self.L.size.length}x{self.L.size.width} {nylium_word} \u2022 {mode_word}",
             chosen_mode=chosen_mode,
+            brute_force=self._active_brute_force,
             eval_nylium=int(eval_nylium),
             nylium_type=int(self.L.nylium_type),
             include_cleared=self._search_cleared(),
@@ -754,6 +757,8 @@ class OptimisationMixin:
             )
         else:
             mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
+            if mode == OPTIMISER_BNB and self._active_brute_force:
+                mode_name = "Exact Brute Force"
             self.progress_text_var.set(
                 f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}"
             )

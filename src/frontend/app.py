@@ -113,6 +113,7 @@ class PlayerlessCoreToolsApp(
         self._pause_started_at: Optional[float] = None
         self._active_run_time: int = int(self.L.run_time)
         self._active_opt_mode: str = self.L.optimiser_mode
+        self._active_brute_force = False
         self._last_progress_item: Optional[tuple] = None
         self._last_dist_data: Optional[PlayerlessCoreOutput] = None
         self._warped_notice_hidden = bool(self._get_pref("hide_warped_notice", False))

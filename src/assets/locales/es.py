@@ -817,3 +817,18 @@ TEMPLATES.update({
     "Background Optimisation Error — {}": "Error en la optimización en segundo plano — {}",
 })
 
+TRANSLATIONS.update({
+    'Exact Branch-and-Bound does not support blocked blocks; please use Exact Brute Force or Simulated Annealing.': 'Exact Branch-and-Bound no admite bloques bloqueados; usa Exact Brute Force o Simulated Annealing.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Cleared dispensers only apply on 2+ cycles.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Exact Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Exact Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Exact Tracking works out all correlation sets (can be very slow). Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking calcula todos los conjuntos de correlación (puede ser muy lento). Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking calcula todos los conjuntos de correlación (puede ser muy lento). Exact Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Cleared dispensers only apply on 2+ cycles.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Exact Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+})
+
+TEMPLATES.update({
+    'Exact Brute Force complete: {} positions checked, best {}': 'Exact Brute Force completado: {} posiciones comprobadas, mejor {}',
+})

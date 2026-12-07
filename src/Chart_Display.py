@@ -9,6 +9,7 @@ from tkinter import filedialog, messagebox
 from PIL import Image, ImageTk
 
 from src.assets import colours
+from src.assets import i18n
 from src.assets.helpers import (
     ClickMenuBar,
     add_global_config_menu,
@@ -1753,7 +1754,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     view_menu = tk.Menu(toolbar.frame, tearoff=0, font=_chart_font(10))
     toolbar.add_cascade(label="View", menu=view_menu)
     for cat_name in CATEGORIES:
-        view_menu.add_command(label=f"Category: {cat_name}", command=lambda c=cat_name: _set_category(c))
+        view_menu.add_command(label=f"Category: {i18n.tr(cat_name)}", command=lambda c=cat_name: _set_category(c))
     view_menu.add_separator()
     view_menu.add_command(label="Clear Filters", command=_clear_filters)
 

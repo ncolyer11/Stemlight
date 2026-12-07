@@ -833,7 +833,7 @@ def test_selections_are_independent_and_warped_locks_the_model_to_light():
     assert app.L.solver_type == "exact"  # a locked dropdown ignores picks
 
 
-def test_warped_switches_the_model_to_light_and_it_stays_there(monkeypatch):
+def test_warped_switches_the_model_and_optimiser_and_they_stay(monkeypatch):
     _patch_headless_tk(monkeypatch)
     host = _make_widget_factory()()
     host.winfo_fpixels.return_value = 96.0
@@ -846,9 +846,10 @@ def test_warped_switches_the_model_to_light_and_it_stays_there(monkeypatch):
         assert app.L.solver_type == SOLVER_LIGHT  # restored Warped state
         app.update_nylium_type(CRIMSON)
         app.select_solver(SOLVER_KIRKWOOD)
+        app.select_optimiser_mode("bnb")
         app.update_nylium_type(WARPED)
         app.update_nylium_type(CRIMSON)
-        assert app.L.solver_type == SOLVER_LIGHT
+        assert (app.L.solver_type, app.L.optimiser_mode) == (SOLVER_LIGHT, "sa")
     finally:
         view["cleanup"]()
 

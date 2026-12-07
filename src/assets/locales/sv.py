@@ -1435,3 +1435,19 @@ TEMPLATES: dict[str, str] = {
     'Optimises using Crimson calculations. Verifies top layouts with {}.':
         'Optimerar med karmosinberäkningar. Verifierar de bästa layouterna med {}.',
 }
+
+TRANSLATIONS.update({
+    'Exact Branch-and-Bound does not support blocked blocks; please use Exact Brute Force or Simulated Annealing.': 'Exact Branch-and-Bound stöder inte blockerade block; använd Exact Brute Force eller Simulated Annealing.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Cleared dispensers only apply on 2+ cycles.': 'Light-modellen är snabbare men något mindre noggrann när automater överlappar. Rensade automater gäller bara vid 2+ cykler.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light-modellen är snabbare men något mindre noggrann när automater överlappar. Exact Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood hanterar korrelationer mellan flera automater korrekt. Rensade automater gäller bara vid 2+ cykler.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood hanterar korrelationer mellan flera automater korrekt. Exact Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
+    'Exact Tracking works out all correlation sets (can be very slow). Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking räknar ut alla korrelationsmängder (kan ta mycket lång tid). Rensade automater gäller bara vid 2+ cykler.',
+    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking räknar ut alla korrelationsmängder (kan ta mycket lång tid). Exact Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Cleared dispensers only apply on 2+ cycles.': 'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin). Rensade automater gäller bara vid 2+ cykler.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin). Exact Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
+})
+
+TEMPLATES.update({
+    'Exact Brute Force complete: {} positions checked, best {}': 'Exact Brute Force klar: {} positioner kontrollerade, bäst {}',
+})

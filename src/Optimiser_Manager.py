@@ -55,6 +55,7 @@ class BackgroundOptimisationJob:
     worker_thread: Optional[threading.Thread] = None
     result_delivered: bool = False
     saved_state_applied: bool = False
+    brute_force: bool = False  # Exact Brute Force runs through the Branch-and-Bound pipeline
 
     def active_elapsed_seconds(self) -> float:
         now = time.monotonic()
@@ -136,6 +137,8 @@ class BackgroundOptimisationJob:
             self.status = "completed"
             self.last_pct = 100.0
             mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
+            if mode == OPTIMISER_BNB and self.brute_force:
+                mode_name = "Exact Brute Force"
             self.last_text = f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}"
             if mode != OPTIMISER_BNB:
                 n_u = len(unique_layouts) if unique_layouts is not None else (int(alt_count) if alt_count is not None else 1)
