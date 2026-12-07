@@ -11,10 +11,10 @@ from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
+from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
-    FOLIAGE_COLLECTION_EFFIC,
     FOLIAGE_PER_BM,
     MAX_EXACT_COMPONENT_M,
     SOLVER_EXACT,
@@ -1049,7 +1049,7 @@ def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float) -> bool:
         return False
     if float(L.wb_per_fungus) >= 10_000.0:
         return True
-    bm_from_compost = (FOLIAGE_COLLECTION_EFFIC * 8.0 * fungi) / FOLIAGE_PER_BM
+    bm_from_compost = (get_foliage_collection_effic() * 8.0 * fungi) / FOLIAGE_PER_BM
     bm_net = raw_bm - bm_from_compost
     return bool((bm_net / fungi) < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
 

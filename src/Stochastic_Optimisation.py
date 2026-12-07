@@ -11,6 +11,7 @@ from typing import Any, Callable, List, Optional, Tuple
 
 import numpy as np
 
+from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
@@ -52,6 +53,7 @@ def _call_optimise_func(
                 L.cycles,
                 L.blocked_blocks,
                 solver_type=solver_type,
+                compost_effic=get_foliage_collection_effic(),
             )
         except ValueError:
             return optimise_func(
@@ -62,6 +64,7 @@ def _call_optimise_func(
                 L.cycles,
                 L.blocked_blocks,
                 solver_type="kirkwood",
+                compost_effic=get_foliage_collection_effic(),
             )
     return optimise_func(
         L.size.length,
@@ -462,8 +465,7 @@ def meets_bm_requirement(
 ) -> bool:
     """Whether a layout uses little enough bone meal per fungus to meet the wart block efficiency.
 
-    Note: ``fast_calc_fung_dist`` omits ``FOLIAGE_COLLECTION_EFFIC`` for legacy fitness-test
-    compatibility, whereas ``Exact_BnB_Optimiser._meets_bm`` and the backend apply it.
+    ``bm_for_prod`` is already net of composting at the user's foliage collection percentage.
     """
     if float(L.wb_per_fungus) >= 10_000.0:
         return True if fungi is None else bool(fungi > 1e-12)

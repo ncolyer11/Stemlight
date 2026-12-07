@@ -1,6 +1,10 @@
 import src.assets.helpers as _helpers_mod
 from src.assets import i18n as _i18n
 from src.assets.helpers import all_program_instances
+from src.assets.constants import FOLIAGE_COLLECTION_EFFIC
+from src.Optimiser_Manager import get_optimiser_manager
+import tkinter as tk
+from tkinter import messagebox
 
 
 class PreferencesMixin:
@@ -186,8 +190,93 @@ class PreferencesMixin:
             except Exception:
                 pass
 
+    def _bm_tooltip_text(self) -> str:
+        percent = _helpers_mod.get_foliage_collection_effic() * 100
+        return _i18n.tr(
+            "Bone meal spent by the nylium dispensers that creates the fungi.\n"
+            f"Factors in {percent:.1f}% of bone meal retrieved from composting excess foliage."
+        )
+
+    def _apply_foliage_collection(self):
+        """Refresh everything that depends on the foliage collection percentage."""
+        tooltip = getattr(self, "_bm_tooltip", None)
+        if tooltip is not None:
+            tooltip.tooltip_text = self._bm_tooltip_text()
+        self._last_dist_data = None
+        self.recalculate_all()
+
+    def _prompt_foliage_collection(self):
+        """Config dialog: how much of the excess foliage actually gets collected (0-100%)."""
+        if self._is_optimising or get_optimiser_manager().is_running():
+            messagebox.showinfo(
+                "Foliage Collected",
+                "Wait for the current optimisation to finish, or cancel it, before changing this.",
+                parent=self.host_window,
+            )
+            return
+        default = FOLIAGE_COLLECTION_EFFIC * 100
+        dialog = tk.Toplevel(self.host_window)
+        dialog.withdraw()
+        dialog.title("Foliage Collected")
+        dialog.configure(bg="#1c1c1c")
+        dialog.resizable(False, False)
+        tk.Label(
+            dialog, text="Percentage of excess foliage collected and composted (0-100):",
+            wraplength=360, justify=tk.LEFT, bg="#1c1c1c", fg="#F0F0F0", font=self._scaled_font("Segoe UI", 10),
+        ).pack(padx=18, pady=(16, 8))
+        value_var = tk.StringVar(master=dialog, value=f"{_helpers_mod.get_foliage_collection_effic() * 100:g}")
+        row = tk.Frame(dialog, bg="#1c1c1c")
+        row.pack()
+        entry = tk.Spinbox(
+            row, from_=0, to=100, increment=0.5, width=8, justify=tk.CENTER,
+            font=self._scaled_font("Segoe UI", 11),
+        )
+        entry.configure(textvariable=value_var)
+        value_var.set(f"{_helpers_mod.get_foliage_collection_effic() * 100:g}")
+        entry.pack(side=tk.LEFT)
+        tk.Label(row, text="%", bg="#1c1c1c", fg="#F0F0F0", font=self._scaled_font("Segoe UI", 11)).pack(side=tk.LEFT, padx=4)
+        error_label = tk.Label(dialog, text="", bg="#1c1c1c", fg="#FF8080", font=self._scaled_font("Segoe UI", 9))
+        error_label.pack(pady=(4, 0))
+
+        def _accept(_event=None):
+            try:
+                percent = float(value_var.get().strip().rstrip("%").replace(",", "."))
+            except ValueError:
+                percent = None
+            if percent is None or not 0 <= percent <= 100:
+                error_label.configure(text="Enter a number from 0 to 100.")
+                return
+            dialog.destroy()
+            _helpers_mod.set_foliage_collection_effic(percent)  # other open windows refresh via the pref listener
+            self._apply_foliage_collection()
+
+        buttons = tk.Frame(dialog, bg="#1c1c1c")
+        buttons.pack(padx=14, pady=(8, 14))
+        for text, command in (
+            ("OK", _accept),
+            ("Cancel", dialog.destroy),
+            (f"Reset to {default:g}%", lambda: value_var.set(f"{default:g}")),
+        ):
+            tk.Button(
+                buttons, text=text, command=command, bg="#C9C9C9", fg="#111111",
+                font=self._scaled_font("Segoe UI Semibold", 10), padx=10, pady=3, cursor="hand2",
+            ).pack(side=tk.LEFT, padx=5)
+        dialog.bind("<Return>", _accept, add="+")
+        dialog.bind("<Escape>", lambda _e: dialog.destroy(), add="+")
+        dialog.transient(self.host_window.winfo_toplevel())
+        _helpers_mod.place_window_safely(dialog, parent=self.host_window, offset_x=120, offset_y=120)
+        dialog.deiconify()
+        try:
+            dialog.grab_set()
+        except tk.TclError:
+            pass
+        entry.focus_set()
+
     def _on_global_pref_change(self, key: str, value):
         if self._cleaned_up:
+            return
+        if key == _helpers_mod.FOLIAGE_COLLECTION_PREF:
+            self._apply_foliage_collection()
             return
         if key == "hide_wb_in_outputs":
             self._apply_hide_wb_in_outputs(bool(value), refresh_ui=True)

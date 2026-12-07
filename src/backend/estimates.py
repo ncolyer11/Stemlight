@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
@@ -373,6 +374,7 @@ def _estimate_bm_window_cached(
     nylium_type: int,
     blocked_key: Tuple[Tuple[int, int], ...],
     include_cleared: bool,
+    collection_effic: float,  # part of the cache key only; the evaluations read the same setting
 ) -> Tuple[Optional[float], Optional[float]]:
     """Fast heuristic probe estimating the active [bm_min, bm_max] efficiency band."""
     blocked_set = set(blocked_key)
@@ -552,7 +554,8 @@ def estimate_bm_efficiency_window(
         )
     )
     bm_min, bm_max = _estimate_bm_window_cached(
-        l_int, w_int, m_int, c_int, ny_int, blocked_key, bool(include_cleared)
+        l_int, w_int, m_int, c_int, ny_int, blocked_key, bool(include_cleared),
+        get_foliage_collection_effic(),
     )
     return {
         "feasible": bm_min is not None and bm_max is not None,

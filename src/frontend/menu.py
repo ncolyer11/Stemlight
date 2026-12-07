@@ -93,6 +93,8 @@ class MenuMixin:
                 command=lambda k=key: self.select_optimiser_mode(k),
             )
 
+        config_menu.add_command(label="Foliage Collected...", command=self._prompt_foliage_collection)
+
         dp_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Decimal Places", menu=dp_menu)
         for dp in range(1, 6):

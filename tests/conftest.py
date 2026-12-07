@@ -22,3 +22,11 @@ def _isolated_outputs_dir(monkeypatch, tmp_path):
     from src.assets import helpers
 
     monkeypatch.setattr(helpers, "OUTPUTS_ROOT", tmp_path / "outputs")
+
+
+@pytest.fixture(autouse=True)
+def _default_foliage_collection(monkeypatch):
+    """Ignore the developer's saved foliage collection percentage."""
+    from src.assets import helpers
+
+    monkeypatch.setattr(helpers, "_foliage_collection_effic", helpers.FOLIAGE_COLLECTION_EFFIC)

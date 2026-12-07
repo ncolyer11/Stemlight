@@ -4,6 +4,12 @@ Term decisions: see GLOSSARY.md (Mandarin section). Generated entries (variants 
 Crimson/Warped, etc.) exist because words substituted into f-strings are not translated individually.
 """
 TRANSLATIONS: dict[str, str] = {
+    'Foliage Collected...': '植被收集率...',
+    'Foliage Collected': '植被收集率',
+    'Percentage of excess foliage collected and composted (0-100):': '多余植被中被收集并堆肥的百分比（0-100）：',
+    'Enter a number from 0 to 100.': '请输入 0 到 100 之间的数字。',
+    'Wait for the current optimisation to finish, or cancel it, before changing this.': '请等待当前优化完成或取消后再更改此项。',
+    'Reset to 82.5%': '重置为 82.5%',
     'Restart Now': '立即重启',
     'OK': '确定',
     'Restart': '重启',

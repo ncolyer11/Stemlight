@@ -17,7 +17,7 @@ from litemapy import Schematic
 from src.assets import heatmap_loader
 from src.assets.constants import (
     AVG_SHROOMS, AVG_STEMS, AVG_TOP_WART, AVG_WARTS, BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD,
-    NT_MAX_WD, RSF
+    NT_MAX_WD, RSF, FOLIAGE_COLLECTION_EFFIC
 )
 from src.assets.version import version
 from src.assets.data_classes import PlayerfulCoreOutput, Dimensions
@@ -1379,6 +1379,38 @@ def resource_path(relative_path):
 
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     return os.path.join(repo_root, relative_path)
+
+FOLIAGE_COLLECTION_PREF = "foliage_collection_percent"
+_foliage_collection_effic = None  # cached 0..1 value; worker processes load it from the preferences
+
+
+def _clamp_fraction_from_percent(percent) -> float:
+    try:
+        value = float(percent)
+    except (TypeError, ValueError):
+        return FOLIAGE_COLLECTION_EFFIC
+    if value != value:  # NaN
+        return FOLIAGE_COLLECTION_EFFIC
+    return max(0.0, min(100.0, value)) / 100.0
+
+
+def get_foliage_collection_effic() -> float:
+    """Fraction (0..1) of excess foliage that gets collected and composted into bone meal."""
+    global _foliage_collection_effic
+    if _foliage_collection_effic is None:
+        _foliage_collection_effic = _clamp_fraction_from_percent(
+            get_preference(FOLIAGE_COLLECTION_PREF, FOLIAGE_COLLECTION_EFFIC * 100.0)
+        )
+    return _foliage_collection_effic
+
+
+def set_foliage_collection_effic(percent) -> float:
+    """Set and persist the collected foliage percentage (0..100); returns the new fraction."""
+    global _foliage_collection_effic
+    _foliage_collection_effic = _clamp_fraction_from_percent(percent)
+    save_preference(FOLIAGE_COLLECTION_PREF, round(_foliage_collection_effic * 100.0, 4))
+    return _foliage_collection_effic
+
 
 # Overrides the default outputs folder (used by the tests)
 OUTPUTS_ROOT = None

@@ -5,6 +5,12 @@ Minecraft terms follow the official es_es lang file (see GLOSSARY.md).
 """
 
 TRANSLATIONS: dict[str, str] = {
+    'Foliage Collected...': 'Follaje recogido...',
+    'Foliage Collected': 'Follaje recogido',
+    'Percentage of excess foliage collected and composted (0-100):': 'Porcentaje del exceso de follaje que se recoge y se composta (0-100):',
+    'Enter a number from 0 to 100.': 'Introduce un número de 0 a 100.',
+    'Wait for the current optimisation to finish, or cancel it, before changing this.': 'Espera a que termine la optimización actual, o cancélala, antes de cambiar esto.',
+    'Reset to 82.5%': 'Restablecer a 82.5 %',
     'Restart Now': 'Reiniciar ahora',
     'OK': 'Aceptar',
     'Restart': 'Reiniciar',

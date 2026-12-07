@@ -920,3 +920,34 @@ def test_estimate_optimiser_compute_info_brute_force_mode():
     assert small["feasible"] and big["feasible"]
     assert 0 < small["estimated_seconds"] < big["estimated_seconds"]
     assert estimate_optimiser_compute_info(num_disps=0, **kw)["estimated_seconds"] == 0.0
+
+
+@pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
+def test_foliage_collection_setting_reaches_outputs_and_annealing(nylium, monkeypatch):
+    from src.assets import helpers
+    from src.backend import calculate_fungus_distribution
+    from src.Stochastic_Optimisation import _call_optimise_func
+    from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
+
+    disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 2, 1, UNCLEARED)]
+    L = PlayerlessCore(2, disps, Dimensions(4, 4), nylium, 2, [], 120.0, 1.0, 1, False)
+
+    def evaluate(fraction):
+        monkeypatch.setattr(helpers, "_foliage_collection_effic", fraction)
+        out = calculate_fungus_distribution(L)
+        fungi, sa_bm = _call_optimise_func(fast_calc_fung_dist, L, L.disp_coords, "light")
+        return out, sa_bm
+
+    none_out, none_sa = evaluate(0.0)
+    full_out, full_sa = evaluate(1.0)
+    half_out, half_sa = evaluate(0.5)
+    assert none_out.bm_for_prod > half_out.bm_for_prod > full_out.bm_for_prod
+    assert half_out.bm_for_prod == pytest.approx((none_out.bm_for_prod + full_out.bm_for_prod) / 2)
+    assert half_sa == pytest.approx((none_sa + full_sa) / 2) and none_sa > full_sa
+
+
+@pytest.mark.parametrize("raw, expected", [(0, 0.0), (100, 1.0), (140, 1.0), (-5, 0.0), ("junk", 0.825), (float("nan"), 0.825)])
+def test_foliage_collection_percent_is_clamped(raw, expected):
+    from src.assets import helpers
+
+    assert helpers._clamp_fraction_from_percent(raw) == pytest.approx(expected)

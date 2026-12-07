@@ -1,10 +1,10 @@
 import numpy as np
+from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRMS_FUNG_CHANCE,
     DEFAULT_SOLVER,
-    FOLIAGE_COLLECTION_EFFIC,
     FOLIAGE_PER_BM,
     NETHER_FOLIAGE_SEL_CACHE,
     TWISTING_SEL_CHANCE,
@@ -173,8 +173,8 @@ def calculate_fungus_distribution(L: PlayerlessCore) -> PlayerlessCoreOutput:
     # Total foliage EXCLUDES desired fungi and sprouts
     total_des_fungi, total_foliage, bm_for_grow = get_totals(out)
 
-    # Subtract the bit of bone meal retrieved from composting the excess foliage at 82.5% efficiency
-    bm_from_compost = (FOLIAGE_COLLECTION_EFFIC * total_foliage) / FOLIAGE_PER_BM
+    # Subtract the bit of bone meal retrieved from composting the collected excess foliage
+    bm_from_compost = (get_foliage_collection_effic() * total_foliage) / FOLIAGE_PER_BM
     
     return PlayerlessCoreOutput(
         total_foliage=total_foliage,

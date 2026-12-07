@@ -1,6 +1,5 @@
 import tkinter as tk
 from src.assets.constants import (
-    FOLIAGE_COLLECTION_EFFIC,
     OPTIMISER_DISPLAY_NAMES,
     SOLVER_DISPLAY_NAMES,
     WARTS_PER_BM,
@@ -397,11 +396,7 @@ class RightPaneMixin:
             self.D.output_value[idx] = val
             self._output_rows[idx] = (lbl, val)
 
-        ToolTip(
-            self.D.output_label[2],
-            f"Bone meal spent by the nylium dispensers that creates the fungi.\n"
-            f"Factors in {FOLIAGE_COLLECTION_EFFIC * 100:.1f}% of bone meal retrieved from composting excess foliage.",
-        )
+        self._bm_tooltip = ToolTip(self.D.output_label[2], self._bm_tooltip_text())
         ToolTip(
             self.D.output_label[3],
             "Average bone meal required to grow the generated desired fungi into huge fungi.",

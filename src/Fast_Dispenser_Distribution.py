@@ -599,20 +599,20 @@ def calc_crimson_grid_with_bm(
 
 
 def fast_calc_fung_dist(length, width, nylium_type, disp_coords, cycles, blocked_blocks,
-                        solver_type=SOLVER_LIGHT):
+                        solver_type=SOLVER_LIGHT, compost_effic=1.0):
     """Calculate the distribution of foliage for a given set of dispenser offsets fast"""
     if nylium_type == WARPED:
-        return warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks)
+        return warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks, compost_effic)
 
     foliage_grid, bm_for_prod = calc_crimson_grid(
         length, width, disp_coords, cycles, blocked_blocks, solver_type=solver_type
     )
 
     total_folige = np.sum(foliage_grid)
-    bm_from_compost = (8 / 9 * np.sum(foliage_grid)) / FOLIAGE_PER_BM
+    bm_from_compost = compost_effic * (8 / 9 * np.sum(foliage_grid)) / FOLIAGE_PER_BM
     return total_folige / 9, bm_for_prod - bm_from_compost
 
-def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
+def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks, compost_effic=1.0):
     """Calculate the distribution of foliage for warped separately to crimson as it's slower"""
     foliage_grid, des_fungi_grid, sprouts_grid, twisting_grid, bm_for_prod = \
         _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks)
@@ -620,7 +620,7 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
     total_des_fungi = np.sum(des_fungi_grid)
     # Sprouts don't drop as an item here, and twisting vines only have a 1/3 chance of dropping
     composted_plants = np.sum(foliage_grid - sprouts_grid - 2 * twisting_grid / 3) - total_des_fungi
-    bm_from_compost = composted_plants / FOLIAGE_PER_BM
+    bm_from_compost = compost_effic * composted_plants / FOLIAGE_PER_BM
     return total_des_fungi, bm_for_prod - bm_from_compost
 
 def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_blocks,
