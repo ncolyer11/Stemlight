@@ -110,6 +110,7 @@ MIN_TILE_PX = 28
 WB_THRESHOLD_MIN = 20.0
 BM_SLIDER_MIN = 2.5
 BM_SLIDER_MAX = 10.0
+BM_SLIDER_STEP = 0.05
 WB_THRESHOLD_MAX = round(BM_SLIDER_MAX * WARTS_PER_BM, 2)
 UNCONSTRAINED_WB_THRESHOLD = 10_000.0
 
@@ -457,7 +458,7 @@ class PlayerlessCoreToolsApp:
         self.width_var = tk.StringVar(value=str(self.L.size.width))
         self.cycles_var = tk.StringVar(value=str(self.L.cycles))
         self.wb_readout_var = tk.StringVar(
-            value="Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.1f}"
+            value="Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.2f}"
         )
         self.disable_bm_check_var = tk.BooleanVar(value=bool(self._disable_bm_check))
         self.dp_var = tk.IntVar(value=self._dp_value)
@@ -680,17 +681,22 @@ class PlayerlessCoreToolsApp:
         }
 
     @staticmethod
+    def _quantize_bm_step(bm_val: float) -> float:
+        snapped = round(round(float(bm_val) / BM_SLIDER_STEP) * BM_SLIDER_STEP, 2)
+        return max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, snapped))
+
+    @staticmethod
     def _wb_to_bm(wb_val: float) -> float:
         wb = float(wb_val)
         if wb <= WB_THRESHOLD_MIN + 1e-6:
             return BM_SLIDER_MIN
         if wb >= WB_THRESHOLD_MAX - 1e-6:
             return BM_SLIDER_MAX
-        return max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(wb / WARTS_PER_BM, 1)))
+        return max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(wb / WARTS_PER_BM, 2)))
 
     @staticmethod
     def _bm_to_wb(bm_val: float) -> float:
-        val = round(float(bm_val), 1)
+        val = round(float(bm_val), 2)
         if val <= BM_SLIDER_MIN:
             return WB_THRESHOLD_MIN
         if val >= BM_SLIDER_MAX:
@@ -1771,7 +1777,7 @@ class PlayerlessCoreToolsApp:
             params_body,
             from_=BM_SLIDER_MIN,
             to=BM_SLIDER_MAX,
-            resolution=0.1,
+            resolution=BM_SLIDER_STEP,
             command=self._on_wb_slider_change,
         )
         self.wb_per_fungus_slider.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(1)))
@@ -2218,9 +2224,9 @@ class PlayerlessCoreToolsApp:
             self.disable_bm_check_var.set(self._disable_bm_check)
             bm_slider_val = self._last_bm_cap if self._disable_bm_check else self._wb_to_bm(self.L.wb_per_fungus)
             self._last_bm_cap = bm_slider_val
-            self._programmatic_wb_val = round(float(bm_slider_val), 1)
-            self.wb_per_fungus_slider.set(bm_slider_val)
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{bm_slider_val:.1f}")
+            self._programmatic_wb_val = self._quantize_bm_step(bm_slider_val)
+            self.wb_per_fungus_slider.set(self._programmatic_wb_val)
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{bm_slider_val:.2f}")
 
             self.nylium_switch.assign(self.L.nylium_type)
             self._refresh_nylium_labels_and_notice()
@@ -2440,18 +2446,18 @@ class PlayerlessCoreToolsApp:
             self.recalculate_all()
 
     def _on_wb_slider_change(self, val_str):
-        bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(float(val_str), 1)))
-        if self._programmatic_wb_val is not None and abs(bm_val - self._programmatic_wb_val) < 0.05:
+        bm_val = self._quantize_bm_step(float(val_str))
+        if self._programmatic_wb_val is not None and abs(bm_val - self._programmatic_wb_val) < 0.015:
             self._programmatic_wb_val = None
             return
         self._programmatic_wb_val = None
         if self._is_optimising:
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.1f}")
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.2f}")
             return
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
         self._last_bm_cap = bm_val
-        self.wb_readout_var.set(f"{bm_val:.1f}")
+        self.wb_readout_var.set(f"{bm_val:.2f}")
         self.L.wb_per_fungus = self._bm_to_wb(bm_val)
         self._redraw_bm_band_canvas()
 
@@ -2465,9 +2471,9 @@ class PlayerlessCoreToolsApp:
             self.wb_readout_var.set("Off")
             self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
         else:
-            bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(float(self.wb_per_fungus_slider.get()), 1)))
+            bm_val = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
             self._last_bm_cap = bm_val
-            self.wb_readout_var.set(f"{bm_val:.1f}")
+            self.wb_readout_var.set(f"{bm_val:.2f}")
             self.L.wb_per_fungus = self._bm_to_wb(bm_val)
         self._redraw_bm_band_canvas()
 
@@ -2477,9 +2483,9 @@ class PlayerlessCoreToolsApp:
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
         self._last_bm_cap = BM_SLIDER_MAX
-        self._programmatic_wb_val = round(float(BM_SLIDER_MAX), 1)
+        self._programmatic_wb_val = self._quantize_bm_step(BM_SLIDER_MAX)
         self.wb_per_fungus_slider.set(BM_SLIDER_MAX)
-        self.wb_readout_var.set(f"{BM_SLIDER_MAX:.1f}")
+        self.wb_readout_var.set(f"{BM_SLIDER_MAX:.2f}")
         self.L.wb_per_fungus = self._bm_to_wb(BM_SLIDER_MAX)
         self._redraw_bm_band_canvas()
 
@@ -2497,15 +2503,15 @@ class PlayerlessCoreToolsApp:
         try:
             parsed = float(raw)
         except (TypeError, ValueError):
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.1f}")
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
             return
-        bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(parsed, 1)))
+        bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(parsed, 2)))
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
         self._last_bm_cap = bm_val
-        self._programmatic_wb_val = bm_val
-        self.wb_per_fungus_slider.set(bm_val)
-        self.wb_readout_var.set(f"{bm_val:.1f}")
+        self._programmatic_wb_val = self._quantize_bm_step(bm_val)
+        self.wb_per_fungus_slider.set(self._programmatic_wb_val)
+        self.wb_readout_var.set(f"{bm_val:.2f}")
         self.L.wb_per_fungus = self._bm_to_wb(bm_val)
         self._redraw_bm_band_canvas()
 
@@ -2544,7 +2550,7 @@ class PlayerlessCoreToolsApp:
         x0_tr = float(pad_x)
         x1_tr = float(max(pad_x + 20, w - pad_x))
         frac = max(0.0, min(1.0, (x_click - x0_tr) / max(1.0, x1_tr - x0_tr)))
-        target_bm = round(BM_SLIDER_MIN + frac * (BM_SLIDER_MAX - BM_SLIDER_MIN), 1)
+        target_bm = self._quantize_bm_step(BM_SLIDER_MIN + frac * (BM_SLIDER_MAX - BM_SLIDER_MIN))
         self.wb_per_fungus_slider.set(target_bm)
         self._on_wb_slider_change(str(target_bm))
 
@@ -3745,8 +3751,8 @@ class PlayerlessCoreToolsApp:
         if self._disable_bm_check or bool(self.disable_bm_check_var.get()):
             self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
         else:
-            slider_bm = round(float(self.wb_per_fungus_slider.get()), 1)
-            if abs(slider_bm - self._wb_to_bm(self.L.wb_per_fungus)) >= 0.05 or float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD:
+            slider_bm = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
+            if abs(slider_bm - self._wb_to_bm(self.L.wb_per_fungus)) >= 0.025 or float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD:
                 self.L.wb_per_fungus = self._bm_to_wb(slider_bm)
 
         chosen_mode = self.L.optimiser_mode

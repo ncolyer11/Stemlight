@@ -2073,20 +2073,21 @@ def test_bm_slider_outputs_brackets_annealing_label_clipboard_and_position_termi
         assert pct_ui.BM_SLIDER_MAX == 10.0
         assert app.wb_per_fungus_slider.cget("from_") == 2.5
         assert app.wb_per_fungus_slider.cget("to") == 10.0
+        assert app.wb_per_fungus_slider.cget("resolution") == pytest.approx(0.05)
         assert app.disable_bm_check_var.get() is False
-        assert app.wb_readout_var.get() == "10.0"
+        assert app.wb_readout_var.get() == "10.00"
         assert app.L.wb_per_fungus == pytest.approx(round(10.0 * WARTS_PER_BM, 2), rel=1e-2)
-        app._on_wb_slider_change("5.0")
+        app._on_wb_slider_change("5.05")
         assert app.disable_bm_check_var.get() is False
-        assert app.wb_readout_var.get() == "5.0"
-        assert app.L.wb_per_fungus == pytest.approx(round(5.0 * WARTS_PER_BM, 2), rel=1e-2)
+        assert app.wb_readout_var.get() == "5.05"
+        assert app.L.wb_per_fungus == pytest.approx(round(5.05 * WARTS_PER_BM, 2), rel=1e-2)
         app.disable_bm_check_var.set(True)
         app._on_disable_bm_check_toggle()
         assert app.wb_readout_var.get() == "Off"
         assert app.L.wb_per_fungus == pytest.approx(pct_ui.UNCONSTRAINED_WB_PER_FUNGUS)
         app._reset_wb_slider()
         assert app.disable_bm_check_var.get() is False
-        assert app.wb_readout_var.get() == "10.0"
+        assert app.wb_readout_var.get() == "10.00"
         assert app.L.wb_per_fungus == pytest.approx(round(10.0 * WARTS_PER_BM, 2), rel=1e-2)
 
         # Manual typed entries for BM/Fungus and Blast Chamber Efficiency (including Enter save & deselect)
@@ -2099,12 +2100,12 @@ def test_bm_slider_outputs_brackets_annealing_label_clipboard_and_position_termi
         orig_deselect = app._deselect_entry
         app._deselect_entry = lambda ent: (desel_calls.append(ent), orig_deselect(ent))
 
-        app.wb_readout_var.set("6.4")
+        app.wb_readout_var.set("6.45")
         assert wb_bind_map["<Return>"](None) == "break"
         assert desel_calls == [app.wb_readout_entry]
         assert app.disable_bm_check_var.get() is False
-        assert app.wb_readout_var.get() == "6.4"
-        assert app.L.wb_per_fungus == pytest.approx(round(6.4 * WARTS_PER_BM, 2), rel=1e-2)
+        assert app.wb_readout_var.get() == "6.45"
+        assert app.L.wb_per_fungus == pytest.approx(round(6.45 * WARTS_PER_BM, 2), rel=1e-2)
         app.wb_readout_var.set("off")
         app._commit_wb_entry()
         assert app.disable_bm_check_var.get() is True
