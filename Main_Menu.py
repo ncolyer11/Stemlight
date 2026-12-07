@@ -15,14 +15,13 @@ from src.assets.helpers import (
     set_title_and_icon,
     swap_window_menu,
 )
+from src.assets.version import version
 from src.Optimiser_Manager import get_optimiser_manager
 
 from src import (
     Nether_Tree_Farm_Rates_Calculator,
     Chart_Display,
     Nether_Tree_Farm_Layout_Efficiency_Calculator,
-    Trunk_Distribution_Calculator,
-    Credits,
 )
 from src import frontend as Playerless_Core_Tools_Frontend
 
@@ -33,6 +32,8 @@ CTRL_STATE_MASK = 0x0004
 CARD_DEFAULT_BG = colours.bg_widget
 CARD_HOVER_BG = "#3E3E3D"
 CARD_SUBTITLE_FG = "#C4C4C4"
+FOOTER_FG = "#707070"
+COMING_SOON = "Coming soon!"
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 FONT_SIZE_PRESETS = ("Small", "Medium", "Large")
@@ -123,25 +124,20 @@ class Program:
         self.label = label
         self.subtitle = subtitle
         self.accent = accent
-        self.description = _clean_docstring(getattr(program, "__doc__", None), subtitle)
+        # `program` is None for tools that aren't written yet
+        doc = None if program is None else getattr(program, "__doc__", None)
+        self.description = _clean_docstring(doc, subtitle)
 
 
 def build_programs():
-    """Return the ordered list of 6 Stemlight tools for the 2x3 menu grid."""
+    """Return the ordered list of 6 Stemlight tools for the 2x3 menu grid (row by row)."""
     return [
         Program(
             1,
             Nether_Tree_Farm_Rates_Calculator,
-            "Farm Rates & Efficiency",
+            "Playerful Core Tools",
             "Hourly drops, bonemeal balance, and layout efficiency",
             colours.warped,
-        ),
-        Program(
-            2,
-            Chart_Display,
-            "Chart Viewer",
-            "Reference heatmaps and nether fungus distributions",
-            colours.aqua_green,
         ),
         Program(
             3,
@@ -150,6 +146,8 @@ def build_programs():
             "Dispenser layout solver, optimiser, and heatmap export",
             colours.crimson,
         ),
+        Program(6, None, "Dual Core Tools", COMING_SOON, colours.menu_gradient[1]),
+        Program(5, None, "Ncore VUNTF Tools", COMING_SOON, colours.dark_blue_grey),
         Program(
             4,
             Nether_Tree_Farm_Layout_Efficiency_Calculator,
@@ -158,18 +156,11 @@ def build_programs():
             colours.dark_orange,
         ),
         Program(
-            5,
-            Trunk_Distribution_Calculator,
-            "Trunk Distribution",
-            "Stem yield and efficiency across harvested layers",
-            colours.dark_blue_grey,
-        ),
-        Program(
-            99,
-            Credits,
-            "Credits",
-            "Version details and project attribution",
-            colours.warped,
+            2,
+            Chart_Display,
+            "Chart Viewer",
+            "Reference heatmaps and nether fungus distributions",
+            colours.aqua_green,
         ),
     ]
 
@@ -285,10 +276,10 @@ class MainMenuApp:
 
         self.menu_minsize = (
             min(int(700 * self.ui_scale), max_w),
-            min(int(650 * self.ui_scale), max_h),
+            min(int(675 * self.ui_scale), max_h),
         )
         init_w = min(int(810 * self.ui_scale), max_w)
-        init_h = min(int(705 * self.ui_scale), max_h)
+        init_h = min(int(730 * self.ui_scale), max_h)
         self.menu_geometry = clamp_window_geometry(init_w, init_h, sw, sh, x=50, y=50)
 
         set_title_and_icon(self.root, "Main Menu")
@@ -385,6 +376,7 @@ class MainMenuApp:
         self.grid_frame = None
         self.menu_frame = tk.Frame(self.root, bg=colours.bg)
         self._build_banner(self.menu_frame, width)
+        self._build_footer(self.menu_frame)  # packed before the grid so it is never squeezed out
         self._build_card_grid(self.menu_frame)
         self._build_bg_optimiser_bar(self.menu_frame)
 
@@ -506,6 +498,16 @@ class MainMenuApp:
         except Exception:
             pass
 
+    def _build_footer(self, parent):
+        self.footer_label = tk.Label(
+            parent,
+            text=f"{i18n.tr('Created by ncolyer 2023')}  \u2022  {version.strip()}",
+            bg=colours.bg,
+            fg=FOOTER_FG,
+            font=_scaled_font("Segoe UI", 8),
+        )
+        self.footer_label.pack(side=tk.BOTTOM, pady=(0, max(4, int(round(6 * self.ui_scale)))))
+
     @staticmethod
     def _card_fonts():
         return (
@@ -522,6 +524,7 @@ class MainMenuApp:
             except Exception:
                 pass
         try:
+            self.footer_label.configure(font=_scaled_font("Segoe UI", 8))
             self.bg_title_label.configure(font=_scaled_font("Segoe UI Semibold", 10))
             self.bg_detail_label.configure(font=_scaled_font("Segoe UI", 9))
             btn_font = _scaled_font("Segoe UI Semibold", 9)
@@ -1147,9 +1150,15 @@ class MainMenuApp:
 
     def open_new_window(self, program: Program):
         """Launch a tool in its own standalone Toplevel window."""
+        if program.program is None:
+            self._show_coming_soon(program)
+            return
         program.program.start(self.root)
         self._sync_bg_optimiser_bar()
         self._start_bg_poll()
+
+    def _show_coming_soon(self, program: Program):
+        messagebox.showinfo(program.label, COMING_SOON, parent=self.root)
 
     def _restore_menu_from_failed_mount(self):
         """Clean up a half-mounted tool frame and restore the Main Menu."""
@@ -1176,6 +1185,10 @@ class MainMenuApp:
 
     def open_embedded(self, program: Program):
         """Open a tool inside the main window, swapping menus and geometry cleanly."""
+        if program.program is None:
+            self._show_coming_soon(program)
+            return
+
         if self.active_view is not None:
             self.back_to_menu()
 

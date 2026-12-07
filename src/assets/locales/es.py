@@ -794,3 +794,12 @@ TRANSLATIONS.update({
     'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
     'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
 })
+
+# Main menu tools and footer
+TRANSLATIONS.update({
+    'Playerful Core Tools': 'Herramientas de núcleo con jugador',
+    'Dual Core Tools': 'Herramientas de núcleo dual',
+    'Ncore VUNTF Tools': 'Herramientas Ncore VUNTF',
+    'Coming soon!': '¡Próximamente!',
+    'Created by ncolyer 2023': 'Creado por ncolyer en 2023',
+})

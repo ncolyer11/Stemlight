@@ -11,10 +11,8 @@ import pytest
 import Main_Menu
 from src import (
     Chart_Display,
-    Credits,
     Nether_Tree_Farm_Layout_Efficiency_Calculator,
     Nether_Tree_Farm_Rates_Calculator,
-    Trunk_Distribution_Calculator,
 )
 from src.assets import constants as const
 
@@ -99,23 +97,7 @@ def _fake_tk_module():
 
 
 # ---------------------------------------------------------------------------
-# Trunk Distribution Calculator tests
-# ---------------------------------------------------------------------------
-
-
-def test_trunk_efficiency_full_range_1_to_27():
-    stems, eff = Trunk_Distribution_Calculator.compute_trunk_efficiency(1, const.NT_MAX_HT, False)
-    assert stems == pytest.approx(const.AVG_STEMS)
-    assert eff == pytest.approx(1.0)
-
-    # Reversed bounds produce identical result
-    stems_rev, eff_rev = Trunk_Distribution_Calculator.compute_trunk_efficiency(const.NT_MAX_HT, 1, False)
-    assert stems_rev == pytest.approx(stems)
-    assert eff_rev == pytest.approx(eff)
-
-
-# ---------------------------------------------------------------------------
-# Nether Tree Farm Rates Calculator tests
+# Playerful Core Tools (rates calculator) tests
 # ---------------------------------------------------------------------------
 
 def test_compute_rates_baseline_and_layer_clamp():
@@ -241,7 +223,7 @@ def test_main_menu_click_routing_no_double_launch_and_lifecycle(monkeypatch):
     root = fake_tk.Tk()
     app = Main_Menu.MainMenuApp(root)
 
-    # Track calls on the first program (Farm Rates)
+    # Track calls on the first program (Playerful Core Tools)
     target_prog = app.programs[0]
     embedded_calls = []
     popup_calls = []
@@ -270,6 +252,65 @@ def test_main_menu_click_routing_no_double_launch_and_lifecycle(monkeypatch):
         fn(SimpleNamespace(state=0))
     assert embedded_calls == [target_prog]
     assert popup_calls == [target_prog, target_prog]
+
+
+def test_main_menu_tile_order():
+    assert [p.label for p in Main_Menu.build_programs()] == [
+        "Playerful Core Tools", "Playerless Core Tools",
+        "Dual Core Tools", "Ncore VUNTF Tools",
+        "VRM Decoder", "Chart Viewer",
+    ]
+
+
+@pytest.mark.parametrize("label", ["Dual Core Tools", "Ncore VUNTF Tools"])
+def test_coming_soon_tiles_only_show_a_notice(monkeypatch, label):
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
+    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+    showinfo = MagicMock()
+    monkeypatch.setattr(Main_Menu.messagebox, "showinfo", showinfo)
+
+    root = fake_tk.Tk()
+    app = Main_Menu.MainMenuApp(root)
+    prog = next(p for p in app.programs if p.label == label)
+    assert prog.description == Main_Menu.COMING_SOON
+    previous = app.last_program = app.programs[0]
+    app.menu_frame.pack_forget.reset_mock()
+    fake_tk.Toplevel.reset_mock()
+
+    card = fake_tk.Frame()
+    app._bind_card_interactions(card, [card], [card], prog)
+    for sequence, state in (
+        ("<ButtonRelease-1>", 0),
+        ("<ButtonRelease-1>", Main_Menu.CTRL_STATE_MASK),
+        ("<Button-2>", 0),
+        ("<Return>", 0),
+    ):
+        showinfo.reset_mock()
+        for fn in card._test_bindings[sequence]:
+            fn(SimpleNamespace(state=state))
+        showinfo.assert_called_once_with(label, Main_Menu.COMING_SOON, parent=root)
+
+    assert app.active_view is None and app.tool_host_frame is None
+    assert app.last_program is previous
+    app.menu_frame.pack_forget.assert_not_called()
+    fake_tk.Toplevel.assert_not_called()
+
+
+def test_main_menu_footer_shows_author_and_version(monkeypatch):
+    from src.assets.version import version
+
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
+    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+
+    Main_Menu.MainMenuApp(fake_tk.Tk())
+    texts = [c.kwargs.get("text") for c in fake_tk.Label.call_args_list]
+    assert f"Created by ncolyer 2023  \u2022  {version.strip()}" in texts
 
 
 def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):
@@ -386,8 +427,6 @@ def test_main_menu_open_embedded_error_recovery(monkeypatch):
 def test_secondary_tools_view_contract_and_no_nested_mainloop(monkeypatch):
     fake_tk = _fake_tk_module()
     modules = [
-        Trunk_Distribution_Calculator,
-        Credits,
         Nether_Tree_Farm_Layout_Efficiency_Calculator,
         Nether_Tree_Farm_Rates_Calculator,
         Chart_Display,
@@ -686,68 +725,6 @@ def test_layout_efficiency_state_round_trip(monkeypatch):
     view["cleanup"]()
 
 
-def test_trunk_distribution_state_round_trip(monkeypatch):
-    mod = Trunk_Distribution_Calculator
-    fake_tk = _fake_tk_module()
-    created_entries = []
-    created_menus = []
-    orig_entry = fake_tk.Entry.side_effect
-    orig_menu = fake_tk.Menu.side_effect
-
-    def _cap_entry(*args, **kwargs):
-        w = orig_entry(*args, **kwargs)
-        w._kwargs = kwargs
-        created_entries.append(w)
-        return w
-
-    def _cap_menu(*args, **kwargs):
-        m = orig_menu(*args, **kwargs)
-        created_menus.append(m)
-        return m
-
-    fake_tk.Entry.side_effect = _cap_entry
-    fake_tk.Menu.side_effect = _cap_menu
-    monkeypatch.setattr(mod, "tk", fake_tk)
-    monkeypatch.setattr(mod, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(mod, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
-
-    root = fake_tk.Tk()
-    container1 = fake_tk.Frame(root)
-    view1 = mod.mount(container1, host_window=root, embedded=True, on_back=lambda: None)
-
-    created_entries[0]._kwargs["textvariable"].set("2")
-    created_entries[1]._kwargs["textvariable"].set("8")
-    fake_tk.Checkbutton.call_args.kwargs["variable"].set(True)
-    dp_cmds = {}
-    for m in created_menus:
-        for call in m.add_radiobutton.call_args_list:
-            dp_cmds[call.kwargs.get("value")] = call.kwargs.get("command")
-    dp_cmds[4]()
-
-    # Recalculate dynamically when toggling Exclude layer 2 (no Calculate button)
-    fake_tk.Checkbutton.call_args.kwargs["command"]()
-
-    state = view1["get_state"]()
-    assert state["trunk_start_var"] == "2"
-    assert state["trunk_end_var"] == "8"
-    assert state["layer2_dispenser_var"] is True
-    assert state["dp"] == 4
-    assert state["last_values"] is not None
-    view1["cleanup"]()
-
-    created_entries.clear()
-    fake_tk.Checkbutton.reset_mock()
-
-    container2 = fake_tk.Frame(root)
-    view2 = mod.mount(container2, host_window=root, embedded=True, on_back=lambda: None, saved_state=state)
-    assert created_entries[0]._kwargs["textvariable"].get() == "2"
-    assert created_entries[1]._kwargs["textvariable"].get() == "8"
-    assert fake_tk.Checkbutton.call_args.kwargs["variable"].get() is True
-    assert view2["get_state"]() == state
-    view2["cleanup"]()
-
-
 def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     from litemapy import BlockState, Region, Schematic
     from src.assets import helpers
@@ -872,9 +849,9 @@ def test_side_buttons_and_forward_navigation():
     import Main_Menu
 
     app = MagicMock()
-    app.active_view, app.last_program = None, "trunk"
+    app.active_view, app.last_program = None, "rates"
     Main_Menu.MainMenuApp._on_forward(app)
-    app.open_embedded.assert_called_once_with("trunk")
+    app.open_embedded.assert_called_once_with("rates")
     app.active_view = {"open": True}
     assert Main_Menu.MainMenuApp._on_forward(app) is None
     app.open_embedded.assert_called_once()

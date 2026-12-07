@@ -707,3 +707,12 @@ TRANSLATIONS.update({
     'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'Light 模型更快，但发射器重叠时精度略低。暴力搜索会评估每种布局和发射顺序。',
     'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood 能准确处理多发射器相关性。暴力搜索会评估每种布局和发射顺序。',
 })
+
+# Main menu tools and footer
+TRANSLATIONS.update({
+    'Playerful Core Tools': '有玩家核心工具',
+    'Dual Core Tools': '双核心工具',
+    'Ncore VUNTF Tools': 'Ncore VUNTF 工具',
+    'Coming soon!': '敬请期待！',
+    'Created by ncolyer 2023': '由 ncolyer 制作于 2023 年',
+})

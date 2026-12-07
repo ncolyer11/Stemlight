@@ -371,7 +371,7 @@ def _create_menu_bar(parent):
 
 
 def mount(container, *, host_window, embedded=True, on_back=None, saved_state=None):
-    """Mount the Nether Tree Farm Rates Calculator UI into `container`."""
+    """Mount the Playerful Core Tools UI into `container`."""
     ui_scale = get_ui_scale(container)
     pad = max(6, int(round(8 * ui_scale)))
 
@@ -380,7 +380,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     if embedded or on_back is not None:
         header = create_view_header(
             container,
-            "Nether Tree Farm Rates Calculator",
+            "Playerful Core Tools",
             on_back=on_back,
         )
         header.pack(fill=tk.X, side=tk.TOP)
@@ -994,7 +994,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         "menu": toolbar,
         "cleanup": cleanup,
         "get_state": get_state,
-        "title": "Nether Tree Farm Rates Calculator",
+        "title": "Playerful Core Tools",
         "size": (int(880 * ui_scale), int(620 * ui_scale)),
         "minsize": (int(780 * ui_scale), int(580 * ui_scale)),
         "accept_dropped_schematic_paths": _accept_dropped_schematic_paths,
@@ -1002,7 +1002,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
 
 def start(root, embedded=False, on_back=None):
-    """Open the Nether Tree Farm Rates Calculator in a standalone Toplevel window."""
+    """Open Playerful Core Tools in a standalone Toplevel window."""
     child = tk.Toplevel(root)
     child.configure(bg=col.bg)
     view = mount(child, host_window=child, embedded=embedded, on_back=on_back)
