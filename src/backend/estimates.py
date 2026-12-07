@@ -62,7 +62,18 @@ def _format_eval_duration(seconds: float) -> str:
     return TOO_LONG_TEXT
 
 
-EXACT_DETAIL = "Works out all correlation sets (can be very slow)."
+# One description per foliage model, shown the same way whichever optimiser is picked
+LIGHT_DETAIL = "Light uses fast uncorrelated math; slightly less accurate when dispensers overlap."
+KIRKWOOD_DETAIL = "Kirkwood uses multi-dispenser overlap correlations accurately."
+EXACT_DETAIL = "Exact works out all correlation sets (can be very slow)."
+WARPED_DETAIL = "Light uses native Warped calculations (it just takes a bit longer versus Crimson)."
+BRUTE_DETAIL = "Brute Force evaluates every layout and firing order."
+
+
+def _model_detail(nylium_type: int, solver_type: str) -> str:
+    if nylium_type == WARPED:
+        return WARPED_DETAIL
+    return {SOLVER_LIGHT: LIGHT_DETAIL, SOLVER_KIRKWOOD: KIRKWOOD_DETAIL}.get(solver_type, EXACT_DETAIL)
 BLOCKED_ADVICE = (
     "Branch-and-Bound does not support blocked blocks; "
     "switch Optimiser to Brute Force or Simulated Annealing."
@@ -240,16 +251,13 @@ def estimate_optimiser_compute_info(
     if optimiser_mode == OPTIMISER_SA:
         if nylium_type == WARPED:
             headline = "Foliage Model: Light (Native Warped)"
-            detail = "Uses native Warped calculations (it just takes a bit longer versus Crimson)."
         elif solver_type == SOLVER_LIGHT:
             headline = "Foliage Model: Light (Fast)"
-            detail = "Fastest updates; slightly less accurate when dispensers overlap."
         elif solver_type == SOLVER_KIRKWOOD:
             headline = "Foliage Model: Kirkwood (accurate but slower)"
-            detail = "Captures multi-dispenser overlap correlations accurately."
         else:
             headline = f"Foliage Model: {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}"
-            detail = EXACT_DETAIL
+        detail = _model_detail(nylium_type, solver_type)
         return {
             "estimated_seconds": None,
             "formatted_time": "",
@@ -274,17 +282,9 @@ def estimate_optimiser_compute_info(
         }
 
     if num_disps <= 0:
+        detail = _model_detail(nylium_type, solver_type)
         if is_brute:
-            detail = "Brute Force evaluates every layout and firing order."
-        elif solver_type == SOLVER_LIGHT:
-            detail = (
-                "Branch-and-Bound searches for the best layout using Light math "
-                "(fast; slightly less accurate when dispensers overlap)."
-            )
-        elif solver_type == SOLVER_EXACT:
-            detail = EXACT_DETAIL
-        else:
-            detail = "Branch-and-Bound searches for the best layout using the Kirkwood model."
+            detail += " " + BRUTE_DETAIL
         return {
             "estimated_seconds": 0.0,
             "formatted_time": "0.00 ms",
@@ -385,22 +385,9 @@ def estimate_optimiser_compute_info(
     else:
         headline = f"Estimated optimisation time for current layout: {display_fmt}"
 
-    if solver_type == SOLVER_LIGHT:
-        detail = "Light model enabled (fast Branch-and-Bound; slightly less accurate when dispensers overlap)."
-    elif solver_type == SOLVER_EXACT:
-        detail = EXACT_DETAIL
-    else:
-        detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
+    detail = _model_detail(nylium_type, solver_type)
     if is_brute:
-        detail = "Brute Force evaluates every layout and firing order."
-        if nylium_type == WARPED:
-            detail += " Uses native Warped calculations."
-        elif solver_type == SOLVER_LIGHT:
-            detail += " Light model enabled (slightly less accurate when dispensers overlap)."
-        elif solver_type == SOLVER_EXACT:
-            detail += " " + EXACT_DETAIL
-        else:
-            detail += " Kirkwood model enabled (accurate for overlapping dispensers)."
+        detail += " " + BRUTE_DETAIL
     if include_cleared and c_eff < 2:
         detail += " Cleared dispensers only apply on 2+ cycles."
 

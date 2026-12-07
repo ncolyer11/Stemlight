@@ -82,3 +82,16 @@ def test_brute_force_tooltips_are_translated(code):
     i18n.set_language(code)
     for text in (constants.OPTIMISER_BRUTE_TOOLTIP, constants.OPTIMISER_BRUTE_CLEARED_TOOLTIP):
         assert i18n.tr(text) != text
+
+
+@pytest.mark.parametrize("language", ["es", "zh"])
+def test_branch_and_bound_is_never_translated(language):
+    import importlib
+
+    catalogue = importlib.import_module(f"src.assets.locales.{language}")
+    for table in (catalogue.TRANSLATIONS, getattr(catalogue, "TEMPLATES", {})):
+        for english, translated in table.items():
+            for name in ("Branch-and-Bound", "BnB"):
+                if name in english:
+                    assert name in translated, (english, translated)
+            assert "分支定界" not in translated

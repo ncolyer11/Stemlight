@@ -140,7 +140,7 @@ def test_headless_mount_solver_estimator_optimiser_and_zero_div_guard(monkeypatc
 
         app.select_solver(SOLVER_LIGHT)
         assert app.L.solver_type == SOLVER_LIGHT
-        assert "light math" in app.solver_est_detail_var.get().lower()
+        assert "uncorrelated math" in app.solver_est_detail_var.get().lower()
 
         # 3. Switching optimiser mode enables SA Run Time note vs BnB note
         app.select_optimiser_mode(OPTIMISER_SA)

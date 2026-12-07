@@ -61,7 +61,7 @@ https://zh.minecraft.wiki/w/巨型菌 , https://zh.minecraft.wiki/w/绯红菌柄
 | Blast chamber | 爆破室 | community jargon, generic |
 | Nether tree farm | 下界树场 | 下界 verified; 树场 generic |
 | Schematic | 投影文件 | generic (Litematica = 投影) |
-| Branch-and-Bound / Simulated Annealing | 分支定界 / 模拟退火 | standard CS terms; "BnB" kept |
+| Branch-and-Bound / Simulated Annealing | Branch-and-Bound / 模拟退火 | Branch-and-Bound and "BnB" are never translated (owner decision) |
 | Kirkwood, Light, Exact, VRM, X/Y/Z, YAML, Excel | kept English | model names / notation |
 | Playerless Core Tools | 无玩家核心工具 | translated descriptive name |
 

@@ -770,3 +770,15 @@ TRANSLATIONS.update({
     'Uses native Warped calculations.': 'Usa los cálculos nativos de distorsionado.',
     'Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'El necelio distorsionado se optimiza con recocido simulado o fuerza bruta usando sus cálculos nativos. El recocido prueba distintos órdenes de disparo en cada ejecución, por lo que muestra un subconjunto de los diseños óptimos. Branch-and-Bound exacto todavía no está disponible para necelio distorsionado. Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.',
 })
+
+# Foliage model descriptions
+TRANSLATIONS.update({
+    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap.': 'Light usa cálculos rápidos sin correlación; algo menos preciso cuando los dispensadores se solapan.',
+    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'Light usa cálculos rápidos sin correlación; algo menos preciso cuando los dispensadores se solapan. Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
+    'Kirkwood uses multi-dispenser overlap correlations accurately.': 'Kirkwood usa con precisión las correlaciones de solapamiento entre varios dispensadores.',
+    'Kirkwood uses multi-dispenser overlap correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood usa con precisión las correlaciones de solapamiento entre varios dispensadores. Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
+    'Exact works out all correlation sets (can be very slow).': 'Exacto calcula todos los conjuntos de correlación (puede ser muy lento).',
+    'Exact works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order.': 'Exacto calcula todos los conjuntos de correlación (puede ser muy lento). Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson).': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí).',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Fuerza bruta evalúa todos los diseños y órdenes de disparo.',
+})
