@@ -508,6 +508,7 @@ class MainMenuApp:
         footer.pack(side=tk.BOTTOM, pady=(0, max(4, int(round(6 * self.ui_scale)))))
         before, name, after = i18n.tr("Created by ncolyer 2023").partition("ncolyer")
         self._footer_labels = []
+        self._footer_links = []
         for text, colour, on_click in (
             (before, FOOTER_FG, None),
             (name, FOOTER_AUTHOR_FG, lambda: helpers.open_url(AUTHOR_URL, self.root)),
@@ -524,11 +525,15 @@ class MainMenuApp:
             if on_click:
                 self._make_link(label, on_click, colour)
 
+    @staticmethod
+    def _link_font():
+        return (*_scaled_font("Segoe UI", 8), "underline")
+
     def _make_link(self, label, on_click, colour: str):
-        label.configure(cursor="hand2")
-        label.bind("<Enter>", lambda _e: label.configure(
-            fg=FOOTER_HOVER_FG, font=(*_scaled_font("Segoe UI", 8), "underline")))
-        label.bind("<Leave>", lambda _e: label.configure(fg=colour, font=_scaled_font("Segoe UI", 8)))
+        label.configure(cursor="hand2", font=self._link_font())
+        self._footer_links.append(label)
+        label.bind("<Enter>", lambda _e: label.configure(fg=FOOTER_HOVER_FG))
+        label.bind("<Leave>", lambda _e: label.configure(fg=colour))
         label.bind("<Button-1>", lambda _e: on_click())
 
     @staticmethod
@@ -548,7 +553,8 @@ class MainMenuApp:
                 pass
         try:
             for label in self._footer_labels:
-                label.configure(font=_scaled_font("Segoe UI", 8))
+                is_link = label in self._footer_links
+                label.configure(font=self._link_font() if is_link else _scaled_font("Segoe UI", 8))
             self.bg_title_label.configure(font=_scaled_font("Segoe UI Semibold", 10))
             self.bg_detail_label.configure(font=_scaled_font("Segoe UI", 9))
             btn_font = _scaled_font("Segoe UI Semibold", 9)
