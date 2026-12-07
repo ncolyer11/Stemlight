@@ -45,3 +45,11 @@ def test_template_placeholder_matches_empty_text():
         i18n._catalogs.pop("zz", None)
         i18n._cache.clear()
         i18n.set_language("en")
+
+
+@pytest.mark.parametrize("mod", [zh, es])
+def test_main_menu_card_descriptions_are_translated(mod):
+    import Main_Menu
+
+    for program in Main_Menu.build_programs():
+        assert program.description in mod.TRANSLATIONS, program.description

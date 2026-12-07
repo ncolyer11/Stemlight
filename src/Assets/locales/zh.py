@@ -4,6 +4,12 @@ Term decisions: see GLOSSARY.md (Mandarin section). Generated entries (variants 
 Crimson/Warped, etc.) exist because words substituted into f-strings are not translated individually.
 """
 TRANSLATIONS: dict[str, str] = {
+    'A program that calculates the rates of a nether tree farm from basic info or an encoded ntf layout schematic file': '根据基本信息或编码后的下界树场布局原理图计算下界树场产率的程序。',
+    'Displays charts on various nether tree farm related statistics and phenomena.': '显示下界树场相关统计数据与现象的图表。',
+    'Calculates distribution of fungus, and bone meal usage, for a given grid of nylium, and placement and fire order of dispensers.': '根据菌岩网格及发射器的位置与顺序，计算菌的分布和骨粉用量。',
+    'A program that outputs the efficiency and VRM count information for a given encoded ntf layout schematic file': '输出给定的编码下界树场布局的效率与 VRM 数量信息的程序。',
+    'Calculates the number of stems and stem efficiency for a given trunk distribution.': '计算给定菌柄分布下的菌柄数量与菌柄效率。',
+    'Shows credits': '显示制作人员名单',
     'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.': '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n已知限制（清除发射器）：在 2 个及以上周期中，生长发射器在每个周期都会比清除活塞早一瞬间发射，因此真菌可能在每个周期结束时生长，而不仅是最后一个周期。生长出的真菌还可能在附近的空气空隙中生成疣块，从而阻止后续周期在这些位置生成植被。目前尚未对此建模，所以含清除发射器的多周期布局结果仅为近似值。目前被清除方块上的植被只按最后一个周期计算，而实际上它会在每次生长尝试之后立即被清除，并且仍会计入用于堆肥的植被。',
     'Brute Force': '暴力搜索',
     'Brute Force checks every layout and firing order (ignores Run Time).': '暴力搜索会检查每种布局和发射顺序（忽略运行时间）。',
