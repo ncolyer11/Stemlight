@@ -8,6 +8,7 @@ from tkinter import messagebox, ttk
 from PIL import Image, ImageTk
 
 from src.assets import colours, helpers, i18n
+from src.assets import releases
 from src.assets.helpers import (
     get_monitor_work_area,
     get_ui_scale,
@@ -36,7 +37,6 @@ FOOTER_FG = "#707070"
 FOOTER_AUTHOR_FG = "#3FC1C9"
 FOOTER_HOVER_FG = "#E8E8E8"
 AUTHOR_URL = "https://www.youtube.com/@ncolyer"
-RELEASES_URL = "https://github.com/ncolyer11/Stemlight/releases"
 COMING_SOON = "Coming soon!"
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
@@ -508,11 +508,12 @@ class MainMenuApp:
         footer.pack(side=tk.BOTTOM, pady=(0, max(4, int(round(6 * self.ui_scale)))))
         before, name, after = i18n.tr("Created by ncolyer 2023").partition("ncolyer")
         self._footer_labels = []
-        for text, colour, url in (
+        for text, colour, on_click in (
             (before, FOOTER_FG, None),
-            (name, FOOTER_AUTHOR_FG, AUTHOR_URL),
+            (name, FOOTER_AUTHOR_FG, lambda: helpers.open_url(AUTHOR_URL, self.root)),
             (f"{after}  \u2022  ", FOOTER_FG, None),
-            (version.strip(), FOOTER_FG, RELEASES_URL),
+            (version.strip(), FOOTER_FG,
+             lambda: releases.open_release_page(version, self.root, helpers.open_url)),
         ):
             label = tk.Label(
                 footer, text=text, bg=colours.bg, fg=colour, font=_scaled_font("Segoe UI", 8),
@@ -520,15 +521,15 @@ class MainMenuApp:
             )
             label.pack(side=tk.LEFT)
             self._footer_labels.append(label)
-            if url:
-                self._make_link(label, url, colour)
+            if on_click:
+                self._make_link(label, on_click, colour)
 
-    def _make_link(self, label, url: str, colour: str):
+    def _make_link(self, label, on_click, colour: str):
         label.configure(cursor="hand2")
         label.bind("<Enter>", lambda _e: label.configure(
             fg=FOOTER_HOVER_FG, font=(*_scaled_font("Segoe UI", 8), "underline")))
         label.bind("<Leave>", lambda _e: label.configure(fg=colour, font=_scaled_font("Segoe UI", 8)))
-        label.bind("<Button-1>", lambda _e: helpers.open_url(url, self.root))
+        label.bind("<Button-1>", lambda _e: on_click())
 
     @staticmethod
     def _card_fonts():

@@ -310,6 +310,8 @@ def test_main_menu_footer_shows_author_and_version(monkeypatch):
 
     opened = []
     monkeypatch.setattr(Main_Menu.helpers, "open_url", lambda url, _parent=None: opened.append(url))
+    monkeypatch.setattr(Main_Menu.releases, "open_release_page",
+                        lambda ver, widget, opener: opened.append(("release", ver.strip())))
     made = []
     fake_tk.Label.side_effect = lambda *_a, **kw: made.append((kw.get("text"), MagicMock())) or made[-1][1]
     Main_Menu.MainMenuApp(fake_tk.Tk())
@@ -321,7 +323,20 @@ def test_main_menu_footer_shows_author_and_version(monkeypatch):
         for call in label.bind.call_args_list:
             if text in ("ncolyer", version.strip()) and call.args[0] == "<Button-1>":
                 call.args[1](None)
-    assert opened == ["https://www.youtube.com/@ncolyer", "https://github.com/ncolyer11/Stemlight/releases"]
+    assert opened == ["https://www.youtube.com/@ncolyer", ("release", version.strip())]
+
+
+def test_release_link_goes_to_this_versions_release_only_if_it_exists(monkeypatch):
+    from src.assets import releases
+
+    def _urlopen(request, timeout):
+        if not request.full_url.endswith("/releases/tags/v1.2.0"):
+            raise OSError("HTTP Error 404")
+        return MagicMock()
+
+    monkeypatch.setattr(releases.urllib.request, "urlopen", _urlopen)
+    assert releases.release_page_url(" v1.2.0") == releases.RELEASES_URL + "/tag/v1.2.0"
+    assert releases.release_page_url(" v9.9.9") == releases.RELEASES_URL
 
 
 def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):
