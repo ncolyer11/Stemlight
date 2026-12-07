@@ -49,7 +49,7 @@ NATIVE_TILE_PX = 54
 DEFAULT_TILE_PX = 62
 MIN_TILE_PX = 28
 # Linux fonts run wider than Segoe UI, so the right pane needs a little more room there
-RIGHT_PANE_BASE_W = 395 if sys.platform.startswith("win") else 435
+RIGHT_PANE_BASE_W = 415 if sys.platform.startswith("win") else 457
 WB_THRESHOLD_MIN = 20.0
 BM_SLIDER_MIN = 2.5
 BM_SLIDER_MAX = 10.0
