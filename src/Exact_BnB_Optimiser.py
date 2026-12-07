@@ -144,7 +144,8 @@ def check_bnb_feasibility(L: PlayerlessCore) -> Tuple[bool, str]:
             "please use Simulated Annealing.",
         )
     canon_count = count_canonical_subsets(L.size.length, L.size.width, L.num_disps)
-    return True, f"Feasible ({canon_count:,} canonical subset(s))."
+    sub_word = "subset" if canon_count == 1 else "subsets"
+    return True, f"Feasible ({canon_count:,} canonical {sub_word})."
 
 
 class _BoxState:
@@ -1046,6 +1047,8 @@ def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float) -> bool:
     """Check per-fungus bone meal sustainability with compost collection efficiency."""
     if fungi <= 1e-12:
         return False
+    if float(L.wb_per_fungus) >= 10_000.0:
+        return True
     bm_from_compost = (FOLIAGE_COLLECTION_EFFIC * 8.0 * fungi) / FOLIAGE_PER_BM
     bm_net = raw_bm - bm_from_compost
     return bool((bm_net / fungi) < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
@@ -1167,7 +1170,7 @@ def optimise_bnb(
     use_light = solver_type == SOLVER_LIGHT
     engine: _GridEngineBase = _LightGridEngine(length, width) if use_light else _KirkwoodGridEngine(length, width)
     smap = _build_symmetry_maps(length, width)
-    use_exact_rescore = solver_type == SOLVER_EXACT and m <= MAX_EXACT_COMPONENT_M
+    use_exact_rescore = solver_type == SOLVER_EXACT
     search_cleared = bool(include_cleared) and cycles >= 2
     collect_cands = use_exact_rescore or (candidate_out is not None)
 

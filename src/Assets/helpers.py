@@ -169,6 +169,23 @@ def _preferences_path() -> Path:
         return Path(".stemlight_prefs.json")
 
 
+_PREF_LISTENERS: list = []
+
+
+def subscribe_preference_changes(callback) -> None:
+    """Register an in-process listener invoked as callback(key, value) on save_preference."""
+    if callable(callback) and callback not in _PREF_LISTENERS:
+        _PREF_LISTENERS.append(callback)
+
+
+def unsubscribe_preference_changes(callback) -> None:
+    """Unregister a previously subscribed preference-change listener."""
+    try:
+        _PREF_LISTENERS.remove(callback)
+    except ValueError:
+        pass
+
+
 def load_preferences() -> dict:
     """Load persisted user preferences from JSON, returning {} on error."""
     try:
@@ -187,7 +204,7 @@ def get_preference(key: str, default=None):
 
 
 def save_preference(key: str, value) -> dict:
-    """Persist *key* = *value* to JSON safely and return the updated preferences dict."""
+    """Persist *key* = *value* atomically to JSON and notify live listeners."""
     prefs = load_preferences()
     prefs[key] = value
     try:
@@ -208,10 +225,22 @@ def save_preference(key: str, value) -> dict:
     for path in candidates:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(payload, encoding="utf-8")
+            tmp_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+            tmp_path.write_text(payload, encoding="utf-8")
+            os.replace(tmp_path, path)
             break
         except Exception:
-            continue
+            try:
+                path.write_text(payload, encoding="utf-8")
+                break
+            except Exception:
+                continue
+
+    for listener in list(_PREF_LISTENERS):
+        try:
+            listener(key, value)
+        except Exception:
+            pass
     return prefs
 
 
@@ -535,6 +564,12 @@ class ClickMenuBar:
         if menu is None:
             return None
         try:
+            postcmd = menu.cget("postcommand")
+            if postcmd:
+                menu.tk.call(postcmd)
+        except Exception:
+            pass
+        try:
             end_idx = menu.index("end")
         except Exception:
             return None
@@ -775,22 +810,19 @@ class ClickMenuBar:
         pop_w = max(160, req_w)
         pop_h = max(1, req_h)
 
-        try:
-            sw = int(popup.winfo_screenwidth())
-            sh = int(popup.winfo_screenheight())
-        except Exception:
-            sw, sh = 1920, 1080
-
         pos_x = int(x)
         pos_y = int(y)
-        if parent_popup is not None and pos_x + pop_w > sw - 4:
+        mon_l, mon_t, mon_r, mon_b = get_monitor_work_area(popup, x=pos_x, y=pos_y)
+        if parent_popup is not None and pos_x + pop_w > mon_r - 4:
             try:
                 pos_x = int(parent_popup.winfo_rootx()) - pop_w + 2
             except Exception:
                 pass
 
-        pos_x = max(4, min(pos_x, max(4, sw - pop_w - 4)))
-        pos_y = max(4, min(pos_y, max(4, sh - pop_h - 4)))
+        max_x = max(mon_l + 4, mon_r - pop_w - 4)
+        max_y = max(mon_t + 4, mon_b - pop_h - 4)
+        pos_x = max(mon_l + 4, min(pos_x, max_x))
+        pos_y = max(mon_t + 4, min(pos_y, max_y))
         try:
             popup.geometry(f"{pop_w}x{pop_h}+{pos_x}+{pos_y}")
             popup.deiconify()
@@ -1137,12 +1169,96 @@ def create_view_header(parent, title, on_back=None, bg="#191919", bar_bg="#1c1c1
     title_lbl.pack(side=tk.LEFT, padx=int(RSF * 6), pady=int(RSF * 6))
     return bar
 
+def get_monitor_work_area(widget=None, x=None, y=None):
+    """Return (left, top, right, bottom) work-area bounds for the target monitor."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            import ctypes.wintypes as wintypes
+
+            class _RECT(ctypes.Structure):
+                _fields_ = [
+                    ("left", ctypes.c_long),
+                    ("top", ctypes.c_long),
+                    ("right", ctypes.c_long),
+                    ("bottom", ctypes.c_long),
+                ]
+
+            class _POINT(ctypes.Structure):
+                _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+            class _MONITORINFO(ctypes.Structure):
+                _fields_ = [
+                    ("cbSize", wintypes.DWORD),
+                    ("rcMonitor", _RECT),
+                    ("rcWork", _RECT),
+                    ("dwFlags", wintypes.DWORD),
+                ]
+
+            user32 = ctypes.windll.user32
+            user32.MonitorFromPoint.argtypes = [_POINT, wintypes.DWORD]
+            user32.MonitorFromPoint.restype = wintypes.HMONITOR
+            user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+            user32.MonitorFromWindow.restype = wintypes.HMONITOR
+            user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(_MONITORINFO)]
+            user32.GetMonitorInfoW.restype = wintypes.BOOL
+
+            MONITOR_DEFAULTTONEAREST = 2
+            hmon = None
+            if x is not None and y is not None:
+                hmon = user32.MonitorFromPoint(_POINT(int(x), int(y)), MONITOR_DEFAULTTONEAREST)
+            elif widget is not None:
+                try:
+                    hwnd = int(widget.winfo_id())
+                except Exception:
+                    hwnd = 0
+                if hwnd:
+                    hmon = user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+                if not hmon:
+                    rx = int(widget.winfo_rootx())
+                    ry = int(widget.winfo_rooty())
+                    hmon = user32.MonitorFromPoint(_POINT(rx, ry), MONITOR_DEFAULTTONEAREST)
+            if hmon:
+                mi = _MONITORINFO()
+                mi.cbSize = ctypes.sizeof(_MONITORINFO)
+                if user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                    rc = mi.rcWork
+                    if rc.right > rc.left and rc.bottom > rc.top:
+                        return (int(rc.left), int(rc.top), int(rc.right), int(rc.bottom))
+        except Exception:
+            pass
+
+    sw, sh = 1920, 1080
+    if widget is not None:
+        try:
+            w_sw = int(widget.winfo_screenwidth())
+            w_sh = int(widget.winfo_screenheight())
+            if w_sw > 1 and w_sh > 1:
+                sw, sh = w_sw, w_sh
+        except Exception:
+            pass
+
+    if widget is not None:
+        try:
+            vx = int(widget.winfo_vrootx())
+            vy = int(widget.winfo_vrooty())
+            vw = int(widget.winfo_vrootwidth())
+            vh = int(widget.winfo_vrootheight())
+            if vw > sw or vh > sh or vx != 0 or vy != 0:
+                px = int(x) if x is not None else int(widget.winfo_rootx())
+                py = int(y) if y is not None else int(widget.winfo_rooty())
+                if vx <= px < vx + vw and vy <= py < vy + vh:
+                    return (vx, vy, vx + vw, vy + vh)
+        except Exception:
+            pass
+
+    return (0, 0, sw, sh)
+
+
 def place_window_safely(window, parent=None, offset_x=24, offset_y=24):
     """Position a child Toplevel window without placing it off-screen or over the taskbar."""
     try:
         window.update_idletasks()
-        sw = window.winfo_screenwidth()
-        sh = window.winfo_screenheight()
         cur_w = window.winfo_width() if window.winfo_width() > 1 else 0
         cur_h = window.winfo_height() if window.winfo_height() > 1 else 0
         req_w = max(window.winfo_reqwidth(), cur_w, 200)
@@ -1150,14 +1266,40 @@ def place_window_safely(window, parent=None, offset_x=24, offset_y=24):
         if parent is not None and parent.winfo_exists():
             px = parent.winfo_x() + offset_x
             py = parent.winfo_y() + offset_y
+            mon_l, mon_t, mon_r, mon_b = get_monitor_work_area(parent, x=px, y=py)
         else:
-            px = (sw - req_w) // 2
-            py = (sh - req_h) // 2
-        px = max(0, min(px, max(0, sw - req_w - 20)))
-        py = max(0, min(py, max(0, sh - req_h - 56)))
+            mon_l, mon_t, mon_r, mon_b = get_monitor_work_area(window)
+            mon_w = mon_r - mon_l
+            mon_h = mon_b - mon_t
+            px = mon_l + (mon_w - req_w) // 2
+            py = mon_t + (mon_h - req_h) // 2
+        px = max(mon_l, min(px, max(mon_l, mon_r - req_w - 20)))
+        py = max(mon_t, min(py, max(mon_t, mon_b - req_h - 56)))
         window.geometry(f"+{px}+{py}")
     except Exception:
         pass
+
+def get_default_schematics_dir():
+    """Return the user's .minecraft/schematics folder if it exists, else current working directory."""
+    home = os.path.expanduser("~")
+    candidates = []
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+        mc_win = os.path.join(appdata, ".minecraft")
+        candidates.extend([os.path.join(mc_win, "schematics"), mc_win])
+    elif sys.platform == "darwin":
+        mc_mac = os.path.join(home, "Library", "Application Support", "minecraft")
+        candidates.extend([os.path.join(mc_mac, "schematics"), mc_mac])
+    mc_home = os.path.join(home, ".minecraft")
+    candidates.extend([os.path.join(mc_home, "schematics"), mc_home])
+    for path in candidates:
+        try:
+            if path and os.path.isdir(path):
+                return path
+        except Exception:
+            pass
+    return os.getcwd()
+
 
 def resource_path(relative_path):
     """Get absolute path to resource, works for dev (any CWD) and PyInstaller bundles."""

@@ -20,9 +20,11 @@ from src.Assets.constants import (
     SOLVER_KIRKWOOD,
     SOLVER_LIGHT,
     WARPED,
+    WARTS_PER_BM,
 )
 from src.Assets.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src import Playerless_Core_Tools_Frontend as pct_ui
+from src.Playerless_Core_Tools_Backend import estimate_optimiser_compute_info
 import Main_Menu
 
 
@@ -90,13 +92,22 @@ def test_default_core_uses_crimson_kirkwood_and_bnb():
 
 
 def test_all_shipped_layouts_load_with_backward_compatible_defaults():
+    import yaml
+
     layouts_dir = Path(__file__).resolve().parent.parent / "layouts"
     yamls = sorted(layouts_dir.glob("*.yaml"))
     assert yamls, "Expected at least one layout YAML in layouts/"
     for path in yamls:
+        raw = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.FullLoader) or {}
         core = PlayerlessCore.from_yaml(str(path))
-        assert core.solver_type == SOLVER_KIRKWOOD
-        assert core.optimiser_mode == OPTIMISER_BNB
+        if "solver_type" in raw:
+            assert core.solver_type == raw["solver_type"]
+        else:
+            assert core.solver_type == SOLVER_KIRKWOOD
+        if "optimiser_mode" in raw:
+            assert core.optimiser_mode == raw["optimiser_mode"]
+        else:
+            assert core.optimiser_mode == OPTIMISER_BNB
 
 
 def test_efficiency_label_roundtrip():
@@ -572,7 +583,7 @@ def test_bnb_with_light_solver_uses_kirkwood_for_viable_coords_and_status(monkey
         app._poll_optimise_queue()
 
         assert captured_viable_solvers == [SOLVER_LIGHT]
-        assert "BnB complete: 10 layouts checked" in app.progress_text_var.get()
+        assert "BnB complete: 10 positions checked" in app.progress_text_var.get()
     finally:
         view["cleanup"]()
 
@@ -683,13 +694,12 @@ def test_warped_notice_persistent_hide_and_updated_copy(monkeypatch):
     app = view["app"]
     try:
         body_text = app.warped_notice_body_lbl.cget("text")
-        assert "Simulated Annealing runs native Warped" in body_text
-        assert "(just takes a bit longer vs Crimson)" in body_text
-        assert "BnB uses Crimson" in body_text
-        assert "Crimson produces more fungi for a vast majority of multi-dispenser/multi-cycle layouts" in body_text
-        assert "native Warped Kirkwood planned." in body_text
-        assert "99%" not in body_text
-        assert "two dispenser sets" not in body_text.lower()
+        assert "Simulated Annealing" in body_text
+        assert "subset of optimal layouts" in body_text
+        assert "all optimal layouts" in body_text
+        assert "firing orders" in body_text
+        assert "Branch-and-Bound" in body_text
+        assert "Crimson" in body_text
         assert app.warped_notice_body_lbl.cget("wraplength") >= 580
 
         app.update_nylium_type(WARPED)
@@ -1734,7 +1744,7 @@ def test_heatmap_preview_figures_all_modes_and_empty_grid(tmp_path):
         blast_chamber_effic=0.85,
         run_time=10,
         additional_property=False,
-        solver_type=SOLVER_EXACT,  # Also exercises Exact->Kirkwood fallback when large or passes directly
+        solver_type=SOLVER_EXACT,
     )
     data = compute_heatmap_preview_data(active_layout)
     assert float(np.sum(data.hf_grids[2])) > 0.0
@@ -2007,12 +2017,12 @@ def test_gallery_reflow_sizing_and_firing_order_arrows(monkeypatch):
         assert len(branch_segs) == 3
         assert [bool(s[10]) for s in branch_segs] == [False, True, True]
 
-        blank_orange = Image.new("RGBA", (150, 150), (0, 0, 0, 0))
-        with_branch = pct_ui.PlayerlessCoreToolsApp._draw_firing_arrows(blank_orange, four_pts, 30, fixed_k=2)
+        blank_branch = Image.new("RGBA", (150, 150), (0, 0, 0, 0))
+        with_branch = pct_ui.PlayerlessCoreToolsApp._draw_firing_arrows(blank_branch, four_pts, 30, fixed_k=2)
         arr_px = np.asarray(with_branch)
-        # Sequential edge renders gold (R=255, G=214, B=70); unordered branches render orange (R=255, G=140, B=32)
+        # Sequential edge renders gold (R=255, G=214, B=70); unordered branches render deeper sage green (R=86, G=186, B=98)
         assert np.any((arr_px[:, :, 0] == 255) & (arr_px[:, :, 1] == 214) & (arr_px[:, :, 2] == 70))
-        assert np.any((arr_px[:, :, 0] == 255) & (arr_px[:, :, 1] == 140) & (arr_px[:, :, 2] == 32))
+        assert np.any((arr_px[:, :, 0] == 86) & (arr_px[:, :, 1] == 186) & (arr_px[:, :, 2] == 98))
 
         # Compact dodging handles tight 26px (11x11) square loop cleanly across all 4 directions
         loop_pts = [(1, 1, 0), (1, 3, 0), (3, 3, 0), (3, 1, 0)]
@@ -2031,5 +2041,254 @@ def test_gallery_reflow_sizing_and_firing_order_arrows(monkeypatch):
         gallery._show_arrows_var.set(False)
         gallery._render_page(0)
         assert len(gallery._keep_images) == 12
+    finally:
+        view["cleanup"]()
+
+
+def test_bm_slider_outputs_brackets_annealing_label_clipboard_and_position_terminology(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    prefs = {}
+    monkeypatch.setattr(pct_ui._helpers_mod, "get_preference", lambda k, d=None: prefs.get(k, d), raising=False)
+    monkeypatch.setattr(pct_ui._helpers_mod, "save_preference", lambda k, v: prefs.__setitem__(k, v), raising=False)
+    container = _make_widget_factory()()
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+
+    clip_buf = [""]
+    host.clipboard_clear = lambda: clip_buf.__setitem__(0, "")
+    host.clipboard_append = lambda s: clip_buf.__setitem__(0, clip_buf[0] + str(s))
+    host.clipboard_get = lambda: clip_buf[0]
+
+    tooltip_texts = []
+    monkeypatch.setattr(pct_ui, "ToolTip", lambda _w, txt, *_a, **_kw: tooltip_texts.append(str(txt)))
+
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        # 1. Annealing Run Time rename, Bone Meal / Fungus 2.5..10.0 slider & Disable BM check default
+        assert app.rt_title_lbl.cget("text") == "Annealing Run Time"
+        assert pct_ui.BM_SLIDER_MIN == 2.5
+        assert pct_ui.BM_SLIDER_MAX == 10.0
+        assert app.wb_per_fungus_slider.cget("from_") == 2.5
+        assert app.wb_per_fungus_slider.cget("to") == 10.0
+        assert app.disable_bm_check_var.get() is False
+        assert app.wb_readout_var.get() == "10.0"
+        assert app.L.wb_per_fungus == pytest.approx(round(10.0 * WARTS_PER_BM, 2), rel=1e-2)
+        app._on_wb_slider_change("5.0")
+        assert app.disable_bm_check_var.get() is False
+        assert app.wb_readout_var.get() == "5.0"
+        assert app.L.wb_per_fungus == pytest.approx(round(5.0 * WARTS_PER_BM, 2), rel=1e-2)
+        app.disable_bm_check_var.set(True)
+        app._on_disable_bm_check_toggle()
+        assert app.wb_readout_var.get() == "Off"
+        assert app.L.wb_per_fungus == pytest.approx(pct_ui.UNCONSTRAINED_WB_PER_FUNGUS)
+        app._reset_wb_slider()
+        assert app.disable_bm_check_var.get() is False
+        assert app.wb_readout_var.get() == "10.0"
+        assert app.L.wb_per_fungus == pytest.approx(round(10.0 * WARTS_PER_BM, 2), rel=1e-2)
+
+        # Manual typed entries for BM/Fungus and Blast Chamber Efficiency (including Enter save & deselect)
+        wb_bind_map = {c.args[0]: c.args[1] for c in app.wb_readout_entry.bind.call_args_list if len(c.args) >= 2}
+        bc_bind_map = {c.args[0]: c.args[1] for c in app.bc_readout_entry.bind.call_args_list if len(c.args) >= 2}
+        assert "<Return>" in wb_bind_map and "<KP_Enter>" in wb_bind_map
+        assert "<Return>" in bc_bind_map and "<KP_Enter>" in bc_bind_map
+
+        desel_calls = []
+        orig_deselect = app._deselect_entry
+        app._deselect_entry = lambda ent: (desel_calls.append(ent), orig_deselect(ent))
+
+        app.wb_readout_var.set("6.4")
+        assert wb_bind_map["<Return>"](None) == "break"
+        assert desel_calls == [app.wb_readout_entry]
+        assert app.disable_bm_check_var.get() is False
+        assert app.wb_readout_var.get() == "6.4"
+        assert app.L.wb_per_fungus == pytest.approx(round(6.4 * WARTS_PER_BM, 2), rel=1e-2)
+        app.wb_readout_var.set("off")
+        app._commit_wb_entry()
+        assert app.disable_bm_check_var.get() is True
+        assert app.wb_readout_var.get() == "Off"
+
+        app.bc_effic_label_var.set("87.5%")
+        assert bc_bind_map["<Return>"](None) == "break"
+        assert desel_calls[-1] == app.bc_readout_entry
+        assert app.L.blast_chamber_effic == pytest.approx(0.875)
+        assert app.bc_effic_label_var.get() == "87.5%"
+        app.bc_effic_label_var.set("bad")
+        app._commit_bc_entry()
+        assert app.bc_effic_label_var.get() == "87.5%"
+        app.bc_effic_label_var.set("100")
+        app._commit_bc_entry()
+        assert app.L.blast_chamber_effic == pytest.approx(1.0)
+        assert app.bc_effic_label_var.get() == "100%"
+
+        # 2. Wart Blocks in brackets are shown by default and Config 'Hide Wart Blocks in Output' toggles them off
+        app.add_dispenser(1, 1, cleared=False)
+        app.recalculate_all()
+        assert app.hide_wb_in_outputs_var.get() is False
+        assert app._bm_section_hdr_lbl.cget("text") == "Bone Meal (Wart Blocks):"
+        assert "(" in app.D.output_value[1].cget("text")
+        assert "(" in app.D.output_value[6].cget("text")
+
+        bm_tooltips = [t for t in tooltip_texts if "self-sustainability threshold" in t]
+        assert bm_tooltips and "8.06" not in bm_tooltips[-1]
+
+        app.hide_wb_in_outputs_var.set(True)
+        app._toggle_hide_wb_in_outputs_pref()
+        assert prefs.get("hide_wb_in_outputs") is True
+        assert app._bm_section_hdr_lbl.cget("text") == "Bone Meal:"
+        assert "(" not in app.D.output_value[1].cget("text")
+        assert "(" not in app.D.output_value[6].cget("text")
+
+        # Multi-window & cross-instance global sync of 'Hide Wart Blocks in Output'
+        c2 = _make_widget_factory()()
+        h2 = _make_widget_factory()()
+        h2.winfo_fpixels.return_value = 96.0
+        h2.winfo_screenwidth.return_value = 1920
+        h2.winfo_screenheight.return_value = 1080
+        view2 = pct_ui.mount(c2, host_window=h2, embedded=False, saved_state={"show_wb_in_outputs": True})
+        app2 = view2["app"]
+        try:
+            # Saved global pref overrides stale saved_state when launching a new window
+            assert app2.hide_wb_in_outputs_var.get() is True
+            assert app2._bm_section_hdr_lbl.cget("text") == "Bone Meal:"
+            # Toggling in window 2 immediately updates already-open window 1
+            app2.hide_wb_in_outputs_var.set(False)
+            app2._toggle_hide_wb_in_outputs_pref()
+            assert prefs.get("hide_wb_in_outputs") is False
+            assert app.hide_wb_in_outputs_var.get() is False
+            assert app._bm_section_hdr_lbl.cget("text") == "Bone Meal (Wart Blocks):"
+            assert "(" in app.D.output_value[1].cget("text")
+            # Disk sync simulates another separate Stemlight process persisting True
+            prefs["hide_wb_in_outputs"] = True
+            app._sync_hide_wb_pref_from_disk()
+            assert app.hide_wb_in_outputs_var.get() is True
+            assert app._bm_section_hdr_lbl.cget("text") == "Bone Meal:"
+            app.hide_wb_in_outputs_var.set(False)
+            app._toggle_hide_wb_in_outputs_pref()
+        finally:
+            view2["cleanup"]()
+
+        # 3. Shift-click Export / Import YAML clipboard roundtrip (including blocked blocks)
+        app.cycles_var.set("3")
+        app.L.blocked_blocks = [(0, 2)]
+        app.export_layout_to_clipboard()
+        assert "cycles: 3" in clip_buf[0]
+        app.cycles_var.set("1")
+        app._on_cycles_edit()
+        app.L.blocked_blocks = []
+        app.import_layout_from_clipboard()
+        assert app.L.cycles == 3
+        assert app.cycles_var.get() == "3"
+        assert app.L.blocked_blocks == [(0, 2)]
+
+        # 4. Exact solver include_cleared estimate scales up for C>=2 and notes C=1 behavior
+        app.L.blocked_blocks = []
+        app.select_optimiser_mode(OPTIMISER_BNB)
+        app.select_solver(SOLVER_EXACT)
+        app.cycles_var.set("1")
+        app._on_cycles_edit()
+        app.include_cleared_var.set(True)
+        app._on_include_cleared_toggle()
+        assert "2+ cycles" in app.solver_est_detail_var.get().lower()
+
+        app.cycles_var.set("2")
+        app._on_cycles_edit()
+        est_c2_on = estimate_optimiser_compute_info(
+            5, 5, 3, 2, solver_type=SOLVER_EXACT, optimiser_mode=OPTIMISER_BNB, include_cleared=True
+        )
+        est_c2_off = estimate_optimiser_compute_info(
+            5, 5, 3, 2, solver_type=SOLVER_EXACT, optimiser_mode=OPTIMISER_BNB, include_cleared=False
+        )
+        assert est_c2_on["estimated_seconds"] > est_c2_off["estimated_seconds"]
+
+        # 5. BnB reports "positions" while Simulated Annealing reports "layouts"
+        _, bnb_prog = app._format_progress_status(("progress", "bnb", 3, 10, 2.5, 1))
+        _, sa_prog = app._format_progress_status(("progress", "sa", 300, 1000, 2.5, 0))
+        assert "positions" in bnb_prog.lower()
+        assert "layouts" in sa_prog.lower()
+
+        # 6. Gallery groups all firing orders by Position and labels transitions clearly
+        app.L.size = Dimensions(5, 5)
+        mixed_positions = [
+            (2.5, 1.0, [[0, 0, 0], [4, 4, 0]]),
+            (2.5, 1.0, [[1, 1, 0], [3, 3, 0]]),
+            (2.5, 1.0, [[4, 4, 0], [0, 0, 0]]),  # Same Position as first entry!
+        ]
+        orig_lbl = pct_ui.tk.Label
+        label_texts = []
+
+        def _spy_lbl(*a, **kw):
+            if isinstance(kw.get("text"), str):
+                label_texts.append(kw["text"])
+            return orig_lbl(*a, **kw)
+
+        monkeypatch.setattr(pct_ui.tk, "Label", _spy_lbl)
+        gal = app.show_unique_layouts_gallery(mixed_positions, optimal_fungi=2.5)
+        pos1_banner = [t for t in label_texts if "Position 1" in t and "[0, 0], [4, 4]" in t]
+        pos2_banner = [t for t in label_texts if t.startswith("Position 2") and "[1, 1], [3, 3]" in t]
+        assert pos1_banner and "2 firing-order layouts" in pos1_banner[-1]
+        assert pos2_banner and not any(t.startswith("Next Position:") for t in label_texts)
+        assert set(gal._sidebar_buttons.keys()) == {1, 2}
+        gal._toggle_position_collapse(1)
+        assert 1 in gal._collapsed_positions
+        gal._jump_to_position(1)
+        assert 1 not in gal._collapsed_positions
+        band_tooltips = [t for t in tooltip_texts if "actually affects layouts" in t]
+        assert band_tooltips and "muted" not in band_tooltips[-1].lower()
+        assert "orange" in band_tooltips[-1].lower()
+        assert not any("Click to jump to this position." in t for t in tooltip_texts)
+        assert not any("(s)" in t for t in label_texts)
+        small_geom = gal.geometry.call_args_list[-1].args[0]
+        small_h = int(small_geom.split("+")[0].split("x")[1])
+        assert small_h >= 540
+        gal.destroy()
+
+        # 7. BM efficiency subwindow estimation & slider bar highlighting (green -> orange -> red)
+        from src.Playerless_Core_Tools_Backend import estimate_bm_efficiency_window
+        from src.Exact_BnB_Optimiser import _meets_bm
+
+        band_empty = estimate_bm_efficiency_window(5, 5, 0, 1)
+        assert band_empty["feasible"] is False
+
+        band_5x5 = estimate_bm_efficiency_window(5, 5, 4, 3)
+        assert band_5x5["feasible"] is True
+        assert 2.5 <= band_5x5["bm_min"] <= band_5x5["bm_max"] <= 10.0
+
+        # Regression: 6x2 M=7 with include_cleared=True stays tight between cycles 5 and 6 (no cleared jump to 18+)
+        band_6x2_c5 = estimate_bm_efficiency_window(6, 2, 7, 5, CRIMSON, [], include_cleared=True)
+        band_6x2_c6 = estimate_bm_efficiency_window(6, 2, 7, 6, CRIMSON, [], include_cleared=True)
+        assert band_6x2_c5["bm_max"] < 7.5
+        assert band_6x2_c6["bm_max"] < 7.5
+
+        # Unconstrained BM threshold accepts even ultra-tight 1x1 (~13 BM/fungus)
+        tiny_unconstrained = PlayerlessCore(
+            1, [Dispenser(0, 0, 0, 0)], Dimensions(1, 1), CRIMSON, 1, [],
+            pct_ui.UNCONSTRAINED_WB_PER_FUNGUS, 1.0, 7, False, SOLVER_KIRKWOOD, OPTIMISER_BNB,
+        )
+        assert _meets_bm(tiny_unconstrained, 0.1, 1.5) is True
+
+        app.L.num_disps = 0
+        app.L.disp_coords = []
+        app.recalculate_all()
+        assert "place" in app.bm_band_var.get().lower()
+
+        app.add_dispenser(1, 1, cleared=False)
+        app.add_dispenser(2, 2, cleared=False)
+        app.cycles_var.set("3")
+        app._on_cycles_edit()
+        app.recalculate_all()
+        assert app._bm_band_info["feasible"] is True
+        assert "efficient" in app.bm_band_var.get().lower()
+        fill_colors = [
+            call.kwargs.get("fill")
+            for call in app.bm_band_canvas.create_rectangle.call_args_list
+            if call.kwargs.get("fill")
+        ]
+        # Green (#4A845D) -> orange (#A86C38) -> red (#8E4845)
+        assert "#4A845D" in fill_colors
+        assert "#A86C38" in fill_colors
+        assert "#8E4845" in fill_colors
     finally:
         view["cleanup"]()

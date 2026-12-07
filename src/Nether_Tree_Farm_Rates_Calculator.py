@@ -10,12 +10,16 @@ from src.Assets import colours as col, constants as const, helpers
 from src.Assets.helpers import (
     ToolTip,
     create_view_header,
+    get_default_schematics_dir,
     get_ui_scale,
     place_window_safely,
     schem_layout_to_rates_data,
     set_title_and_icon,
     swap_window_menu,
 )
+
+
+MAX_TRUNK_LAYER = 26
 
 
 def _as_bool(value) -> bool:
@@ -26,7 +30,7 @@ def _as_bool(value) -> bool:
     return str(value).strip().lower() in const.YES_OPTIONS
 
 
-def clamp_layer_value(value, min_layer: int = 1, max_layer: int = const.NT_MAX_HT) -> int:
+def clamp_layer_value(value, min_layer: int = 1, max_layer: int = MAX_TRUNK_LAYER) -> int:
     """Clamp an integer layer value to [min_layer, max_layer]."""
     return max(min_layer, min(max_layer, int(value)))
 
@@ -35,7 +39,7 @@ def step_layer_var(
     var,
     delta: int,
     min_layer: int = 1,
-    max_layer: int = const.NT_MAX_HT,
+    max_layer: int = MAX_TRUNK_LAYER,
 ) -> int:
     """Adjust a layer StringVar by `delta` and clamp the result to [min_layer, max_layer]."""
     try:
@@ -299,8 +303,8 @@ def compute_rates(
         shroom_eff = 0.0
         wart_eff = 0.0
 
-        first = max(1, min(int(trunk_start), const.NT_MAX_HT))
-        second = max(1, min(int(trunk_height), const.NT_MAX_HT))
+        first = max(1, min(int(trunk_start), MAX_TRUNK_LAYER))
+        second = max(1, min(int(trunk_height), MAX_TRUNK_LAYER))
         stems_per_cycle = 0.0
         for layer in range(min(first, second) - 1, max(first, second)):
             if has_layer2_dispenser and layer == 1:
@@ -528,8 +532,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             command=lambda row=dp_row: _set_dp(row),
         )
 
+    row_pady = max(2, pad // 3)
+
     body = tk.Frame(container, bg=col.bg)
-    body.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad * 2)
+    body.pack(fill=tk.BOTH, expand=True, padx=pad, pady=pad)
     body.grid_columnconfigure(0, weight=1)
     body.grid_columnconfigure(1, weight=1)
     body.grid_rowconfigure(0, weight=1)
@@ -540,10 +546,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         bg=col.off_black,
         highlightbackground=col.bg_widget,
         highlightthickness=1,
-        padx=pad * 2,
-        pady=pad * 2,
+        padx=int(pad * 1.5),
+        pady=pad,
     )
-    inputs_card.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
+    inputs_card.grid(row=0, column=0, sticky="nsew", padx=(0, pad // 2))
 
     # Right card: outputs
     outputs_card = tk.Frame(
@@ -551,15 +557,16 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         bg=col.off_black,
         highlightbackground=col.bg_widget,
         highlightthickness=1,
-        padx=pad * 2,
-        pady=pad * 2,
+        padx=int(pad * 1.5),
+        pady=pad,
     )
-    outputs_card.grid(row=0, column=1, sticky="nsew", padx=(pad, 0))
+    outputs_card.grid(row=0, column=1, sticky="nsew", padx=(pad // 2, 0))
     outputs_card.grid_columnconfigure(0, weight=1)
     outputs_card.grid_columnconfigure(1, weight=0)
 
     def _build_layer_stepper(parent, var):
         stepper = tk.Frame(parent, bg=col.off_black)
+        stepper.grid_rowconfigure(0, weight=1)
         btn_kwargs = {
             "bg": col.bg_widget,
             "fg": col.fg,
@@ -570,8 +577,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             "highlightthickness": 0,
             "width": 2,
             "padx": 4,
-            "pady": 1,
-            "font": button_font,
+            "pady": 0,
+            "font": main_font,
             "cursor": "hand2",
         }
 
@@ -580,7 +587,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 _run_calculate(silent_error=True)
 
         def _adjust(delta):
-            step_layer_var(var, delta, 1, const.NT_MAX_HT)
+            step_layer_var(var, delta, 1, MAX_TRUNK_LAYER)
             _on_layer_change()
 
         def _commit_entry(_event=None):
@@ -589,7 +596,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 parsed = int(raw)
             except ValueError:
                 return
-            clamped = clamp_layer_value(parsed, 1, const.NT_MAX_HT)
+            clamped = clamp_layer_value(parsed, 1, MAX_TRUNK_LAYER)
             if str(clamped) != raw:
                 var.set(str(clamped))
             _on_layer_change()
@@ -603,15 +610,18 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             fg=col.fg,
             insertbackground=col.fg,
             relief=tk.FLAT,
-            highlightthickness=0,
+            bd=0,
+            highlightbackground="#4A4A48",
+            highlightcolor="#6A6A68",
+            highlightthickness=1,
             font=main_font,
             textvariable=var,
         )
         plus_btn = tk.Button(stepper, text="+", command=lambda: _adjust(1), **btn_kwargs)
 
-        minus_btn.pack(side=tk.LEFT)
-        entry.pack(side=tk.LEFT, padx=3, fill=tk.Y)
-        plus_btn.pack(side=tk.LEFT)
+        minus_btn.grid(row=0, column=0, sticky="ns")
+        entry.grid(row=0, column=1, padx=3, sticky="ns")
+        plus_btn.grid(row=0, column=2, sticky="ns")
 
         entry.bind("<FocusOut>", _commit_entry, add="+")
         entry.bind("<Return>", _commit_entry, add="+")
@@ -619,7 +629,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     def _make_entry(row_idx, label_text, var, unit_text="", is_stepper=False):
         tk.Label(inputs_card, text=label_text, bg=col.off_black, fg=col.fg, font=main_font).grid(
-            row=row_idx, column=0, padx=(0, pad), pady=pad // 2, sticky="w"
+            row=row_idx, column=0, padx=(0, pad), pady=row_pady, sticky="w"
         )
         if is_stepper:
             widget = _build_layer_stepper(inputs_card, var)
@@ -634,10 +644,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 font=main_font,
                 textvariable=var,
             )
-        widget.grid(row=row_idx, column=1, padx=pad // 2, pady=pad // 2, sticky="w")
+        widget.grid(row=row_idx, column=1, padx=pad // 2, pady=row_pady, sticky="w")
         if unit_text:
             tk.Label(inputs_card, text=unit_text, bg=col.off_black, fg="#A0A0A0", font=hint_font).grid(
-                row=row_idx, column=2, padx=(0, pad // 2), pady=pad // 2, sticky="w"
+                row=row_idx, column=2, padx=(0, pad // 2), pady=row_pady, sticky="w"
             )
         return widget
 
@@ -645,7 +655,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     _make_entry(1, "Dispenser Fire Period", dispenser_period_val, "gt")
     _make_entry(2, "Hat Harvesting Period", hat_period_val, "gt")
     _make_entry(3, "Trunk Harvesting Period", trunk_period_val, "gt")
-    _make_entry(4, "Trunk Harvesting Top Layer", trunk_height_val, f"layers 1-{const.NT_MAX_HT}", is_stepper=True)
+    _make_entry(4, "Trunk Harvesting Top Layer", trunk_height_val, f"layers 1-{MAX_TRUNK_LAYER}", is_stepper=True)
 
     advanced_label = tk.Label(
         inputs_card,
@@ -654,15 +664,16 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         fg=col.fg,
         font=subheading_font,
     )
-    advanced_label.grid(row=5, column=0, columnspan=3, padx=0, pady=(pad, pad // 2), sticky="w")
+    advanced_label.grid(row=5, column=0, columnspan=3, padx=0, pady=(pad // 2, row_pady), sticky="w")
 
     tk.Label(inputs_card, text="Layer 2 Dispenser", bg=col.off_black, fg=col.fg, font=main_font).grid(
-        row=6, column=0, padx=(0, pad), pady=pad // 2, sticky="w"
+        row=6, column=0, padx=(0, pad), pady=row_pady, sticky="w"
     )
     tk.Checkbutton(
         inputs_card,
         text="Enabled",
         variable=layer2_dispenser_val,
+        command=lambda: _run_calculate(silent_error=True),
         bg=col.off_black,
         fg=col.fg,
         selectcolor=col.bg_widget,
@@ -670,17 +681,18 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         activeforeground=col.fg,
         highlightthickness=0,
         font=main_font,
-    ).grid(row=6, column=1, columnspan=2, padx=pad // 2, pady=pad // 2, sticky="w")
+    ).grid(row=6, column=1, columnspan=2, padx=pad // 2, pady=row_pady, sticky="w")
 
-    _make_entry(7, "Trunk Harvesting Bottom Layer", trunk_start_val, f"layers 1-{const.NT_MAX_HT}", is_stepper=True)
+    _make_entry(7, "Trunk Harvesting Bottom Layer", trunk_start_val, f"layers 1-{MAX_TRUNK_LAYER}", is_stepper=True)
 
     tk.Label(inputs_card, text="Infinite Dispensers", bg=col.off_black, fg=col.fg, font=main_font).grid(
-        row=8, column=0, padx=(0, pad), pady=pad // 2, sticky="w"
+        row=8, column=0, padx=(0, pad), pady=row_pady, sticky="w"
     )
     tk.Checkbutton(
         inputs_card,
         text="Enabled",
         variable=infinite_dispenser_val,
+        command=lambda: _run_calculate(silent_error=True),
         bg=col.off_black,
         fg=col.fg,
         selectcolor=col.bg_widget,
@@ -688,7 +700,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         activeforeground=col.fg,
         highlightthickness=0,
         font=main_font,
-    ).grid(row=8, column=1, columnspan=2, padx=pad // 2, pady=pad // 2, sticky="w")
+    ).grid(row=8, column=1, columnspan=2, padx=pad // 2, pady=row_pady, sticky="w")
 
     # Selected schematic dark pill + Clear button
     pill_frame = tk.Frame(
@@ -700,7 +712,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         pady=max(4, pad // 2),
         cursor="hand2",
     )
-    pill_frame.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(pad, pad // 2))
+    pill_frame.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(pad // 2, row_pady))
     pill_frame.grid_columnconfigure(0, weight=1)
 
     schematic_pill_label = tk.Label(
@@ -757,6 +769,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         file_path = filedialog.askopenfilename(
             parent=host_window,
             title="Select Encoded Layout Schematic",
+            initialdir=get_default_schematics_dir(),
             filetypes=[("Litematic files", "*.litematic"), ("All files", "*.*")],
         )
         try:
@@ -973,8 +986,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         "cleanup": cleanup,
         "get_state": get_state,
         "title": "Nether Tree Farm Rates Calculator",
-        "size": (int(840 * ui_scale), int(540 * ui_scale)),
-        "minsize": (int(740 * ui_scale), int(510 * ui_scale)),
+        "size": (int(880 * ui_scale), int(620 * ui_scale)),
+        "minsize": (int(780 * ui_scale), int(580 * ui_scale)),
         "accept_dropped_schematic_paths": _accept_dropped_schematic_paths,
     }
 

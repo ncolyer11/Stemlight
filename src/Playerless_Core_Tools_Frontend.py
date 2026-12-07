@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 from src.Assets import colours
 from src.Assets.constants import (
+    AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRIMSON,
     DEFAULT_OPTIMISER,
@@ -31,6 +32,7 @@ from src.Assets.constants import (
     SOLVER_KIRKWOOD,
     SOLVER_LIGHT,
     UNCLEARED,
+    UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
     WARTS_PER_BM,
 )
@@ -47,6 +49,7 @@ from src.Assets.helpers import (
     bind_canvas_mousewheel,
     create_view_header,
     export_custom_heatmaps,
+    get_monitor_work_area,
     get_ui_scale,
     place_window_safely,
     resource_path,
@@ -61,6 +64,7 @@ from src.Playerless_Core_Tools_Backend import (
     calculate_fungus_distribution,
     collect_viable_coords,
     compute_fixed_firing_prefix,
+    estimate_bm_efficiency_window,
     estimate_optimiser_compute_info,
     estimate_solver_compute_info,
     filter_unique_d4_layouts,
@@ -103,6 +107,11 @@ SWITCH_BASE_R = RAD
 NATIVE_TILE_PX = 54
 MAX_NATIVE_TILE_GRID = 8
 MIN_TILE_PX = 28
+WB_THRESHOLD_MIN = 20.0
+BM_SLIDER_MIN = 2.5
+BM_SLIDER_MAX = 10.0
+WB_THRESHOLD_MAX = round(BM_SLIDER_MAX * WARTS_PER_BM, 2)
+UNCONSTRAINED_WB_THRESHOLD = 10_000.0
 
 CARD_BORDER = colours.bg_widget
 CARD_BG = colours.off_black
@@ -190,7 +199,7 @@ def build_default_core() -> PlayerlessCore:
         nylium_type=CRIMSON,
         cycles=1,
         blocked_blocks=[],
-        wb_per_fungus=120.0,
+        wb_per_fungus=round(BM_SLIDER_MAX * WARTS_PER_BM, 2),
         blast_chamber_effic=1.0,
         run_time=DEFAULT_RUN_TIME,
         additional_property=False,
@@ -404,6 +413,13 @@ class PlayerlessCoreToolsApp:
         self._last_dist_data: Optional[PlayerlessCoreOutput] = None
         self._last_eval_ms: Optional[float] = None
         self._warped_notice_hidden = bool(self._get_pref("hide_warped_notice", False))
+        self._show_wb_in_outputs = not bool(self._get_pref("hide_wb_in_outputs", False))
+        self._disable_bm_check: bool = float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
+        self._last_bm_cap: float = (
+            BM_SLIDER_MAX if self._disable_bm_check else self._wb_to_bm(self.L.wb_per_fungus)
+        )
+        self._programmatic_wb_val: Optional[float] = None
+        self._programmatic_bc_val: Optional[int] = None
         self._grid_zoom: float = 1.0
         self._dp_value: int = DEFAULT_DP
         self._include_cleared: bool = False
@@ -430,6 +446,8 @@ class PlayerlessCoreToolsApp:
         self._unbind_grid_zoom_wheel = None
         self._unbind_right_mousewheel = None
         self._destroy_bind_id = None
+        self._focus_in_bind_id = None
+        self._pref_listener = self._on_global_pref_change
 
         # Restore optional saved state before building reactive vars and widgets
         self._apply_saved_state(saved_state)
@@ -438,11 +456,15 @@ class PlayerlessCoreToolsApp:
         self.length_var = tk.StringVar(value=str(self.L.size.length))
         self.width_var = tk.StringVar(value=str(self.L.size.width))
         self.cycles_var = tk.StringVar(value=str(self.L.cycles))
-        self.wb_readout_var = tk.StringVar(value=f"{self.L.wb_per_fungus:.1f}")
+        self.wb_readout_var = tk.StringVar(
+            value="Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.1f}"
+        )
+        self.disable_bm_check_var = tk.BooleanVar(value=bool(self._disable_bm_check))
         self.dp_var = tk.IntVar(value=self._dp_value)
         self.show_warped_notice_var = tk.BooleanVar(
             value=not bool(self._get_pref("hide_warped_notice", False))
         )
+        self.hide_wb_in_outputs_var = tk.BooleanVar(value=not bool(self._show_wb_in_outputs))
         self.include_cleared_var = tk.BooleanVar(value=bool(self._include_cleared))
         self.grid_zoom_var = tk.StringVar(value=f"{int(round(self._grid_zoom * 100))}%")
 
@@ -462,6 +484,8 @@ class PlayerlessCoreToolsApp:
         self.solver_est_detail_var = tk.StringVar(value="")
         self.evals_status_var = tk.StringVar(value="Last calc: 0 evals")
         self.run_time_note_var = tk.StringVar(value="")
+        self.bm_band_var = tk.StringVar(value="")
+        self._bm_band_info: dict = {"feasible": False, "bm_min": None, "bm_max": None, "current_bm": None}
 
         self._load_base_tile_images()
         self._configure_ttk_styles()
@@ -475,6 +499,18 @@ class PlayerlessCoreToolsApp:
             self._destroy_bind_id = self.container.bind("<Destroy>", self._on_container_destroy, add="+")
         except Exception:
             self._destroy_bind_id = None
+        try:
+            self._focus_in_bind_id = self.host_window.bind(
+                "<FocusIn>", lambda _e: self._sync_hide_wb_pref_from_disk(), add="+"
+            )
+        except Exception:
+            self._focus_in_bind_id = None
+        sub_fn = getattr(_helpers_mod, "subscribe_preference_changes", None)
+        if callable(sub_fn):
+            try:
+                sub_fn(self._pref_listener)
+            except Exception:
+                pass
 
     def _get_pref(self, key: str, default=None):
         """Read a persistent preference via helpers.get_preference if available."""
@@ -548,7 +584,13 @@ class PlayerlessCoreToolsApp:
         if "nylium_type" in saved_state and saved_state["nylium_type"] is not None:
             self.L.nylium_type = WARPED if int(saved_state["nylium_type"]) == WARPED else CRIMSON
         if "wb_per_fungus" in saved_state and saved_state["wb_per_fungus"] is not None:
-            self.L.wb_per_fungus = max(20.0, min(120.0, round(float(saved_state["wb_per_fungus"]), 1)))
+            self.L.wb_per_fungus = max(20.0, round(float(saved_state["wb_per_fungus"]), 1))
+        if "disable_bm_check" in saved_state and saved_state["disable_bm_check"] is not None:
+            self._disable_bm_check = bool(saved_state["disable_bm_check"])
+        else:
+            self._disable_bm_check = float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
+        if not self._disable_bm_check:
+            self._last_bm_cap = self._wb_to_bm(self.L.wb_per_fungus)
         if "blast_chamber_effic" in saved_state and saved_state["blast_chamber_effic"] is not None:
             self.L.blast_chamber_effic = max(0.0, min(1.0, float(saved_state["blast_chamber_effic"])))
         if "run_time" in saved_state and saved_state["run_time"] is not None:
@@ -602,6 +644,12 @@ class PlayerlessCoreToolsApp:
                 self._grid_zoom = round(max(0.5, min(2.0, float(zoom_val))), 2)
         if "include_cleared" in saved_state and saved_state["include_cleared"] is not None:
             self._include_cleared = bool(saved_state["include_cleared"])
+        if (
+            self._get_pref("hide_wb_in_outputs", None) is None
+            and "show_wb_in_outputs" in saved_state
+            and saved_state["show_wb_in_outputs"] is not None
+        ):
+            self._show_wb_in_outputs = bool(saved_state["show_wb_in_outputs"])
 
     def get_state(self) -> dict:
         """Return a serialisable snapshot of layout parameters and UI preferences."""
@@ -619,15 +667,35 @@ class PlayerlessCoreToolsApp:
             ],
             "blocked_blocks": [(int(b[0]), int(b[1])) for b in self.L.blocked_blocks],
             "wb_per_fungus": float(self.L.wb_per_fungus),
+            "disable_bm_check": bool(self._disable_bm_check),
             "blast_chamber_effic": float(self.L.blast_chamber_effic),
             "run_time": int(self.L.run_time),
             "solver_type": self._normalize_solver(self.L.solver_type),
             "optimiser_mode": self._normalize_optimiser(self.L.optimiser_mode),
             "dp": dp,
             "_warped_notice_hidden": bool(self._warped_notice_hidden),
+            "show_wb_in_outputs": bool(self._show_wb_in_outputs),
             "_grid_zoom": float(self._grid_zoom),
             "include_cleared": bool(self._include_cleared),
         }
+
+    @staticmethod
+    def _wb_to_bm(wb_val: float) -> float:
+        wb = float(wb_val)
+        if wb <= WB_THRESHOLD_MIN + 1e-6:
+            return BM_SLIDER_MIN
+        if wb >= WB_THRESHOLD_MAX - 1e-6:
+            return BM_SLIDER_MAX
+        return max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(wb / WARTS_PER_BM, 1)))
+
+    @staticmethod
+    def _bm_to_wb(bm_val: float) -> float:
+        val = round(float(bm_val), 1)
+        if val <= BM_SLIDER_MIN:
+            return WB_THRESHOLD_MIN
+        if val >= BM_SLIDER_MAX:
+            return WB_THRESHOLD_MAX
+        return max(WB_THRESHOLD_MIN, min(WB_THRESHOLD_MAX, round(val * WARTS_PER_BM, 2)))
 
     def _on_container_destroy(self, event=None):
         if event is None or getattr(event, "widget", None) is self.container:
@@ -678,6 +746,43 @@ class PlayerlessCoreToolsApp:
     def _configure_ttk_styles(self):
         try:
             style = ttk.Style(self.host_window)
+            try:
+                existing_elems = set(style.element_names())
+            except Exception:
+                existing_elems = set()
+            # Use clam elements for Stemlight.TCombobox so Windows native theme doesn't force a white background,
+            # without mutating the process-wide ttk theme via style.theme_use("clam").
+            try:
+                if "Stemlight.Combobox.field" not in existing_elems:
+                    style.element_create("Stemlight.Combobox.field", "from", "clam", "Combobox.field")
+                if "Stemlight.Combobox.downarrow" not in existing_elems:
+                    style.element_create("Stemlight.Combobox.downarrow", "from", "clam", "Combobox.downarrow")
+                style.layout(
+                    "Stemlight.TCombobox",
+                    [
+                        (
+                            "Stemlight.Combobox.field",
+                            {
+                                "sticky": "nswe",
+                                "children": [
+                                    ("Stemlight.Combobox.downarrow", {"side": "right", "sticky": "ns"}),
+                                    (
+                                        "Combobox.padding",
+                                        {
+                                            "expand": "1",
+                                            "sticky": "nswe",
+                                            "children": [
+                                                ("Combobox.textarea", {"sticky": "nswe"}),
+                                            ],
+                                        },
+                                    ),
+                                ],
+                            },
+                        )
+                    ],
+                )
+            except Exception:
+                pass
             style.configure(
                 "Stemlight.TCombobox",
                 fieldbackground=colours.bg_widget,
@@ -687,15 +792,32 @@ class PlayerlessCoreToolsApp:
                 bordercolor=colours.bg_widget,
                 lightcolor=colours.bg_widget,
                 darkcolor=colours.bg_widget,
-                selectbackground=colours.dark_blue_grey,
+                selectbackground=colours.bg_widget,
                 selectforeground=colours.fg,
             )
             style.map(
                 "Stemlight.TCombobox",
-                fieldbackground=[("disabled", colours.off_black), ("readonly", colours.bg_widget)],
-                foreground=[("disabled", DISABLED_FG), ("readonly", colours.fg)],
-                background=[("disabled", colours.off_black)],
+                fieldbackground=[
+                    ("disabled", colours.off_black),
+                    ("readonly", colours.bg_widget),
+                    ("active", colours.bg_widget),
+                ],
+                foreground=[("disabled", DISABLED_FG), ("readonly", colours.fg), ("active", colours.fg)],
+                background=[
+                    ("disabled", colours.off_black),
+                    ("active", "#3A4E61"),
+                    ("readonly", colours.dark_blue_grey),
+                ],
+                selectbackground=[("readonly", colours.bg_widget)],
+                selectforeground=[("readonly", colours.fg)],
             )
+            try:
+                self.host_window.option_add("*TCombobox*Listbox.background", colours.bg_widget)
+                self.host_window.option_add("*TCombobox*Listbox.foreground", colours.fg)
+                self.host_window.option_add("*TCombobox*Listbox.selectBackground", colours.dark_blue_grey)
+                self.host_window.option_add("*TCombobox*Listbox.selectForeground", colours.fg)
+            except Exception:
+                pass
             style.configure(
                 "Stemlight.Horizontal.TProgressbar",
                 troughcolor=colours.bg,
@@ -873,7 +995,12 @@ class PlayerlessCoreToolsApp:
             command=self._handle_file_exit,
         )
 
-        config_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
+        config_menu = tk.Menu(
+            menu_master,
+            tearoff=0,
+            font=menu_font,
+            postcommand=lambda: self._sync_hide_wb_pref_from_disk(refresh_ui=False),
+        )
         toolbar.add_cascade(label="Config", menu=config_menu)
 
         solver_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
@@ -911,6 +1038,11 @@ class PlayerlessCoreToolsApp:
             label="Show Warped Notice",
             variable=self.show_warped_notice_var,
             command=self._toggle_show_warped_notice_pref,
+        )
+        config_menu.add_checkbutton(
+            label="Hide Wart Blocks in Output",
+            variable=self.hide_wb_in_outputs_var,
+            command=self._toggle_hide_wb_in_outputs_pref,
         )
 
         help_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
@@ -993,6 +1125,19 @@ class PlayerlessCoreToolsApp:
             btn.pack(side=tk.RIGHT, padx=(self._pad(4), self._pad(4)), pady=self._pad(5))
             setattr(self, attr_name, btn)
             self._utility_buttons.append(btn)
+
+        def _shift_export(_event=None):
+            self.export_layout_to_clipboard()
+            return "break"
+
+        def _shift_import(_event=None):
+            self.import_layout_from_clipboard()
+            return "break"
+
+        self.export_yaml_btn.bind("<Shift-ButtonRelease-1>", _shift_export, add="+")
+        self.import_yaml_btn.bind("<Shift-ButtonRelease-1>", _shift_import, add="+")
+        ToolTip(self.export_yaml_btn, "Click: save layout to a YAML file.\nShift+Click: copy layout YAML to clipboard.")
+        ToolTip(self.import_yaml_btn, "Click: load layout from a YAML file.\nShift+Click: paste layout YAML from clipboard.")
 
         # Two-column workspace container (fixed non-elastic right pane width so divider never shifts)
         right_w = int(round(395 * self.ui_scale))
@@ -1253,8 +1398,9 @@ class PlayerlessCoreToolsApp:
         self.warped_notice_body_lbl = tk.Label(
             self.warped_notice_frame,
             text=(
-                "Simulated Annealing runs native Warped (just takes a bit longer vs Crimson); BnB uses Crimson. "
-                "Crimson produces more fungi for a vast majority of multi-dispenser/multi-cycle layouts; native Warped Kirkwood planned."
+                "Native Warped uses Simulated Annealing (which tries different firing orders across runs), "
+                "so it shows a subset of optimal layouts rather than all optimal layouts like Exact Branch-and-Bound (which uses Crimson). "
+                "Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts."
             ),
             bg=CARD_BG,
             fg=MUTED_FG,
@@ -1430,6 +1576,11 @@ class PlayerlessCoreToolsApp:
                 var.set(str(nxt))
             callback()
 
+        box = tk.Frame(holder, bg=CARD_BG)
+        box.pack(side=tk.LEFT)
+        box.grid_rowconfigure(0, weight=1)
+
+        btn_font = self._scaled_font("Segoe UI Semibold", 9)
         btn_kwargs = dict(
             width=2,
             bg=colours.bg_widget,
@@ -1440,16 +1591,16 @@ class PlayerlessCoreToolsApp:
             relief=tk.RAISED,
             bd=2,
             highlightthickness=0,
-            font=self._scaled_font("Segoe UI Semibold", 9),
+            font=btn_font,
             padx=0,
             pady=0,
             cursor="hand2",
         )
-        minus_btn = tk.Button(holder, text="-", command=lambda: _step(-1), **btn_kwargs)
-        minus_btn.pack(side=tk.LEFT)
+        minus_btn = tk.Button(box, text="-", command=lambda: _step(-1), **btn_kwargs)
+        minus_btn.grid(row=0, column=0, sticky="ns")
 
         entry = tk.Entry(
-            holder,
+            box,
             width=3,
             textvariable=var,
             justify=tk.CENTER,
@@ -1459,16 +1610,24 @@ class PlayerlessCoreToolsApp:
             disabledbackground=colours.off_black,
             disabledforeground=DISABLED_FG,
             relief=tk.FLAT,
+            bd=0,
             highlightbackground=CARD_BORDER,
             highlightthickness=1,
-            font=self._scaled_font("Segoe UI Semibold", 10),
+            font=btn_font,
         )
-        entry.pack(side=tk.LEFT, padx=self._pad(2))
-        entry.bind("<Return>", lambda _e: callback())
-        entry.bind("<FocusOut>", lambda _e: callback())
+        entry.grid(row=0, column=1, padx=self._pad(2), sticky="ns")
 
-        plus_btn = tk.Button(holder, text="+", command=lambda: _step(1), **btn_kwargs)
-        plus_btn.pack(side=tk.LEFT)
+        def _on_stepper_enter(_e=None, ent=entry):
+            callback()
+            self._deselect_entry(ent)
+            return "break"
+
+        entry.bind("<Return>", _on_stepper_enter, add="+")
+        entry.bind("<KP_Enter>", _on_stepper_enter, add="+")
+        entry.bind("<FocusOut>", lambda _e: callback(), add="+")
+
+        plus_btn = tk.Button(box, text="+", command=lambda: _step(1), **btn_kwargs)
+        plus_btn.grid(row=0, column=2, sticky="ns")
 
         holder._label = lbl
         holder._entry = entry
@@ -1478,6 +1637,57 @@ class PlayerlessCoreToolsApp:
             for w in (lbl, entry, minus_btn, plus_btn):
                 ToolTip(w, tooltip_text)
         return holder
+
+    def _make_readout_entry(self, parent, var: tk.StringVar, commit_cb, tooltip_text: Optional[str] = None):
+        """Create a compact dark editable Entry badge paired with a parameter slider."""
+        entry = tk.Entry(
+            parent,
+            width=7,
+            textvariable=var,
+            justify=tk.CENTER,
+            bg=colours.bg_widget,
+            fg=colours.fg,
+            insertbackground=colours.fg,
+            disabledbackground=colours.off_black,
+            disabledforeground=DISABLED_FG,
+            relief=tk.FLAT,
+            bd=0,
+            highlightbackground=CARD_BORDER,
+            highlightcolor=colours.warped,
+            highlightthickness=1,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+        )
+        def _on_readout_enter(_e=None, ent=entry):
+            commit_cb()
+            self._deselect_entry(ent)
+            return "break"
+
+        entry.bind("<FocusIn>", lambda _e, ent=entry: ent.select_range(0, tk.END), add="+")
+        entry.bind("<Return>", _on_readout_enter, add="+")
+        entry.bind("<KP_Enter>", _on_readout_enter, add="+")
+        entry.bind("<FocusOut>", lambda _e: commit_cb(), add="+")
+        if tooltip_text:
+            ToolTip(entry, tooltip_text)
+        return entry
+
+    def _deselect_entry(self, entry) -> None:
+        """Clear text selection and move keyboard focus off an Entry after Enter."""
+        try:
+            entry.selection_clear()
+            entry.icursor(tk.END)
+        except Exception:
+            pass
+        for target in (getattr(self, "canvas", None), getattr(self, "host_window", None)):
+            if target is not None:
+                try:
+                    target.focus_set()
+                    return
+                except Exception:
+                    pass
+        try:
+            entry.winfo_toplevel().focus_set()
+        except Exception:
+            pass
 
     def _make_scale(self, parent, *, from_: float, to: float, resolution: float, command):
         """Create a dark-mode Scale with consistent high-contrast thumb visuals."""
@@ -1533,12 +1743,12 @@ class PlayerlessCoreToolsApp:
         _, params_body = self._build_and_place_card(self.right_pane, "Parameters & Model", row=0)
         params_body.grid_columnconfigure(1, weight=1)
 
-        # Wart Blocks / Fungus (single sleek slider + live numerical readout)
+        # Bone Meal / Fungus (WB ÷ 8.06) slider + live numerical readout
         wb_head = tk.Frame(params_body, bg=CARD_BG)
         wb_head.grid(row=0, column=0, columnspan=2, sticky="ew")
         wb_lbl = tk.Label(
             wb_head,
-            text="Wart Blocks / Fungus",
+            text=f"Bone Meal / Fungus (WB \u00f7 {WARTS_PER_BM:.2f})",
             bg=CARD_BG,
             fg=colours.fg,
             font=self._scaled_font("Segoe UI Semibold", 9),
@@ -1547,31 +1757,79 @@ class PlayerlessCoreToolsApp:
         ToolTip(
             wb_lbl,
             "Restrict optimal layouts to meet a bone meal self-sustainability threshold.\n"
-            "Double-click the slider to reset to 120 (uncapped).",
+            f"Double-click the slider to reset to {BM_SLIDER_MAX:.1f}.",
         )
-        tk.Label(
+        self.wb_readout_entry = self._make_readout_entry(
             wb_head,
-            textvariable=self.wb_readout_var,
-            bg=colours.bg_widget,
-            fg=colours.fg,
-            font=self._scaled_font("Segoe UI Semibold", 9),
-            padx=self._pad(8),
-            pady=self._pad(1),
-        ).pack(side=tk.RIGHT)
+            self.wb_readout_var,
+            self._commit_wb_entry,
+            tooltip_text="Type a Bone Meal / Fungus threshold (2.5–10.0) or 'Off', then press Enter.",
+        )
+        self.wb_readout_entry.pack(side=tk.RIGHT)
 
         self.wb_per_fungus_slider = self._make_scale(
             params_body,
-            from_=20,
-            to=120,
+            from_=BM_SLIDER_MIN,
+            to=BM_SLIDER_MAX,
             resolution=0.1,
             command=self._on_wb_slider_change,
         )
-        self.wb_per_fungus_slider.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(6)))
+        self.wb_per_fungus_slider.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(1)))
+        self.wb_per_fungus_slider.bind("<ButtonPress-1>", lambda _e: setattr(self, "_programmatic_wb_val", None), add="+")
         self.wb_per_fungus_slider.bind("<Double-Button-1>", self._reset_wb_slider)
+
+        self.bm_band_canvas = tk.Canvas(
+            params_body,
+            height=max(10, int(round(11 * self.ui_scale))),
+            bg=CARD_BG,
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+        )
+        self.bm_band_canvas.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, self._pad(1)))
+        self.bm_band_canvas.bind("<Configure>", self._redraw_bm_band_canvas, add="+")
+        self.bm_band_canvas.bind("<Button-1>", self._on_bm_band_click, add="+")
+        ToolTip(
+            self.bm_band_canvas,
+            "Highlighted band shows where changing Bone Meal / Fungus actually affects layouts:\n"
+            "  • Left (green): higher bone-meal efficiency\n"
+            "  • Middle (orange): balanced efficiency vs yield\n"
+            "  • Right (red): higher fungi yield / lower bone-meal efficiency\n"
+            "  • Blue tick: current grid layout",
+        )
+
+        self.bm_band_lbl = tk.Label(
+            params_body,
+            textvariable=self.bm_band_var,
+            bg=CARD_BG,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI", 8),
+            anchor="w",
+        )
+        self.bm_band_lbl.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, self._pad(2)))
+
+        self.disable_bm_check_chk = tk.Checkbutton(
+            params_body,
+            text="Disable BM efficiency check",
+            variable=self.disable_bm_check_var,
+            command=self._on_disable_bm_check_toggle,
+            bg=CARD_BG,
+            fg=colours.fg,
+            selectcolor=colours.bg_widget,
+            activebackground=CARD_BG,
+            activeforeground=colours.fg,
+            disabledforeground=DISABLED_FG,
+            highlightthickness=0,
+            bd=0,
+            font=self._scaled_font("Segoe UI", 8),
+            anchor="w",
+            cursor="hand2",
+        )
+        self.disable_bm_check_chk.grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, self._pad(5)))
 
         # Blast Chamber Efficiency Slider + synced percentage badge
         bc_head = tk.Frame(params_body, bg=CARD_BG)
-        bc_head.grid(row=2, column=0, columnspan=2, sticky="ew")
+        bc_head.grid(row=5, column=0, columnspan=2, sticky="ew")
         bc_lbl = tk.Label(
             bc_head,
             text="Blast Chamber Eff.",
@@ -1585,16 +1843,14 @@ class PlayerlessCoreToolsApp:
             "Percentage of wart blocks recovered by the blast chamber (0-100%).\n"
             "Double-click the slider to reset to 100%.",
         )
-        self.bc_readout_lbl = tk.Label(
+        self.bc_readout_entry = self._make_readout_entry(
             bc_head,
-            textvariable=self.bc_effic_label_var,
-            bg=colours.bg_widget,
-            fg=colours.fg,
-            font=self._scaled_font("Segoe UI Semibold", 9),
-            padx=self._pad(8),
-            pady=self._pad(1),
+            self.bc_effic_label_var,
+            self._commit_bc_entry,
+            tooltip_text="Type Blast Chamber efficiency percentage (0–100%), then press Enter.",
         )
-        self.bc_readout_lbl.pack(side=tk.RIGHT)
+        self.bc_readout_entry.pack(side=tk.RIGHT)
+        self.bc_readout_lbl = self.bc_readout_entry
 
         self.bc_effic_slider = self._make_scale(
             params_body,
@@ -1603,7 +1859,8 @@ class PlayerlessCoreToolsApp:
             resolution=1,
             command=self._on_bc_slider_change,
         )
-        self.bc_effic_slider.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(6)))
+        self.bc_effic_slider.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(6)))
+        self.bc_effic_slider.bind("<ButtonPress-1>", lambda _e: setattr(self, "_programmatic_bc_val", None), add="+")
         self.bc_effic_slider.bind("<ButtonRelease-1>", self._flush_bc_recalculate, add="+")
         self.bc_effic_slider.bind("<Double-Button-1>", self._reset_bc_slider)
 
@@ -1615,7 +1872,7 @@ class PlayerlessCoreToolsApp:
             fg=colours.fg,
             font=self._scaled_font("Segoe UI", 9),
             anchor="w",
-        ).grid(row=4, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
+        ).grid(row=7, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
         self.solver_combo = ttk.Combobox(
             params_body,
             textvariable=self.solver_label_var,
@@ -1623,12 +1880,12 @@ class PlayerlessCoreToolsApp:
             state="readonly",
             style="Stemlight.TCombobox",
         )
-        self.solver_combo.grid(row=4, column=1, sticky="ew", pady=self._pad(3))
+        self.solver_combo.grid(row=7, column=1, sticky="ew", pady=self._pad(3))
         self.solver_combo.bind("<<ComboboxSelected>>", self._on_solver_combo_change)
 
         # Compute-Time Estimate & Evaluations Box
         est_box = tk.Frame(params_body, bg=colours.bg, highlightbackground=CARD_BORDER, highlightthickness=1, padx=self._pad(8), pady=self._pad(5))
-        est_box.grid(row=5, column=0, columnspan=2, sticky="ew", pady=self._pad(4))
+        est_box.grid(row=8, column=0, columnspan=2, sticky="ew", pady=self._pad(4))
         self.est_headline_lbl = tk.Label(
             est_box,
             textvariable=self.solver_est_headline_var,
@@ -1671,7 +1928,7 @@ class PlayerlessCoreToolsApp:
             fg=colours.fg,
             font=self._scaled_font("Segoe UI", 9),
             anchor="w",
-        ).grid(row=6, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
+        ).grid(row=9, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
         self.optimiser_combo = ttk.Combobox(
             params_body,
             textvariable=self.optimiser_label_var,
@@ -1679,15 +1936,15 @@ class PlayerlessCoreToolsApp:
             state="readonly",
             style="Stemlight.TCombobox",
         )
-        self.optimiser_combo.grid(row=6, column=1, sticky="ew", pady=self._pad(3))
+        self.optimiser_combo.grid(row=9, column=1, sticky="ew", pady=self._pad(3))
         self.optimiser_combo.bind("<<ComboboxSelected>>", self._on_optimiser_combo_change)
 
         # Run Time Slider (1..60) + [ s | min | hr ] unit selector (enabled for Simulated Annealing)
         rt_head = tk.Frame(params_body, bg=CARD_BG)
-        rt_head.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(self._pad(3), 0))
+        rt_head.grid(row=10, column=0, columnspan=2, sticky="ew", pady=(self._pad(3), 0))
         self.rt_title_lbl = tk.Label(
             rt_head,
-            text="SA Run Time",
+            text="Annealing Run Time",
             bg=CARD_BG,
             fg=colours.fg,
             font=self._scaled_font("Segoe UI Semibold", 9),
@@ -1706,7 +1963,7 @@ class PlayerlessCoreToolsApp:
         self.rt_readout_lbl.pack(side=tk.RIGHT)
 
         rt_ctrl_row = tk.Frame(params_body, bg=CARD_BG)
-        rt_ctrl_row.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(3)))
+        rt_ctrl_row.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(3)))
         self.run_time_slider = self._make_scale(
             rt_ctrl_row,
             from_=1,
@@ -1749,7 +2006,7 @@ class PlayerlessCoreToolsApp:
             anchor="w",
             justify=tk.LEFT,
         )
-        self.rt_note_lbl.grid(row=9, column=0, columnspan=2, sticky="ew")
+        self.rt_note_lbl.grid(row=12, column=0, columnspan=2, sticky="ew")
 
         self.include_cleared_chk = tk.Checkbutton(
             params_body,
@@ -1768,7 +2025,7 @@ class PlayerlessCoreToolsApp:
             anchor="w",
             cursor="hand2",
         )
-        self.include_cleared_chk.grid(row=10, column=0, columnspan=2, sticky="w", pady=(self._pad(4), 0))
+        self.include_cleared_chk.grid(row=13, column=0, columnspan=2, sticky="w", pady=(self._pad(4), 0))
 
         # Card 2: Grouped Persistent Outputs (preserving self.D.output_label/value[0..6] indices)
         _, out_body = self._build_and_place_card(self.right_pane, "Outputs", row=1)
@@ -1785,14 +2042,15 @@ class PlayerlessCoreToolsApp:
             anchor="w",
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, self._pad(1)))
 
-        tk.Label(
+        self._bm_section_hdr_lbl = tk.Label(
             out_body,
-            text="Bone Meal:",
+            text="Bone Meal (Wart Blocks):" if self._show_wb_in_outputs else "Bone Meal:",
             bg=CARD_BG,
             fg=MUTED_FG,
             font=self._scaled_font("Segoe UI Semibold", 9),
             anchor="w",
-        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(self._pad(5), self._pad(1)))
+        )
+        self._bm_section_hdr_lbl.grid(row=4, column=0, columnspan=2, sticky="w", pady=(self._pad(5), self._pad(1)))
 
         grouped_output_specs = [
             # (logical_idx, grid_row, default_name, is_bold_row)
@@ -1956,14 +2214,21 @@ class PlayerlessCoreToolsApp:
             self.length_var.set(str(self.L.size.length))
             self.width_var.set(str(self.L.size.width))
             self.cycles_var.set(str(self.L.cycles))
-            self.wb_per_fungus_slider.set(self.L.wb_per_fungus)
-            self.wb_readout_var.set(f"{float(self.L.wb_per_fungus):.1f}")
+            self._disable_bm_check = float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
+            self.disable_bm_check_var.set(self._disable_bm_check)
+            bm_slider_val = self._last_bm_cap if self._disable_bm_check else self._wb_to_bm(self.L.wb_per_fungus)
+            self._last_bm_cap = bm_slider_val
+            self._programmatic_wb_val = round(float(bm_slider_val), 1)
+            self.wb_per_fungus_slider.set(bm_slider_val)
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{bm_slider_val:.1f}")
 
             self.nylium_switch.assign(self.L.nylium_type)
             self._refresh_nylium_labels_and_notice()
 
             bce_label = format_efficiency_label(float(self.L.blast_chamber_effic))
-            self.bc_effic_slider.set(int(round(max(0.0, min(1.0, float(self.L.blast_chamber_effic))) * 100.0)))
+            bc_pct_int = int(round(max(0.0, min(1.0, float(self.L.blast_chamber_effic))) * 100.0))
+            self._programmatic_bc_val = bc_pct_int
+            self.bc_effic_slider.set(bc_pct_int)
             self.bc_effic_label_var.set(bce_label)
 
             rt_val, rt_unit = decompose_run_time(int(self.L.run_time))
@@ -2031,6 +2296,43 @@ class PlayerlessCoreToolsApp:
         self._save_pref("hide_warped_notice", not show)
         self._warped_notice_hidden = not show
         self._refresh_nylium_labels_and_notice()
+
+    def _apply_hide_wb_in_outputs(self, hide: bool, *, refresh_ui: bool = True):
+        hide = bool(hide)
+        changed = (not bool(self._show_wb_in_outputs)) != hide
+        self._show_wb_in_outputs = not hide
+        try:
+            if bool(self.hide_wb_in_outputs_var.get()) != hide:
+                self.hide_wb_in_outputs_var.set(hide)
+        except Exception:
+            pass
+        if refresh_ui and changed and not self._cleaned_up:
+            try:
+                self.calculate(self._last_dist_data)
+            except Exception:
+                pass
+
+    def _on_global_pref_change(self, key: str, value):
+        if key == "hide_wb_in_outputs" and not self._cleaned_up:
+            self._apply_hide_wb_in_outputs(bool(value), refresh_ui=True)
+
+    def _sync_hide_wb_pref_from_disk(self, *, refresh_ui: bool = True):
+        pref_val = self._get_pref("hide_wb_in_outputs", None)
+        if pref_val is not None:
+            self._apply_hide_wb_in_outputs(bool(pref_val), refresh_ui=refresh_ui)
+
+    def _toggle_hide_wb_in_outputs_pref(self):
+        hide = bool(self.hide_wb_in_outputs_var.get())
+        self._save_pref("hide_wb_in_outputs", hide)
+        for inst in list(all_program_instances.values()):
+            apply_fn = getattr(inst, "_apply_hide_wb_in_outputs", None)
+            if callable(apply_fn):
+                try:
+                    apply_fn(hide, refresh_ui=True)
+                except Exception:
+                    pass
+        if self not in all_program_instances.values():
+            self._apply_hide_wb_in_outputs(hide, refresh_ui=True)
 
     def _update_optimiser_controls_state(self):
         is_sa = self.L.optimiser_mode == OPTIMISER_SA
@@ -2138,18 +2440,226 @@ class PlayerlessCoreToolsApp:
             self.recalculate_all()
 
     def _on_wb_slider_change(self, val_str):
-        if self._is_optimising:
-            self.wb_readout_var.set(f"{self.L.wb_per_fungus:.1f}")
+        bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(float(val_str), 1)))
+        if self._programmatic_wb_val is not None and abs(bm_val - self._programmatic_wb_val) < 0.05:
+            self._programmatic_wb_val = None
             return
-        val = round(float(val_str), 1)
-        self.wb_readout_var.set(f"{val:.1f}")
-        self.L.wb_per_fungus = val
+        self._programmatic_wb_val = None
+        if self._is_optimising:
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.1f}")
+            return
+        self._disable_bm_check = False
+        self.disable_bm_check_var.set(False)
+        self._last_bm_cap = bm_val
+        self.wb_readout_var.set(f"{bm_val:.1f}")
+        self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+        self._redraw_bm_band_canvas()
+
+    def _on_disable_bm_check_toggle(self):
+        if self._is_optimising:
+            self.disable_bm_check_var.set(bool(self._disable_bm_check))
+            return
+        disabled = bool(self.disable_bm_check_var.get())
+        self._disable_bm_check = disabled
+        if disabled:
+            self.wb_readout_var.set("Off")
+            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+        else:
+            bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(float(self.wb_per_fungus_slider.get()), 1)))
+            self._last_bm_cap = bm_val
+            self.wb_readout_var.set(f"{bm_val:.1f}")
+            self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+        self._redraw_bm_band_canvas()
 
     def _reset_wb_slider(self, _event=None):
         if self._is_optimising:
             return
-        self.wb_per_fungus_slider.set(120.0)
-        self._on_wb_slider_change("120.0")
+        self._disable_bm_check = False
+        self.disable_bm_check_var.set(False)
+        self._last_bm_cap = BM_SLIDER_MAX
+        self._programmatic_wb_val = round(float(BM_SLIDER_MAX), 1)
+        self.wb_per_fungus_slider.set(BM_SLIDER_MAX)
+        self.wb_readout_var.set(f"{BM_SLIDER_MAX:.1f}")
+        self.L.wb_per_fungus = self._bm_to_wb(BM_SLIDER_MAX)
+        self._redraw_bm_band_canvas()
+
+    def _commit_wb_entry(self, _event=None):
+        if self._syncing_controls or self._is_optimising:
+            return
+        raw = str(self.wb_readout_var.get()).strip()
+        if not raw or raw.lower() in ("off", "none", "disabled", "uncapped", "unconstrained"):
+            self._disable_bm_check = True
+            self.disable_bm_check_var.set(True)
+            self.wb_readout_var.set("Off")
+            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+            self._redraw_bm_band_canvas()
+            return
+        try:
+            parsed = float(raw)
+        except (TypeError, ValueError):
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.1f}")
+            return
+        bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(parsed, 1)))
+        self._disable_bm_check = False
+        self.disable_bm_check_var.set(False)
+        self._last_bm_cap = bm_val
+        self._programmatic_wb_val = bm_val
+        self.wb_per_fungus_slider.set(bm_val)
+        self.wb_readout_var.set(f"{bm_val:.1f}")
+        self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+        self._redraw_bm_band_canvas()
+
+    def _commit_bc_entry(self, _event=None):
+        if self._syncing_controls or self._is_optimising:
+            return
+        raw = str(self.bc_effic_label_var.get()).strip().rstrip("%").strip()
+        try:
+            pct = max(0.0, min(100.0, float(raw)))
+        except (TypeError, ValueError):
+            self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
+            return
+        effic = max(0.0, min(1.0, pct / 100.0))
+        prev_effic = float(self.L.blast_chamber_effic)
+        self._cancel_bc_recalc_job()
+        self.L.blast_chamber_effic = effic
+        self.bc_effic_label_var.set(format_efficiency_label(effic))
+        bc_pct_int = int(round(pct))
+        self._programmatic_bc_val = bc_pct_int
+        self.bc_effic_slider.set(bc_pct_int)
+        if abs(effic - prev_effic) > 1e-9:
+            self.recalculate_all()
+
+    def _on_bm_band_click(self, event=None):
+        if self._is_optimising or event is None:
+            return
+        canvas = getattr(self, "bm_band_canvas", None)
+        if canvas is None:
+            return
+        try:
+            w = int(canvas.winfo_width())
+            x_click = float(event.x)
+        except Exception:
+            return
+        pad_x = 10
+        x0_tr = float(pad_x)
+        x1_tr = float(max(pad_x + 20, w - pad_x))
+        frac = max(0.0, min(1.0, (x_click - x0_tr) / max(1.0, x1_tr - x0_tr)))
+        target_bm = round(BM_SLIDER_MIN + frac * (BM_SLIDER_MAX - BM_SLIDER_MIN), 1)
+        self.wb_per_fungus_slider.set(target_bm)
+        self._on_wb_slider_change(str(target_bm))
+
+    def _refresh_bm_efficiency_band(self, dist_data: Optional[PlayerlessCoreOutput] = None):
+        current_bm = None
+        ref = dist_data if dist_data is not None else self._last_dist_data
+        if ref is not None and getattr(ref, "total_des_fungi", 0.0) > 1e-12:
+            current_bm = float(ref.bm_for_prod) / float(ref.total_des_fungi) + AVG_BM_TO_GROW_FUNG
+
+        est_fn = getattr(_backend_mod, "estimate_bm_efficiency_window", None) or estimate_bm_efficiency_window
+        info = est_fn(
+            length=self.L.size.length,
+            width=self.L.size.width,
+            num_disps=self.L.num_disps,
+            cycles=self.L.cycles,
+            nylium_type=self.L.nylium_type,
+            blocked_blocks=self.L.blocked_blocks,
+            include_cleared=bool(self._include_cleared),
+            current_bm_per_fungus=current_bm,
+        )
+        self._bm_band_info = info
+        bm_min = info.get("bm_min")
+        bm_max = info.get("bm_max")
+        if not info.get("feasible") or bm_min is None or bm_max is None:
+            self.bm_band_var.set("Place \u22651 dispenser to highlight active BM range")
+        elif bm_max - bm_min < 0.08:
+            self.bm_band_var.set(f"Active threshold: ~{bm_min:.2f} (efficient \u25c0 \u25b6 max fungi)")
+        else:
+            self.bm_band_var.set(f"Active range: {bm_min:.2f}\u2013{bm_max:.2f} (efficient \u25c0 \u25b6 max fungi)")
+        self._redraw_bm_band_canvas()
+
+    def _redraw_bm_band_canvas(self, _event=None):
+        canvas = getattr(self, "bm_band_canvas", None)
+        if canvas is None:
+            return
+        try:
+            w = int(canvas.winfo_width())
+            h = int(canvas.winfo_height())
+        except Exception:
+            w, h = 280, 12
+        if w <= 2:
+            try:
+                w = int(canvas.winfo_reqwidth())
+            except Exception:
+                w = 280
+        if w <= 2:
+            w = 280
+        if h <= 2:
+            h = max(10, int(round(11 * self.ui_scale)))
+
+        try:
+            canvas.delete("all")
+        except Exception:
+            return
+
+        pad_x = 10
+        x0_tr = pad_x
+        x1_tr = max(pad_x + 20, w - pad_x)
+        track_w = x1_tr - x0_tr
+        y0, y1 = 2, max(6, h - 2)
+        span = max(1e-6, BM_SLIDER_MAX - BM_SLIDER_MIN)
+
+        def _val_to_x(v: float) -> float:
+            frac = max(0.0, min(1.0, (float(v) - BM_SLIDER_MIN) / span))
+            return x0_tr + frac * track_w
+
+        canvas.create_rectangle(x0_tr, y0, x1_tr, y1, fill="#232322", outline="#383836", width=1)
+
+        info = getattr(self, "_bm_band_info", {}) or {}
+        bm_min = info.get("bm_min")
+        bm_max = info.get("bm_max")
+        if info.get("feasible") and bm_min is not None and bm_max is not None:
+            gx0 = _val_to_x(bm_min)
+            gx1 = _val_to_x(bm_max)
+            min_vis_w = max(8.0, float(self._pad(8)))
+            if gx1 - gx0 < min_vis_w:
+                mid = 0.5 * (gx0 + gx1)
+                gx0 = max(float(x0_tr), mid - 0.5 * min_vis_w)
+                gx1 = min(float(x1_tr), gx0 + min_vis_w)
+                gx0 = max(float(x0_tr), gx1 - min_vis_w)
+
+            # Green (higher BM eff.) -> orange -> red (max fungi / lower BM eff.)
+            stops = ((74, 132, 93), (168, 108, 56), (142, 72, 69))
+            steps = 21
+            seg_w = (gx1 - gx0) / steps
+            for idx in range(steps):
+                t = idx / max(1, steps - 1)
+                if t <= 0.5:
+                    u = t * 2.0
+                    c0, c1 = stops[0], stops[1]
+                else:
+                    u = (t - 0.5) * 2.0
+                    c0, c1 = stops[1], stops[2]
+                r = int(round(c0[0] + (c1[0] - c0[0]) * u))
+                g = int(round(c0[1] + (c1[1] - c0[1]) * u))
+                b = int(round(c0[2] + (c1[2] - c0[2]) * u))
+                sx0 = gx0 + idx * seg_w
+                sx1 = gx1 if idx == steps - 1 else (sx0 + seg_w + 0.5)
+                canvas.create_rectangle(sx0, y0, sx1, y1, fill=f"#{r:02X}{g:02X}{b:02X}", outline="")
+
+            canvas.create_line(gx0, y0 - 1, gx0, y1 + 1, fill="#6FA680", width=1)
+            canvas.create_line(gx1, y0 - 1, gx1, y1 + 1, fill="#B06A66", width=1)
+
+        cur_bm = info.get("current_bm")
+        if cur_bm is not None and BM_SLIDER_MIN - 0.05 <= cur_bm <= BM_SLIDER_MAX + 0.05:
+            cx = _val_to_x(cur_bm)
+            canvas.create_line(cx, 0, cx, y0 + 2, fill="#9EC1D6", width=2)
+
+        if not getattr(self, "_disable_bm_check", False):
+            try:
+                slider_bm = self._wb_to_bm(self.L.wb_per_fungus)
+            except Exception:
+                slider_bm = BM_SLIDER_MAX
+            tx = _val_to_x(slider_bm)
+            canvas.create_line(tx, max(0, y0 - 1), tx, min(h, y1 + 1), fill="#E6E6E4", width=2)
 
     def _cancel_bc_recalc_job(self):
         if self._bc_recalc_job is not None:
@@ -2173,14 +2683,18 @@ class PlayerlessCoreToolsApp:
     def _on_bc_slider_change(self, val_str):
         if self._syncing_controls:
             return
+        try:
+            pct = max(0.0, min(100.0, float(val_str)))
+        except Exception:
+            return
+        if self._programmatic_bc_val is not None and int(round(pct)) == self._programmatic_bc_val:
+            self._programmatic_bc_val = None
+            return
+        self._programmatic_bc_val = None
         if self._is_optimising:
             self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
             return
-        try:
-            pct = max(0.0, min(100.0, float(val_str)))
-            clamped = max(0.0, min(1.0, pct / 100.0))
-        except Exception:
-            return
+        clamped = max(0.0, min(1.0, pct / 100.0))
         self.L.blast_chamber_effic = clamped
         self.bc_effic_label_var.set(format_efficiency_label(clamped))
         self._cancel_bc_recalc_job()
@@ -2193,6 +2707,7 @@ class PlayerlessCoreToolsApp:
         if self._is_optimising:
             return
         self._cancel_bc_recalc_job()
+        self._programmatic_bc_val = 100
         self.bc_effic_slider.set(100)
         self.set_bce(1.0, sync_slider=False)
 
@@ -2228,6 +2743,7 @@ class PlayerlessCoreToolsApp:
             return
         self._include_cleared = bool(self.include_cleared_var.get())
         self.update_compute_estimate()
+        self._refresh_bm_efficiency_band()
 
     def _on_solver_combo_change(self, _event=None):
         key = _SOLVER_LABEL_TO_KEY.get(self.solver_label_var.get(), DEFAULT_SOLVER)
@@ -2788,11 +3304,8 @@ class PlayerlessCoreToolsApp:
     def recalculate_all(self):
         """Compute outputs, block stats, and compute-time estimate."""
         self.update_job = None
-        est_info = self.update_compute_estimate()
+        self.update_compute_estimate()
         eval_layout = self.L
-        if not est_info["feasible"] and self.L.solver_type == SOLVER_EXACT:
-            # Guard UI against evaluating infeasible >14 component clusters synchronously
-            eval_layout = replace(self.L, solver_type=SOLVER_KIRKWOOD)
 
         t0 = time.perf_counter()
         try:
@@ -2806,7 +3319,9 @@ class PlayerlessCoreToolsApp:
         ms_str = f"{dt_ms:.2f}" if dt_ms < 10.0 else f"{dt_ms:.1f}"
         self.evals_status_var.set(f"Last calc: 1 eval ({ms_str} ms)")
 
+        self._sync_hide_wb_pref_from_disk(refresh_ui=False)
         self.calculate(dist_data)
+        self._refresh_bm_efficiency_band(dist_data)
         if self.D.selected_block:
             self.display_block_info(dist_data=dist_data)
         else:
@@ -2838,14 +3353,27 @@ class PlayerlessCoreToolsApp:
             "Net Bone Meal",
         ]
         bm_per_fung = (bm_for_prod / total_des_fungi) if total_des_fungi > 1e-12 else 0.0
+        show_wb = bool(self._show_wb_in_outputs)
+        if getattr(self, "_bm_section_hdr_lbl", None) is not None:
+            self._bm_section_hdr_lbl.config(
+                text="Bone Meal (Wart Blocks):" if show_wb else "Bone Meal:"
+            )
+
+        def _fmt_bm_row(bm_val: float) -> str:
+            bm_text = self._fmt_num(bm_val)
+            if not show_wb:
+                return bm_text
+            wb_text = self._fmt_num(bm_val * WARTS_PER_BM)
+            return f"{bm_text} ({wb_text})"
+
         vals = [
             self._fmt_num(total_des_fungi),
-            self._fmt_num(bm_per_fung),
-            self._fmt_num(bm_for_prod),
-            self._fmt_num(bm_for_grow),
+            _fmt_bm_row(bm_per_fung),
+            _fmt_bm_row(bm_for_prod),
+            _fmt_bm_row(bm_for_grow),
             self._fmt_num(total_foliage),
             self._fmt_num(total_wart_blocks),
-            self._fmt_num(net_bm),
+            _fmt_bm_row(net_bm),
         ]
         for idx, row_pair in enumerate(self._output_rows):
             if row_pair is None:
@@ -2882,9 +3410,8 @@ class PlayerlessCoreToolsApp:
             return None
 
         if dist_data is None:
-            est = self.update_compute_estimate()
-            eval_layout = self.L if est["feasible"] else replace(self.L, solver_type=SOLVER_KIRKWOOD)
-            dist_data = calculate_fungus_distribution(eval_layout)
+            self.update_compute_estimate()
+            dist_data = calculate_fungus_distribution(self.L)
 
         disp_foliage_grids = dist_data.disp_foliage_grids
         disp_des_fungi_grids = dist_data.disp_des_fungi_grids
@@ -3001,7 +3528,10 @@ class PlayerlessCoreToolsApp:
                         pass
         for w in (
             self.wb_per_fungus_slider,
+            self.wb_readout_entry,
+            self.disable_bm_check_chk,
             self.bc_effic_slider,
+            self.bc_readout_entry,
             self.reset_grid_btn,
             self.reset_all_btn,
             self.import_yaml_btn,
@@ -3212,23 +3742,15 @@ class PlayerlessCoreToolsApp:
             return
 
         # Sync latest scalar slider/input state before freezing
-        self.L.wb_per_fungus = round(float(self.wb_per_fungus_slider.get()), 1)
+        if self._disable_bm_check or bool(self.disable_bm_check_var.get()):
+            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+        else:
+            slider_bm = round(float(self.wb_per_fungus_slider.get()), 1)
+            if abs(slider_bm - self._wb_to_bm(self.L.wb_per_fungus)) >= 0.05 or float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD:
+                self.L.wb_per_fungus = self._bm_to_wb(slider_bm)
 
         chosen_mode = self.L.optimiser_mode
         eff_solver = self.L.solver_type
-        if eff_solver == SOLVER_EXACT:
-            est_info = estimate_solver_compute_info(
-                length=self.L.size.length,
-                width=self.L.size.width,
-                num_disps=self.L.num_disps,
-                cycles=self.L.cycles,
-                nylium_type=CRIMSON,
-                solver_type=SOLVER_EXACT,
-                disp_coords=self.L.disp_coords,
-                blocked_blocks=self.L.blocked_blocks,
-            )
-            if not est_info["feasible"]:
-                eff_solver = SOLVER_KIRKWOOD
 
         eval_nylium = self.L.nylium_type if chosen_mode == OPTIMISER_SA else CRIMSON
         L_opt = PlayerlessCore(
@@ -3287,7 +3809,7 @@ class PlayerlessCoreToolsApp:
         self.progress_text_var.set(start_text)
 
         nylium_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
-        mode_word = "BnB" if chosen_mode == OPTIMISER_BNB else "SA"
+        mode_word = "BnB" if chosen_mode == OPTIMISER_BNB else "Annealing"
         job = BackgroundOptimisationJob(
             job_id=mgr.next_job_id(),
             session_key="embedded" if self.embedded else f"window:{self.window_id}",
@@ -3425,7 +3947,7 @@ class PlayerlessCoreToolsApp:
         paused_prefix = "Paused \u2022 " if self._is_paused else ""
         if mode == "bnb":
             text = (
-                f"{paused_prefix}Checked {checked:,} / {total:,} layouts ({pct:.1f}%)  \u2022  "
+                f"{paused_prefix}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Pruned: {pruned:,}  \u2022  Best: {best_val:.5f}"
             )
         else:
@@ -3584,14 +4106,15 @@ class PlayerlessCoreToolsApp:
             if self.L.nylium_type == WARPED and mode == OPTIMISER_BNB
             else ""
         )
+        unit_word = "positions" if mode == OPTIMISER_BNB else "layouts"
         if was_cancelled:
             self.progress_text_var.set(
-                f"Cancelled after {count:,} layouts — applied best found ({best_val:.5f}){warped_tail}"
+                f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f}){warped_tail}"
             )
         else:
-            mode_name = "BnB" if mode == OPTIMISER_BNB else "SA"
+            mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
             self.progress_text_var.set(
-                f"{mode_name} complete: {count:,} layouts checked, best {best_val:.5f}{warped_tail}"
+                f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}{warped_tail}"
             )
             if alt_count is not None:
                 self.print_viable_coords(alt_count, unique_layouts=unique_layouts, optimal_fungi=best_val)
@@ -3603,6 +4126,24 @@ class PlayerlessCoreToolsApp:
             return "layouts"
         pkg_layouts = _resolve_asset_path("layouts")
         return pkg_layouts if os.path.isdir(pkg_layouts) else "."
+
+    def _apply_imported_layout(self, loaded: PlayerlessCore, source_label: str):
+        loaded.blocked_blocks = [tuple(b) for b in loaded.blocked_blocks]
+        loaded.size = Dimensions(
+            max(1, min(MAX_SIDE_LEN, int(loaded.size.length))),
+            max(1, min(MAX_SIDE_LEN, int(loaded.size.width))),
+        )
+        loaded.cycles = max(1, min(SLIDER_MAX_CYCLES, int(loaded.cycles)))
+        loaded.solver_type = self._normalize_solver(getattr(loaded, "solver_type", DEFAULT_SOLVER))
+        loaded.optimiser_mode = self._normalize_optimiser(getattr(loaded, "optimiser_mode", DEFAULT_OPTIMISER))
+        if float(loaded.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD or abs(float(loaded.wb_per_fungus) - 120.0) < 0.5:
+            loaded.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+        self.L = loaded
+        self.D.selected_block = ()
+        self._sync_controls_from_layout()
+        self.rebuild_grid()
+        self.recalculate_all()
+        self.progress_text_var.set(f"Imported layout: {source_label}")
 
     def import_layout(self):
         """Import a layout YAML file, supporting older files missing newer fields."""
@@ -3619,24 +4160,27 @@ class PlayerlessCoreToolsApp:
             return
         try:
             loaded = PlayerlessCore.from_yaml(file_path)
-            loaded.blocked_blocks = [tuple(b) for b in loaded.blocked_blocks]
-            loaded.size = Dimensions(
-                max(1, min(MAX_SIDE_LEN, int(loaded.size.length))),
-                max(1, min(MAX_SIDE_LEN, int(loaded.size.width))),
-            )
-            loaded.cycles = max(1, min(SLIDER_MAX_CYCLES, int(loaded.cycles)))
-            loaded.solver_type = self._normalize_solver(getattr(loaded, "solver_type", DEFAULT_SOLVER))
-            loaded.optimiser_mode = self._normalize_optimiser(getattr(loaded, "optimiser_mode", DEFAULT_OPTIMISER))
-            self.L = loaded
+            self._apply_imported_layout(loaded, os.path.basename(file_path))
         except Exception as err:
             messagebox.showerror("Import Error", f"Could not load layout:\n{err}", parent=self.host_window)
             return
 
-        self.D.selected_block = ()
-        self._sync_controls_from_layout()
-        self.rebuild_grid()
-        self.recalculate_all()
-        self.progress_text_var.set(f"Imported layout: {os.path.basename(file_path)}")
+    def import_layout_from_clipboard(self):
+        """Paste a YAML layout directly from the system clipboard."""
+        if self._is_optimising:
+            return
+        try:
+            clip_text = self.host_window.clipboard_get()
+        except Exception:
+            clip_text = ""
+        if not clip_text or not str(clip_text).strip():
+            messagebox.showerror("Import Error", "Clipboard is empty or does not contain text.", parent=self.host_window)
+            return
+        try:
+            loaded = PlayerlessCore.from_yaml_str(clip_text)
+            self._apply_imported_layout(loaded, "clipboard")
+        except Exception as err:
+            messagebox.showerror("Import Error", f"Could not parse clipboard YAML:\n{err}", parent=self.host_window)
 
     def export_layout(self):
         """Export the current layout to YAML."""
@@ -3657,6 +4201,19 @@ class PlayerlessCoreToolsApp:
             self.progress_text_var.set(f"Exported layout to {os.path.basename(file_path)}")
         except Exception as err:
             messagebox.showerror("Export Error", f"Could not save layout:\n{err}", parent=self.host_window)
+
+    def export_layout_to_clipboard(self):
+        """Copy the serialized YAML layout straight to the system clipboard."""
+        self._on_dimension_edit()
+        self._on_cycles_edit()
+        try:
+            yaml_str = self.L.to_yaml_str()
+            self.host_window.clipboard_clear()
+            self.host_window.clipboard_append(yaml_str)
+            self.host_window.update_idletasks()
+            self.progress_text_var.set("Copied layout YAML to clipboard")
+        except Exception as err:
+            messagebox.showerror("Export Error", f"Could not copy layout to clipboard:\n{err}", parent=self.host_window)
 
     def preview_heatmap(self):
         """Open an interactive matplotlib 3D/2D heatmap preview for the active platform."""
@@ -3705,21 +4262,7 @@ class PlayerlessCoreToolsApp:
         )
         if not out_path:
             return
-        eval_layout = self.L
-        if self.L.solver_type == SOLVER_EXACT:
-            est_info = estimate_solver_compute_info(
-                length=self.L.size.length,
-                width=self.L.size.width,
-                num_disps=self.L.num_disps,
-                cycles=self.L.cycles,
-                nylium_type=self.L.nylium_type,
-                solver_type=SOLVER_EXACT,
-                disp_coords=self.L.disp_coords,
-                blocked_blocks=self.L.blocked_blocks,
-            )
-            if not est_info["feasible"]:
-                eval_layout = replace(self.L, solver_type=SOLVER_KIRKWOOD)
-        disp_des_fungi_grids = calculate_fungus_distribution(eval_layout).disp_des_fungi_grids
+        disp_des_fungi_grids = calculate_fungus_distribution(self.L).disp_des_fungi_grids
         platform_dims = Dimensions(self.L.size.length, self.L.size.width)
         result = export_custom_heatmaps(platform_dims, np.sum(disp_des_fungi_grids, axis=(0, 1)), output_path=out_path)
         if result == 0:
@@ -3915,7 +4458,7 @@ class PlayerlessCoreToolsApp:
         head_half_w = max(2.6, float(tile_px) * 0.11)
 
         for sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py, is_unordered in segs:
-            arrow_fill = (255, 140, 32, 245) if is_unordered else (255, 214, 70, 245)
+            arrow_fill = (86, 186, 98, 245) if is_unordered else (255, 214, 70, 245)
             draw.line([(sx, sy), (base_x, base_y)], fill=(15, 15, 18, 220), width=outline_w)
             head_outer = [
                 (tip_x + ux * 1.2, tip_y + uy * 1.2),
@@ -3946,6 +4489,32 @@ class PlayerlessCoreToolsApp:
                 )
             ]
 
+        rows = max(1, int(self.L.size.length))
+        cols = max(1, int(self.L.size.width))
+        pos_buckets: Dict[tuple, list] = {}
+        for entry in layouts:
+            pts = self._extract_gallery_placements(entry)
+            gkey, _ = _backend_mod._align_and_key_geom_d4(pts, rows, cols)
+            pos_buckets.setdefault(gkey, []).append(entry)
+
+        grouped_layouts: list = []
+        pos_totals: Dict[int, int] = {}
+        pos_first_idx: Dict[int, int] = {}
+        pos_coords_str: Dict[int, str] = {}
+        layout_pos_nums: List[int] = []
+        for pos_idx, group_entries in enumerate(pos_buckets.values(), start=1):
+            pos_totals[pos_idx] = len(group_entries)
+            pos_first_idx[pos_idx] = len(grouped_layouts)
+            pts0 = sorted(self._extract_gallery_placements(group_entries[0]))
+            pos_coords_str[pos_idx] = ", ".join(
+                f"{{{r}, {c}}}" if clr == CLEARED else f"[{r}, {c}]" for r, c, clr in pts0
+            )
+            for entry in group_entries:
+                grouped_layouts.append(entry)
+                layout_pos_nums.append(pos_idx)
+        layouts = grouped_layouts
+        num_positions = len(pos_totals)
+
         win = tk.Toplevel(self.host_window)
         try:
             win.withdraw()
@@ -3955,27 +4524,29 @@ class PlayerlessCoreToolsApp:
         win.configure(bg=colours.bg)
         win._keep_images = []
 
-        rows = max(1, int(self.L.size.length))
-        cols = max(1, int(self.L.size.width))
         fungi_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
         nylium_key = "warped" if self.L.nylium_type == WARPED else "crimson"
         blocked_set = set(map(tuple, self.L.blocked_blocks))
 
         try:
-            sw = int(win.winfo_screenwidth())
-            sh = int(win.winfo_screenheight())
+            mon_l, mon_t, mon_r, mon_b = get_monitor_work_area(self.host_window)
+            sw = int(mon_r - mon_l)
+            sh = int(mon_b - mon_t)
         except Exception:
+            mon_l, mon_t, mon_r, mon_b = 0, 0, 1920, 1080
             sw, sh = 1920, 1080
         if sw <= 1 or sh <= 1:
+            mon_l, mon_t, mon_r, mon_b = 0, 0, 1920, 1080
             sw, sh = 1920, 1080
 
         count = len(layouts)
+        pos_suffix = f" ({num_positions:,} Position{'s' if num_positions != 1 else ''})" if num_positions > 0 else ""
         opt_str = f"  \u2022  Optimal: {self._fmt_num(optimal_fungi)} {fungi_word} Fungi" if optimal_fungi is not None else ""
         hdr_frame = tk.Frame(win, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1, padx=self._pad(12), pady=self._pad(8))
         hdr_frame.pack(fill=tk.X, padx=self._pad(10), pady=(self._pad(10), self._pad(6)))
         hdr_title_lbl = tk.Label(
             hdr_frame,
-            text=f"{count:,} Unique Optimal Layout{'s' if count != 1 else ''}{opt_str}",
+            text=f"{count:,} Unique Optimal Layout{'s' if count != 1 else ''}{pos_suffix}{opt_str}",
             bg=CARD_BG,
             fg=colours.fg,
             font=self._scaled_font("Segoe UI Semibold", 11),
@@ -3984,11 +4555,14 @@ class PlayerlessCoreToolsApp:
             anchor="w",
         )
         hdr_title_lbl.pack(fill=tk.X)
+        disp_word = "dispenser" if self.L.num_disps == 1 else "dispensers"
+        cyc_word = "cycle" if self.L.cycles == 1 else "cycles"
         hdr_sub_lbl = tk.Label(
             hdr_frame,
             text=(
-                f"{rows}x{cols} {fungi_word} platform  \u2022  {self.L.num_disps} dispenser(s)  \u2022  "
-                f"{self.L.cycles} cycle(s)  \u2022  Unlabelled / shared numbers & orange arrows = order does not matter"
+                f"{rows}x{cols} {fungi_word} platform  \u2022  {self.L.num_disps} {disp_word}  \u2022  "
+                f"{self.L.cycles} {cyc_word}  \u2022  Grouped by Position  \u2022  "
+                "Unlabelled / shared numbers & green arrows = order does not matter"
             ),
             bg=CARD_BG,
             fg=MUTED_FG,
@@ -4002,20 +4576,61 @@ class PlayerlessCoreToolsApp:
         body = tk.Frame(win, bg=colours.bg)
         body.pack(fill=tk.BOTH, expand=True, padx=self._pad(10), pady=(0, self._pad(6)))
         body.grid_rowconfigure(0, weight=1)
-        body.grid_columnconfigure(0, weight=1)
+        body.grid_columnconfigure(0, weight=0)
+        body.grid_columnconfigure(1, weight=1)
+        body.grid_columnconfigure(2, weight=0)
+
+        sidebar_w = int(round(190 * self.ui_scale))
+        sidebar_outer = tk.Frame(
+            body,
+            bg=CARD_BG,
+            highlightbackground=CARD_BORDER,
+            highlightthickness=1,
+            width=sidebar_w,
+        )
+        sidebar_outer.grid(row=0, column=0, rowspan=2, sticky="ns", padx=(0, self._pad(8)))
+        try:
+            sidebar_outer.grid_propagate(False)
+        except Exception:
+            pass
+        sidebar_outer.grid_rowconfigure(1, weight=1)
+        sidebar_outer.grid_columnconfigure(0, weight=1)
+
+        tk.Label(
+            sidebar_outer,
+            text=f"Positions ({num_positions:,})" if num_positions else "Positions",
+            bg=HEADER_BG,
+            fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            anchor="w",
+            padx=self._pad(8),
+            pady=self._pad(4),
+        ).grid(row=0, column=0, columnspan=2, sticky="ew")
+
+        sb_canvas = tk.Canvas(sidebar_outer, bg=CARD_BG, highlightthickness=0, bd=0, width=max(80, sidebar_w - 16))
+        sb_vbar = tk.Scrollbar(sidebar_outer, orient="vertical", command=sb_canvas.yview)
+        sb_canvas.configure(yscrollcommand=sb_vbar.set)
+        sb_canvas.grid(row=1, column=0, sticky="nsew")
+        sb_vbar.grid(row=1, column=1, sticky="ns")
+
+        sb_inner = tk.Frame(sb_canvas, bg=CARD_BG)
+        sb_win_id = sb_canvas.create_window((0, 0), window=sb_inner, anchor="nw")
+        sb_inner.bind("<Configure>", lambda _e: sb_canvas.configure(scrollregion=sb_canvas.bbox("all")))
+        sb_canvas.bind("<Configure>", lambda e: sb_canvas.itemconfigure(sb_win_id, width=e.width))
+        unbind_sb_wheel = bind_canvas_mousewheel(sidebar_outer, sb_canvas)
 
         canvas = tk.Canvas(body, bg=colours.bg, highlightthickness=0)
         vbar = tk.Scrollbar(body, orient="vertical", command=canvas.yview)
         hbar = tk.Scrollbar(body, orient="horizontal", command=canvas.xview)
         canvas.configure(yscrollcommand=vbar.set, xscrollcommand=hbar.set)
-        canvas.grid(row=0, column=0, sticky="nsew")
-        vbar.grid(row=0, column=1, sticky="ns")
-        hbar.grid(row=1, column=0, sticky="ew")
+        canvas.grid(row=0, column=1, sticky="nsew")
+        vbar.grid(row=0, column=2, sticky="ns")
+        hbar.grid(row=1, column=1, sticky="ew")
 
         inner = tk.Frame(canvas, bg=colours.bg)
         canvas.create_window((0, 0), window=inner, anchor="nw")
         inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        unbind_wheel = bind_canvas_mousewheel(win, canvas)
+        unbind_wheel = bind_canvas_mousewheel(canvas, canvas)
 
         tile_px = max(26, min(38, int(round(270 * self.ui_scale)) // max(rows, cols)))
         grid_px_w = cols * tile_px
@@ -4026,7 +4641,7 @@ class PlayerlessCoreToolsApp:
             fit = max(1, usable // max(1, card_outer_w))
             return max(1, min(fit, max(1, count)))
 
-        max_init_w = max(520, int(sw * 0.60))
+        max_init_w = max(520, int(sw * 0.64) - sidebar_w)
         desired_init_cols = max(
             1,
             min(
@@ -4041,6 +4656,12 @@ class PlayerlessCoreToolsApp:
         total_pages = max(1, math.ceil(count / page_size))
         current_page = [0]
         page_cards: List[tk.Frame] = []
+        page_sections: List[tk.Frame] = []
+        page_card_groups: List[List[tk.Frame]] = []
+        collapsed_positions: set = set()
+        page_sec_meta: Dict[int, dict] = {}
+        sidebar_buttons: Dict[int, tk.Button] = {}
+        active_sidebar_pos: List[Optional[int]] = [1 if num_positions > 0 else None]
         sprite_cache: Dict[Tuple[str, Optional[int], str], Optional[Image.Image]] = {}
         prefix_cache: Dict[Tuple[Tuple[int, int, int], ...], int] = {}
         page_var = tk.StringVar(value="")
@@ -4194,17 +4815,18 @@ class PlayerlessCoreToolsApp:
         def _relayout_cards(target_cols: int):
             cols_per_row[0] = max(1, int(target_cols))
             n_cols = cols_per_row[0]
-            for local_i, card in enumerate(page_cards):
-                try:
-                    card.grid_configure(
-                        row=local_i // n_cols,
-                        column=local_i % n_cols,
-                        padx=self._pad(7),
-                        pady=self._pad(7),
-                        sticky="n",
-                    )
-                except Exception:
-                    pass
+            for sec_cards in page_card_groups:
+                for local_i, card in enumerate(sec_cards):
+                    try:
+                        card.grid_configure(
+                            row=local_i // n_cols,
+                            column=local_i % n_cols,
+                            padx=self._pad(7),
+                            pady=self._pad(7),
+                            sticky="n",
+                        )
+                    except Exception:
+                        pass
             try:
                 inner.update_idletasks()
                 canvas.configure(scrollregion=canvas.bbox("all"))
@@ -4229,76 +4851,241 @@ class PlayerlessCoreToolsApp:
         except Exception:
             pass
 
+        def _sync_sidebar_highlights():
+            on_page_positions = set(page_sec_meta.keys())
+            focused = active_sidebar_pos[0]
+            for p_idx, sbtn in sidebar_buttons.items():
+                if p_idx == focused:
+                    bg_c = HEADER_BG
+                    fg_c = colours.fg
+                elif p_idx in on_page_positions:
+                    bg_c = "#2B2C2C"
+                    fg_c = colours.fg
+                else:
+                    bg_c = CARD_BG
+                    fg_c = MUTED_FG
+                try:
+                    sbtn.configure(bg=bg_c, fg=fg_c)
+                except Exception:
+                    pass
+
+        def _set_position_collapsed(p_num: int, collapse: bool):
+            if collapse:
+                collapsed_positions.add(p_num)
+            else:
+                collapsed_positions.discard(p_num)
+            meta = page_sec_meta.get(p_num)
+            if meta is not None:
+                holder = meta["holder"]
+                chev = meta["chevron"]
+                try:
+                    if collapse:
+                        holder.pack_forget()
+                        chev.configure(text="\u25b6")
+                    else:
+                        holder.pack(anchor="w")
+                        chev.configure(text="\u25bc")
+                    inner.update_idletasks()
+                    canvas.configure(scrollregion=canvas.bbox("all"))
+                except Exception:
+                    pass
+
+        def _toggle_position_collapse(p_num: int):
+            _set_position_collapsed(p_num, p_num not in collapsed_positions)
+
+        def _jump_to_position(p_num: int):
+            collapsed_positions.discard(p_num)
+            active_sidebar_pos[0] = p_num
+            first_idx = pos_first_idx.get(p_num, 0)
+            target_page = max(0, min(total_pages - 1, first_idx // page_size))
+            if target_page != current_page[0]:
+                _render_page(target_page)
+            elif p_num in page_sec_meta and page_sec_meta[p_num]["holder"]:
+                _set_position_collapsed(p_num, False)
+            _sync_sidebar_highlights()
+            meta = page_sec_meta.get(p_num)
+            if meta is not None:
+                try:
+                    inner.update_idletasks()
+                    y_off = int(meta["sec_frame"].winfo_y())
+                    total_h = max(1, int(inner.winfo_reqheight()))
+                    canvas.yview_moveto(min(1.0, max(0.0, y_off / total_h)))
+                except Exception:
+                    pass
+
+        for p_idx in range(1, num_positions + 1):
+            c_full = pos_coords_str.get(p_idx, "")
+            c_short = c_full if len(c_full) <= 24 else f"{c_full[:21]}..."
+            cnt_p = pos_totals.get(p_idx, 1)
+            btn_text = f"Pos {p_idx} ({cnt_p})\n{c_short}" if c_short else f"Pos {p_idx} ({cnt_p})"
+            sbtn = tk.Button(
+                sb_inner,
+                text=btn_text,
+                command=lambda target_p=p_idx: _jump_to_position(target_p),
+                bg=CARD_BG,
+                fg=MUTED_FG,
+                activebackground="#3E3E3D",
+                activeforeground=colours.fg,
+                relief=tk.FLAT,
+                bd=0,
+                highlightthickness=1,
+                highlightbackground=CARD_BORDER,
+                font=self._scaled_font("Segoe UI", 8),
+                anchor="w",
+                justify=tk.LEFT,
+                padx=self._pad(6),
+                pady=self._pad(4),
+                cursor="hand2",
+            )
+            sbtn.pack(fill=tk.X, padx=self._pad(4), pady=(self._pad(3), 0))
+            sidebar_buttons[p_idx] = sbtn
+
         def _render_page(target_page: int):
             p = max(0, min(total_pages - 1, int(target_page)))
             current_page[0] = p
-            for old_card in page_cards:
+            for old_sec in page_sections:
                 try:
-                    old_card.destroy()
+                    old_sec.destroy()
                 except Exception:
                     pass
+            page_sections.clear()
             page_cards.clear()
+            page_card_groups.clear()
+            page_sec_meta.clear()
             win._keep_images.clear()
 
             n_cols = max(1, cols_per_row[0])
             start_idx = p * page_size
             end_idx = min(count, start_idx + page_size)
-            for local_i, entry in enumerate(layouts[start_idx:end_idx]):
-                global_idx = start_idx + local_i
-                placements = self._extract_gallery_placements(entry)
-                fixed_k = _get_fixed_k_for_card(placements)
-                labels = self._display_labels_for_layout(placements, fixed_k)
-                disp_map = {(r, c): (labels[idx], clr) for idx, (r, c, clr) in enumerate(placements)}
+            pos_accent = colours.warped if self.L.nylium_type == WARPED else colours.crimson
 
-                card = tk.Frame(
-                    inner,
+            # Partition the current page's slice into consecutive Position runs
+            runs: List[Tuple[int, List[Tuple[int, object]]]] = []
+            for offset, entry in enumerate(layouts[start_idx:end_idx]):
+                global_idx = start_idx + offset
+                p_num = layout_pos_nums[global_idx] if global_idx < len(layout_pos_nums) else 1
+                if not runs or runs[-1][0] != p_num:
+                    runs.append((p_num, []))
+                runs[-1][1].append((global_idx, entry))
+
+            for run_idx, (p_num, items) in enumerate(runs):
+                sec_frame = tk.Frame(inner, bg=colours.bg)
+                sec_frame.grid(row=run_idx, column=0, sticky="w", pady=(self._pad(4 if run_idx == 0 else 10), 0))
+                page_sections.append(sec_frame)
+
+                first_global = items[0][0]
+                is_cont = first_global > 0 and layout_pos_nums[first_global - 1] == p_num
+                total_for_pos = pos_totals.get(p_num, len(items))
+                variant_word = "layout" if total_for_pos == 1 else "firing-order layouts"
+                coords_label = pos_coords_str.get(p_num, "")
+                coords_part = f"  \u2022  {coords_label}" if coords_label else ""
+                cont_part = " (cont.)" if is_cont else ""
+                pos_title = f"Position {p_num}{cont_part}{coords_part}  \u2022  {total_for_pos} {variant_word}"
+
+                is_collapsed = p_num in collapsed_positions
+                pos_banner = tk.Frame(
+                    sec_frame,
                     bg=CARD_BG,
-                    highlightbackground=CARD_BORDER,
+                    highlightbackground=pos_accent if p_num > 1 else CARD_BORDER,
                     highlightthickness=1,
-                    padx=self._pad(8),
-                    pady=self._pad(8),
+                    cursor="hand2",
                 )
-                card.grid(
-                    row=local_i // n_cols,
-                    column=local_i % n_cols,
-                    padx=self._pad(7),
-                    pady=self._pad(7),
-                    sticky="n",
-                )
-                page_cards.append(card)
-                tk.Label(
-                    card,
-                    text=f"#{global_idx + 1}",
+                pos_banner.pack(fill=tk.X, padx=self._pad(7), pady=(0, self._pad(4)))
+                strip = tk.Frame(pos_banner, bg=pos_accent, width=self._pad(4), cursor="hand2")
+                strip.pack(side=tk.LEFT, fill=tk.Y)
+                chev_lbl = tk.Label(
+                    pos_banner,
+                    text="\u25b6" if is_collapsed else "\u25bc",
                     bg=CARD_BG,
                     fg=MUTED_FG,
+                    font=self._scaled_font("Segoe UI Semibold", 8),
+                    padx=self._pad(6),
+                    cursor="hand2",
+                )
+                chev_lbl.pack(side=tk.LEFT)
+                banner_lbl = tk.Label(
+                    pos_banner,
+                    text=pos_title,
+                    bg=CARD_BG,
+                    fg=colours.fg,
                     font=self._scaled_font("Segoe UI Semibold", 9),
                     anchor="w",
-                ).pack(fill=tk.X, pady=(0, self._pad(4)))
+                    padx=self._pad(2),
+                    pady=self._pad(3),
+                    cursor="hand2",
+                )
+                banner_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
+                for clickable in (pos_banner, strip, chev_lbl, banner_lbl):
+                    clickable.bind("<Button-1>", lambda _e, pn=p_num: _toggle_position_collapse(pn), add="+")
+                    ToolTip(clickable, "Click to collapse or expand layouts for this position.")
 
-                composite_photo = _build_composite_photo(placements, labels, fixed_k)
-                if composite_photo is not None:
-                    win._keep_images.append(composite_photo)
-                    board_lbl = tk.Label(card, image=composite_photo, bd=1, relief=tk.SOLID, bg=colours.phtalo_green)
-                    board_lbl._photo = composite_photo
-                    board_lbl.pack()
-                else:
-                    tile_grid = tk.Frame(card, bg=colours.phtalo_green, bd=1, relief=tk.SOLID)
-                    tile_grid.pack()
-                    for r in range(rows):
-                        for c in range(cols):
-                            if (r, c) in disp_map:
-                                order_num, clr = disp_map[(r, c)]
-                                kind = "cleared" if clr == CLEARED else "dispenser"
-                                photo = self._get_tile_photo(kind, tile_px, order_num)
-                            elif (r, c) in blocked_set:
-                                photo = self._get_tile_photo("blocked", tile_px)
-                            else:
-                                photo = self._get_tile_photo(nylium_key, tile_px)
-                            if photo is not None:
-                                win._keep_images.append(photo)
-                            cell = tk.Label(tile_grid, image=photo, bd=0, bg=colours.phtalo_green)
-                            cell._photo = photo
-                            cell.grid(row=r, column=c, padx=0, pady=0)
+                cards_holder = tk.Frame(sec_frame, bg=colours.bg)
+                if not is_collapsed:
+                    cards_holder.pack(anchor="w")
+                page_sec_meta[p_num] = {
+                    "sec_frame": sec_frame,
+                    "holder": cards_holder,
+                    "chevron": chev_lbl,
+                }
+                sec_cards: List[tk.Frame] = []
+                page_card_groups.append(sec_cards)
+
+                for local_j, (global_idx, entry) in enumerate(items):
+                    placements = self._extract_gallery_placements(entry)
+                    fixed_k = _get_fixed_k_for_card(placements)
+                    labels = self._display_labels_for_layout(placements, fixed_k)
+                    disp_map = {(r, c): (labels[idx], clr) for idx, (r, c, clr) in enumerate(placements)}
+
+                    card = tk.Frame(
+                        cards_holder,
+                        bg=CARD_BG,
+                        highlightbackground=CARD_BORDER,
+                        highlightthickness=1,
+                        padx=self._pad(8),
+                        pady=self._pad(8),
+                    )
+                    card.grid(
+                        row=local_j // n_cols,
+                        column=local_j % n_cols,
+                        padx=self._pad(7),
+                        pady=self._pad(7),
+                        sticky="n",
+                    )
+                    page_cards.append(card)
+                    sec_cards.append(card)
+                    tk.Label(
+                        card,
+                        text=f"#{global_idx + 1} (Pos {p_num})" if num_positions > 1 else f"#{global_idx + 1}",
+                        bg=CARD_BG,
+                        fg=MUTED_FG,
+                        font=self._scaled_font("Segoe UI Semibold", 9),
+                        anchor="w",
+                    ).pack(fill=tk.X, pady=(0, self._pad(4)))
+
+                    composite_photo = _build_composite_photo(placements, labels, fixed_k)
+                    if composite_photo is not None:
+                        win._keep_images.append(composite_photo)
+                        board_lbl = tk.Label(card, image=composite_photo, bd=1, relief=tk.SOLID, bg=colours.phtalo_green)
+                        board_lbl._photo = composite_photo
+                        board_lbl.pack()
+                    else:
+                        tile_grid = tk.Frame(card, bg=colours.phtalo_green, bd=1, relief=tk.SOLID)
+                        tile_grid.pack()
+                        for r in range(rows):
+                            for c in range(cols):
+                                if (r, c) in disp_map:
+                                    order_num, clr = disp_map[(r, c)]
+                                    kind = "cleared" if clr == CLEARED else "dispenser"
+                                    photo = self._get_tile_photo(kind, tile_px, order_num)
+                                elif (r, c) in blocked_set:
+                                    photo = self._get_tile_photo("blocked", tile_px)
+                                else:
+                                    photo = self._get_tile_photo(nylium_key, tile_px)
+                                if photo is not None:
+                                    win._keep_images.append(photo)
+                                cell = tk.Label(tile_grid, image=photo, bd=0, bg=colours.phtalo_green)
+                                cell._photo = photo
+                                cell.grid(row=r, column=c, padx=0, pady=0)
 
             if count > 0:
                 page_var.set(f"Page {p + 1} / {total_pages} (#{start_idx + 1}\u2013#{end_idx} of {count:,})")
@@ -4315,6 +5102,7 @@ class PlayerlessCoreToolsApp:
                 canvas.configure(scrollregion=canvas.bbox("all"))
             except Exception:
                 pass
+            _sync_sidebar_highlights()
 
         _render_page(0)
         win._page_size = page_size
@@ -4329,14 +5117,19 @@ class PlayerlessCoreToolsApp:
         win._relayout_cards = _relayout_cards
         win._show_arrows_var = show_arrows_var
         win._arrows_chk = arrows_chk
+        win._toggle_position_collapse = _toggle_position_collapse
+        win._jump_to_position = _jump_to_position
+        win._collapsed_positions = collapsed_positions
+        win._sidebar_buttons = sidebar_buttons
 
         def _on_gallery_destroy(event=None):
             if event is None or getattr(event, "widget", None) is win:
-                if callable(unbind_wheel):
-                    try:
-                        unbind_wheel()
-                    except Exception:
-                        pass
+                for fn in (unbind_wheel, unbind_sb_wheel):
+                    if callable(fn):
+                        try:
+                            fn()
+                        except Exception:
+                            pass
                 win._keep_images.clear()
 
         try:
@@ -4352,14 +5145,15 @@ class PlayerlessCoreToolsApp:
             hdr_rw = int(hdr_frame.winfo_reqwidth())
             hdr_rh = int(hdr_frame.winfo_reqheight())
             ftr_rh = int(footer.winfo_reqheight())
-            req_w = max(inner_rw + 56, hdr_rw + 44, desired_init_cols * card_outer_w + 56)
+            req_w = max(sidebar_w + inner_rw + 64, hdr_rw + 44, sidebar_w + desired_init_cols * card_outer_w + 64)
             req_h = inner_rh + hdr_rh + ftr_rh + 54
             min_w = min(int(round(740 * self.ui_scale)), int(sw * 0.66))
             w = max(min_w, min(req_w, int(sw * 0.66)))
             max_h = min(int(sh * 0.80), int(round(820 * self.ui_scale)))
-            h = max(360, min(req_h, max(360, max_h)))
-            px = max(0, (sw - w) // 2)
-            py = max(12, min((sh - h) // 2, max(12, sh - h - 68)))
+            min_h = min(max_h, int(round(560 * self.ui_scale)))
+            h = max(min_h, min(req_h, max(min_h, max_h)))
+            px = max(mon_l, mon_l + (sw - w) // 2)
+            py = max(mon_t + 12, min(mon_t + (sh - h) // 2, max(mon_t + 12, mon_b - h - 68)))
             win.geometry(f"{w}x{h}+{px}+{py}")
             win.deiconify()
             win.lift()
@@ -4449,7 +5243,8 @@ class PlayerlessCoreToolsApp:
             "Right-click any tile to inspect block and dispenser stats.\n\n"
             "Click the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\n"
             "Shift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\n"
-            "Double-click the Wart Blocks / Fungus or Blast Chamber Eff. slider to reset it to its default.",
+            "Shift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\n"
+            "Double-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.",
         )
 
     def cleanup(self):
@@ -4497,6 +5292,18 @@ class PlayerlessCoreToolsApp:
                     pass
                 setattr(self, attr, None)
 
+        unsub_fn = getattr(_helpers_mod, "unsubscribe_preference_changes", None)
+        if callable(unsub_fn):
+            try:
+                unsub_fn(self._pref_listener)
+            except Exception:
+                pass
+        if self._focus_in_bind_id is not None:
+            try:
+                self.host_window.unbind("<FocusIn>", self._focus_in_bind_id)
+            except Exception:
+                pass
+            self._focus_in_bind_id = None
         if self._destroy_bind_id is not None:
             try:
                 self.container.unbind("<Destroy>", self._destroy_bind_id)

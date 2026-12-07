@@ -391,12 +391,6 @@ def _crimson_exact_grid(
     """Connected-component exact 2^M_comp subset-emptiness recursion for crimson nylium."""
     m = len(disp_specs)
     components, win_cells = _partition_connected_components(length, width, disp_specs, blocked_set)
-    for comp in components:
-        if len(comp) > MAX_EXACT_COMPONENT_M:
-            raise ValueError(
-                f"Exact solver connected component has {len(comp)} dispensers, "
-                f"exceeding MAX_EXACT_COMPONENT_M={MAX_EXACT_COMPONENT_M}."
-            )
 
     foliage_grid = np.zeros((length, width), dtype=np.float64)
     disp_foliage_grids = (
@@ -431,7 +425,7 @@ def _crimson_exact_grid(
 
         k = len(unique_targets)
         n_mask = 1 << k
-        masks = np.arange(n_mask, dtype=np.int32)
+        masks = np.arange(n_mask, dtype=np.intp)
         non_t_idx = np.array([i for i, cell in enumerate(u_cells) if cell not in t_cell_to_bit], dtype=np.intp)
         t_u_idx = np.array([u_to_idx[cell] for cell in unique_targets], dtype=np.intp)
         t_single_bits = np.array([1 << j for j in range(k)], dtype=np.intp)

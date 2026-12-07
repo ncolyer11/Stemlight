@@ -59,7 +59,7 @@ class PlayerlessCore:
     solver_type: str = "kirkwood"
     optimiser_mode: str = "bnb"
         
-    def to_yaml(self, file_path: str):
+    def to_payload(self) -> dict:
         payload = asdict(self)
         payload["num_disps"] = int(self.num_disps)
         payload["cycles"] = int(self.cycles)
@@ -69,7 +69,7 @@ class PlayerlessCore:
         payload["blast_chamber_effic"] = float(self.blast_chamber_effic)
         payload["additional_property"] = bool(self.additional_property)
         payload["size"] = {"length": int(self.size.length), "width": int(self.size.width)}
-        payload["blocked_blocks"] = [(int(r), int(c)) for r, c in self.blocked_blocks]
+        payload["blocked_blocks"] = [[int(r), int(c)] for r, c in self.blocked_blocks]
         payload["disp_coords"] = [
             {
                 "row": int(d.row),
@@ -79,8 +79,22 @@ class PlayerlessCore:
             }
             for d in self.disp_coords
         ]
+        return payload
+
+    def to_yaml_str(self) -> str:
+        return yaml.dump(self.to_payload())
+
+    def to_yaml(self, file_path: str):
+        payload = self.to_payload()
         with open(file_path, 'w') as file:
             yaml.dump(payload, file)
+
+    @classmethod
+    def from_yaml_str(cls, yaml_text: str):
+        data = yaml.load(yaml_text, Loader=yaml.FullLoader)
+        if not isinstance(data, dict):
+            raise ValueError("Clipboard does not contain a valid YAML layout.")
+        return cls.from_dict(data)
 
     @classmethod
     def from_yaml(cls, file_path: str):

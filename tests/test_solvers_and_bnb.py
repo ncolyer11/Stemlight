@@ -329,17 +329,17 @@ def test_exact_disconnected_components_match_isolated_sum():
     assert np.allclose(np.sum(dfg_comb, axis=(0, 1)), fg_comb, rtol=1e-12, atol=1e-12)
 
 
-def test_exact_component_limit_guard_and_split_component_allowance():
-    # 15 overlapping dispensers in one component -> ValueError
+def test_exact_component_no_fallback_for_large_and_split_components():
+    # 15 overlapping dispensers in one component run directly with Exact without fallback or ValueError
     over_disps = [
         Dispenser(r, c, r * 4 + c, UNCLEARED)
         for r in range(4)
         for c in range(4)
     ][: MAX_EXACT_COMPONENT_M + 1]
-    with pytest.raises(ValueError, match="MAX_EXACT_COMPONENT_M"):
-        calc_crimson_grid(6, 6, over_disps, 1, [], solver_type=SOLVER_EXACT)
+    fg_ov, bm_ov = calc_crimson_grid(6, 6, over_disps, 1, [], solver_type=SOLVER_EXACT)
+    assert np.sum(fg_ov) > 0.0 and bm_ov > 0.0
 
-    # 15 total dispensers split into two disconnected components (8 + 7 <= 14) -> allowed!
+    # 15 total dispensers split into two disconnected components (8 + 7)
     c1 = [Dispenser(r, c, r * 4 + c, UNCLEARED) for r in range(2) for c in range(4)]
     c2 = [Dispenser(9 + r, c, 8 + r * 4 + c, UNCLEARED) for r in range(2) for c in range(4)][:7]
     fg, bm = calc_crimson_grid(12, 5, c1 + c2, 1, [], solver_type=SOLVER_EXACT)
@@ -446,8 +446,7 @@ def test_estimate_solver_compute_info_zero_dispensers():
     assert len(set(details.values())) == 3
     assert "baseline" in details[SOLVER_LIGHT].lower()
     assert "light" in details[SOLVER_KIRKWOOD].lower()
-    assert "light" in details[SOLVER_EXACT].lower()
-    assert str(MAX_EXACT_COMPONENT_M) in details[SOLVER_EXACT]
+    assert "exponential" in details[SOLVER_EXACT].lower()
 
 
 def test_estimate_solver_compute_info_nonzero_and_guards():
@@ -473,18 +472,19 @@ def test_estimate_solver_compute_info_nonzero_and_guards():
     assert info_kw["estimated_seconds"] > info_lt["estimated_seconds"] > 0.0
     assert info_kw["max_component_m"] == 2
 
-    # Exceeding MAX_EXACT_COMPONENT_M gives infeasible + warning without jargon
+    # Large overlapping components stay feasible under Exact and show a slow warning without jargon
     over_disps = [
         Dispenser(r, c, r * 4 + c, UNCLEARED)
         for r in range(4)
         for c in range(4)
     ][: MAX_EXACT_COMPONENT_M + 1]
-    info_bad = estimate_solver_compute_info(
+    info_large = estimate_solver_compute_info(
         6, 6, len(over_disps), 2, nylium_type=CRIMSON, solver_type=SOLVER_EXACT, disp_coords=over_disps
     )
-    assert info_bad["feasible"] is False
-    assert str(MAX_EXACT_COMPONENT_M) in info_bad["warning"]
-    _assert_no_jargon(info_bad)
+    assert info_large["feasible"] is True
+    assert info_large["estimated_seconds"] >= 0.5
+    assert info_large["warning"]
+    _assert_no_jargon(info_large)
 
     # Warped notes native Warped calculations + Crimson optimisation calculations
     info_warped = estimate_solver_compute_info(
@@ -815,13 +815,13 @@ def test_sa_degenerate_1x1_and_exact_overflow_fallback():
     assert len(sol) == 1
     assert np.isfinite(energy) and energy > 0
 
-    # 15 overlapping dispensers exceed MAX_EXACT_COMPONENT_M=14 -> SA falls back cleanly to Kirkwood
+    # 15 overlapping dispensers (> 14) run directly with Exact without falling back to Kirkwood
     over_disps = [Dispenser(r, c, 0, UNCLEARED) for r in range(4) for c in range(4)][:15]
     overflow_core = _make_core(15, 5, 5, nylium=CRIMSON, cycles=1, disp_coords=over_disps, solver_type=SOLVER_EXACT)
     sol_ov, energy_ov, iters_ov = start_optimisation(
-        overflow_core, seed=1, max_iterations=40, restarts=1, solver_type=SOLVER_EXACT
+        overflow_core, seed=1, max_iterations=5, restarts=1, solver_type=SOLVER_EXACT
     )
-    assert iters_ov == 40
+    assert iters_ov == 5
     assert len(sol_ov) == 15
     assert np.isfinite(energy_ov) and energy_ov > 0
 

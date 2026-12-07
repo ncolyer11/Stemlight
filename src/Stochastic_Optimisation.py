@@ -465,6 +465,8 @@ def meets_bm_requirement(
     Note: ``fast_calc_fung_dist`` omits ``FOLIAGE_COLLECTION_EFFIC`` for legacy fitness-test
     compatibility, whereas ``Exact_BnB_Optimiser._meets_bm`` and the backend apply it.
     """
+    if float(L.wb_per_fungus) >= 10_000.0:
+        return True if fungi is None else bool(fungi > 1e-12)
     budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
     if fungi is not None:
         if fungi <= 1e-12:

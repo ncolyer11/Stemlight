@@ -747,7 +747,7 @@ def test_chart_display_has_no_circular_main_menu_import_and_clamps_columns():
 def test_secondary_tools_updated_sizes_and_screen_clamping(monkeypatch):
     expected_1x = {
         Trunk_Distribution_Calculator: ((480, 400), (440, 365)),
-        Nether_Tree_Farm_Rates_Calculator: ((840, 540), (740, 510)),
+        Nether_Tree_Farm_Rates_Calculator: ((880, 620), (780, 580)),
         Nether_Tree_Farm_Layout_Efficiency_Calculator: ((620, 430), (560, 395)),
         Credits: ((420, 340), (360, 300)),
     }
@@ -962,14 +962,14 @@ def test_steppers_replace_spinbox_and_clamp_1_to_27(monkeypatch):
             inc_cmd()
             assert var.get() == "2"
 
-            # Clamp at upper bound (27)
-            var.set(str(const.NT_MAX_HT))
+            # Clamp at upper bound (26)
+            var.set(str(mod.MAX_TRUNK_LAYER))
             inc_cmd()
-            assert var.get() == str(const.NT_MAX_HT)
+            assert var.get() == str(mod.MAX_TRUNK_LAYER)
 
-            # Step down from 27 -> 26
+            # Step down from 26 -> 25
             dec_cmd()
-            assert var.get() == str(const.NT_MAX_HT - 1)
+            assert var.get() == str(mod.MAX_TRUNK_LAYER - 1)
 
             # Invalid/empty text falls back safely to 1
             var.set("invalid")
@@ -979,7 +979,7 @@ def test_steppers_replace_spinbox_and_clamp_1_to_27(monkeypatch):
             # Direct typing clamped on FocusOut / Return
             var.set("99")
             entry._test_bindings["<FocusOut>"][0](None)
-            assert var.get() == str(const.NT_MAX_HT)
+            assert var.get() == str(mod.MAX_TRUNK_LAYER)
 
             var.set("0")
             entry._test_bindings["<Return>"][0](None)
@@ -1568,8 +1568,8 @@ def test_trunk_distribution_state_round_trip(monkeypatch):
             dp_cmds[call.kwargs.get("value")] = call.kwargs.get("command")
     dp_cmds[4]()
 
-    calc_cmd = [c.kwargs["command"] for c in fake_tk.Button.call_args_list if c.kwargs.get("text") == "Calculate"][0]
-    calc_cmd()
+    # Recalculate dynamically when toggling Exclude layer 2 (no Calculate button)
+    fake_tk.Checkbutton.call_args.kwargs["command"]()
 
     state = view1["get_state"]()
     assert state["trunk_start_var"] == "2"
@@ -1609,3 +1609,143 @@ def test_credits_saved_state_and_font_scaling(monkeypatch):
     assert ("Segoe UI Semibold", 24) in fonts
     assert ("Segoe UI Semibold", 16) in fonts
     view["cleanup"]()
+
+
+def test_trunk_calculator_auto_recalc_checkbox_and_outputs_header(monkeypatch):
+    from src.Assets import colours
+
+    mod = Trunk_Distribution_Calculator
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(mod, "tk", fake_tk)
+    monkeypatch.setattr(mod, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(mod, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
+
+    root = fake_tk.Tk()
+    container = fake_tk.Frame(root)
+    view = mod.mount(container, host_window=root, embedded=True, on_back=lambda: None)
+
+    button_texts = [c.kwargs.get("text") for c in fake_tk.Button.call_args_list]
+    assert "Calculate" not in button_texts
+
+    outputs_headers = [c.kwargs for c in fake_tk.Label.call_args_list if c.kwargs.get("text") == "Outputs"]
+    assert len(outputs_headers) == 1
+    assert outputs_headers[0]["bg"] == colours.crimson
+
+    chk_kw = fake_tk.Checkbutton.call_args.kwargs
+    assert chk_kw["text"] == "Exclude layer 2"
+    assert callable(chk_kw["command"])
+
+    # Step To Layer from 1 -> 2 so layer 2 contributes before excluding it
+    plus_cmds = [c.kwargs["command"] for c in fake_tk.Button.call_args_list if c.kwargs.get("text") == "+"]
+    plus_cmds[1]()
+
+    initial_state = view["get_state"]()
+    initial_vals = initial_state["last_values"]
+    chk_kw["variable"].set(True)
+    chk_kw["command"]()
+    updated_vals = view["get_state"]()["last_values"]
+    assert updated_vals != initial_vals
+
+    view["cleanup"]()
+
+
+def test_rates_calculator_advanced_checkboxes_auto_update_and_schematics_dir(monkeypatch, tmp_path):
+    from src.Assets import helpers
+
+    mod = Nether_Tree_Farm_Rates_Calculator
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(mod, "tk", fake_tk)
+    monkeypatch.setattr(mod, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(mod, "create_view_header", lambda parent, title, on_back=None: fake_tk.Frame(parent))
+    monkeypatch.setattr(mod, "ToolTip", MagicMock())
+
+    mc_dir = tmp_path / ".minecraft" / "schematics"
+    mc_dir.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    assert helpers.get_default_schematics_dir() == str(mc_dir)
+
+    asked_dirs = []
+    monkeypatch.setattr(mod.filedialog, "askopenfilename", lambda **kw: asked_dirs.append(kw.get("initialdir")) or "")
+
+    root = fake_tk.Tk()
+    container = fake_tk.Frame(root)
+    view = mod.mount(container, host_window=root, embedded=True, on_back=lambda: None)
+
+    assert fake_tk.Checkbutton.call_count == 2
+    l2_kw = fake_tk.Checkbutton.call_args_list[0].kwargs
+    inf_kw = fake_tk.Checkbutton.call_args_list[1].kwargs
+    assert callable(l2_kw["command"])
+    assert callable(inf_kw["command"])
+
+    base_rates = view["get_state"]()["last_rates"]
+    inf_kw["variable"].set(True)
+    inf_kw["command"]()
+    inf_rates = view["get_state"]()["last_rates"]
+    assert inf_rates["stem_rates"] > base_rates["stem_rates"]
+
+    # Clicking Exclude layer 2 (layer2_dispenser) updates rates when layer 2 is within range
+    inf_kw["variable"].set(False)
+    inf_kw["command"]()
+    state_before_l2 = view["get_state"]()["last_rates"]
+    # Step top layer to 26 and bottom to 1
+    plus_cmds = [c.kwargs["command"] for c in fake_tk.Button.call_args_list if c.kwargs.get("text") == "+"]
+    plus_cmds[0]()  # trunk_height 1 -> 2
+    rates_before_l2 = view["get_state"]()["last_rates"]
+    l2_kw["variable"].set(True)
+    l2_kw["command"]()
+    rates_after_l2 = view["get_state"]()["last_rates"]
+    assert rates_after_l2["stem_rates"] < rates_before_l2["stem_rates"]
+
+    schem_btn_cmd = [
+        c.kwargs["command"] for c in fake_tk.Button.call_args_list if c.kwargs.get("text") == "Encoded Layout .litematic"
+    ][0]
+    schem_btn_cmd()
+    assert asked_dirs == [str(mc_dir)]
+    view["cleanup"]()
+
+
+def test_multimonitor_window_and_popup_clamping(monkeypatch):
+    from src.Assets import helpers
+
+    # Negative-X left monitor and positive right monitor bounds are preserved
+    left_bounds = (-1920, 0, 0, 1080)
+    geom_left = Main_Menu.clamp_window_geometry(900, 700, 1920, 1080, x=-1500, y=100, bounds=left_bounds)
+    assert geom_left == "900x700+-1500+100"
+
+    right_bounds = (1920, 0, 3840, 1080)
+    geom_right = Main_Menu.clamp_window_geometry(900, 700, 1920, 1080, x=2400, y=120, bounds=right_bounds)
+    assert geom_right == "900x700+2400+120"
+
+    # ClickMenuBar opens popup on target monitor rather than forcing onto [0, 1920)
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(helpers, "tk", fake_tk)
+    parent = fake_tk.Tk()
+    bar = helpers.ClickMenuBar(parent)
+    menu = MagicMock()
+    menu.index.return_value = 0
+    menu.type.return_value = "command"
+    menu.entrycget.side_effect = lambda _i, opt: "Back to Menu" if opt == "label" else ""
+
+    monkeypatch.setattr(helpers, "get_monitor_work_area", lambda _w=None, x=None, y=None: (-1920, 0, 0, 1080))
+    popup = bar._render_popup_menu(menu, x=-1200, y=80)
+    geom_call = popup.geometry.call_args[0][0]
+    px_str = geom_call.split("+")[1]
+    assert int(px_str) < 0
+
+    # place_window_safely stays on parent monitor
+    child = MagicMock()
+    child.winfo_width.return_value = 400
+    child.winfo_height.return_value = 300
+    child.winfo_reqwidth.return_value = 400
+    child.winfo_reqheight.return_value = 300
+    mon_parent = MagicMock()
+    mon_parent.winfo_exists.return_value = True
+    mon_parent.winfo_x.return_value = 2100
+    mon_parent.winfo_y.return_value = 120
+    monkeypatch.setattr(helpers, "get_monitor_work_area", lambda _w=None, x=None, y=None: (1920, 0, 3840, 1080))
+    helpers.place_window_safely(child, parent=mon_parent)
+    child.geometry.assert_called_with("+2124+144")

@@ -36,7 +36,10 @@ def _create_menu_bar(parent):
     return tk.Menu(parent)
 
 
-def clamp_layer_value(value, min_layer: int = 1, max_layer: int = const.NT_MAX_HT) -> int:
+MAX_TRUNK_LAYER = 26
+
+
+def clamp_layer_value(value, min_layer: int = 1, max_layer: int = MAX_TRUNK_LAYER) -> int:
     """Clamp an integer layer value to [min_layer, max_layer]."""
     return max(min_layer, min(max_layer, int(value)))
 
@@ -45,7 +48,7 @@ def step_layer_var(
     var,
     delta: int,
     min_layer: int = 1,
-    max_layer: int = const.NT_MAX_HT,
+    max_layer: int = MAX_TRUNK_LAYER,
 ) -> int:
     """Adjust a layer StringVar by `delta` and clamp the result to [min_layer, max_layer]."""
     try:
@@ -72,8 +75,8 @@ def compute_trunk_efficiency(first, second, has_layer2_dispenser=False) -> tuple
     except (TypeError, ValueError) as exc:
         raise ValueError("Layer values must be integers.") from exc
 
-    clamped_first = max(1, min(start_layer, const.NT_MAX_HT))
-    clamped_second = max(1, min(end_layer, const.NT_MAX_HT))
+    clamped_first = max(1, min(start_layer, MAX_TRUNK_LAYER))
+    clamped_second = max(1, min(end_layer, MAX_TRUNK_LAYER))
     low = min(clamped_first, clamped_second)
     high = max(clamped_first, clamped_second)
 
@@ -170,14 +173,14 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         )
 
     body = tk.Frame(container, bg=cols.bg)
-    body.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad)
+    body.pack(fill=tk.BOTH, expand=True, padx=pad, pady=pad)
 
     card = tk.Frame(
         body,
         bg=cols.off_black,
         highlightbackground=cols.bg_widget,
         highlightthickness=1,
-        padx=pad * 2,
+        padx=int(pad * 1.5),
         pady=pad,
     )
     card.pack(expand=True)
@@ -189,6 +192,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     def _build_layer_stepper(parent, var):
         stepper = tk.Frame(parent, bg=cols.off_black)
+        stepper.grid_rowconfigure(0, weight=1)
         btn_kwargs = {
             "bg": cols.bg_widget,
             "fg": cols.fg,
@@ -199,13 +203,13 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             "highlightthickness": 0,
             "width": 2,
             "padx": 4,
-            "pady": 1,
-            "font": bold_font,
+            "pady": 0,
+            "font": main_font,
             "cursor": "hand2",
         }
 
         def _adjust(delta):
-            step_layer_var(var, delta, 1, const.NT_MAX_HT)
+            step_layer_var(var, delta, 1, MAX_TRUNK_LAYER)
             calculate_and_display(silent_error=True)
 
         def _commit_entry(_event=None):
@@ -214,7 +218,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 parsed = int(raw)
             except ValueError:
                 return
-            clamped = clamp_layer_value(parsed, 1, const.NT_MAX_HT)
+            clamped = clamp_layer_value(parsed, 1, MAX_TRUNK_LAYER)
             if str(clamped) != raw:
                 var.set(str(clamped))
             calculate_and_display(silent_error=True)
@@ -228,15 +232,18 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             fg=cols.fg,
             insertbackground=cols.fg,
             relief=tk.FLAT,
-            highlightthickness=0,
+            bd=0,
+            highlightbackground="#4A4A48",
+            highlightcolor="#6A6A68",
+            highlightthickness=1,
             font=main_font,
             textvariable=var,
         )
         plus_btn = tk.Button(stepper, text="+", command=lambda: _adjust(1), **btn_kwargs)
 
-        minus_btn.pack(side=tk.LEFT)
-        entry.pack(side=tk.LEFT, padx=3, fill=tk.Y)
-        plus_btn.pack(side=tk.LEFT)
+        minus_btn.grid(row=0, column=0, sticky="ns")
+        entry.grid(row=0, column=1, padx=3, sticky="ns")
+        plus_btn.grid(row=0, column=2, sticky="ns")
 
         entry.bind("<FocusOut>", _commit_entry, add="+")
         entry.bind("<Return>", _commit_entry, add="+")
@@ -247,7 +254,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     )
     trunk_start_stepper = _build_layer_stepper(card, trunk_start_var)
     trunk_start_stepper.grid(row=0, column=1, padx=pad, pady=row_pady, sticky="w")
-    tk.Label(card, text=f"layers 1-{const.NT_MAX_HT}", bg=cols.off_black, fg="#A0A0A0", font=hint_font).grid(
+    tk.Label(card, text=f"layers 1-{MAX_TRUNK_LAYER}", bg=cols.off_black, fg="#A0A0A0", font=hint_font).grid(
         row=0, column=2, padx=(0, pad), pady=row_pady, sticky="w"
     )
 
@@ -256,7 +263,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     )
     trunk_end_stepper = _build_layer_stepper(card, trunk_end_var)
     trunk_end_stepper.grid(row=1, column=1, padx=pad, pady=row_pady, sticky="w")
-    tk.Label(card, text=f"layers 1-{const.NT_MAX_HT}", bg=cols.off_black, fg="#A0A0A0", font=hint_font).grid(
+    tk.Label(card, text=f"layers 1-{MAX_TRUNK_LAYER}", bg=cols.off_black, fg="#A0A0A0", font=hint_font).grid(
         row=1, column=2, padx=(0, pad), pady=row_pady, sticky="w"
     )
 
@@ -267,6 +274,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         card,
         text="Exclude layer 2",
         variable=layer2_dispenser_var,
+        command=lambda: calculate_and_display(silent_error=True),
         bg=cols.off_black,
         fg=cols.fg,
         selectcolor=cols.bg_widget,
@@ -280,6 +288,17 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     error_label = tk.Label(card, text="", bg=cols.off_black, fg="#FF6B6B", font=hint_font)
     error_label.grid(row=3, column=0, columnspan=3, pady=(0, row_pady))
 
+    outputs_header = tk.Label(
+        card,
+        text="Outputs",
+        bg=cols.crimson,
+        fg="#111111",
+        font=bold_font,
+        padx=pad,
+        pady=max(3, pad // 3),
+    )
+    outputs_header.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(row_pady, row_pady // 2))
+
     result_label = tk.Label(card, text="", bg=cols.off_black, fg=cols.fg, font=bold_font, justify=tk.CENTER)
     result_label.grid(row=5, column=0, columnspan=3, pady=(row_pady, 0))
 
@@ -291,11 +310,11 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 bool(layer2_dispenser_var.get()),
             )
         except ValueError:
-            error_label.config(text=f"Please enter whole numbers between 1 and {const.NT_MAX_HT}.")
+            error_label.config(text=f"Please enter whole numbers between 1 and {MAX_TRUNK_LAYER}.")
             if not silent_error:
                 messagebox.showwarning(
                     "Invalid Input",
-                    f"Please enter whole numbers between 1 and {const.NT_MAX_HT} for layer bounds.",
+                    f"Please enter whole numbers between 1 and {MAX_TRUNK_LAYER} for layer bounds.",
                     parent=host_window,
                 )
             return
@@ -303,24 +322,6 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         error_label.config(text="")
         last_values[0] = (stems, stem_efficiency)
         _refresh_display()
-
-    calculate_button = tk.Button(
-        card,
-        text="Calculate",
-        command=calculate_and_display,
-        bg=cols.crimson,
-        fg="#111111",
-        activebackground="#E03C3C",
-        activeforeground="#111111",
-        relief=tk.RAISED,
-        bd=2,
-        highlightthickness=0,
-        padx=pad * 2,
-        pady=max(4, pad // 2),
-        font=bold_font,
-        cursor="hand2",
-    )
-    calculate_button.grid(row=4, column=0, columnspan=3, pady=row_pady)
 
     if isinstance(saved_state, dict) and saved_state.get("last_values") is not None:
         try:

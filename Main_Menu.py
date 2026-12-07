@@ -8,6 +8,7 @@ from PIL import Image, ImageTk
 
 from src.Assets import colours, helpers
 from src.Assets.helpers import (
+    get_monitor_work_area,
     get_ui_scale,
     resource_path,
     set_title_and_icon,
@@ -187,15 +188,23 @@ def compute_banner_dimensions(container_width: int, aspect_ratio: float = BANNER
     return target_w, target_h
 
 
-def clamp_window_geometry(req_w: int, req_h: int, screen_w: int, screen_h: int, x=None, y=None) -> str:
-    """Clamp requested window dimensions to 92% width / 90% height of the screen."""
-    max_w = max(320, int(screen_w * 0.92))
-    max_h = max(240, int(screen_h * 0.90))
+def clamp_window_geometry(req_w: int, req_h: int, screen_w: int, screen_h: int, x=None, y=None, bounds=None) -> str:
+    """Clamp requested window dimensions to 92% width / 90% height of the target monitor."""
+    if bounds is not None:
+        mon_l, mon_t, mon_r, mon_b = bounds
+        mon_w = max(320, int(mon_r - mon_l))
+        mon_h = max(240, int(mon_b - mon_t))
+    else:
+        mon_l, mon_t = 0, 0
+        mon_w, mon_h = int(screen_w), int(screen_h)
+        mon_r, mon_b = mon_w, mon_h
+    max_w = max(320, int(mon_w * 0.92))
+    max_h = max(240, int(mon_h * 0.90))
     w = min(max(1, int(req_w)), max_w)
     h = min(max(1, int(req_h)), max_h)
     if x is not None and y is not None:
-        clamped_x = max(0, min(int(x), max(0, screen_w - w - 16)))
-        clamped_y = max(0, min(int(y), max(0, screen_h - h - 40)))
+        clamped_x = max(mon_l, min(int(x), max(mon_l, mon_r - w - 16)))
+        clamped_y = max(mon_t, min(int(y), max(mon_t, mon_b - h - 40)))
         return f"{w}x{h}+{clamped_x}+{clamped_y}"
     return f"{w}x{h}"
 
@@ -265,7 +274,12 @@ class MainMenuApp:
         self.menu_bar.add_cascade(label="File", menu=file_menu)
         file_menu.add_command(label="Exit", command=self.on_close)
 
-        config_menu = tk.Menu(self.menu_bar, tearoff=0, font=menu_font)
+        config_menu = tk.Menu(
+            self.menu_bar,
+            tearoff=0,
+            font=menu_font,
+            postcommand=self._sync_config_menu_vars,
+        )
         self.menu_bar.add_cascade(label="Config", menu=config_menu)
         font_size_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Font Size", menu=font_size_menu)
@@ -277,6 +291,16 @@ class MainMenuApp:
                 value=preset,
                 command=lambda p=preset: self._on_select_font_size(p),
             )
+        config_menu.add_separator()
+        self.hide_wb_in_outputs_var = tk.BooleanVar(
+            value=bool(helpers.get_preference("hide_wb_in_outputs", False))
+        )
+        config_menu.add_checkbutton(
+            label="Hide Wart Blocks in Output",
+            variable=self.hide_wb_in_outputs_var,
+            command=self._on_toggle_hide_wb_in_outputs,
+        )
+        self._config_menu = config_menu
 
         help_menu = tk.Menu(self.menu_bar, tearoff=0, font=menu_font)
         self.menu_bar.add_cascade(label="Help", menu=help_menu)
@@ -288,7 +312,12 @@ class MainMenuApp:
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.bind("<Alt-Left>", self._on_alt_left, add="+")
+        self.root.bind("<FocusIn>", lambda _e: self._sync_config_menu_vars(), add="+")
         self.root.bind("<Destroy>", self._on_root_destroy, add="+")
+        self._pref_listener = self._on_global_pref_change
+        sub_fn = getattr(helpers, "subscribe_preference_changes", None)
+        if callable(sub_fn):
+            sub_fn(self._pref_listener)
 
         self._banner_source = load_cropped_banner(resource_path("src/Images/stemlight_banner.png"))
         self._banner_photo = None
@@ -804,6 +833,28 @@ class MainMenuApp:
         self.font_size_var.set(_get_font_size_preset())
         self._refresh_card_fonts()
 
+    def _on_toggle_hide_wb_in_outputs(self):
+        hide = bool(self.hide_wb_in_outputs_var.get())
+        helpers.save_preference("hide_wb_in_outputs", hide)
+
+    def _on_global_pref_change(self, key: str, value):
+        if key == "hide_wb_in_outputs" and not self._closing:
+            try:
+                self.hide_wb_in_outputs_var.set(bool(value))
+            except Exception:
+                pass
+
+    def _sync_config_menu_vars(self):
+        if self._closing:
+            return
+        try:
+            self.font_size_var.set(_get_font_size_preset())
+            self.hide_wb_in_outputs_var.set(
+                bool(helpers.get_preference("hide_wb_in_outputs", False))
+            )
+        except Exception:
+            pass
+
     def _build_card_grid(self, parent):
         pad = max(8, int(round(12 * self.ui_scale)))
         grid_frame = tk.Frame(parent, bg=colours.bg)
@@ -979,12 +1030,7 @@ class MainMenuApp:
         self.active_program = None
 
         set_title_and_icon(self.root, "Main Menu")
-        try:
-            self.root.minsize(*self.menu_minsize)
-            if self.menu_geometry:
-                self.root.geometry(self.menu_geometry)
-        except Exception:
-            pass
+        self._restore_menu_window_geometry()
 
         self.menu_frame.pack(fill=tk.BOTH, expand=True)
         try:
@@ -1068,10 +1114,13 @@ class MainMenuApp:
         set_title_and_icon(self.root, view.get("title", program.label))
 
         try:
-            sw = self.root.winfo_screenwidth()
-            sh = self.root.winfo_screenheight()
-            max_w = max(320, int(sw * 0.92))
-            max_h = max(240, int(sh * 0.90))
+            x = self.root.winfo_x()
+            y = self.root.winfo_y()
+            bounds = get_monitor_work_area(self.root, x=x if isinstance(x, int) else None, y=y if isinstance(y, int) else None)
+            mon_w = max(320, bounds[2] - bounds[0])
+            mon_h = max(240, bounds[3] - bounds[1])
+            max_w = max(320, int(mon_w * 0.92))
+            max_h = max(240, int(mon_h * 0.90))
 
             minsize = view.get("minsize")
             if minsize:
@@ -1079,9 +1128,30 @@ class MainMenuApp:
 
             size = view.get("size")
             if size:
-                x = self.root.winfo_x()
-                y = self.root.winfo_y()
-                self.root.geometry(clamp_window_geometry(size[0], size[1], sw, sh, x=x, y=y))
+                self.root.geometry(clamp_window_geometry(size[0], size[1], mon_w, mon_h, x=x, y=y, bounds=bounds))
+        except Exception:
+            pass
+
+    def _restore_menu_window_geometry(self):
+        """Restore Main Menu window size while staying on its current monitor."""
+        try:
+            self.root.minsize(*self.menu_minsize)
+            if not self.menu_geometry:
+                return
+            size_part = str(self.menu_geometry).split("+", 1)[0]
+            if "x" in size_part:
+                w_str, h_str = size_part.split("x", 1)
+                cur_x = self.root.winfo_x()
+                cur_y = self.root.winfo_y()
+                if type(cur_x) is int and type(cur_y) is int:
+                    bounds = get_monitor_work_area(self.root, x=cur_x, y=cur_y)
+                    mon_w = max(320, bounds[2] - bounds[0])
+                    mon_h = max(240, bounds[3] - bounds[1])
+                    self.root.geometry(
+                        clamp_window_geometry(int(w_str), int(h_str), mon_w, mon_h, x=cur_x, y=cur_y, bounds=bounds)
+                    )
+                    return
+            self.root.geometry(self.menu_geometry)
         except Exception:
             pass
 
@@ -1120,12 +1190,7 @@ class MainMenuApp:
         self.active_program = None
 
         set_title_and_icon(self.root, "Main Menu")
-        try:
-            self.root.minsize(*self.menu_minsize)
-            if self.menu_geometry:
-                self.root.geometry(self.menu_geometry)
-        except Exception:
-            pass
+        self._restore_menu_window_geometry()
 
         self._refresh_card_fonts()
         mgr = get_optimiser_manager()
@@ -1154,6 +1219,9 @@ class MainMenuApp:
         if self._closing:
             return
         self._closing = True
+        unsub_fn = getattr(helpers, "unsubscribe_preference_changes", None)
+        if callable(unsub_fn):
+            unsub_fn(self._pref_listener)
         self._stop_bg_poll()
         get_optimiser_manager().cancel_all()
         if self.active_view is not None:
@@ -1170,6 +1238,9 @@ class MainMenuApp:
         if self._closing:
             return
         self._closing = True
+        unsub_fn = getattr(helpers, "unsubscribe_preference_changes", None)
+        if callable(unsub_fn):
+            unsub_fn(self._pref_listener)
         self._stop_bg_poll()
         get_optimiser_manager().cancel_all()
 

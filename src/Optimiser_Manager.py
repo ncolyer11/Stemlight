@@ -79,7 +79,7 @@ class BackgroundOptimisationJob:
         paused_prefix = "Paused \u2022 " if self.is_paused else ""
         if mode == "bnb":
             text = (
-                f"{paused_prefix}Checked {checked:,} / {total:,} layouts ({pct:.1f}%)  \u2022  "
+                f"{paused_prefix}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Pruned: {pruned:,}  \u2022  Best: {best_val:.5f}"
             )
         else:
@@ -120,14 +120,15 @@ class BackgroundOptimisationJob:
             if self.nylium_type == WARPED and mode == OPTIMISER_BNB
             else ""
         )
+        unit_word = "positions" if mode == OPTIMISER_BNB else "layouts"
         if was_cancelled:
             self.status = "cancelled"
-            self.last_text = f"Cancelled after {count:,} layouts — applied best found ({best_val:.5f}){warped_tail}"
+            self.last_text = f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f}){warped_tail}"
         else:
             self.status = "completed"
             self.last_pct = 100.0
-            mode_name = "BnB" if mode == OPTIMISER_BNB else "SA"
-            self.last_text = f"{mode_name} complete: {count:,} layouts checked, best {best_val:.5f}{warped_tail}"
+            mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
+            self.last_text = f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}{warped_tail}"
         return self.last_pct, self.last_text
 
 

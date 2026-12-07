@@ -20,7 +20,7 @@ from src.Assets.constants import (
     SOLVER_KIRKWOOD,
     WARPED,
 )
-from src.Assets.helpers import place_window_safely, set_title_and_icon
+from src.Assets.helpers import get_monitor_work_area, place_window_safely, set_title_and_icon
 from src.Playerless_Core_Tools_Backend import (
     calculate_fungus_distribution,
     compute_custom_heatmap_grids,
@@ -110,20 +110,6 @@ def compute_heatmap_preview_data(layout) -> HeatmapPreviewData:
     """Evaluate a PlayerlessCore layout and return full 4D heatmap probability volumes."""
     eval_layout = layout
     fallback_used = False
-    if getattr(layout, "solver_type", None) == SOLVER_EXACT:
-        est_info = estimate_solver_compute_info(
-            length=layout.size.length,
-            width=layout.size.width,
-            num_disps=layout.num_disps,
-            cycles=layout.cycles,
-            nylium_type=layout.nylium_type,
-            solver_type=SOLVER_EXACT,
-            disp_coords=layout.disp_coords,
-            blocked_blocks=layout.blocked_blocks,
-        )
-        if not est_info["feasible"]:
-            eval_layout = replace(layout, solver_type=SOLVER_KIRKWOOD)
-            fallback_used = True
 
     length = int(layout.size.length)
     width = int(layout.size.width)
@@ -680,12 +666,14 @@ def build_heatmap_preview_figure(
         fontweight="bold",
         y=0.965,
     )
+    disp_word = "Dispenser" if len(data.disp_coords) == 1 else "Dispensers"
+    cyc_word = "Cycle" if data.cycles == 1 else "Cycles"
     fig.text(
         0.5,
         0.922,
         (
             f"{data.length}x{data.width} {nylium_word} Platform  •  "
-            f"{len(data.disp_coords)} Dispenser(s)  •  {data.cycles} Cycle(s)  •  "
+            f"{len(data.disp_coords)} {disp_word}  •  {data.cycles} {cyc_word}  •  "
             f"Model: {data.solver_name}{fallback_note}  •  {yield_str}  •  Peak Cell: {cell_max * 100:.1f}%"
         ),
         color="#A1A1AA",
@@ -1033,8 +1021,9 @@ def open_heatmap_preview(
 
     try:
         win.update_idletasks()
-        sw = win.winfo_screenwidth()
-        sh = win.winfo_screenheight()
+        mon_l, mon_t, mon_r, mon_b = get_monitor_work_area(parent_window if parent_window is not None else win)
+        sw = mon_r - mon_l
+        sh = mon_b - mon_t
         if isinstance(sw, (int, float)) and isinstance(sh, (int, float)) and sw > 0 and sh > 0:
             target_w = min(int(round(1220 * scale)), int(sw * 0.92))
             target_h = min(int(round(780 * scale)), int(sh * 0.90))
