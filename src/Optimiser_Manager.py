@@ -82,7 +82,7 @@ class BackgroundOptimisationJob:
             eta_str = format_eta(rem_sec)
 
         paused_prefix = "Paused \u2022 " if self.is_paused else ""
-        if mode == "bnb":
+        if mode == "bnb" and not self.brute_force:
             text = (
                 f"{paused_prefix}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Pruned: {pruned:,}  \u2022  Best: {best_val:.5f}"
@@ -129,7 +129,7 @@ class BackgroundOptimisationJob:
             )
             return self.last_pct, self.last_text
 
-        unit_word = "positions" if mode == OPTIMISER_BNB else "layouts"
+        unit_word = "positions" if mode == OPTIMISER_BNB and not self.brute_force else "layouts"
         if was_cancelled:
             self.status = "cancelled"
             self.last_text = f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f})"

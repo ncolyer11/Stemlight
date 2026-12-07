@@ -731,5 +731,5 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Exact Brute Force complete: {} positions checked, best {}': 'Exact Brute Force 完成：已检查 {} 个位置，最佳值 {}',
+    'Exact Brute Force complete: {} layouts checked, best {}': 'Exact Brute Force 完成：已检查 {} 个布局，最佳值 {}',
 })

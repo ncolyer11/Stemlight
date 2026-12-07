@@ -1235,7 +1235,7 @@ def optimise_bnb(
     uncleared states per dispenser cleanly alongside positions and firing orders.
     When ``candidate_out`` is provided, populates it with distinct near-optimal
     candidate dispenser layouts visited during search (within 0.1% of best).
-    Returns ``(best_dispensers, best_fungi, checked_subsets)``.
+    Returns ``(best_dispensers, best_fungi, checked)``: positions checked, or layouts with ``brute_force``.
     """
     if L.num_disps == 0:
         if progress_callback is not None:
@@ -1270,6 +1270,7 @@ def optimise_bnb(
     best_cleared: Tuple[int, ...] = ()
     pruned_count = 0
     checked_subsets = 0
+    checked_layouts = 0  # Brute Force only: a layout is a set of positions, firing order and cleared states
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
 
     def _meets(fungi: float, bm: float) -> bool:
@@ -1327,9 +1328,17 @@ def optimise_bnb(
                     else:
                         cur[i], cur[j] = cur[j], cur[i]
 
+    def _progress() -> Tuple[int, int]:
+        """(checked, total) for the progress callback: positions for BnB, layouts for Brute Force."""
+        if not brute_force:
+            return checked_subsets, total_subsets
+        if checked_subsets:  # symmetry makes the exact total unknown until the end, so project it
+            return checked_layouts, round(checked_layouts * total_subsets / checked_subsets)
+        return 0, total_subsets * math.factorial(m) * (2 ** m if search_cleared else 1)
+
     last_cb_time = time.perf_counter()
     if progress_callback is not None:
-        progress_callback(0, total_subsets, best_fungi, 0)
+        progress_callback(*_progress(), best_fungi, 0)
 
     def _stabilizer_first_choices(
         sub: Tuple[int, ...], c_set: set[int]
@@ -1485,6 +1494,7 @@ def optimise_bnb(
 
     def _search_subset(sub: Tuple[int, ...]) -> bool:
         """Run BnB over permutations (and cleared masks if enabled) of `sub`."""
+        nonlocal checked_layouts
         sub_set = set(sub)
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
 
@@ -1505,6 +1515,8 @@ def optimise_bnb(
             first_choices, _ = _stabilizer_first_choices(sub, c_set)
             if not _search_fixed_mask(sub, cl_t, first_choices):
                 all_pruned = False
+            if brute_force and not (cancel_event is not None and cancel_event.is_set()):
+                checked_layouts += len(first_choices) * math.factorial(m - 1)
         return all_pruned
 
     if blocked:
@@ -1521,7 +1533,7 @@ def optimise_bnb(
         if progress_callback is not None:
             now = time.perf_counter()
             if now - last_cb_time >= 0.05 or checked_subsets == total_subsets:
-                progress_callback(checked_subsets, total_subsets, best_fungi, pruned_count)
+                progress_callback(*_progress(), best_fungi, pruned_count)
                 last_cb_time = now
 
     if candidate_out is not None and best_order is not None:
@@ -1540,8 +1552,9 @@ def optimise_bnb(
                 break
 
     if progress_callback is not None:
-        progress_callback(checked_subsets, total_subsets, best_fungi, pruned_count)
+        progress_callback(*_progress(), best_fungi, pruned_count)
 
+    checked = checked_layouts if brute_force else checked_subsets
     if best_order is None:
-        return [], 0.0, checked_subsets
-    return _to_dispensers(best_order, width, set(best_cleared)), float(best_fungi), checked_subsets
+        return [], 0.0, checked
+    return _to_dispensers(best_order, width, set(best_cleared)), float(best_fungi), checked

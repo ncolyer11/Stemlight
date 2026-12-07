@@ -206,6 +206,9 @@ class PlayerlessCoreToolsApp(
         self._sync_controls_from_layout()
         self.rebuild_grid()
         self.recalculate_all()
+        if isinstance(saved_state, dict) and saved_state.get("status_message"):
+            # a rebuild (e.g. a language change) keeps the last message instead of showing "Ready."
+            self.progress_text_var.set(saved_state["status_message"])
         self._rt_signature = self._rt_problem()
         self._reattach_background_optimisation()
         try:

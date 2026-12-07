@@ -1449,5 +1449,5 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Exact Brute Force complete: {} positions checked, best {}': 'Exact Brute Force klar: {} positioner kontrollerade, bäst {}',
+    'Exact Brute Force complete: {} layouts checked, best {}': 'Exact Brute Force klar: {} layouter kontrollerade, bäst {}',
 })

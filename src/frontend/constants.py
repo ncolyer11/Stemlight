@@ -23,7 +23,7 @@ from src.assets import (
 ### CONSTANTS ###
 #################
 
-DEFAULT_RUN_TIME = 10
+DEFAULT_RUN_TIME = 5
 DEFAULT_SIDE_LEN = 5
 MAX_SIDE_LEN = 11
 SLIDER_MAX_CYCLES = 20

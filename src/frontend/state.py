@@ -150,6 +150,7 @@ class StateMixin:
             "_grid_zoom": float(self._grid_zoom),
             "include_cleared": bool(self._include_cleared),
             "last_optimal_snapshot": self._last_optimal_snapshot,
+            "status_message": self.progress_text_var.get(),
         }
 
     @staticmethod

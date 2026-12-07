@@ -579,7 +579,7 @@ class OptimisationMixin:
             eta_str = format_eta(rem_sec)
 
         paused_prefix = "Paused \u2022 " if self._is_paused else ""
-        if mode == "bnb":
+        if mode == "bnb" and not self._active_brute_force:
             text = (
                 f"{paused_prefix}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Pruned: {pruned:,}  \u2022  Best: {best_val:.5f}"
@@ -749,7 +749,7 @@ class OptimisationMixin:
             best_val,
         )
 
-        unit_word = "positions" if mode == OPTIMISER_BNB else "layouts"
+        unit_word = "positions" if mode == OPTIMISER_BNB and not self._active_brute_force else "layouts"
         if was_cancelled:
             self._hide_alt_progress()
             self.progress_text_var.set(

@@ -11,7 +11,13 @@ class GridZoomMixin:
             x = max(0, (cw - rw) // 2)
             y = max(0, (ch - rh) // 2)
             self.grid_canvas.coords(self.grid_window_id, x, y)
-            self.grid_canvas.configure(scrollregion=self.grid_canvas.bbox("all"))
+            # The region always covers the whole canvas: a smaller one leaves the view stuck off
+            # centre after the window is maximised and restored
+            self.grid_canvas.configure(scrollregion=(0, 0, max(cw, rw), max(ch, rh)))
+            if rw <= cw:
+                self.grid_canvas.xview_moveto(0)
+            if rh <= ch:
+                self.grid_canvas.yview_moveto(0)
         except Exception:
             pass
 
