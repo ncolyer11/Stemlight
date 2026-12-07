@@ -407,3 +407,75 @@ def test_preferences_load_get_save_and_error_resilience(monkeypatch, tmp_path):
     )
     res = helpers.save_preference("safe_key", 123)
     assert res == {"safe_key": 123}
+
+
+# ---------------------------------------------------------------------------
+# Resizable preview pane and photo window sizing
+# ---------------------------------------------------------------------------
+
+
+def test_inspector_width_leaves_three_columns_and_respects_minimums():
+    def width(total, desired):
+        return Chart_Display.compute_inspector_width(
+            total, 12, desired, preferred=580, min_inspector=350, min_gallery=300, three_columns=835
+        )
+
+    assert width(1536, None) == 580  # room to spare
+    assert width(1300, None) == 1300 - 12 - 835  # thinner so a 3rd column fits
+    assert width(900, None) == 350  # too small for 3 columns anyway
+    assert width(1536, 900) == 900  # the user's own choice wins
+    assert width(1536, 5000) == 1536 - 12 - 300
+    assert width(1536, 10) == 350
+
+
+def test_photo_window_fits_one_monitor_and_matches_windows(monkeypatch):
+    widget = MagicMock()
+    widget.winfo_screenwidth.return_value = 2560
+    widget.winfo_screenheight.return_value = 1440
+
+    # Windows: Tk reports the primary monitor and the work area excludes the taskbar
+    monkeypatch.setattr(Chart_Display, "_x11_monitors", lambda _w: [])
+    monkeypatch.setattr(Chart_Display, "get_monitor_work_area", lambda *_a, **_kw: (0, 0, 2560, 1392))
+    windows = Chart_Display.compute_viewer_size(2560, 1440, *Chart_Display._monitor_area(widget))
+
+    # Linux: Tk reports the whole desktop, so the monitor comes from Xinerama
+    widget.winfo_screenwidth.return_value = 6200
+    widget.winfo_screenheight.return_value = 1920
+    monitors = [(2560, 270, 2560, 1440), (0, 270, 2560, 1440), (5120, 0, 1080, 1920)]
+    monkeypatch.setattr(Chart_Display, "_x11_monitors", lambda _w: monitors)
+    linux = Chart_Display.compute_viewer_size(2560, 1440, *Chart_Display._monitor_area(widget))
+
+    # 1883x1152 is what Windows already gave a 16:9 chart on a 1440p screen
+    assert linux[:2] == windows[:2] == (1883, 1152)
+    assert Chart_Display.pick_monitor(monitors, 5600, 100) == monitors[2]
+
+
+def test_dragging_the_sash_resizes_and_remembers_the_preview_pane(monkeypatch):
+    fake_tk = _mock_chart_display_tk(monkeypatch)
+    monkeypatch.setattr(Chart_Display.ImageTk, "PhotoImage", MagicMock(return_value=MagicMock()))
+    monkeypatch.setattr(Chart_Display, "get_preference", lambda _k, default=None: default)
+    saved = MagicMock()
+    monkeypatch.setattr(Chart_Display, "save_preference", saved)
+
+    frames = []
+    make_frame = fake_tk.Frame.side_effect
+    fake_tk.Frame.side_effect = lambda *a, **kw: (frames.append(make_frame(*a, **kw)) or frames[-1])
+    view = Chart_Display.mount(fake_tk.Frame(), host_window=fake_tk.Tk(), saved_state={"inspector_w": 400})
+    assert view["get_state"]()["inspector_w"] == 400
+
+    sash = next(f for f in frames if f._test_kwargs.get("cursor") == "sb_h_double_arrow")
+    fire = lambda seq, x: [fn(SimpleNamespace(x_root=x)) for fn in sash._test_bindings[seq]]
+
+    # a click without movement changes nothing
+    fire("<ButtonPress-1>", 500)
+    fire("<ButtonRelease-1>", 500)
+    saved.assert_not_called()
+
+    # the fake pane is 820 wide; dragging left makes it wider
+    split_pane = sash._test_parent
+    split_pane.winfo_width.return_value = 2400
+    fire("<ButtonPress-1>", 500)
+    fire("<B1-Motion>", 300)
+    fire("<ButtonRelease-1>", 300)
+    assert view["get_state"]()["inspector_w"] == 1020
+    saved.assert_called_once_with(Chart_Display.INSPECTOR_WIDTH_PREF, 1020)

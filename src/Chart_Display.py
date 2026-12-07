@@ -1,7 +1,9 @@
 """Displays charts on various nether tree farm related statistics and phenomena."""
 
+import ctypes
 import os
 import shutil
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from PIL import Image, ImageTk
@@ -14,11 +16,14 @@ from src.assets.helpers import (
     bind_canvas_mousewheel,
     create_view_header,
     get_font_scale_factor,
+    get_monitor_work_area,
+    get_preference,
     outputs_dir,
     get_ui_scale,
     open_file,
     place_window_safely,
     resource_path,
+    save_preference,
     set_title_and_icon,
     show_help_dialog,
     swap_window_menu,
@@ -37,6 +42,13 @@ VALID_CATEGORIES = frozenset(CATEGORIES[1:])
 MIN_ZOOM = 0.1
 MAX_ZOOM = 5.0
 ZOOM_STEP = 1.25
+
+# Preview pane width (before UI scaling) when the user has never dragged it
+INSPECTOR_WIDTH = 430
+INSPECTOR_MIN_WIDTH = 300
+INSPECTOR_WIDTH_PREF = "chart_inspector_width"
+# Assumed taskbar height on Linux, where the work area can't be asked for
+LINUX_TASKBAR_RESERVE = 48
 
 IMAGE_FILES = {
     "7_different_regions.png": {
@@ -246,6 +258,127 @@ def compute_fit_zoom(
     return clamp_zoom(min(viewport_w / eff_w, viewport_h / eff_h))
 
 
+def compute_inspector_width(
+    total: int,
+    sash: int,
+    desired: int | None,
+    preferred: int,
+    min_inspector: int,
+    min_gallery: int,
+    three_columns: int,
+) -> int:
+    """Preview pane width: the user's choice, else `preferred` but leaving room for 3 thumbnail columns."""
+    width = min(preferred, total - sash - three_columns) if desired is None else desired
+    return max(min_inspector, min(width, total - sash - min_gallery))
+
+
+def compute_viewer_size(image_w: int, image_h: int, monitor_w: int, monitor_h: int, work_area):
+    """Return `(width, height, min_width, min_height)` of a photo window for an image on one monitor."""
+    left, top, right, bottom = work_area
+    # the margins leave room for the title bar and window borders
+    max_w = min(max(560, int(monitor_w * 0.82)), max(320, right - left - 20))
+    max_h = min(max(420, int(monitor_h * 0.80)), max(240, bottom - top - 56))
+    ratio = min(max(320, max_w - 48) / image_w, max(240, max_h - 120) / image_h, 1.0)
+    min_w = min(640, max_w)
+    min_h = min(460, max_h)
+    width = max(min_w, min(max_w, int(round(image_w * ratio)) + 48))
+    height = max(min_h, min(max_h, int(round(image_h * ratio)) + 120))
+    return width, height, min_w, min_h
+
+
+def pick_monitor(monitors, x: int, y: int):
+    """Return the `(x, y, width, height)` monitor containing the point, or the one nearest to it."""
+    def _distance(monitor):
+        mx, my, mw, mh = monitor
+        return max(mx - x, 0, x - (mx + mw - 1)) ** 2 + max(my - y, 0, y - (my + mh - 1)) ** 2
+
+    return min(monitors, key=_distance)
+
+
+def _x11_monitors(widget) -> list[tuple[int, int, int, int]]:
+    """Each monitor's `(x, y, width, height)` from Xinerama; empty if it can't be asked.
+
+    Tk on X11 only reports the size of the whole desktop, which spans every monitor.
+    """
+    if not sys.platform.startswith("linux"):
+        return []
+
+    class _ScreenInfo(ctypes.Structure):
+        _fields_ = [("screen_number", ctypes.c_int)] + [
+            (name, ctypes.c_short) for name in ("x_org", "y_org", "width", "height")
+        ]
+
+    try:
+        xlib = ctypes.CDLL("libX11.so.6")
+        xinerama = ctypes.CDLL("libXinerama.so.1")
+        xlib.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        xlib.XOpenDisplay.restype = ctypes.c_void_p
+        xlib.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        xlib.XFree.argtypes = [ctypes.c_void_p]
+        xinerama.XineramaQueryScreens.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+        xinerama.XineramaQueryScreens.restype = ctypes.POINTER(_ScreenInfo)
+
+        display = xlib.XOpenDisplay(str(widget.winfo_screen()).encode())
+        if not display:
+            return []
+        try:
+            count = ctypes.c_int(0)
+            screens = xinerama.XineramaQueryScreens(display, ctypes.byref(count))
+            if not screens:
+                return []
+            found = [
+                (s.x_org, s.y_org, s.width, s.height)
+                for s in screens[: count.value]
+                if s.width > 0 and s.height > 0
+            ]
+            xlib.XFree(screens)
+            return found
+        finally:
+            xlib.XCloseDisplay(display)
+    except Exception:
+        return []
+
+
+def _monitor_area(widget):
+    """Return `(monitor_w, monitor_h, work_area)` for the monitor showing `widget`'s window."""
+    try:
+        top = widget.winfo_toplevel()
+        x = int(top.winfo_rootx()) + int(top.winfo_width()) // 2
+        y = int(top.winfo_rooty()) + int(top.winfo_height()) // 2
+    except Exception:
+        x, y = 0, 0
+
+    monitors = _x11_monitors(widget)
+    if monitors:
+        mx, my, mw, mh = pick_monitor(monitors, x, y)
+        return mw, mh, (mx, my, mx + mw, my + mh - LINUX_TASKBAR_RESERVE)
+
+    try:
+        screen_w = int(widget.winfo_screenwidth())
+        screen_h = int(widget.winfo_screenheight())
+    except Exception:
+        screen_w, screen_h = 0, 0
+    if screen_w <= 1 or screen_h <= 1:
+        screen_w, screen_h = 1280, 720
+    work_area = get_monitor_work_area(widget, x=x, y=y)
+    left, top_edge, right, bottom = work_area
+    # Tk's screen size is the primary monitor's on Windows; elsewhere use the work area's own size
+    if 0 <= left < screen_w and 0 <= top_edge < screen_h:
+        return screen_w, screen_h, work_area
+    return right - left, bottom - top_edge, work_area
+
+
+def _place_window(window, parent, width: int, height: int) -> None:
+    """Put a new window next to `parent`, without letting it hang off parent's monitor."""
+    if not _x11_monitors(parent):
+        place_window_safely(window, parent=parent)
+        return
+    left, top, right, bottom = _monitor_area(parent)[2]
+    x = max(left, min(parent.winfo_rootx() + 24, right - width - 20))
+    y = max(top, min(parent.winfo_rooty() + 24, bottom - height - 56))
+    window.geometry(f"+{x}+{y}")
+
+
 def resolve_chart_path(filename: str) -> str:
     """Resolve the disk path for a chart image using `resource_path`."""
     return resource_path(f"src/assets/images/charts/{filename}")
@@ -267,23 +400,33 @@ def save_chart_copy(source_path: str, dest_path: str, *, angle: int = 0) -> None
         out_img.save(dest_path)
 
 
-def _create_fitted_thumbnail(path: str, target_w: int, target_h: int, bg_colour: str):
-    """Load `path` and return `(PhotoImage_or_None, (orig_w, orig_h) | None)`."""
+def _load_scaled(path: str, max_w: int, max_h: int):
+    """Load `path` shrunk to fit the box; return `(image, (orig_w, orig_h))` or `(None, None)`."""
     try:
         with Image.open(path) as image:
             orig_size = tuple(image.size)
             thumb = image.copy()
-            thumb.thumbnail((target_w, target_h), _LANCZOS)
-            canvas_img = Image.new("RGB", (target_w, target_h), bg_colour)
-            paste_x = (target_w - thumb.width) // 2
-            paste_y = (target_h - thumb.height) // 2
-            if getattr(thumb, "mode", "") == "RGBA":
-                canvas_img.paste(thumb, (paste_x, paste_y), thumb)
-            else:
-                canvas_img.paste(thumb, (paste_x, paste_y))
-            return ImageTk.PhotoImage(canvas_img), orig_size
+            thumb.thumbnail((max_w, max_h), _LANCZOS)
+            return thumb, orig_size
     except Exception:
         return None, None
+
+
+def _fitted_photo(image, target_w: int, target_h: int, bg_colour: str, resample=_LANCZOS):
+    """Return a PhotoImage of `image` centred on a `target_w` x `target_h` background, or None."""
+    try:
+        thumb = image.copy()
+        thumb.thumbnail((target_w, target_h), resample)
+        canvas_img = Image.new("RGB", (target_w, target_h), bg_colour)
+        paste_x = (target_w - thumb.width) // 2
+        paste_y = (target_h - thumb.height) // 2
+        if getattr(thumb, "mode", "") == "RGBA":
+            canvas_img.paste(thumb, (paste_x, paste_y), thumb)
+        else:
+            canvas_img.paste(thumb, (paste_x, paste_y))
+        return ImageTk.PhotoImage(canvas_img)
+    except Exception:
+        return None
 
 
 def _prompt_save_copy(source_path: str, parent_window, *, angle: int = 0) -> None:
@@ -361,7 +504,15 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     else:
         initial_selected = initial_visible[0] if initial_visible else None
 
+    # Chosen preview pane width in unscaled pixels; None until the user drags it
+    initial_pane = saved_state.get("inspector_w") if isinstance(saved_state, dict) else None
+    if not isinstance(initial_pane, (int, float)):
+        initial_pane = get_preference(INSPECTOR_WIDTH_PREF)
+    if not isinstance(initial_pane, (int, float)):
+        initial_pane = None
+
     state = {
+        "inspector_w": initial_pane,
         "category": initial_cat,
         "query": initial_query,
         "selected": initial_selected,
@@ -391,12 +542,12 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     split_pane = tk.Frame(body, bg=colours.bg)
     split_pane.pack(fill=tk.BOTH, expand=True, padx=pad, pady=(max(4, pad // 2), pad))
     split_pane.grid_rowconfigure(0, weight=1)
-    split_pane.grid_columnconfigure(0, weight=3)
-    split_pane.grid_columnconfigure(1, weight=2, minsize=int(round(340 * ui_scale)))
+    # Only the gallery stretches; the preview pane's width is set by the sash between them
+    split_pane.grid_columnconfigure(0, weight=1)
 
     # Left: scrollable multi-column gallery grid
     gallery_outer = tk.Frame(split_pane, bg=colours.bg)
-    gallery_outer.grid(row=0, column=0, sticky="nsew", padx=(0, pad))
+    gallery_outer.grid(row=0, column=0, sticky="nsew")
 
     canvas = tk.Canvas(gallery_outer, bg=colours.bg, highlightthickness=0, borderwidth=0)
     scrollbar = tk.Scrollbar(gallery_outer, orient="vertical", command=canvas.yview)
@@ -405,6 +556,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     def _on_scrollable_configure(_event):
         try:
             if canvas.winfo_exists():
+                # the card grid changed width, so centre it again
+                _center_canvas_window(canvas.winfo_width())
                 canvas.configure(scrollregion=canvas.bbox("all"))
         except Exception:
             pass
@@ -417,6 +570,16 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     unbind_wheel = bind_canvas_mousewheel(gallery_outer, canvas)
 
+    # Draggable divider with a grip in its middle
+    sash_w = max(10, int(round(10 * ui_scale)))
+    sash = tk.Frame(split_pane, bg=colours.bg, width=sash_w, cursor="sb_h_double_arrow")
+    sash.grid(row=0, column=1, sticky="ns")
+    sash_grip = tk.Frame(sash, bg=colours.bg_widget, cursor="sb_h_double_arrow")
+    sash_grip.place(
+        relx=0.5, rely=0.5, anchor="center",
+        width=max(4, int(round(4 * ui_scale))), height=int(round(56 * ui_scale)),
+    )
+
     # Right: preview / inspector pane
     inspector_pane = tk.Frame(
         split_pane,
@@ -424,14 +587,16 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         highlightbackground=colours.bg_widget,
         highlightthickness=1,
     )
-    inspector_pane.grid(row=0, column=1, sticky="nsew")
+    inspector_pane.grid(row=0, column=2, sticky="nsew")
+    inspector_pane.configure(width=int(round(INSPECTOR_MIN_WIDTH * ui_scale)))
+    inspector_pane.pack_propagate(False)
 
     inspector_inner = tk.Frame(inspector_pane, bg=colours.off_black)
     inspector_inner.pack(fill=tk.BOTH, expand=True, padx=pad, pady=pad)
 
     preview_wrap = int(round(310 * ui_scale))
-    preview_w = int(round(310 * ui_scale))
-    preview_h = int(round(200 * ui_scale))
+    preview_size = [int(round(310 * ui_scale)), int(round(200 * ui_scale))]
+    preview_source = [None]
 
     preview_title_lbl = tk.Label(
         inspector_inner,
@@ -640,25 +805,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
         _sync_window_title()
 
-        raw_sw = host_window.winfo_screenwidth()
-        raw_sh = host_window.winfo_screenheight()
-        screen_w = int(raw_sw) if isinstance(raw_sw, (int, float)) and raw_sw > 1 else 1280
-        screen_h = int(raw_sh) if isinstance(raw_sh, (int, float)) and raw_sh > 1 else 720
-        max_w = max(560, int(screen_w * 0.82))
-        max_h = max(420, int(screen_h * 0.80))
-        avail_w = max(320, max_w - 48)
-        avail_h = max(240, max_h - 120)
-        init_ratio = min(
-            avail_w / viewer_state["orig_w"],
-            avail_h / viewer_state["orig_h"],
-            1.0,
+        monitor_w, monitor_h, work_area = _monitor_area(host_window)
+        init_w, init_h, min_w, min_h = compute_viewer_size(
+            viewer_state["orig_w"], viewer_state["orig_h"], monitor_w, monitor_h, work_area
         )
-        min_w = min(640, max_w)
-        min_h = min(460, max_h)
-        target_w = int(round(viewer_state["orig_w"] * init_ratio))
-        target_h = int(round(viewer_state["orig_h"] * init_ratio))
-        init_w = max(min_w, min(max_w, target_w + 48))
-        init_h = max(min_h, min(max_h, target_h + 120))
 
         # Control bar (top) and dedicated status bar (bottom) packed before expanding canvas
         ctrl_bar = tk.Frame(
@@ -971,6 +1121,11 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
         new_window.bind("<Destroy>", _on_popup_destroy, add="+")
         new_window.protocol("WM_DELETE_WINDOW", _close_popup)
+        # tall images make narrow windows: stay wide enough for the control bar's buttons
+        new_window.update_idletasks()
+        bar_w = ctrl_bar.winfo_reqwidth()
+        if isinstance(bar_w, int):
+            init_w = max(init_w, min(bar_w, work_area[2] - work_area[0] - 20))
         new_window.minsize(min_w, min_h)
         new_window.geometry(f"{init_w}x{init_h}")
         new_window.resizable(True, True)
@@ -978,7 +1133,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             new_window.transient(host_window)
         except Exception:
             pass
-        place_window_safely(new_window, parent=host_window)
+        _place_window(new_window, host_window, init_w, init_h)
         _render_viewer_image()
         try:
             new_window.focus_set()
@@ -1008,6 +1163,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             preview_cat_lbl.configure(text="\u2014")
             preview_dims_lbl.configure(text="")
             preview_notes_lbl.configure(text="Select a chart from the gallery or adjust your filter.")
+            preview_source[0] = None
             preview_photo_ref[0] = None
             preview_img_lbl.configure(image="", text="No preview available")
             open_window_btn.configure(state=tk.DISABLED)
@@ -1015,8 +1171,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             return
 
         details = IMAGE_FILES[filename]
-        path = resolve_chart_path(filename)
-        photo, dims = _create_fitted_thumbnail(path, preview_w, preview_h, colours.bg)
+        # kept so the preview can be rescaled while the pane is dragged without reloading the file
+        preview_source[0], dims = _load_scaled(resolve_chart_path(filename), 1600, 1600)
         if dims is not None:
             image_dimensions[filename] = dims
         dims = image_dimensions.get(filename)
@@ -1026,14 +1182,22 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         preview_dims_lbl.configure(text=f"{dims[0]} \u00d7 {dims[1]} px" if dims else "")
         preview_notes_lbl.configure(text=details.get("notes") or details.get("tooltip") or "No additional notes.")
 
-        preview_photo_ref[0] = photo
-        if photo is not None:
-            preview_img_lbl.configure(image=photo, text="")
-        else:
-            preview_img_lbl.configure(image="", text=details["caption"])
+        _render_preview()
 
         open_window_btn.configure(state=tk.NORMAL)
         save_copy_btn.configure(state=tk.NORMAL)
+        _schedule_inspector_fit()
+
+    def _render_preview(resample=_LANCZOS):
+        if preview_source[0] is None:
+            if state["selected"] in IMAGE_FILES:
+                preview_photo_ref[0] = None
+                preview_img_lbl.configure(image="", text=IMAGE_FILES[state["selected"]]["caption"])
+            return
+        photo = _fitted_photo(preview_source[0], preview_size[0], preview_size[1], colours.bg, resample)
+        preview_photo_ref[0] = photo
+        if photo is not None:
+            preview_img_lbl.configure(image=photo, text="")
 
     def _update_card_highlights():
         selected = state["selected"]
@@ -1062,7 +1226,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     for filename, details in IMAGE_FILES.items():
         path = resolve_chart_path(filename)
-        photo, dims = _create_fitted_thumbnail(path, thumb_w, thumb_h, colours.off_black)
+        thumb, dims = _load_scaled(path, thumb_w, thumb_h)
+        photo = None if thumb is None else _fitted_photo(thumb, thumb_w, thumb_h, colours.off_black)
         if dims is not None:
             image_dimensions[filename] = dims
         if photo is not None:
@@ -1096,7 +1261,6 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             font=caption_font,
             justify=tk.CENTER,
             wraplength=thumb_w,
-            height=2,
             cursor="hand2",
         )
         caption_lbl.pack(padx=card_pad, pady=(2, card_pad))
@@ -1145,6 +1309,132 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         pady=pad * 2,
     )
 
+    # Cards can be a little wider than the estimate (label borders, large fonts)
+    scrollable_frame.update_idletasks()
+    for card_info in cards_by_filename.values():
+        card_req = card_info["card"].winfo_reqwidth()
+        if isinstance(card_req, int):
+            cell_width = max(cell_width, card_req + grid_pad * 2)
+    # ask for one column only, so a wide preview pane never makes the window grow
+    canvas.configure(width=cell_width)
+
+    # Preview pane sizing and the draggable sash
+    fit_job = [None]
+    drag = {}
+    stacked_rows = {}
+
+    def _inspector_width() -> int:
+        total = split_pane.winfo_width()
+        gallery_extra = grid_pad * 2 + scrollbar.winfo_reqwidth()
+        widest_button = max(open_window_btn.winfo_reqwidth(), save_copy_btn.winfo_reqwidth())
+        chosen = state["inspector_w"]
+        return compute_inspector_width(
+            total,
+            sash_w,
+            None if chosen is None else int(round(chosen * ui_scale)),
+            preferred=int(round(INSPECTOR_WIDTH * ui_scale)),
+            min_inspector=max(int(round(INSPECTOR_MIN_WIDTH * ui_scale)), widest_button + pad * 2 + 2),
+            min_gallery=cell_width + gallery_extra,
+            three_columns=cell_width * 3 + gallery_extra,
+        )
+
+    def _apply_inspector_width(_event=None):
+        if split_pane.winfo_width() > 1:
+            inspector_pane.configure(width=_inspector_width())
+
+    def _arrange_pair(row, first, second, available, first_opts, second_opts, stacked_opts):
+        """Keep two widgets side by side while they fit, otherwise stack them."""
+        stacked = first.winfo_reqwidth() + second.winfo_reqwidth() + pad > available
+        if stacked == stacked_rows.get(row, False):
+            return
+        stacked_rows[row] = stacked
+        first.pack_forget()
+        second.pack_forget()
+        first.pack(**(stacked_opts[0] if stacked else first_opts))
+        second.pack(**(stacked_opts[1] if stacked else second_opts))
+
+    def _fit_inspector():
+        """Reflow the preview pane's text, buttons and image to its current size."""
+        fit_job[0] = None
+        width, height = inspector_inner.winfo_width(), inspector_inner.winfo_height()
+        if width <= 1 or height <= 1:
+            return
+        preview_title_lbl.configure(wraplength=width - 4)
+        preview_notes_lbl.configure(wraplength=width - 4)
+        _arrange_pair(
+            "meta", preview_cat_lbl, preview_dims_lbl, width,
+            {"side": tk.LEFT}, {"side": tk.RIGHT},
+            ({"side": tk.TOP, "anchor": "w"}, {"side": tk.TOP, "anchor": "w"}),
+        )
+        _arrange_pair(
+            "actions", open_window_btn, save_copy_btn, width,
+            {"side": tk.LEFT, "fill": tk.X, "expand": True, "padx": (0, max(4, pad // 2))},
+            {"side": tk.LEFT},
+            ({"side": tk.TOP, "fill": tk.X, "pady": (0, max(4, pad // 2))}, {"side": tk.TOP, "fill": tk.X}),
+        )
+        # Labels and buttons update their requested size at once (their frames only when idle, and
+        # calling update_idletasks here could re-enter this function), so add up the widgets themselves
+        def _row_height(row, first, second):
+            heights = (first.winfo_reqheight(), second.winfo_reqheight())
+            return sum(heights) + max(4, pad // 2) if stacked_rows.get(row) else max(heights)
+
+        img_pad = max(4, pad // 2)
+        box_w = max(1, width - img_pad * 2 - 6)
+        other_h = (
+            preview_title_lbl.winfo_reqheight()
+            + _row_height("meta", preview_cat_lbl, preview_dims_lbl)
+            + notes_heading.winfo_reqheight() + preview_notes_lbl.winfo_reqheight()
+            + _row_height("actions", open_window_btn, save_copy_btn)
+            + max(4, pad // 2) + pad * 3 + img_pad * 2 + 9
+        )
+        box_h = max(int(round(70 * ui_scale)), min(int(round(box_w * 200 / 310)), height - other_h))
+        if [box_w, box_h] != preview_size:
+            preview_size[:] = [box_w, box_h]
+            # a quick filter keeps dragging smooth; releasing the sash redraws it sharply
+            _render_preview(Image.BILINEAR if drag else _LANCZOS)
+
+    def _schedule_inspector_fit(_event=None):
+        if fit_job[0] is None:
+            fit_job[0] = inspector_inner.after_idle(_fit_inspector)
+
+    def _on_sash_press(event):
+        drag.update(x=event.x_root, width=inspector_pane.winfo_width(), moved=False)
+
+    def _on_sash_drag(event):
+        if not drag or event.x_root == drag["x"] and not drag["moved"]:
+            return
+        drag["moved"] = True
+        state["inspector_w"] = (drag["width"] - (event.x_root - drag["x"])) / ui_scale
+        width = _inspector_width()
+        # remember the width actually shown, not how far past the limit the pointer went
+        state["inspector_w"] = width / ui_scale
+        inspector_pane.configure(width=width)
+
+    def _on_sash_release(_event):
+        moved = drag.get("moved")
+        drag.clear()
+        sash_grip.configure(bg=colours.bg_widget)
+        if moved:
+            save_preference(INSPECTOR_WIDTH_PREF, round(state["inspector_w"], 1))
+            _render_preview()
+
+    def _on_sash_enter(_event):
+        sash_grip.configure(bg=colours.warped)
+
+    def _on_sash_leave(_event):
+        if not drag:
+            sash_grip.configure(bg=colours.bg_widget)
+
+    for widget in (sash, sash_grip):
+        widget.bind("<ButtonPress-1>", _on_sash_press, add="+")
+        widget.bind("<B1-Motion>", _on_sash_drag, add="+")
+        widget.bind("<ButtonRelease-1>", _on_sash_release, add="+")
+        widget.bind("<Enter>", _on_sash_enter, add="+")
+        widget.bind("<Leave>", _on_sash_leave, add="+")
+
+    split_pane.bind("<Configure>", _apply_inspector_width, add="+")
+    inspector_inner.bind("<Configure>", _schedule_inspector_fit, add="+")
+
     def _center_canvas_window(canvas_width):
         try:
             if not canvas.winfo_exists() or not scrollable_frame.winfo_exists():
@@ -1156,6 +1446,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         canvas.coords(frame_window_id, x_pos, 0)
 
     def _layout_visible_cards(canvas_width, *, force=False):
+        # the width passed in can be out of date while the panes are still being sized
+        actual_w = canvas.winfo_width()
+        if isinstance(actual_w, int) and actual_w > 1:
+            canvas_width = actual_w
         cols = compute_grid_columns(max(cell_width, canvas_width - grid_pad * 2), cell_width)
         visible = state["visible"]
         if force or cols != last_cols[0]:
@@ -1175,13 +1469,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                         column=col,
                         padx=grid_pad,
                         pady=grid_pad,
-                        sticky="n",
+                        sticky="ns",  # a row's cards match its longest (translated) caption
                     )
-            scrollable_frame.update_idletasks()
-            try:
-                canvas.configure(scrollregion=canvas.bbox("all"))
-            except Exception:
-                pass
+        # No update_idletasks here: it re-enters this through the canvas <Configure> until the stack
+        # overflows. The grid's own <Configure> re-centres it and updates the scroll region.
         _center_canvas_window(canvas_width)
 
     def _on_canvas_configure(event):
@@ -1378,6 +1669,18 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     )
     clear_btn.pack(side=tk.LEFT, padx=(4, 0))
 
+    def _on_filter_bar_configure(event):
+        # narrow windows (portrait monitors, long translations): search goes under the categories
+        strip_pad = max(4, pad // 2)
+        row_opts = {"padx": strip_pad, "pady": strip_pad}
+        _arrange_pair(
+            "filters", cat_strip, search_strip, event.width - pad,
+            {"side": tk.LEFT, **row_opts}, {"side": tk.RIGHT, **row_opts},
+            ({"side": tk.TOP, "anchor": "w", **row_opts}, {"side": tk.TOP, "anchor": "w", **row_opts}),
+        )
+
+    filter_bar.bind("<Configure>", _on_filter_bar_configure, add="+")
+
     # Window Menus (click-only)
     def _show_help():
         show_help_dialog(
@@ -1434,6 +1737,12 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     def cleanup():
         unbind_wheel()
+        if fit_job[0] is not None:
+            try:
+                inspector_inner.after_cancel(fit_job[0])
+            except Exception:
+                pass
+            fit_job[0] = None
         if trace_id is not None:
             try:
                 search_var.trace_remove("write", trace_id)
@@ -1458,6 +1767,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         open_popups.clear()
         thumb_photos.clear()
         preview_photo_ref[0] = None
+        preview_source[0] = None
 
     def _get_state():
         query = state["query"]
@@ -1467,6 +1777,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             "selected_cat": state["category"],
             "search_query": query,
             "selected_path": state["selected"],
+            "inspector_w": state["inspector_w"],
         }
 
     return {
@@ -1498,10 +1809,9 @@ def start(root, embedded=False, on_back=None):
     child.configure(bg=colours.bg)
     view = mount(child, host_window=child, embedded=embedded, on_back=on_back)
     set_title_and_icon(child, view["title"])
-    raw_sw = child.winfo_screenwidth()
-    raw_sh = child.winfo_screenheight()
-    max_w = max(1, int(raw_sw * 0.92)) if isinstance(raw_sw, (int, float)) and raw_sw > 1 else 1280
-    max_h = max(1, int(raw_sh * 0.90)) if isinstance(raw_sh, (int, float)) and raw_sh > 1 else 720
+    monitor_w, monitor_h, _work_area = _monitor_area(root)
+    max_w = max(1, int(monitor_w * 0.92))
+    max_h = max(1, int(monitor_h * 0.90))
     if view.get("minsize"):
         min_w = min(view["minsize"][0], max_w)
         min_h = min(view["minsize"][1], max_h)
@@ -1520,5 +1830,8 @@ def start(root, embedded=False, on_back=None):
                 child.destroy()
 
     child.protocol("WM_DELETE_WINDOW", _on_close)
-    place_window_safely(child, root)
+    if view.get("size"):
+        _place_window(child, root, w, h)
+    else:
+        place_window_safely(child, root)
     return child
