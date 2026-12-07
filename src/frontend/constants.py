@@ -1,3 +1,4 @@
+import sys
 import os
 from PIL import Image
 from src.assets.constants import (
@@ -36,15 +37,18 @@ DP = 5
 RUN_TIME_VALS = [1, 4, 7, 10, 15, 30, 60, 300, 1000]
 BC_EFFIC_VALS = [0.0, 0.5, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
 
-WDTH = 92
-HGHT = 46
-RAD = 23
+WDTH = 62
+HGHT = 31
+RAD = 15
 SWITCH_BASE_W = WDTH
 SWITCH_BASE_H = HGHT
 SWITCH_BASE_R = RAD
 NATIVE_TILE_PX = 54
-MAX_NATIVE_TILE_GRID = 8
+# Size of a grid tile at 100% zoom, before the UI scale is applied
+DEFAULT_TILE_PX = 62
 MIN_TILE_PX = 28
+# Linux fonts run wider than Segoe UI, so the right pane needs a little more room there
+RIGHT_PANE_BASE_W = 395 if sys.platform.startswith("win") else 435
 WB_THRESHOLD_MIN = 20.0
 BM_SLIDER_MIN = 2.5
 BM_SLIDER_MAX = 10.0

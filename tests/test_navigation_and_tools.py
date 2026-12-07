@@ -851,3 +851,17 @@ def test_font_and_language_changes_are_routed_to_the_main_window():
         assert asked == ["menu"]
     finally:
         helpers.set_ui_reload_handler(None)
+
+
+def test_ui_scaling_brings_windows_and_linux_together():
+    from src.assets.helpers import target_tk_scaling
+
+    base = 96 / 72
+    # 150% Windows display is trimmed a little, 100% is left alone
+    assert target_tk_scaling(2.0, 1440, "win32") == pytest.approx(1.8)
+    assert target_tk_scaling(base, 1080, "win32") == pytest.approx(base)
+    # Linux at 96 DPI matches that on 1440p, and grows less on smaller screens
+    assert target_tk_scaling(base, 1440, "linux") == pytest.approx(1.8, abs=0.01)
+    assert target_tk_scaling(base, 1080, "linux") == pytest.approx(base * 1.18)
+    # an already larger Linux scaling is never reduced
+    assert target_tk_scaling(2.5, 1440, "linux") == 2.5

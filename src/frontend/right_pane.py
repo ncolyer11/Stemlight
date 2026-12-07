@@ -19,6 +19,7 @@ from src.assets import (
 )
 from tkinter import ttk
 from .constants import (
+    RIGHT_PANE_BASE_W,
     BM_SLIDER_MAX,
     BM_SLIDER_MIN,
     BM_SLIDER_STEP,
@@ -35,7 +36,7 @@ from .constants import (
 
 class RightPaneMixin:
     def _build_right_pane(self):
-        right_w = int(round(395 * self.ui_scale))
+        right_w = int(round(RIGHT_PANE_BASE_W * self.ui_scale))
         self.right_outer = tk.Frame(self.workspace, bg=colours.bg, width=right_w)
         self.right_outer.configure(width=right_w)
         self.right_outer.grid(row=0, column=1, sticky="nsew")

@@ -80,16 +80,7 @@ class SlideSwitch(tk.Canvas):
 
     def _load_circle_knob(self):
         circle_path = _resolve_asset_path("src/assets/images/sprites/netherrack_circle.png")
-        # Prefer native tk.PhotoImage subsample(4, 4) at standard 46px height for crisp 40px knob
-        if self._switch_h <= 52:
-            try:
-                raw = _create_tk_photo(circle_path, master=self)
-                knob = raw.subsample(4, 4)
-                self._keep_images.extend([raw, knob])
-                return knob
-            except Exception:
-                pass
-        diameter = max(24, int(round(self._switch_h * 0.86)))
+        diameter = max(20, int(round(self._switch_h * 0.86)))
         try:
             img = Image.open(circle_path).convert("RGBA")
             img = img.resize((diameter, diameter), _LANCZOS)

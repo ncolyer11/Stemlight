@@ -245,7 +245,7 @@ def save_preference(key: str, value) -> dict:
 
 
 _IS_WINDOWS = os.name == "nt" or sys.platform.startswith("win")
-_LINUX_FONT_SIZE_PRESETS = {"small": 1.0, "medium": 1.18, "large": 1.36}
+_LINUX_FONT_SIZE_PRESETS = {"small": 0.85, "medium": 1.0, "large": 1.18}
 _WINDOWS_FONT_SIZE_PRESETS = {"small": 0.85, "medium": 1.0, "large": 1.18}
 
 
@@ -288,6 +288,37 @@ def scaled_font(family: str, base_pt: int, weight: str = None) -> tuple[str, int
     if weight and str(weight).strip():
         return (f"{family} {str(weight).strip()}", size)
     return (family, size)
+
+
+_PX_PER_POINT_96_DPI = 96 / 72
+
+
+def target_tk_scaling(current: float, screen_height: int, platform: str) -> float:
+    """Tk scaling (pixels per point) that gives a similar sized UI on Windows and Linux.
+
+    Windows display scaling made everything a bit large, so it is trimmed (never below 100%).
+    Linux (and WSLg) usually reports 96 DPI whatever the screen is, so it is enlarged: by 1.35 on
+    1440p and above, less on smaller screens so the windows still fit.
+    """
+    if platform.startswith("win"):
+        return min(current, max(_PX_PER_POINT_96_DPI, current * 0.9))
+    if platform.startswith("linux"):
+        factor = max(1.18, min(1.35, screen_height / 1070))
+        return max(current, _PX_PER_POINT_96_DPI * factor)
+    return current
+
+
+def apply_ui_scaling(root) -> None:
+    """Apply `target_tk_scaling` once, before any widgets are built."""
+    if getattr(root, "_stemlight_scaled", False) is True:
+        return
+    try:
+        current = float(root.tk.call("tk", "scaling"))
+        target = target_tk_scaling(current, int(root.winfo_screenheight()), sys.platform)
+        root.tk.call("tk", "scaling", target)
+        root._stemlight_scaled = True
+    except (tk.TclError, TypeError, ValueError, AttributeError):
+        pass
 
 
 def get_ui_scale(widget=None) -> float:

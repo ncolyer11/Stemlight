@@ -38,7 +38,7 @@ FONT_SIZE_PRESETS = ("Small", "Medium", "Large")
 _FALLBACK_FONT_SCALES = (
     {"Small": 0.85, "Medium": 1.0, "Large": 1.18}
     if (getattr(helpers, "_IS_WINDOWS", False))
-    else {"Small": 1.0, "Medium": 1.18, "Large": 1.36}
+    else {"Small": 0.85, "Medium": 1.0, "Large": 1.18}
 )
 _fallback_font_preset = ["Medium"]
 
@@ -253,6 +253,7 @@ class MainMenuApp:
 
     def __init__(self, root):
         self.root = root
+        helpers.apply_ui_scaling(root)
         self.ui_scale = get_ui_scale(root)
         self.programs = build_programs()
 

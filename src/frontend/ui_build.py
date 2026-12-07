@@ -7,6 +7,7 @@ from src.assets.helpers import (
 from src.assets import colours
 from tkinter import ttk
 from .constants import (
+    RIGHT_PANE_BASE_W,
     CARD_BG,
     CARD_BORDER,
     DISABLED_FG,
@@ -155,7 +156,7 @@ class UIBuildMixin:
         ToolTip(self.import_yaml_btn, "Click: load layout from a YAML file.\nShift+Click: paste layout YAML from clipboard.")
 
         # Two-column workspace container (fixed non-elastic right pane width so divider never shifts)
-        right_w = int(round(395 * self.ui_scale))
+        right_w = int(round(RIGHT_PANE_BASE_W * self.ui_scale))
         self.workspace = tk.Frame(self.container, bg=colours.bg)
         self.workspace.pack(fill=tk.BOTH, expand=True, padx=self._pad(8), pady=(0, self._pad(8)))
         self.workspace.grid_columnconfigure(0, weight=1, minsize=int(round(460 * self.ui_scale)))

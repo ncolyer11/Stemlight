@@ -19,7 +19,7 @@ from .constants import (
     CARD_BG,
     CARD_BORDER,
     HEADER_BG,
-    MAX_NATIVE_TILE_GRID,
+    DEFAULT_TILE_PX,
     MAX_SIDE_LEN,
     MIN_TILE_PX,
     NATIVE_TILE_PX,
@@ -67,11 +67,9 @@ class TilesMixin:
                 warnings.warn(f"Failed to load tile texture '{rel_path}' from '{full_path}'", RuntimeWarning)
 
     def _base_tile_size(self, rows: int, cols: int) -> int:
-        span = max(rows, cols)
-        if span <= MAX_NATIVE_TILE_GRID:
-            return NATIVE_TILE_PX
-        avail = int(round(424 * self.ui_scale))
-        return max(MIN_TILE_PX, min(NATIVE_TILE_PX, avail // span))
+        largest = int(round(DEFAULT_TILE_PX * self.ui_scale))
+        avail = int(round(420 * self.ui_scale))
+        return max(MIN_TILE_PX, min(largest, avail // max(rows, cols, 1)))
 
     def _compute_tile_size(self, rows: int, cols: int) -> int:
         base_px = self._base_tile_size(rows, cols)
