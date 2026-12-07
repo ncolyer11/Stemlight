@@ -49,6 +49,7 @@ class MenuMixin:
             file_menu.add_separator()
         file_menu.add_command(label="Import Layout...", command=self.import_layout)
         file_menu.add_command(label="Export Layout...", command=self.export_layout)
+        file_menu.add_command(label="Export Schematic...", command=self.export_schematic)
         file_menu.add_command(label="Preview Heatmap...", command=self.preview_heatmap)
         file_menu.add_command(label="Export Custom Heatmaps...", command=self.export_heatmaps)
         file_menu.add_separator()

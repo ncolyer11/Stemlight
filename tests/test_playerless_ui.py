@@ -955,3 +955,29 @@ def test_blocked_block_message_shows_before_any_dispenser(optimiser):
                                            optimiser_mode=optimiser, blocked_blocks=[(1, 1)])
     assert info["feasible"] is (optimiser == "brute")
     assert ("blocked blocks" in info["headline"]) is (optimiser == "bnb")
+
+
+def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
+    from litemapy import Schematic
+    from src.assets.constants import CLEARED, UNCLEARED
+    from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
+    from src.backend.schematic_export import save_core_schematic
+
+    # two neighbouring dispensers (the second has no room for a sign to its north) and a blocked block
+    core = PlayerlessCore(
+        num_disps=2, disp_coords=[Dispenser(0, 0, 1, UNCLEARED), Dispenser(0, 1, 2, CLEARED)],
+        size=Dimensions(3, 3), nylium_type=CRIMSON, cycles=2, blocked_blocks=[(2, 2)],
+        wb_per_fungus=120.0, blast_chamber_effic=1.0, run_time=1, additional_property=False,
+    )
+    path = tmp_path / "core.litematic"
+    save_core_schematic(core, str(path))
+    region = next(iter(Schematic.load(str(path)).regions.values()))
+
+    assert region[0, 1, 1].id == region[0, 1, 2].id == "minecraft:dispenser"
+    assert region[0, 2, 1].id == "minecraft:crimson_nylium"
+    assert region[2, 2, 3].id == "minecraft:black_concrete"
+    assert region[0, 3, 2].id == "minecraft:piston" and region[0, 3, 2]["facing"] == "down"
+    assert region[0, 1, 0].id == "minecraft:crimson_wall_sign"
+    assert region[0, 0, 2].id == "minecraft:crimson_hanging_sign"
+    assert len(region.tile_entities) == 2
+

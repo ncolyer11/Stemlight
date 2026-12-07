@@ -2,6 +2,7 @@ import math
 import numpy as np
 import os
 from dataclasses import replace
+from src.backend.schematic_export import save_core_schematic
 from src.assets.constants import (
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
@@ -15,6 +16,7 @@ from typing import Optional
 from src.backend import calculate_fungus_distribution
 from src.assets import colours
 from src.assets.helpers import (
+    get_default_schematics_dir,
     export_custom_heatmaps,
     outputs_dir,
     show_custom_message,
@@ -118,6 +120,29 @@ class LayoutIOMixin:
             self.progress_text_var.set(f"Exported layout to {os.path.basename(file_path)}")
         except Exception as err:
             messagebox.showerror("Export Error", f"Could not save layout:\n{err}", parent=self.host_window)
+
+    def export_schematic(self):
+        """Export the core as a .litematic to build in game."""
+        self._on_dimension_edit()
+        self._on_cycles_edit()
+        if not self.L.disp_coords:
+            messagebox.showinfo("Export Schematic", "Place at least one dispenser first.", parent=self.host_window)
+            return
+        file_path = filedialog.asksaveasfilename(
+            title="Export Schematic",
+            initialdir=get_default_schematics_dir(),
+            initialfile=f"core_{self.L.size.length}x{self.L.size.width}.litematic",
+            defaultextension=".litematic",
+            filetypes=(("Litematica schematics", "*.litematic"), ("All files", "*.*")),
+            parent=self.host_window,
+        )
+        if not file_path:
+            return
+        try:
+            save_core_schematic(self.L, file_path)
+            self.progress_text_var.set(f"Exported schematic to {os.path.basename(file_path)}")
+        except Exception as err:
+            messagebox.showerror("Export Error", f"Could not save schematic:\n{err}", parent=self.host_window)
 
     def export_layout_to_clipboard(self):
         """Copy the serialized YAML layout straight to the system clipboard."""

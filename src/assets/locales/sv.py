@@ -1451,3 +1451,14 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'Exact Brute Force complete: {} layouts checked, best {}': 'Exact Brute Force klar: {} layouter kontrollerade, bäst {}',
 })
+
+TRANSLATIONS.update({
+    'Export Schematic...': 'Exportera Schematic...',
+    'Export Schematic': 'Exportera Schematic',
+    'Place at least one dispenser first.': 'Placera minst en automat först.',
+})
+
+TEMPLATES.update({
+    'Exported schematic to {}': 'Exporterade Schematic till {}',
+    'Could not save schematic:\n{}': 'Kunde inte spara Schematic:\n{}',
+})

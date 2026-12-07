@@ -733,3 +733,14 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'Exact Brute Force complete: {} layouts checked, best {}': 'Exact Brute Force 完成：已检查 {} 个布局，最佳值 {}',
 })
+
+TRANSLATIONS.update({
+    'Export Schematic...': '导出 Schematic...',
+    'Export Schematic': '导出 Schematic',
+    'Place at least one dispenser first.': '请先放置至少一个发射器。',
+})
+
+TEMPLATES.update({
+    'Exported schematic to {}': '已将 Schematic 导出到 {}',
+    'Could not save schematic:\n{}': '无法保存 Schematic：\n{}',
+})
