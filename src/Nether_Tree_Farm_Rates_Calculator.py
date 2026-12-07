@@ -1041,5 +1041,6 @@ def start(root, embedded=False, on_back=None):
                 child.destroy()
 
     child.protocol("WM_DELETE_WINDOW", _on_close)
+    helpers.track_tool_window(child, view, mount, embedded=embedded, on_back=on_back)
     place_window_safely(child, root)
     return child

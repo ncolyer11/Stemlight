@@ -50,11 +50,23 @@ class ToolTip:
             ("Enter", self.widget.bind("<Enter>", self.enter, add="+")),
             ("Leave", self.widget.bind("<Leave>", self.leave, add="+")),
             ("ButtonPress", self.widget.bind("<ButtonPress>", self.leave, add="+")),
+            ("KeyPress", self.widget.bind("<KeyPress>", self.leave, add="+")),
             ("Destroy", self.widget.bind("<Destroy>", self._on_destroy, add="+")),
         ]
 
+    def _dropdown_open(self) -> bool:
+        """True while a combobox's list is showing: a tooltip then would cover it or close it."""
+        try:
+            if str(self.widget.winfo_class()) != "TCombobox":
+                return False
+            popdown = f"{self.widget}.popdown"
+            call = self.widget.tk.call
+            return bool(int(call("winfo", "exists", popdown)) and int(call("winfo", "ismapped", popdown)))
+        except Exception:
+            return False
+
     def enter(self, event):
-        if self.tip_window or not self.tooltip_text:
+        if self.tip_window or not self.tooltip_text or self._dropdown_open():
             return
         try:
             if not self.widget.winfo_exists():
@@ -78,7 +90,7 @@ class ToolTip:
     def show_tip(self, x, y):
         """Display text in an opaque tooltip window without waiting on heavy work."""
         self.timer = None
-        if self.tip_window or not self.tooltip_text:
+        if self.tip_window or not self.tooltip_text or self._dropdown_open():
             return
         try:
             if not self.widget.winfo_exists():
@@ -93,10 +105,11 @@ class ToolTip:
             tw.withdraw()
             tw.configure(bg="#111111")
             tw.wm_overrideredirect(True)
-            try:
-                tw.attributes("-topmost", True)
-            except Exception:
-                pass
+            if sys.platform.startswith("win"):  # X11 override-redirect windows are already on top
+                try:
+                    tw.attributes("-topmost", True)
+                except Exception:
+                    pass
 
             try:
                 main_font = font.Font(family="Segoe UI", size=int((RSF ** 1.765) * 8))
@@ -127,6 +140,9 @@ class ToolTip:
             sh = int(tw.winfo_screenheight())
             pos_x = max(0, min(int(x) + 14, max(0, sw - tip_w - 8)))
             pos_y = max(0, min(int(y) + 14, max(0, sh - tip_h - 8)))
+            if str(self.widget.winfo_class()) == "TCombobox":
+                # above the box, clear of where its list drops down
+                pos_y = max(0, int(self.widget.winfo_rooty()) - tip_h - 4)
             tw.wm_geometry(f"+{pos_x}+{pos_y}")
             tw.deiconify()
             tw.lift()
@@ -873,19 +889,21 @@ class ClickMenuBar:
             def _on_row_leave(_event=None, hover_fn=_apply_hover):
                 hover_fn(False)
 
-            def _on_row_click(
-                _event=None,
+            def _on_row_release(
+                event=None,
                 r=row,
-                p=popup,
-                sm=submenu,
                 it=item_type,
-                cur_lvl=level,
+                sm=submenu,
                 m=menu,
                 i=idx,
             ):
                 if it == "cascade" and sm is not None:
-                    self._open_submenu_for_row(r, p, sm, cur_lvl + 1)
                     return "break"
+                x_root = getattr(event, "x_root", None)
+                if x_root is not None:  # released after dragging off the row: do nothing
+                    under = r.winfo_containing(x_root, event.y_root)
+                    if under is None or not (str(under) == str(r) or str(under).startswith(f"{r}.")):
+                        return "break"
                 self._close_active_menu()
                 try:
                     m.invoke(i)
@@ -893,10 +911,23 @@ class ClickMenuBar:
                     pass
                 return "break"
 
+            def _on_row_click(
+                _event=None,
+                r=row,
+                p=popup,
+                sm=submenu,
+                it=item_type,
+                cur_lvl=level,
+            ):
+                if it == "cascade" and sm is not None:
+                    self._open_submenu_for_row(r, p, sm, cur_lvl + 1)
+                return "break"
+
             for w in row_widgets:
                 w.bind("<Enter>", _on_row_enter, add="+")
                 w.bind("<Leave>", _on_row_leave, add="+")
                 w.bind("<Button-1>", _on_row_click, add="+")
+                w.bind("<ButtonRelease-1>", _on_row_release, add="+")
 
         try:
             popup.update_idletasks()
@@ -1740,7 +1771,7 @@ def show_custom_message(
     dialog.wait_window(dialog)
 
 
-def _render_help_card_lines(card_inner, message: str, wrap_len: int) -> None:
+def _render_help_card_lines(card_inner, message: str, wrap_len: int, line_gap: int = 0) -> None:
     """Render structured paragraphs, headings, bullets, and numbered lines inside the help card."""
     lines = str(message or "").splitlines()
     if not lines:
@@ -1754,6 +1785,8 @@ def _render_help_card_lines(card_inner, message: str, wrap_len: int) -> None:
             pending_gap = 8
             continue
 
+        if line_gap and card_inner.winfo_children():
+            pending_gap = max(pending_gap, line_gap)
         is_bullet = stripped.startswith(("\u2022 ", "- ", "* "))
         is_numbered = bool(numbered_re.match(stripped))
         is_heading = stripped.endswith(":") and not is_bullet and not is_numbered
@@ -1797,8 +1830,11 @@ def _render_help_card_lines(card_inner, message: str, wrap_len: int) -> None:
         pending_gap = 0
 
 
-def show_help_dialog(title, message, parent=None, width=600):
-    """Display a non-flickering dark-themed modal help dialog with card layout."""
+def show_help_dialog(title, message, parent=None, width=600, one_per_line=False):
+    """Display a non-flickering dark-themed modal help dialog with card layout.
+
+    `one_per_line` widens the dialog instead of wrapping and spaces the lines apart.
+    """
     # Translate whole before it's split into lines: the catalogues hold complete messages
     title, message = i18n.tr(title), i18n.tr(message)
     dialog = tk.Toplevel(parent) if parent is not None else tk.Toplevel()
@@ -1816,6 +1852,10 @@ def show_help_dialog(title, message, parent=None, width=600):
     card_pad_x = max(12, int(round(16 * scale)))
     card_pad_y = max(10, int(round(14 * scale)))
     wrap_len = max(200, int(round((width - 72) * scale)))
+    line_gap = 0
+    if one_per_line:  # only wrap if a line is wider than the screen
+        wrap_len = max(wrap_len, int(dialog.winfo_screenwidth()) - int(round(120 * scale)))
+        line_gap = max(8, int(round(10 * scale)))
 
     header_bar = tk.Frame(dialog, bg="#222222")
     header_bar.pack(fill=tk.X)
@@ -1858,7 +1898,7 @@ def show_help_dialog(title, message, parent=None, width=600):
 
     card_inner = tk.Frame(card, bg="#202020")
     card_inner.pack(fill=tk.BOTH, expand=True, padx=card_pad_x, pady=card_pad_y)
-    _render_help_card_lines(card_inner, message, wrap_len)
+    _render_help_card_lines(card_inner, message, wrap_len, line_gap)
 
     button_frame = tk.Frame(dialog, bg="#191919")
     button_frame.pack(fill=tk.X, padx=pad_x, pady=(0, max(12, int(round(14 * scale)))))
@@ -1892,14 +1932,17 @@ def show_help_dialog(title, message, parent=None, width=600):
     # Reveal and raise before grabbing focus so menu dismissal never pushes dialog behind parent.
     dialog.deiconify()
     dialog.lift()
-    try:
-        dialog.attributes("-topmost", True)
-        dialog.after(
-            80,
-            lambda: dialog.winfo_exists() and dialog.attributes("-topmost", False),
-        )
-    except Exception:
-        pass
+    # Only Windows needs this. On Linux the transient hint keeps the dialog above its parent, and
+    # flipping "topmost" makes some window managers restack it under the pointer.
+    if sys.platform.startswith("win"):
+        try:
+            dialog.attributes("-topmost", True)
+            dialog.after(
+                80,
+                lambda: dialog.winfo_exists() and dialog.attributes("-topmost", False),
+            )
+        except Exception:
+            pass
     dialog.grab_set()
     try:
         close_button.focus_force()
@@ -2204,11 +2247,73 @@ def set_ui_reload_handler(handler) -> None:
     _ui_reload_handler = handler
 
 
+_tool_windows = []  # tools opened in their own window
+
+
+def _ui_settings():
+    return i18n.get_language(), get_font_size_preset()
+
+
+def track_tool_window(window, view, mount, **mount_kwargs) -> None:
+    """Remember a separate tool window so a new language or font size can rebuild it."""
+    if isinstance(window, tk.Misc):
+        _tool_windows.append(
+            {"window": window, "view": view, "mount": mount, "kwargs": mount_kwargs, "built": _ui_settings()}
+        )
+
+
+def _tool_window_alive(window) -> bool:
+    try:
+        return bool(window.winfo_exists())
+    except tk.TclError:  # the whole app is gone
+        return False
+
+
+def _reload_tool_window(entry) -> None:
+    """Mount the tool again in the same window, keeping its state."""
+    entry["pending"] = False
+    window, view = entry["window"], entry["view"]
+    if not _tool_window_alive(window):
+        return
+    language, font_size = _ui_settings()
+    built_language, built_font_size = entry["built"]
+    # a view with "live_fonts" rescales its own fonts, so only a language change rebuilds it
+    if language == built_language and (font_size == built_font_size or view.get("live_fonts")):
+        return
+    entry["built"] = (language, font_size)
+    get_state, keep_windows = view.get("get_state"), view.get("keep_windows")
+    state = get_state() if get_state else None
+    restore_windows = keep_windows() if keep_windows else None
+    view["cleanup"]()
+    for child in window.winfo_children():
+        child.destroy()
+    window._active_click_menu_bar = None
+    new_view = entry["mount"](window, host_window=window, saved_state=state, **entry["kwargs"])
+    view.clear()  # the window's close handler holds this same dict
+    view.update(new_view)
+    swap_window_menu(window, view.get("menu"))
+    set_title_and_icon(window, view["title"])
+    size = grow_to_fit(window, int(window.winfo_screenwidth() * 0.92), int(window.winfo_screenheight() * 0.90))
+    if size:
+        window.geometry(f"{size[0]}x{size[1]}")
+    if restore_windows:
+        restore_windows(view)
+
+
 def request_ui_reload(source=None) -> bool:
     """Apply a font or language change live. False if the window holding `source` isn't rebuilt."""
-    if _ui_reload_handler is None:
-        return False
-    return bool(_ui_reload_handler(source))
+    applied = bool(_ui_reload_handler(source)) if _ui_reload_handler is not None else False
+    _tool_windows[:] = [entry for entry in _tool_windows if _tool_window_alive(entry["window"])]
+    for entry in _tool_windows:
+        if not entry.get("pending"):  # after_idle: the menu that asked is about to be replaced
+            entry["pending"] = True
+            entry["window"].after_idle(_reload_tool_window, entry)
+    if isinstance(source, ClickMenuBar):
+        source = source.frame
+    if isinstance(source, tk.Misc):
+        top = str(source.winfo_toplevel())
+        applied = applied or any(str(entry["window"]) == top for entry in _tool_windows)
+    return applied
 
 
 def windows_side_buttons(window):
@@ -2238,7 +2343,7 @@ def add_global_config_menu(toolbar, menu_parent, menu_font):
     """Add a Config cascade (Font Size + Language) to a tool window's menu bar.
 
     Both settings are global preferences shared with the main menu and the Playerless tool.
-    The main window rebuilds itself to apply a change; separate pop-out windows pick it up when reopened.
+    A change rebuilds the main window and every separate tool window (see `request_ui_reload`).
     """
     from tkinter import messagebox
 

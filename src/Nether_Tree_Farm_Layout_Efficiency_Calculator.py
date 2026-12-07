@@ -122,10 +122,12 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=on_back)
         file_menu.add_separator()
     file_menu.add_command(label="Exit", command=_close_host)
-    helpers.add_global_config_menu(toolbar, toolbar, menu_font)
+    config_menu = helpers.add_global_config_menu(toolbar, toolbar, menu_font)
 
-    dp_menu = tk.Menu(toolbar, tearoff=0, font=menu_font)
-    toolbar.add_cascade(label="Decimal Places", menu=dp_menu)
+    dp_menu = tk.Menu(config_menu or toolbar, tearoff=0, font=menu_font)
+    if config_menu is not None:  # None only without a real toolkit
+        config_menu.add_separator()
+        config_menu.add_cascade(label="Decimal Places", menu=dp_menu)
 
     def _render_result():
         if not is_alive[0]:
@@ -464,5 +466,6 @@ def start(root, embedded=False, on_back=None):
                 child.destroy()
 
     child.protocol("WM_DELETE_WINDOW", _on_close)
+    helpers.track_tool_window(child, view, mount, embedded=embedded, on_back=on_back)
     place_window_safely(child, root)
     return child

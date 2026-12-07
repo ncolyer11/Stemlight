@@ -69,6 +69,34 @@ class PreferencesMixin:
                 pass
         return "Medium"
 
+    def keep_windows(self):
+        """Call before rebuilding the tool; the returned function(new_view) restores what was open.
+
+        A running optimisation in a separate window is handed over to the rebuilt tool, and the
+        heatmap preview and Optimal Layouts windows are reopened.
+        """
+        def is_open(win):
+            return win is not None and bool(win.winfo_exists())
+
+        had_preview, had_gallery = is_open(self._heatmap_preview_win), is_open(self._optimal_gallery_win)
+        job = self._active_job
+        hand_over = not self.embedded and job is not None and job.status in ("running", "paused")
+        if hand_over:  # only an embedded tool's job survives cleanup()
+            self.embedded = job.embedded = True
+
+        def restore(view):
+            app = view["app"]
+            if hand_over:
+                app.embedded = True
+                app._reattach_background_optimisation()
+                app.embedded = job.embedded = False
+            if had_preview:
+                app.preview_heatmap()
+            if had_gallery:
+                app.reopen_last_optimal_layouts()
+
+        return restore
+
     def _on_select_language(self, code: str):
         _i18n.set_language(code, persist=True)
         self.language_var.set(_i18n.get_language())

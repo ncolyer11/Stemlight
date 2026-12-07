@@ -237,7 +237,7 @@ def show_navigation_help(parent=None):
     )
     help_dialog = getattr(helpers, "show_help_dialog", None)
     if callable(help_dialog):
-        help_dialog(title, message, parent=parent, width=580)
+        help_dialog(title, message, parent=parent, width=580, one_per_line=True)
         return
     messagebox.showinfo(
         title,
@@ -391,7 +391,7 @@ class MainMenuApp:
             return False
         if self._reload_job is None:
             self._reload_job = self.root.after_idle(self.reload_ui)
-        widget = getattr(source, "frame", source)
+        widget = source if isinstance(source, tk.Misc) else getattr(source, "frame", None)
         if not isinstance(widget, tk.Misc):
             return True
         return str(widget.winfo_toplevel()) == str(self.root)
@@ -403,7 +403,10 @@ class MainMenuApp:
             return
         program = self.active_program
         menu_geometry = self.menu_geometry
+        restore_windows = None
         if program is not None:
+            keep_windows = self.active_view.get("keep_windows")
+            restore_windows = keep_windows() if keep_windows else None
             self._close_active_tool()
         elif self._bg_bar_visible:
             self._adjust_menu_height_for_bg_bar(show=False)
@@ -427,6 +430,8 @@ class MainMenuApp:
         else:
             self.open_embedded(program)
             self.menu_geometry = menu_geometry
+            if restore_windows and self.active_view is not None:
+                restore_windows(self.active_view)
 
     def _grow_window_to_fit(self):
         """Enlarge the window (never shrink it) if large fonts or translations would be clipped."""
@@ -969,12 +974,12 @@ class MainMenuApp:
         _set_font_size_preset(preset, persist=True)
         self.font_size_var.set(_get_font_size_preset())
         self._refresh_card_fonts()
-        self._request_ui_reload()
+        helpers.request_ui_reload(self.root)
 
     def _on_select_language(self, code: str):
         i18n.set_language(code, persist=True)
         self.language_var.set(i18n.get_language())
-        self._request_ui_reload()
+        helpers.request_ui_reload(self.root)
 
     def _on_toggle_hide_wb_in_outputs(self):
         hide = bool(self.hide_wb_in_outputs_var.get())

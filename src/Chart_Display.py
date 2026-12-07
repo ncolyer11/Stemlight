@@ -30,6 +30,7 @@ from src.assets.helpers import (
     set_title_and_icon,
     show_help_dialog,
     swap_window_menu,
+    track_tool_window,
 )
 
 MAX_COL = 9
@@ -1104,6 +1105,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
         new_window._chart_viewer = {
             "state": viewer_state,
+            "render": _render_viewer_image,
             "prev": _prev_chart,
             "next": _next_chart,
             "zoom_in": _zoom_in,
@@ -1698,14 +1700,14 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         file_menu.add_separator()
     file_menu.add_command(label="Exit", command=_close_host)
 
+    add_global_config_menu(toolbar, toolbar.frame, _chart_font(10))
+
     view_menu = tk.Menu(toolbar.frame, tearoff=0, font=_chart_font(10))
     toolbar.add_cascade(label="View", menu=view_menu)
     for cat_name in CATEGORIES:
         view_menu.add_command(label=f"Category: {i18n.tr(cat_name)}", command=lambda c=cat_name: _set_category(c))
     view_menu.add_separator()
     view_menu.add_command(label="Clear Filters", command=_clear_filters)
-
-    add_global_config_menu(toolbar, toolbar.frame, _chart_font(10))
 
     help_menu = tk.Menu(toolbar.frame, tearoff=0, font=_chart_font(10))
     toolbar.add_cascade(label="Help", menu=help_menu)
@@ -1765,8 +1767,28 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             "inspector_w": state["inspector_w"],
         }
 
+    def _keep_windows():
+        """Note the open photo windows; the returned function reopens them in a rebuilt viewer."""
+        viewers = []
+        for popup in open_popups:
+            if popup.winfo_exists():
+                shown = popup._chart_viewer["state"]
+                view_settings = {k: shown[k] for k in ("angle", "zoom", "fit_mode")}
+                viewers.append((shown["path"], shown["filename"], view_settings, popup.geometry()))
+
+        def restore(view):
+            for path, filename, view_settings, geometry in viewers:
+                popup = view["controller"]["open_image"](path, filename=filename)
+                if popup is not None:
+                    popup.geometry(geometry)
+                    popup._chart_viewer["state"].update(view_settings)
+                    popup._chart_viewer["render"]()
+
+        return restore
+
     return {
         "menu": toolbar,
+        "keep_windows": _keep_windows,
         "cleanup": cleanup,
         "get_state": _get_state,
         "title": "Chart Viewer",
@@ -1815,6 +1837,7 @@ def start(root, embedded=False, on_back=None):
                 child.destroy()
 
     child.protocol("WM_DELETE_WINDOW", _on_close)
+    track_tool_window(child, view, mount, embedded=embedded, on_back=on_back)
     if view.get("size"):
         _place_window(child, root, w, h)
     else:

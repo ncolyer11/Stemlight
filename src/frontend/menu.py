@@ -57,14 +57,6 @@ class MenuMixin:
             command=self._handle_file_exit,
         )
 
-        view_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
-        toolbar.add_cascade(label="View", menu=view_menu)
-        view_menu.add_command(
-            label="Optimal Layouts...",
-            command=self.reopen_last_optimal_layouts,
-            state=tk.NORMAL if self._last_optimal_snapshot else tk.DISABLED,
-        )
-
         config_menu = tk.Menu(
             menu_master,
             tearoff=0,
@@ -73,6 +65,27 @@ class MenuMixin:
         )
         toolbar.add_cascade(label="Config", menu=config_menu)
 
+        font_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Font Size", menu=font_menu)
+        for preset in ("Small", "Medium", "Large"):
+            font_menu.add_radiobutton(
+                label=preset,
+                variable=self.font_size_var,
+                value=preset,
+                command=lambda p=preset: self._on_select_font_size(p),
+            )
+
+        language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        _helpers_mod.add_language_cascade(config_menu, language_menu)
+        for code, name in _i18n.LANGUAGES.items():
+            language_menu.add_radiobutton(
+                label=name,
+                variable=self.language_var,
+                value=code,
+                command=lambda c=code: self._on_select_language(c),
+            )
+
+        config_menu.add_separator()
         solver_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Foliage Model", menu=solver_menu)
         self.solver_menu = solver_menu
@@ -107,26 +120,6 @@ class MenuMixin:
                 command=lambda d=dp: self.set_decimal_places(d),
             )
 
-        font_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
-        config_menu.add_cascade(label="Font Size", menu=font_menu)
-        for preset in ("Small", "Medium", "Large"):
-            font_menu.add_radiobutton(
-                label=preset,
-                variable=self.font_size_var,
-                value=preset,
-                command=lambda p=preset: self._on_select_font_size(p),
-            )
-
-        language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
-        _helpers_mod.add_language_cascade(config_menu, language_menu)
-        for code, name in _i18n.LANGUAGES.items():
-            language_menu.add_radiobutton(
-                label=name,
-                variable=self.language_var,
-                value=code,
-                command=lambda c=code: self._on_select_language(c),
-            )
-
         config_menu.add_separator()
         config_menu.add_checkbutton(
             label="Show Warped Notice",
@@ -137,6 +130,14 @@ class MenuMixin:
             label="Hide Wart Blocks in Output",
             variable=self.hide_wb_in_outputs_var,
             command=self._toggle_hide_wb_in_outputs_pref,
+        )
+
+        view_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
+        toolbar.add_cascade(label="View", menu=view_menu)
+        view_menu.add_command(
+            label="Optimal Layouts...",
+            command=self.reopen_last_optimal_layouts,
+            state=tk.NORMAL if self._last_optimal_snapshot else tk.DISABLED,
         )
 
         help_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)

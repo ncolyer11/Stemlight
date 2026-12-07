@@ -886,3 +886,36 @@ def test_side_buttons_and_forward_navigation():
         Main_Menu.MainMenuApp._on_side_button(app, MagicMock(num=number))
         method.assert_called_once()
     assert Main_Menu.MainMenuApp._on_side_button(app, MagicMock(num=1)) is None
+
+
+def test_language_change_rebuilds_separate_tool_windows_and_keeps_their_state():
+    import tkinter as tk
+
+    from src import Trunk_Distribution_Calculator as trunk
+    from src.assets import helpers, i18n
+
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("needs a display")
+    previous = i18n.get_language()
+    try:
+        i18n.set_language("en")
+        window = trunk.start(root)
+        entry = next(w for w in _walk(window) if w.winfo_class() == "Entry")
+        entry.delete(0, "end")
+        entry.insert(0, "5")
+        i18n.set_language("de")
+        assert helpers.request_ui_reload(window) is True  # no "restart to apply" prompt
+        root.update()
+        assert window._active_click_menu_bar.get_menus()[1].entrycget(1, "label") == "Sprache"
+        assert next(w for w in _walk(window) if w.winfo_class() == "Entry").get() == "5"
+    finally:
+        i18n.set_language(previous)
+        root.destroy()
+
+
+def _walk(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)

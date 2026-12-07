@@ -47,6 +47,8 @@ def mount(
         "menu": app.menu_bar,
         "cleanup": app.cleanup,
         "get_state": app.get_state,
+        "keep_windows": app.keep_windows,
+        "live_fonts": True,
         "app": app,
         "title": "Playerless Core Tools",
         "size": (int(round(1080 * ui_scale)), int(round(835 * ui_scale))),
@@ -88,4 +90,5 @@ def start(root, embedded: bool = False, on_back: Optional[Callable[[], None]] = 
         child.protocol("WM_DELETE_WINDOW", _on_close)
     except Exception:
         pass
+    _helpers_mod.track_tool_window(child, view, mount, embedded=embedded, on_back=on_back)
     return view
