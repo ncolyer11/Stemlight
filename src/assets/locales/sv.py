@@ -1,0 +1,1443 @@
+"""Swedish (sv_se) catalog. See src/assets/i18n.py for the format.
+
+Conventions: instructions address the user as "du"; buttons/menus use short imperatives or nouns.
+Minecraft terms follow the official sv_se lang file (see GLOSSARY.md).
+"""
+
+TRANSLATIONS: dict[str, str] = {
+    'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!':
+        'C = antal cykler\nB = antal block (längd × bredd − blockerade)\nN = antal automater\nP(B,N) = permutationer: B! / (B−N)!',
+    'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not':
+        'C = antal cykler\nB = antal block (längd × bredd − blockerade)\nN = antal automater\nP(B,N) = permutationer: B! / (B−N)!\n2^N = varje automat rensad eller inte',
+    'Exact Branch-and-Bound (Recommended)':
+        'Exact Branch-and-Bound (bäst val)',
+    'Simulated Annealing (Versatile)':
+        'Simulated Annealing (mångsidig)',
+    'Brute Force (C·P(B,N))':
+        'Brute Force (C·P(B,N))',
+    'Brute Force (C·2^N·P(B,N))':
+        'Brute Force (C·2^N·P(B,N))',
+    'Estimated optimisation time for current layout: ≥ 50 hours (too long!!)':
+        'Beräknad optimeringstid för aktuell layout: ≥ 50 timmar (för lång tid!!)',
+    'Brute Force checks every layout and firing order.':
+        'Brute Force kontrollerar varje layout och avfyrningsordning.',
+    'Brute Force evaluates every layout and firing order.':
+        'Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Light-modellen är aktiverad (något mindre noggrann när automater överlappar).',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Light-modellen är aktiverad (något mindre noggrann när automater överlappar). Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Exact model enabled for every layout.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Exact-modellen är aktiverad för varje layout.',
+    'Brute Force evaluates every layout and firing order. Exact model enabled for every layout. Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Exact-modellen är aktiverad för varje layout. Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Kirkwood-modellen är aktiverad (noggrann för överlappande automater).',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Kirkwood-modellen är aktiverad (noggrann för överlappande automater). Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Light-modellen är aktiverad (något mindre noggrann när automater överlappar).',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Light-modellen är aktiverad (något mindre noggrann när automater överlappar). Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact model enabled for every layout.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Exact-modellen är aktiverad för varje layout.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact model enabled for every layout. Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Exact-modellen är aktiverad för varje layout. Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Kirkwood-modellen är aktiverad (noggrann för överlappande automater).',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Kirkwood-modellen är aktiverad (noggrann för överlappande automater). Rensade automater gäller bara vid 2+ cykler.',
+    'Foliage Collected...':
+        'Insamlad Foliage...',
+    'Foliage Collected':
+        'Insamlad Foliage',
+    'Percentage of excess foliage collected and composted (0-100):':
+        'Andel överflödig Foliage som samlas in och komposteras (0-100):',
+    'Enter a number from 0 to 100.':
+        'Ange ett tal från 0 till 100.',
+    'Wait for the current optimisation to finish, or cancel it, before changing this.':
+        'Vänta tills den pågående optimeringen är klar, eller avbryt den, innan du ändrar detta.',
+    'Reset to 82.5%':
+        'Återställ till 82.5 %',
+    'Restart Now':
+        'Starta om nu',
+    'OK':
+        'OK',
+    'Restart':
+        'Starta om',
+    'An optimisation is still running. Restart anyway and cancel it?':
+        'En optimering körs fortfarande. Starta om ändå och avbryt den?',
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.':
+        'Det här verktyget utvärderar och optimerar automaternas placering och avfyrningsordning på en plattform av nycel för att maximera svampproduktionen och samtidigt uppfylla ett tröskelvärde för benmjölseffektivitet.\n\nKänd begränsning (rensade automater): vid 2+ cykler avfyras tillväxtautomaterna ett ögonblick före rensningskolvarna i varje cykel, så svampar kan växa i slutet av varje cykel, inte bara den sista. En svamp som växer kan också generera vårtblock i närliggande luftluckor, vilket hindrar senare Foliage från att genereras på de platserna. Detta är inte modellerat ännu, så resultaten för layouter med flera cykler och rensade automater är ungefärliga. Foliage på ett rensat block räknas för närvarande bara från den sista cykeln, medan den i verkligheten rensas direkt efter varje tillväxtförsök och ändå räknas med i den komposterade Foliage-mängden.',
+    'Brute Force':
+        'Brute Force',
+    'Font size updated. Reopen this tool (or restart Stemlight) to apply it to open windows.':
+        'Teckenstorleken har uppdaterats. Öppna verktyget igen (eller starta om Stemlight) för att tillämpa den på öppna fönster.',
+    'Starting Brute Force...':
+        'Startar Brute Force...',
+    'Simulated Annealing':
+        'Simulated Annealing',
+    'Brute Force unavailable with blocked blocks':
+        'Brute Force är inte tillgänglig med blockerade block',
+    'Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.':
+        'Brute Force stöder inte blockerade block; byt Optimerare till Simulated Annealing.',
+    'STEMLIGHT':
+        'STEMLIGHT',
+    'Stemlight':
+        'Stemlight',
+    'File':
+        'Arkiv',
+    'Config':
+        'Inställningar',
+    'Help':
+        'Hjälp',
+    'View':
+        'Visa',
+    'Exit':
+        'Avsluta',
+    'Close':
+        'Stäng',
+    'Close (Esc)':
+        'Stäng (Esc)',
+    'Close Window':
+        'Stäng fönster',
+    'Cancel':
+        'Avbryt',
+    'Pause':
+        'Pausa',
+    'Resume':
+        'Fortsätt',
+    'Dismiss':
+        'Dölj',
+    'Open Tool':
+        'Öppna verktyg',
+    'Open File':
+        'Öppna fil',
+    'View Results':
+        'Visa resultat',
+    'Error':
+        'Fel',
+    'Success':
+        'Klart',
+    'Saved':
+        'Sparat',
+    'Information':
+        'Information',
+    'Back to Main Menu':
+        'Tillbaka till huvudmenyn',
+    '← Back to Menu':
+        '← Till menyn',
+    'Main Menu':
+        'Huvudmeny',
+    'Font Size':
+        'Teckenstorlek',
+    'Small':
+        'Liten',
+    'Medium':
+        'Mellan',
+    'Large':
+        'Stor',
+    'Language':
+        'Språk',
+    'Language updated. Restart Stemlight to apply it to windows that are already open.':
+        'Språket har uppdaterats. Starta om Stemlight för att tillämpa det på redan öppna fönster.',
+    'Hide Wart Blocks in Output':
+        'Dölj vårtblock i utdata',
+    'Controls & Navigation':
+        'Kontroller och navigering',
+    'Left-click any tool: Open inside the main window\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window':
+        'Vänsterklicka på ett verktyg: öppna i huvudfönstret\nMittenklicka eller Ctrl+vänsterklicka på ett verktyg: öppna i ett separat fönster',
+    'Farm Rates & Efficiency':
+        'Produktion och effektivitet',
+    'Hourly drops, bonemeal balance, and layout efficiency':
+        'Utbyte per timme, benmjölsbalans och layouteffektivitet',
+    'Chart Viewer':
+        'Diagramvisare',
+    'Reference heatmaps and nether fungus distributions':
+        'Referensvärmekartor och fördelningar för Nethersvampar',
+    'Playerless Core Tools':
+        'Verktyg för spelarlösa kärnor',
+    'Dispenser layout solver, optimiser, and heatmap export':
+        'Lösare, optimerare och värmekartsexport för automatlayouter',
+    'VRM Decoder':
+        'VRM-avkodare',
+    'Analyse encoded .litematic layouts and VRM counts':
+        'Analysera kodade .litematic-layouter och VRM-antal',
+    'Trunk Distribution':
+        'Stamfördelning',
+    'Stem yield and efficiency across harvested layers':
+        'Utbyte av stamblock och effektivitet för skördade lager',
+    'Credits':
+        'Medverkande',
+    'Version details and project attribution':
+        'Versionsinfo och projektets upphovsperson',
+    'Background Optimisation':
+        'Optimering i bakgrunden',
+    'Cancelled':
+        'Avbruten',
+    'Made by ncolyer':
+        'Skapad av ncolyer',
+    'A program that calculates the rates of a nether tree farm from basic info or an encoded ntf layout schematic file':
+        'Ett program som beräknar produktionen i en Netherträdfarm utifrån grundinformation eller en Schematic-fil med kodad ntf-layout',
+    'Displays charts on various nether tree farm related statistics and phenomena.':
+        'Visar diagram över statistik och fenomen kring Netherträdfarmar.',
+    'Calculates distribution of fungus, and bone meal usage, for a given grid of nylium, and placement and fire order of dispensers.':
+        'Beräknar svampfördelning och benmjölsåtgång för ett givet rutnät av nycel samt automaternas placering och avfyrningsordning.',
+    'A program that outputs the efficiency and VRM count information for a given encoded ntf layout schematic file':
+        'Ett program som visar effektivitet och VRM-antal för en given Schematic-fil med kodad ntf-layout',
+    'Calculates the number of stems and stem efficiency for a given trunk distribution.':
+        'Beräknar antalet stamblock och stameffektiviteten för en given stamfördelning.',
+    'Shows credits':
+        'Visar medverkande',
+    'Nether Tree Farm Rates Calculator':
+        'Produktionskalkylator för Netherträdfarm',
+    'Nether Tree Farm Layout Efficiency Calculator':
+        'Layouteffektivitet för Netherträdfarm',
+    'Trunk Distribution Calculator':
+        'Kalkylator för stamfördelning',
+    'How to Use This Tool':
+        'Så använder du verktyget',
+    'How to Use this Tool':
+        'Så använder du verktyget',
+    'Decimal Places':
+        'Decimaler',
+    ' Advanced Options ':
+        ' Avancerade alternativ ',
+    'Enabled':
+        'Aktiverad',
+    'Layer 2 Dispenser':
+        'Automat i lager 2',
+    'Infinite Dispensers':
+        'Obegränsade automater',
+    'Dispensers':
+        'Automater',
+    'Dispenser Fire Period':
+        'Automaternas avfyrningsperiod',
+    'Hat Harvesting Period':
+        'Skördeperiod för Hat',
+    'Trunk Harvesting Period':
+        'Skördeperiod för stam',
+    'Trunk Harvesting Top Layer':
+        'Översta skördelager för stam',
+    'Trunk Harvesting Bottom Layer':
+        'Nedersta skördelager för stam',
+    'Calculate!':
+        'Beräkna!',
+    'Calculation Error':
+        'Beräkningsfel',
+    'Estimated Farm Output':
+        'Beräknad farmproduktion',
+    'Wart Blocks/h':
+        'Vårtblock/h',
+    'Fungus Used/h':
+        'Använda svampar/h',
+    'Bonemeal Produced/h':
+        'Producerat benmjöl/h',
+    'Bonemeal Used/h':
+        'Använt benmjöl/h',
+    'Bonemeal Required/h':
+        'Benmjölsbehov/h',
+    'Stems/h':
+        'Stamblock/h',
+    'Shrooms/h':
+        'Svampljus/h',
+    'Stem Efficiency':
+        'Stameffektivitet',
+    'Shroomlight Efficiency':
+        'Svampljuseffektivitet',
+    'Wart Block Efficiency':
+        'Vårtblockseffektivitet',
+    'Total Drops/h':
+        'Totalt utbyte/h',
+    'Click to browse or drop a .litematic layout schematic here.':
+        'Klicka för att bläddra eller släpp en .litematic-layout här.',
+    'Please drop a .litematic schematic file.':
+        'Släpp en Schematic-fil av typen .litematic.',
+    'Invalid File':
+        'Ogiltig fil',
+    'Invalid Input':
+        'Ogiltig inmatning',
+    'Invalid Schematic':
+        'Ogiltig Schematic',
+    'Please enter valid numeric values for all fields.':
+        'Ange giltiga talvärden i alla fält.',
+    'Dispenser fire period must be greater than 0.':
+        'Automaternas avfyrningsperiod måste vara större än 0.',
+    'Hat and trunk harvesting periods must be greater than 0.':
+        'Skördeperioderna för Hat och stam måste vara större än 0.',
+    'Dispensers cannot be negative.':
+        'Antalet automater kan inte vara negativt.',
+    'Encoded Layout .litematic':
+        'Kodad .litematic-layout',
+    'Schematic: None':
+        'Schematic: ingen',
+    'Schematic: None (drop or click .litematic)':
+        'Schematic: ingen (släpp .litematic eller klicka)',
+    'Schematic: Failed to load':
+        'Schematic: kunde inte läsas in',
+    'Schematic Error':
+        'Schematic-fel',
+    'Select Schematic':
+        'Välj Schematic',
+    'Select Encoded Layout Schematic':
+        'Välj Schematic med kodad layout',
+    'Litematic files':
+        'Litematic-filer',
+    'All files':
+        'Alla filer',
+    'Analysing...':
+        'Analyserar...',
+    "Schematics should be created and imported with the following format:\n - No VRM: Red concrete (a position such as the trunk region or any spot not 3 blocks above a pre-placed wart block).\n - VRM1: Dark blue concrete (1 block above a pre-placed wart block).\n - VRM2: Cyan concrete (2 blocks above a pre-placed wart block).\n - VRM3: Light blue concrete (3 blocks above a pre-placed wart block).\n\nNote in some layouts there may be intermediary types of VRM which can generally be approximated by selecting the closest integer VRM.\n\nOnce you've encoded all your layout with concrete, take either a 7x27x7 schematic centred just above the base nylium block, or a 7x28x7 schematic including the center Crimson/Warped nylium at the bottom (3, 0, 3).":
+        'Schematic-filer ska skapas och importeras i följande format:\n - Ingen VRM: Röd betong (en position, till exempel i stamområdet, eller någon plats som inte är 3 block ovanför ett förplacerat vårtblock).\n - VRM1: Blå betong (1 block ovanför ett förplacerat vårtblock).\n - VRM2: Turkos betong (2 block ovanför ett förplacerat vårtblock).\n - VRM3: Ljusblå betong (3 block ovanför ett förplacerat vårtblock).\n\nObservera att vissa layouter kan ha mellanliggande typer av VRM, som oftast kan approximeras genom att välja närmaste heltals-VRM.\n\nNär du har kodat hela layouten med betong skapar du antingen en 7x27x7-Schematic centrerad precis ovanför basblocket av nycel, eller en 7x28x7-Schematic som inkluderar mittblocket av karmosinnycel/förvrängd nycel längst ned (3, 0, 3).',
+    'Outputs':
+        'Utdata',
+    'From Layer:':
+        'Från lager:',
+    '...To Layer:':
+        '...till lager:',
+    '2nd Layer Dispenser:':
+        'Automat i lager 2:',
+    'Exclude layer 2':
+        'Uteslut lager 2',
+    'Layer values must be integers.':
+        'Lagervärden måste vara heltal.',
+    'Reset All':
+        'Återställ allt',
+    'Export YAML':
+        'Exportera YAML',
+    'Import YAML':
+        'Importera YAML',
+    'Import Layout...':
+        'Importera layout...',
+    'Export Layout...':
+        'Exportera layout...',
+    'Preview Heatmap...':
+        'Förhandsvisa värmekarta...',
+    'Export Custom Heatmaps...':
+        'Exportera egna värmekartor...',
+    'Optimal Layouts...':
+        'Optimala layouter...',
+    'Import Layout':
+        'Importera layout',
+    'Export Layout':
+        'Exportera layout',
+    'Import Error':
+        'Importfel',
+    'Export Error':
+        'Exportfel',
+    'Export Custom Heatmaps':
+        'Exportera egna värmekartor',
+    'Export Heatmap':
+        'Exportera värmekarta',
+    'Preview Heatmap':
+        'Förhandsvisa värmekarta',
+    'Heatmap Preview Error':
+        'Fel vid förhandsvisning av värmekarta',
+    'Excel Workbook':
+        'Excel-arbetsbok',
+    'YAML files':
+        'YAML-filer',
+    'Show Warped Notice':
+        'Visa info om förvrängd nycel',
+    'Hide':
+        'Dölj',
+    "Don't show again":
+        'Visa inte igen',
+    "What's this Tool For?":
+        'Vad är verktyget till för?',
+    'Advanced Features':
+        'Avancerade funktioner',
+    'Show firing order arrows':
+        'Visa pilar för avfyrningsordning',
+    'Parameters & Model':
+        'Parametrar och modell',
+    'Foliage Model':
+        'Foliage-modell',
+    'Optimiser Mode':
+        'Optimeringsläge',
+    'Optimiser':
+        'Optimerare',
+    'Optimise':
+        'Optimera',
+    'Annealing Run Time':
+        'Körtid för Annealing',
+    'Annealing':
+        'Annealing',
+    'Length:':
+        'Längd:',
+    'Width:':
+        'Bredd:',
+    'Cycles:':
+        'Cykler:',
+    'Reset Grid':
+        'Återställ rutnät',
+    'Nylium Platform:':
+        'Nycelplattform:',
+    'Crimson':
+        'Karmosin',
+    'Warped':
+        'Förvrängd',
+    'Off':
+        'Av',
+    'Yes':
+        'Ja',
+    'No':
+        'Nej',
+    'Position':
+        'Position',
+    'Cleared':
+        'Rensad',
+    'Disable BM efficiency check':
+        'Stäng av BM-effektivitetskontroll',
+    'Include cleared in search':
+        'Sök även med rensade',
+    'Blast Chamber Eff.':
+        'Blast Chamber-eff.',
+    'Bone Meal Used':
+        'Använt benmjöl',
+    'Bone Meal per Fungi':
+        'Benmjöl per svamp',
+    'Block Stats':
+        'Blockstatistik',
+    'Net Bone Meal':
+        'Benmjöl netto',
+    'Total:':
+        'Totalt:',
+    'Bone Meal (Wart Blocks):':
+        'Benmjöl (vårtblock):',
+    'Bone Meal:':
+        'Benmjöl:',
+    '  • Crimson Fungi':
+        '  • Karmosinsvampar',
+    '  • Warped Fungi':
+        '  • Förvrängda svampar',
+    '  • Foliage':
+        '  • Foliage',
+    '  • Wart Blocks':
+        '  • Vårtblock',
+    '  • to Produce a Fungus':
+        '  • per producerad svamp',
+    '  • for Production':
+        '  • för produktion',
+    '  • for Growth':
+        '  • för tillväxt',
+    'Ready.':
+        'Redo.',
+    'Last calc: 0 evals':
+        'Senaste beräkning: 0 utvärderingar',
+    'Alt+Left':
+        'Alt+Vänsterpil',
+    'Optimal Layouts':
+        'Optimala layouter',
+    'Unique Optimal Layouts':
+        'Unika optimala layouter',
+    'View Unique Layouts':
+        'Visa unika layouter',
+    'Positions':
+        'Positioner',
+    '< Prev':
+        '< Föregående',
+    'Next >':
+        'Nästa >',
+    'Page 1 / 1 (0 layouts)':
+        'Sida 1 / 1 (0 layouter)',
+    'layout':
+        'layout',
+    'layouts':
+        'layouter',
+    'firing-order layouts':
+        'varianter av avfyrningsordningen',
+    'positions':
+        'positioner',
+    'version':
+        'version',
+    'versions':
+        'versioner',
+    'Dispenser':
+        'Automat',
+    'Cycle':
+        'Cykel',
+    'Cycles':
+        'Cykler',
+    'Number of dispenser activation cycles before reset (1-20).':
+        'Antal aktiveringscykler för automaterna före återställning (1-20).',
+    'Nylium platform length (1-11 blocks).':
+        'Nycelplattformens längd (1-11 block).',
+    'Nylium platform width (1-11 blocks).':
+        'Nycelplattformens bredd (1-11 block).',
+    'Clear placed dispensers & blocked blocks.\nShift-click: reset all parameters too.':
+        'Ta bort placerade automater och blockerade block.\nSkift-klick: återställ även alla parametrar.',
+    'Click: save layout to a YAML file.\nShift+Click: copy layout YAML to clipboard.':
+        'Klick: spara layouten till en YAML-fil.\nSkift+klick: kopiera layoutens YAML till urklipp.',
+    'Click: load layout from a YAML file.\nShift+Click: paste layout YAML from clipboard.':
+        'Klick: läs in en layout från en YAML-fil.\nSkift+klick: klistra in layout-YAML från urklipp.',
+    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked':
+        'Vänsterklick: automat   •   Högerklick: inspektera block\nMittenklick (eller Ctrl+klick): rensad / blockerad',
+    'Reset grid zoom to 100%.':
+        'Återställ rutnätets zoom till 100 %.',
+    'Zoom grid in (or Ctrl+MouseWheel up).':
+        'Zooma in rutnätet (eller Ctrl+mushjulet uppåt).',
+    'Zoom grid out (or Ctrl+MouseWheel down).':
+        'Zooma ut rutnätet (eller Ctrl+mushjulet nedåt).',
+    'Right-click any tile in the grid to inspect block & dispenser stats.':
+        'Högerklicka på en ruta i rutnätet för att inspektera block- och automatstatistik.',
+    'Click to collapse or expand layouts for this position.':
+        'Klicka för att fälla ihop eller ut layouterna för den här positionen.',
+    'Highlighted band shows where changing Bone Meal / Fungus actually affects layouts:\n  • Left (green): higher bone-meal efficiency\n  • Middle (orange): balanced efficiency vs yield\n  • Right (red): higher fungi yield / lower bone-meal efficiency\n  • Blue tick: current grid layout':
+        'Det markerade bandet visar var en ändring av Benmjöl / svamp faktiskt påverkar layouterna:\n  • Vänster (grönt): högre benmjölseffektivitet\n  • Mitten (orange): balans mellan effektivitet och utbyte\n  • Höger (rött): högre svamputbyte / lägre benmjölseffektivitet\n  • Blått streck: rutnätets aktuella layout',
+    "Type a Bone Meal / Fungus threshold (2.5–10.0) or 'Off', then press Enter.":
+        "Skriv ett tröskelvärde för Benmjöl / svamp (2.5–10.0) eller 'Off' och tryck på Enter.",
+    'Percentage of wart blocks recovered by the blast chamber (0-100%).\nDouble-click the slider to reset to 100%.':
+        'Andel vårtblock som Blast Chamber tar tillvara (0-100 %).\nDubbelklicka på reglaget för att återställa till 100 %.',
+    'Type Blast Chamber efficiency percentage (0–100%), then press Enter.':
+        'Skriv effektiviteten för Blast Chamber i procent (0–100 %) och tryck på Enter.',
+    'Average bone meal required to grow the generated desired fungi into huge fungi.':
+        'Genomsnittlig mängd benmjöl som krävs för att få de genererade önskade svamparna att växa till Huge Fungus.',
+    'Total compostable foliage produced excluding sprouts and desired fungi.':
+        'Total komposterbar Foliage som produceras, exklusive netherskott och önskade svampar.',
+    'Surplus bone meal after 1 global cycle of the core and harvest.\nTakes bone meal from composted wart blocks minus production and growth bone meal.':
+        'Överskott av benmjöl efter 1 global cykel av kärnan och skörden.\nBenmjöl från komposterade vårtblock minus benmjöl för produktion och tillväxt.',
+    'All other foliage generated at this position (excluding desired fungi).':
+        'All annan Foliage som genereras på den här positionen (exklusive önskade svampar).',
+    'Branch-and-Bound proves optimality automatically (ignores Run Time).':
+        'Branch-and-Bound bevisar optimalitet automatiskt (ignorerar körtiden).',
+    'Simulated Annealing (Timed Cooling)':
+        'Simulated Annealing (tidsstyrd avkylning)',
+    'Exact Branch-and-Bound':
+        'Exact Branch-and-Bound',
+    'Kirkwood (Recommended)':
+        'Kirkwood (rekommenderas)',
+    'Exact (2^N, Very Slow)':
+        'Exact (2^N, mycket långsam)',
+    'Light (Uncorrelated Fast)':
+        'Light (okorrelerad, snabb)',
+    'Wart Blocks (VRM 0)':
+        'Vårtblock (VRM 0)',
+    'Stems':
+        'Stamblock',
+    'Shroomlights':
+        'Svampljus',
+    'Wart Blocks':
+        'Vårtblock',
+    'All Foliage':
+        'All Foliage',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Exact Branch-and-Bound (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
+        'Nativ förvrängd beräkning använder Simulated Annealing (som provar olika avfyrningsordningar mellan körningarna), så den visar en delmängd av de optimala layouterna i stället för alla, som Exact Branch-and-Bound (som använder karmosin) gör. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
+    'Warped Nylium Optimisation Note':
+        'Om optimering av förvrängd nycel',
+    'Place ≥1 dispenser to see estimated optimisation time.':
+        'Placera ≥1 automat för att se beräknad optimeringstid.',
+    'Place ≥1 dispenser to highlight active BM range':
+        'Placera ≥1 automat för att markera aktivt BM-intervall',
+    'Place at least 1 dispenser on the grid to specify how many dispensers to optimise.':
+        'Placera minst 1 automat i rutnätet för att ange hur många automater som ska optimeras.',
+    'No Dispensers':
+        'Inga automater',
+    'Too many dispensers for platform':
+        'För många automater för plattformen',
+    'More dispensers than available platform cells.':
+        'Fler automater än lediga rutor på plattformen.',
+    'Branch-and-Bound unavailable with blocked blocks':
+        'Branch-and-Bound är inte tillgänglig med blockerade block',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Simulated Annealing.':
+        'Branch-and-Bound stöder inte blockerade block; byt Optimerare till Simulated Annealing.',
+    'Branch-and-Bound Not Applicable':
+        'Branch-and-Bound kan inte användas',
+    'Branch-and-Bound finds the guaranteed best layout using Light math (fast; slightly less accurate when dispensers overlap).':
+        'Branch-and-Bound hittar den garanterat bästa layouten med Light-matematik (snabb; något mindre noggrann när automater överlappar).',
+    'Branch-and-Bound finds the guaranteed best layout using the Kirkwood model.':
+        'Branch-and-Bound hittar den garanterat bästa layouten med Kirkwood-modellen.',
+    'Optimises using Crimson calculations.':
+        'Optimerar med karmosinberäkningar.',
+    ' Optimises using Crimson calculations.':
+        ' Optimerar med karmosinberäkningar.',
+    ' Uses Light search (fast; slightly less accurate when dispensers overlap).':
+        ' Använder Light-sökning (snabb; något mindre noggrann när automater överlappar).',
+    'Light model enabled (fast Branch-and-Bound; slightly less accurate when dispensers overlap).':
+        'Light-modellen är aktiverad (snabb Branch-and-Bound; något mindre noggrann när automater överlappar).',
+    'Kirkwood model enabled (accurate for overlapping dispensers).':
+        'Kirkwood-modellen är aktiverad (noggrann för överlappande automater).',
+    ' Cleared dispensers only apply on 2+ cycles.':
+        ' Rensade automater gäller bara vid 2+ cykler.',
+    ' Uses native Warped calculations; optimisation uses Crimson calculations.':
+        ' Använder nativa förvrängda beräkningar; optimeringen använder karmosinberäkningar.',
+    'Uses native Warped calculations; optimisation uses Crimson calculations.':
+        'Använder nativa förvrängda beräkningar; optimeringen använder karmosinberäkningar.',
+    'Uses native Warped calculations (it just takes a bit longer versus Crimson).':
+        'Använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin).',
+    '(it just takes a bit longer versus Crimson)':
+        '(det tar bara lite längre tid än med karmosin)',
+    'Place dispensers on the grid to see timing. Light is the fastest baseline model (1x).':
+        'Placera automater i rutnätet för att se tider. Light är den snabbaste grundmodellen (1x).',
+    'Place dispensers on the grid to see timing. Kirkwood is ~5-30x slower than Light.':
+        'Placera automater i rutnätet för att se tider. Kirkwood är ~5-30x långsammare än Light.',
+    'Place dispensers on the grid to see timing. Exact runs full 2^N overlap math (exponential in cluster size; ~2-10x slower than Light for small clusters).':
+        'Placera automater i rutnätet för att se tider. Exact kör fullständig 2^N-överlappsmatematik (exponentiell i klusterstorlek; ~2-10x långsammare än Light för små kluster).',
+    'Light (Fast)':
+        'Light (snabb)',
+    'Fastest baseline model (1x speed).':
+        'Snabbaste grundmodellen (1x hastighet).',
+    'Captures overlapping foliage correlations; ~5-30x slower than Light.':
+        'Fångar korrelationer i överlappande Foliage; ~5-30x långsammare än Light.',
+    'Exact (2^N, exponential in overlap size; compare with Light/Kirkwood).':
+        'Exact (2^N, exponentiell i överlappets storlek; jämför med Light/Kirkwood).',
+    'Foliage Model: Native Warped':
+        'Foliage-modell: nativ förvrängd',
+    'Foliage Model: Light (Fast)':
+        'Foliage-modell: Light (snabb)',
+    'Foliage Model: Kirkwood':
+        'Foliage-modell: Kirkwood',
+    'Fastest updates; slightly less accurate when dispensers overlap.':
+        'Snabbaste uppdateringarna; något mindre noggrann när automater överlappar.',
+    'Captures multi-dispenser overlap correlations accurately.':
+        'Fångar överlappskorrelationer mellan flera automater korrekt.',
+    '100% exact foliage math (exponential in overlap size; check estimated time above).':
+        '100 % exakt Foliage-matematik (exponentiell i överlappets storlek; se beräknad tid ovan).',
+    'Using native Warped evaluation • ':
+        'Använder nativ förvrängd utvärdering • ',
+    'Using Crimson maths for Warped core • ':
+        'Använder karmosinmatematik för förvrängd kärna • ',
+    'Paused • ':
+        'Pausad • ',
+    'Paused • Optimisation paused...':
+        'Pausad • Optimeringen är pausad...',
+    'Starting optimisation...':
+        'Startar optimering...',
+    'Resuming optimisation...':
+        'Återupptar optimering...',
+    'Cancelling optimisation...':
+        'Avbryter optimering...',
+    'Annealing complete — checking for other optimal layout versions...':
+        'Annealing är klar — söker efter andra versioner av optimala layouter...',
+    ' (Crimson objective used; Warped metrics shown)':
+        ' (karmosin används som mål; värden för förvrängd nycel visas)',
+    'Cancelled before a feasible layout was found.':
+        'Avbröts innan en genomförbar layout hittades.',
+    'No feasible layout found for the current wart block efficiency target.':
+        'Ingen genomförbar layout hittades för det aktuella målet för vårtblockseffektivitet.',
+    'Optimisation Notice':
+        'Om optimeringen',
+    'Optimisation Error':
+        'Optimeringsfel',
+    'Optimisation Already Running':
+        'En optimering körs redan',
+    'No optimal layout results are available yet. Run Optimise first.':
+        'Inga resultat med optimala layouter finns ännu. Kör Optimera först.',
+    'Optimisation complete. No additional matching placements within 0.1% of the best were found; the best layout found has been applied on the grid.':
+        'Optimeringen är klar. Inga ytterligare matchande placeringar inom 0.1 % av den bästa hittades; den bästa funna layouten har tillämpats i rutnätet.',
+    'Clipboard is empty or does not contain text.':
+        'Urklipp är tomt eller innehåller ingen text.',
+    'Copied layout YAML to clipboard':
+        'Layout-YAML kopierad till urklipp',
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.':
+        'Det här verktyget utvärderar och optimerar automaternas placering och avfyrningsordning på en plattform av nycel för att maximera svampproduktionen och samtidigt uppfylla ett tröskelvärde för benmjölseffektivitet.',
+    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.':
+        'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Benmjöl / svamp eller Blast Chamber-eff. för att återställa det till standardvärdet.',
+    'Block:':
+        'Block:',
+    '3D Slice:':
+        '3D-snitt:',
+    '3D View:':
+        '3D-vy:',
+    'All':
+        'Alla',
+    'All X Slices':
+        'Alla X-snitt',
+    'Hide Empty Air (<0.8%)':
+        'Dölj tom luft (<0.8 %)',
+    'Export Excel...':
+        'Exportera Excel...',
+    'Save Image...':
+        'Spara bild...',
+    'Save Heatmap Preview Image':
+        'Spara förhandsbild av värmekarta',
+    'Save Error':
+        'Kunde inte spara',
+    'PNG Image':
+        'PNG-bild',
+    'PDF Document':
+        'PDF-dokument',
+    'SVG Vector':
+        'SVG-vektor',
+    'Isometric':
+        'Isometrisk',
+    'Front (Z-Y)':
+        'Framifrån (Z-Y)',
+    'Side (X-Y)':
+        'Från sidan (X-Y)',
+    'Top-Down':
+        'Ovanifrån',
+    'X Slice Offset (Length)':
+        'X-snittets förskjutning (längd)',
+    'Z Offset (Width)':
+        'Z-förskjutning (bredd)',
+    'Height Y (1-27)':
+        'Höjd Y (1-27)',
+    'Blocks':
+        'Block',
+    'Cell Block Chance per Activation':
+        'Blockchans per cell och aktivering',
+    'Width Z (Platform 0..W-1)':
+        'Bredd Z (plattform 0..W-1)',
+    'Length X':
+        'Längd X',
+    'Height Y':
+        'Höjd Y',
+    'Height Y Above Nylium':
+        'Höjd Y över nycel',
+    'No yield':
+        'Inget utbyte',
+    ' [Kirkwood approx]':
+        ' [Kirkwood-approx.]',
+    'Huge Fungus Heatmap Preview':
+        'Förhandsvisning av värmekarta för Huge Fungus',
+    'No active dispensers placed\nClick the grid to place dispensers':
+        'Inga aktiva automater placerade\nKlicka i rutnätet för att placera automater',
+    ' (Platform)':
+        ' (plattform)',
+    ' (Overhang)':
+        ' (överhäng)',
+    'Actual Size 100%':
+        'Verklig storlek 100 %',
+    'Fit to Window':
+        'Anpassa till fönstret',
+    'Zoom In':
+        'Zooma in',
+    'Zoom Out':
+        'Zooma ut',
+    'Rotate 90° CW':
+        'Rotera 90° medurs',
+    'Rotate 90°':
+        'Rotera 90°',
+    'Save As...':
+        'Spara som...',
+    'Next Chart':
+        'Nästa diagram',
+    'Previous Chart':
+        'Föregående diagram',
+    'Close Viewer':
+        'Stäng visaren',
+    'Open in System Viewer':
+        'Öppna i systemets bildvisare',
+    'Open Photo Window':
+        'Öppna bildfönster',
+    'Open Selected Chart':
+        'Öppna valt diagram',
+    'Save Copy As...':
+        'Spara kopia som...',
+    'Save Copy...':
+        'Spara kopia...',
+    'Save Selected Copy...':
+        'Spara kopia av valt...',
+    'Save Chart Copy As':
+        'Spara kopia av diagram som',
+    'Error Opening Chart':
+        'Kunde inte öppna diagrammet',
+    'Error Opening Viewer':
+        'Kunde inte öppna visaren',
+    'Error Saving Chart':
+        'Kunde inte spara diagrammet',
+    'Image has invalid dimensions.':
+        'Bilden har ogiltiga mått.',
+    'PNG image':
+        'PNG-bild',
+    'JPEG image':
+        'JPEG-bild',
+    'Chart Viewer Help':
+        'Hjälp för diagramvisaren',
+    'Chart Viewer Shortcuts':
+        'Genvägar i diagramvisaren',
+    'Gallery Navigation:\n• Click any chart card to inspect it on the right.\n• Double-click a card or press Enter to open the Photo Window.\n• Filter by category or search captions and notes.\n\nPop-Out Photo Window Shortcuts:\n• Drag image to pan, mousewheel to zoom\n• Left / Right: Previous / Next chart\n• + / -: Zoom in / out\n• 0 / 1: Fit to window / Actual size (100%)\n• R: Rotate 90° clockwise\n• Ctrl+S: Save copy as...\n• Esc: Close viewer':
+        'Navigering i galleriet:\n• Klicka på ett diagramkort för att granska det till höger.\n• Dubbelklicka på ett kort eller tryck på Enter för att öppna bildfönstret.\n• Filtrera efter kategori eller sök i bildtexter och anteckningar.\n\nGenvägar i det fristående bildfönstret:\n• Dra bilden för att panorera, mushjulet zoomar\n• Vänster / Höger: förra / nästa diagram\n• + / -: zooma in / ut\n• 0 / 1: anpassa till fönstret / verklig storlek (100 %)\n• R: rotera 90° medurs\n• Ctrl+S: spara kopia som...\n• Esc: stäng visaren',
+    'Filter:':
+        'Filter:',
+    'Filter charts...':
+        'Filtrera diagram...',
+    'Clear':
+        'Rensa',
+    'Clear Filters':
+        'Rensa filter',
+    'Notes':
+        'Anteckningar',
+    'No chart selected':
+        'Inget diagram valt',
+    'No preview available':
+        'Ingen förhandsvisning',
+    'No additional notes.':
+        'Inga fler anteckningar.',
+    'Select a chart from the gallery or adjust your filter.':
+        'Välj ett diagram i galleriet eller ändra filtret.',
+    'No charts match the active category or search filter.':
+        'Inga diagram matchar den valda kategorin eller sökningen.',
+    'Different Regions':
+        'Olika regioner',
+    'Growth & Heights':
+        'Tillväxt och höjder',
+    'Regions & VRM':
+        'Regioner och VRM',
+    'Spread & Rates':
+        'Spridning och produktion',
+    'Overview of the 7 nether fungus generation regions. Note that the 3rd (light blue) vines layer for the far left tree should be VL1 (dark blue).':
+        'Översikt över de 7 genereringsregionerna för Nethersvampar. Observera att det 3:e (ljusblå) klätterväxtlagret för trädet längst till vänster ska vara VL1 (mörkblått).',
+    'Note that the 3rd (light blue), vines layer\nfor the far left tree should be VL1 (dark blue)':
+        'Observera att det 3:e (ljusblå) klätterväxtlagret\nför trädet längst till vänster ska vara VL1 (mörkblått)',
+    'Note that the 3rd (light blue), vines layer for the far left tree should be VL1 (dark blue)':
+        'Observera att det 3:e (ljusblå) klätterväxtlagret för trädet längst till vänster ska vara VL1 (mörkblått)',
+    'Fungus Growth Chance':
+        'Chans för svamptillväxt',
+    'Growth probability for nether fungi across successive bone-meal attempts.':
+        'Sannolikhet att Nethersvampar växer vid upprepade försök med benmjöl.',
+    'Trunk Height Chances':
+        'Chanser för stamhöjd',
+    'Chance of a certain trunk height being picked after a fungus grows':
+        'Chans att en viss stamhöjd väljs när en svamp har vuxit',
+    'Chance of a certain trunk height being picked after a fungus grows.':
+        'Chans att en viss stamhöjd väljs när en svamp har vuxit.',
+    'Hat Height Chances':
+        'Chanser för Hat-höjd',
+    "Note the hat height seen in-game is 1 block higher\nthan what's shown in the graph":
+        'Observera att den Hat-höjd som syns i spelet är 1 block högre\nän vad grafen visar',
+    'Probability distribution of fungus hat heights. Note that the hat height seen in-game is 1 block higher than what is shown in the graph.':
+        'Sannolikhetsfördelning för svampens Hat-höjd. Observera att den Hat-höjd som syns i spelet är 1 block högre än vad grafen visar.',
+    'Trunk-Hat Pair Height Chances':
+        'Chanser för par av stam- och Hat-höjd',
+    'Chance of growing a fungus with a certain trunk and hat height.\nMultiply the hat height chance by the trunk height\nchance on the right to get the total probability':
+        'Chans att få en svamp med en viss stam- och Hat-höjd.\nMultiplicera chansen för Hat-höjden med chansen för\nstamhöjden till höger för att få den totala sannolikheten',
+    'Chance of growing a fungus with a certain trunk and hat height. Multiply the hat height chance by the trunk height chance on the right to get the total probability':
+        'Chans att få en svamp med en viss stam- och Hat-höjd. Multiplicera chansen för Hat-höjden med chansen för stamhöjden till höger för att få den totala sannolikheten',
+    'Chance of growing a fungus with a specific trunk and hat height. Multiply the hat height chance by the trunk height chance on the right to get total probability.':
+        'Chans att få en svamp med en specifik stam- och Hat-höjd. Multiplicera chansen för Hat-höjden med chansen för stamhöjden till höger för att få den totala sannolikheten.',
+    'Trunk Efficiency':
+        'Stameffektivitet',
+    'Percentage of stems harvested per fungi\nas you harvest more layers':
+        'Andel skördade stamblock per svamp\nnär du skördar fler lager',
+    'Percentage of stems harvested per fungus as you harvest more trunk layers.':
+        'Andel skördade stamblock per svamp när du skördar fler stamlager.',
+    'Shroomlight Distribution':
+        'Fördelning av svampljus',
+    'Probability distribution of total shroomlights generated per huge fungus.':
+        'Sannolikhetsfördelning för totalt antal svampljus som genereras per Huge Fungus.',
+    'Shroomlights per Layer':
+        'Svampljus per lager',
+    'Average number of shroomlights generated at each vertical Y-layer.':
+        'Genomsnittligt antal svampljus som genereras i varje vertikalt Y-lager.',
+    'Wart Blocks per Layer':
+        'Vårtblock per lager',
+    'Average number of wart blocks generated at each vertical Y-layer.':
+        'Genomsnittligt antal vårtblock som genereras i varje vertikalt Y-lager.',
+    'Shroomlight Heatmap':
+        'Värmekarta för svampljus',
+    '3D spatial probability heatmap showing where shroomlights generate around a grown fungus.':
+        'Rumslig 3D-värmekarta över sannolikheten för var svampljus genereras kring en uppvuxen svamp.',
+    'Wart Block Heatmap':
+        'Värmekarta för vårtblock',
+    '3D spatial probability heatmap showing where nether wart blocks generate around a grown fungus.':
+        'Rumslig 3D-värmekarta över sannolikheten för var nethervårtsblock genereras kring en uppvuxen svamp.',
+    'Internal Region Heatmap\n(Warts)':
+        'Värmekarta för inre regionen\n(vårtor)',
+    'Internal Region Heatmap (Warts)':
+        'Värmekarta för inre regionen (vårtor)',
+    'Chance of a wart block generating in just the internal region':
+        'Chans att ett vårtblock genereras enbart i den inre regionen',
+    'Chance of a wart block generating in just the internal region.':
+        'Chans att ett vårtblock genereras enbart i den inre regionen.',
+    'External Region Heatmap\n(Shrooms)':
+        'Värmekarta för yttre regionen\n(svampljus)',
+    'External Region Heatmap (Shrooms)':
+        'Värmekarta för yttre regionen (svampljus)',
+    'Chance of a shroomlight generating in just the external region':
+        'Chans att ett svampljus genereras enbart i den yttre regionen',
+    'Chance of a shroomlight generating in just the external region.':
+        'Chans att ett svampljus genereras enbart i den yttre regionen.',
+    'Corners Region Heatmap\n(Shrooms)':
+        'Värmekarta för hörnregionen\n(svampljus)',
+    'Corners Region Heatmap (Shrooms)':
+        'Värmekarta för hörnregionen (svampljus)',
+    'Chance of a shroomlight generating in just the corners region':
+        'Chans att ett svampljus genereras enbart i hörnregionen',
+    'Chance of a shroomlight generating in just the corners region.':
+        'Chans att ett svampljus genereras enbart i hörnregionen.',
+    'Vines Region Heatmap\n(Warts)':
+        'Värmekarta för klätterväxtregionen\n(vårtor)',
+    'Vines Region Heatmap (Warts)':
+        'Värmekarta för klätterväxtregionen (vårtor)',
+    'Chance of a wart block generating in just the vines region (no VRM)':
+        'Chans att ett vårtblock genereras enbart i klätterväxtregionen (utan VRM)',
+    'Chance of a wart block generating in just the vines region (without VRM).':
+        'Chans att ett vårtblock genereras enbart i klätterväxtregionen (utan VRM).',
+    'Wart Blocks per VRM':
+        'Vårtblock per VRM',
+    'Additional wart blocks generated per cycle for a\npre-placed VRM wart block placed at that given position':
+        'Extra vårtblock som genereras per cykel för ett\nförplacerat VRM-vårtblock på den givna positionen',
+    'Additional wart blocks generated per cycle for a pre-placed VRM wart block at that position.':
+        'Extra vårtblock som genereras per cykel för ett förplacerat VRM-vårtblock på den positionen.',
+    'Raw Wart Blocks per VRM':
+        'Vårtblock per VRM (brutto)',
+    'Additional wart blocks generated from VRM,\nnot taking into account the wart blocks lost\nvia blocking from the pre-placed wart block':
+        'Extra vårtblock som genereras av VRM,\nutan hänsyn till de vårtblock som går förlorade\ngenom att det förplacerade vårtblocket blockerar',
+    'Additional wart blocks generated from VRM without accounting for wart blocks lost via blocking from the pre-placed wart block.':
+        'Extra vårtblock som genereras av VRM, utan hänsyn till vårtblock som går förlorade genom att det förplacerade vårtblocket blockerar.',
+    'Warped Fungi Spread (%)':
+        'Spridning av förvrängda svampar (%)',
+    'Crimson Fungi Spread (%)':
+        'Spridning av karmosinsvampar (%)',
+    'Fungus distribution after bone-mealing a 5x5 platform of warped nylium':
+        'Svampfördelning efter benmjöl på en 5x5-plattform av förvrängd nycel',
+    'Fungus distribution after bone-mealing a 5x5 platform of warped nylium.':
+        'Svampfördelning efter benmjöl på en 5x5-plattform av förvrängd nycel.',
+    'Fungus distribution after bone-mealing a 5x5 platform of crimson nylium':
+        'Svampfördelning efter benmjöl på en 5x5-plattform av karmosinnycel',
+    'Fungus distribution after bone-mealing a 5x5 platform of crimson nylium.':
+        'Svampfördelning efter benmjöl på en 5x5-plattform av karmosinnycel.',
+    'Fungi after X Bone Meals':
+        'Svampar efter X gånger benmjöl',
+    'Total fungi generated after bone-mealing a 5x5 platform\nof warped vs crimson nylium a repeated amount of times':
+        'Totalt antal svampar efter upprepad användning av benmjöl på en\n5x5-plattform av förvrängd nycel jämfört med karmosinnycel',
+    'Total fungi generated after bone-mealing a 5x5 platform of warped versus crimson nylium a repeated number of times.':
+        'Totalt antal svampar efter upprepad användning av benmjöl på en 5x5-plattform av förvrängd nycel jämfört med karmosinnycel.',
+    'Avg Fungi Generated':
+        'Genererade svampar (snitt)',
+    'Invalid schematic: no regions found in the .litematic file.':
+        'Ogiltig Schematic: inga regioner hittades i .litematic-filen.',
+    'Invalid schematic: empty region bounds.':
+        'Ogiltig Schematic: regionens gränser är tomma.',
+    'Invalid schematic: missing encoded concrete blocks (red, blue, cyan, or light blue concrete) in the 7x27x7 encoding volume.':
+        'Ogiltig Schematic: kodade betongblock saknas (röd, blå, turkos eller ljusblå betong) i kodningsvolymen 7x27x7.',
+    'Invalid 7x28x7 schematic: missing Crimson or Warped Nylium at center base position (3, 0, 3).':
+        'Ogiltig 7x28x7-Schematic: karmosinnycel eller förvrängd nycel saknas på basens mittposition (3, 0, 3).',
+    'Invalid schematic: unexpected Nylium inside the 7x27x7 concrete encoding volume (check bottom Y alignment).':
+        'Ogiltig Schematic: oväntad nycel inuti betongkodningsvolymen 7x27x7 (kontrollera justeringen i Y-led längst ned).',
+    'Cycles must be at least 1.':
+        'Antalet cykler måste vara minst 1.',
+    'Exact Branch-and-Bound requires at least 1 dispenser.':
+        'Exact Branch-and-Bound kräver minst 1 automat.',
+    'Platform dimensions must be positive.':
+        'Plattformens mått måste vara positiva.',
+    'Exact Branch-and-Bound does not support blocked blocks; please use Simulated Annealing.':
+        'Exact Branch-and-Bound stöder inte blockerade block; använd Simulated Annealing.',
+    'Background job':
+        'Bakgrundsjobb',
+    'Left-click any tool: Open inside the main window\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool':
+        'Vänsterklicka på ett verktyg: öppna i huvudfönstret\nMittenklicka eller Ctrl+vänsterklicka på ett verktyg: öppna i ett separat fönster\nMusens bakåtknapp eller Alt+Vänsterpil: gå tillbaka till menyn\nMusens framåtknapp eller Alt+Högerpil: öppna det senaste verktyget igen',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force or Simulated Annealing.':
+        'Branch-and-Bound stöder inte blockerade block; byt Optimerare till Brute Force eller Simulated Annealing.',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force.':
+        'Branch-and-Bound stöder inte blockerade block; byt Optimerare till Brute Force.',
+    'Branch-and-Bound searches for the best layout (ignores Run Time).':
+        'Branch-and-Bound söker efter den bästa layouten (ignorerar körtiden).',
+    'Works out all correlation sets (can be very slow).':
+        'Räknar ut alla korrelationsmängder (kan ta mycket lång tid).',
+    'Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Räknar ut alla korrelationsmängder (kan ta mycket lång tid).',
+    'Foliage Model: Exact (2^N, Very Slow)':
+        'Foliage-modell: Exact (2^N, mycket långsam)',
+    'Foliage Model: Kirkwood (accurate but slower)':
+        'Foliage-modell: Kirkwood (noggrann men långsammare)',
+    'Foliage Model: Light (Native Warped)':
+        'Foliage-modell: Light (nativ förvrängd)',
+    'Simulated Annealing with Kirkwood does not support blocked blocks yet.':
+        'Simulated Annealing med Kirkwood stöder inte blockerade block ännu.',
+    'Blocked Blocks Not Supported':
+        'Blockerade block stöds inte',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
+        'Nativ förvrängd beräkning använder Simulated Annealing (som provar olika avfyrningsordningar mellan körningarna), så den visar en delmängd av de optimala layouterna i stället för alla. Exact Branch-and-Bound är inte tillgänglig för förvrängd nycel ännu. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
+    'Brute Force evaluates every layout and firing order. Uses native Warped calculations.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Använder nativa förvrängda beräkningar.',
+    'Exact does not support cleared dispensers yet; switch Foliage Model to Light.':
+        'Exact stöder inte rensade automater ännu; byt Foliage-modell till Light.',
+    'Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.':
+        'Kirkwood stöder inte blockerade block eller rensade automater ännu; byt Foliage-modell till Light.',
+    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact.':
+        'Kirkwood stöder inte blockerade block ännu; byt Foliage-modell till Light eller Exact.',
+    'Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.':
+        'Kirkwood stöder inte rensade automater ännu; byt Foliage-modell till Light.',
+    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light or Exact.':
+        'Varken Branch-and-Bound eller Kirkwood stöder blockerade block ännu; byt Optimerare till Brute Force eller Simulated Annealing och Foliage-modell till Light eller Exact.',
+    'Unavailable because:':
+        'Kan inte väljas eftersom:',
+    'Cycles must be 2 or more.':
+        'Antalet cykler måste vara 2 eller fler.',
+    'Exact Branch-and-Bound does not support cleared dispensers yet.':
+        'Exact Branch-and-Bound stöder inte rensade automater ännu.',
+    'The Exact foliage model does not support cleared dispensers yet.':
+        'Foliage-modellen Exact stöder inte rensade automater ännu.',
+    'The Kirkwood foliage model does not support cleared dispensers yet.':
+        'Foliage-modellen Kirkwood stöder inte rensade automater ännu.',
+    'Foliage model unavailable for this layout':
+        'Foliage-modellen är inte tillgänglig för den här layouten',
+    'Foliage Model Unavailable':
+        'Foliage-modellen är inte tillgänglig',
+    'Uses native Warped calculations.':
+        'Använder nativa förvrängda beräkningar.',
+    'Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
+        'Förvrängd nycel optimeras med Simulated Annealing eller Brute Force med nativa förvrängda beräkningar. Annealing provar olika avfyrningsordningar mellan körningarna, så den visar en delmängd av de optimala layouterna. Exact Branch-and-Bound är inte tillgänglig för förvrängd nycel ännu. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
+    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap.':
+        'Light använder snabb okorrelerad matematik; något mindre noggrann när automater överlappar.',
+    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.':
+        'Light använder snabb okorrelerad matematik; något mindre noggrann när automater överlappar. Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Kirkwood uses multi-dispenser overlap correlations accurately.':
+        'Kirkwood använder överlappskorrelationer mellan flera automater korrekt.',
+    'Kirkwood uses multi-dispenser overlap correlations accurately. Brute Force evaluates every layout and firing order.':
+        'Kirkwood använder överlappskorrelationer mellan flera automater korrekt. Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Exact works out all correlation sets (can be very slow).':
+        'Exact räknar ut alla korrelationsmängder (kan ta mycket lång tid).',
+    'Exact works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order.':
+        'Exact räknar ut alla korrelationsmängder (kan ta mycket lång tid). Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson).':
+        'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin).',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order.':
+        'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin). Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Light model is faster but slightly less accurate when dispensers overlap.':
+        'Light-modellen är snabbare men något mindre noggrann när automater överlappar.',
+    'Kirkwood deals with multi-dispenser correlations accurately.':
+        'Kirkwood hanterar korrelationer mellan flera automater korrekt.',
+    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light.':
+        'Varken Branch-and-Bound eller den här Foliage-modellen stöder blockerade block ännu; byt Optimerare till Brute Force eller Simulated Annealing och Foliage-modell till Light.',
+    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.':
+        'Kirkwood stöder inte blockerade block ännu; byt Foliage-modell till Light.',
+    'Exact does not support blocked blocks yet; switch Foliage Model to Light.':
+        'Exact stöder inte blockerade block ännu; byt Foliage-modell till Light.',
+    'Exact does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.':
+        'Exact stöder inte blockerade block eller rensade automater ännu; byt Foliage-modell till Light.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.':
+        'Light-modellen är snabbare men något mindre noggrann när automater överlappar. Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.':
+        'Kirkwood hanterar korrelationer mellan flera automater korrekt. Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Playerful Core Tools':
+        'Verktyg för kärnor med spelare',
+    'Dual Core Tools':
+        'Verktyg för dubbelkärnor',
+    'Ncore VUNTF Tools':
+        'Ncore VUNTF-verktyg',
+    'Coming soon!':
+        'Kommer snart!',
+    'Created by ncolyer 2023':
+        'Skapad av ncolyer 2023',
+    'Fit':
+        'Anpassa',
+    'Left':
+        'Vänster',
+    'Right':
+        'Höger',
+    'Rates if growth dispenser triggers first':
+        'Produktion om tillväxtautomaten utlöses först',
+    'Fungi grown/h:':
+        'Odlade svampar/h:',
+    'Clipboard does not contain a valid YAML layout.':
+        'Urklipp innehåller ingen giltig YAML-layout.',
+    '~0s left':
+        '~0 s kvar',
+    'estimating...':
+        'uppskattar...',
+    'Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with Exact (2^N, Very Slow).':
+        'Branch-and-Bound hittar den garanterat bästa layouten genom att söka med Kirkwood och kontrollera de bästa layouterna med Exact (2^N, mycket långsam).',
+    'Searches with Kirkwood, then checks top layouts with Exact (2^N, Very Slow).':
+        'Söker med Kirkwood och kontrollerar sedan de bästa layouterna med Exact (2^N, mycket långsam).',
+    'Starting Exact Branch-and-Bound...':
+        'Startar Exact Branch-and-Bound...',
+    'Using native Warped evaluation • Starting Exact Branch-and-Bound...':
+        'Använder nativ förvrängd utvärdering • Startar Exact Branch-and-Bound...',
+    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound...':
+        'Använder karmosinmatematik för förvrängd kärna • Startar Exact Branch-and-Bound...',
+    'Crimson Fungi Produced':
+        'Producerade karmosinsvampar',
+    'Warped Fungi Produced':
+        'Producerade förvrängda svampar',
+    'Huge Fungus Wart Blocks Heatmap Preview':
+        'Värmekarta för vårtblock i Huge Fungus (förhandsvisning)',
+    'Huge Fungus Shroomlights Heatmap Preview':
+        'Värmekarta för svampljus i Huge Fungus (förhandsvisning)',
+    'Huge Fungus Stems Heatmap Preview':
+        'Värmekarta för stamblock i Huge Fungus (förhandsvisning)',
+    'Huge Fungus All Foliage Heatmap Preview':
+        'Värmekarta för all Foliage i Huge Fungus (förhandsvisning)',
+    'Branch-and-Bound finds the guaranteed best layout using Light math (fast; slightly less accurate when dispensers overlap). Optimises using Crimson calculations.':
+        'Branch-and-Bound hittar den garanterat bästa layouten med Light-matematik (snabb; något mindre noggrann när automater överlappar). Optimerar med karmosinberäkningar.',
+    'Branch-and-Bound finds the guaranteed best layout using the Kirkwood model. Optimises using Crimson calculations.':
+        'Branch-and-Bound hittar den garanterat bästa layouten med Kirkwood-modellen. Optimerar med karmosinberäkningar.',
+    'Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with Exact (2^N, Very Slow). Optimises using Crimson calculations.':
+        'Branch-and-Bound hittar den garanterat bästa layouten genom att söka med Kirkwood och kontrollera de bästa layouterna med Exact (2^N, mycket långsam). Optimerar med karmosinberäkningar.',
+    'Optimises using Crimson calculations. Uses Light search (fast; slightly less accurate when dispensers overlap).':
+        'Optimerar med karmosinberäkningar. Använder Light-sökning (snabb; något mindre noggrann när automater överlappar).',
+    'Optimises using Crimson calculations. Verifies top layouts with Exact (2^N, Very Slow).':
+        'Optimerar med karmosinberäkningar. Verifierar de bästa layouterna med Exact (2^N, mycket långsam).',
+}
+
+TEMPLATES: dict[str, str] = {
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound, Simulated Annealing, or Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.":
+        'Varje spelarlös kärna i en Netherträdfarm använder en plattform av nycel med 1 eller flera automater.\n\n1. Ställ in Längd, Bredd och Cykler med knapparna - / + eller textrutorna.\n2. Vänsterklicka på rutor för att placera automater (i avfyrningsordning) och se resultaten direkt till höger. Klicka på ordningsnumret nere till höger på en placerad automat för att byta avfyrningsordning.\n3. Välj Foliage-modell ({}, {} eller {}) och Optimeringsläge (Exact Branch-and-Bound, Simulated Annealing eller Brute Force) innan du klickar på Optimera.\n4. Använd Pausa / Fortsätt eller Avbryt under optimeringen, och ändra Inställningar -> Decimaler (1-5) när du vill.',
+    'Background Optimisation Complete — {}':
+        'Optimeringen i bakgrunden är klar — {}',
+    'Background Optimisation Paused — {}':
+        'Optimeringen i bakgrunden är pausad — {}',
+    'Background Optimisation {} — {}':
+        'Optimering i bakgrunden {} — {}',
+    'Optimising in Background — {}':
+        'Optimerar i bakgrunden — {}',
+    'Could not open {}:\n{}':
+        'Kunde inte öppna {}:\n{}',
+    'Version:{}':
+        'Version:{}',
+    'Version: {}':
+        'Version: {}',
+    'Schematic: {}':
+        'Schematic: {}',
+    'Analysing: {}':
+        'Analyserar: {}',
+    'Could not analyse the selected schematic:\n{}':
+        'Kunde inte analysera vald Schematic:\n{}',
+    'Could not calculate rates:\n{}':
+        'Kunde inte beräkna produktionen:\n{}',
+    'Stems per Cycle: {}\nStem Efficiency: {}%':
+        'Stamblock per cykel: {}\nStameffektivitet: {} %',
+    'layers 1-{}':
+        'lager 1-{}',
+    'Please enter whole numbers between 1 and {}.':
+        'Ange heltal mellan 1 och {}.',
+    'Please enter whole numbers between 1 and {} for layer bounds.':
+        'Ange heltal mellan 1 och {} för lagergränserna.',
+    '\n\nNote {} possible alternate placements (permutations of firing order) were trimmed for computational reasons.':
+        '\n\nObservera: {} möjliga alternativa placeringar (permutationer av avfyrningsordningen) har sållats bort av beräkningsskäl.',
+    'Active range: {}–{} (efficient ◀ ▶ max fungi)':
+        'Aktivt intervall: {}–{} (effektivt ◀ ▶ flest svampar)',
+    'Active threshold: ~{} (efficient ◀ ▶ max fungi)':
+        'Aktivt tröskelvärde: ~{} (effektivt ◀ ▶ flest svampar)',
+    'An error occurred:\n{}':
+        'Ett fel uppstod:\n{}',
+    'An optimisation is already running ({}).\n\nOnly one optimisation runs at a time so CPU cores and progress tracking stay fast and uncluttered.\nPause, cancel, or wait for the active optimisation to finish first.':
+        'En optimering körs redan ({}).\n\nBara en optimering körs åt gången så att processorkärnorna och förloppsvisningen förblir snabba och överskådliga.\nPausa eller avbryt den aktiva optimeringen, eller vänta tills den är klar.',
+    'Cancelled after {} {} — applied best found ({}){}':
+        'Avbröts efter {} {} — bästa funna tillämpades ({}){}',
+    'Could not copy layout to clipboard:\n{}':
+        'Kunde inte kopiera layouten till urklipp:\n{}',
+    'Could not load layout:\n{}':
+        'Kunde inte läsa in layouten:\n{}',
+    'Could not parse clipboard YAML:\n{}':
+        'Kunde inte tolka YAML från urklipp:\n{}',
+    'Could not save layout:\n{}':
+        'Kunde inte spara layouten:\n{}',
+    'Exported layout to {}':
+        'Layouten exporterades till {}',
+    'Imported layout: {}':
+        'Importerad layout: {}',
+    'Feasible ({} canonical {}).':
+        'Genomförbart ({} kanoniska {}).',
+    'Foliage at ({}, {})':
+        'Foliage vid ({}, {})',
+    '{} Fungi at ({}, {})':
+        '{}-svampar vid ({}, {})',
+    '{} Fungi Produced':
+        'Producerade {}-svampar',
+    '  • {} Fungi':
+        '  • {}-svampar',
+    'Last calc: 1 eval ({} ms)':
+        'Senaste beräkning: 1 utvärdering ({} ms)',
+    'Foliage Model: {}':
+        'Foliage-modell: {}',
+    'Native Warped ({})':
+        'Nativ förvrängd ({})',
+    'Light ({})':
+        'Light ({})',
+    'Kirkwood ({})':
+        'Kirkwood ({})',
+    'Exact ({})':
+        'Exact ({})',
+    '{} (it just takes a bit longer versus Crimson)':
+        '{} (det tar bara lite längre tid än med karmosin)',
+    'Optimisation complete: found {} equivalent optimal layouts within 0.1% of the best (exported to {}).':
+        'Optimeringen är klar: hittade {} likvärdiga optimala layouter inom 0.1 % av den bästa (exporterade till {}).',
+    'Page {} / {} (#{}–#{} of {})':
+        'Sida {} / {} (#{}–#{} av {})',
+    'Position {}{}{}  •  {} {}':
+        'Position {}{}{}  •  {} {}',
+    'Simulated Annealing runs timed cooling for {}.':
+        'Simulated Annealing kör tidsstyrd avkylning i {}.',
+    'Simulated Annealing runs timed cooling for {} (recommended).':
+        'Simulated Annealing kör tidsstyrd avkylning i {} (rekommenderas).',
+    '{}\n\nRun Simulated Annealing for {} instead?':
+        '{}\n\nVill du köra Simulated Annealing i {} i stället?',
+    '{}Starting Exact Branch-and-Bound...':
+        '{}Startar Exact Branch-and-Bound...',
+    '{}Starting Simulated Annealing ({})...':
+        '{}Startar Simulated Annealing ({})...',
+    '{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} {}-plattform  •  {} {}  •  {} {}  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{}Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}':
+        '{}Kontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
+    '{}Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}':
+        '{}Kontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
+    '{} complete: {} {} checked, best {}{}':
+        '{} klar: {} {} kontrollerade, bäst {}{}',
+    '{} Unique Optimal Layout{}{}{}':
+        '{} unik optimal layout{}{}{}',
+    ' ({} Position{})':
+        ' ({} position{})',
+    '  •  Optimal: {} {} Fungi':
+        '  •  Optimalt: {} {}-svampar',
+    'Positions ({})':
+        'Positioner ({})',
+    'Pos {} ({})\n{}':
+        'Pos. {} ({})\n{}',
+    'Pos {} ({})':
+        'Pos. {} ({})',
+    '#{} (Pos {})':
+        '#{} (pos. {})',
+    'Optimisation error: {}':
+        'Optimeringsfel: {}',
+    'Finished generating layout versions: {} unique optimal {} found.':
+        'Layoutversionerna har genererats: {} unika optimala {} hittades.',
+    'Generating optimal layout versions ({}%): {} checked • {} unique {} found':
+        'Genererar versioner av optimala layouter ({} %): {} kontrollerade • {} unika {} hittade',
+    '~{}h {}m left':
+        '~{} h {} min kvar',
+    '~{}m {}s left':
+        '~{} min {} s kvar',
+    '~{}s left':
+        '~{} s kvar',
+    'Selected Slice X = {}':
+        'Valt snitt X = {}',
+    'Peak Slice X = {}':
+        'Toppsnitt X = {}',
+    'Centre Slice X = {}':
+        'Mittsnitt X = {}',
+    'Expected Total: {} / run':
+        'Väntat totalt: {} / körning',
+    'Generated: {}  ({} @ {}% Blast Eff.)':
+        'Genererat: {}  ({} vid {} % Blast-eff.)',
+    '3D Sliced Heatmap ({})  •  Drag to Rotate':
+        'Snittad 3D-värmekarta ({})  •  Dra för att rotera',
+    'Top-Down Column Yield  •  Max Col: {}':
+        'Kolumnutbyte ovanifrån  •  Maxkolumn: {}',
+    'Peak Y={} ({})':
+        'Topp Y={} ({})',
+    'Height Profile Y (1-27)  •  {}':
+        'Höjdprofil Y (1-27)  •  {}',
+    'Huge Fungus {} Heatmap Preview':
+        'Värmekarta för {} i Huge Fungus (förhandsvisning)',
+    '{}x{} {} Platform  •  {} {}  •  {} {}  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} {}-plattform  •  {} {}  •  {} {}  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    'Category: {}':
+        'Kategori: {}',
+    'Chart {} / {}':
+        'Diagram {} / {}',
+    '{} / {} charts':
+        '{} / {} diagram',
+    'Fit ({}%)':
+        'Anpassa ({} %)',
+    '{} × {} px':
+        '{} × {} px',
+    'Chart Viewer — {}':
+        'Diagramvisare — {}',
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound or Simulated Annealing) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.":
+        'Varje spelarlös kärna i en Netherträdfarm använder en plattform av nycel med 1 eller flera automater.\n\n1. Ställ in Längd, Bredd och Cykler med knapparna - / + eller textrutorna.\n2. Vänsterklicka på rutor för att placera automater (i avfyrningsordning) och se resultaten direkt till höger. Klicka på ordningsnumret nere till höger på en placerad automat för att byta avfyrningsordning.\n3. Välj Foliage-modell ({}, {} eller {}) och Optimeringsläge (Exact Branch-and-Bound eller Simulated Annealing) innan du klickar på Optimera.\n4. Använd Pausa / Fortsätt eller Avbryt under optimeringen, och ändra Inställningar -> Decimaler (1-5) när du vill.',
+    'Created: May 11, 2023\n{}\nMade by: ncolyer':
+        'Skapad: 11 maj 2023\n{}\nSkapad av: ncolyer',
+    'Bone Meal / Fungus (WB ÷ {})':
+        'Benmjöl / svamp (WB ÷ {})',
+    'Restrict optimal layouts to meet a bone meal self-sustainability threshold.\nDouble-click the slider to reset to {}.':
+        'Begränsar de optimala layouterna till sådana som når ett tröskelvärde för självförsörjning med benmjöl.\nDubbelklicka på reglaget för att återställa till {}.',
+    'Bone meal spent by the nylium dispensers that creates the fungi.\nFactors in {}% of bone meal retrieved from composting excess foliage.':
+        'Benmjöl som går åt i nycelautomaterna som skapar svamparna.\nRäknar med att {} % av benmjölet återvinns genom kompostering av överflödig Foliage.',
+    'Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with {}.':
+        'Branch-and-Bound hittar den garanterat bästa layouten genom att söka med Kirkwood och kontrollera de bästa layouterna med {}.',
+    'Searches with Kirkwood, then checks top layouts with {}.':
+        'Söker med Kirkwood och kontrollerar sedan de bästa layouterna med {}.',
+    ' Verifies top layouts with {}.':
+        ' Verifierar de bästa layouterna med {}.',
+    'Exact calculation is slow ({}) for this overlap size.':
+        'Exact-beräkningen är långsam ({}) för den här överlappsstorleken.',
+    'Estimated optimisation time for current layout: {}':
+        'Beräknad optimeringstid för aktuell layout: {}',
+    'Estimated optimisation time for current layout: {} (will take a while)':
+        'Beräknad optimeringstid för aktuell layout: {} (tar ett tag)',
+    'Optimisation complete: found 1 optimal layout (exported to {}).':
+        'Optimeringen är klar: hittade 1 optimal layout (exporterad till {}).',
+    'Heatmap preview saved to:\n{}':
+        'Förhandsbilden av värmekartan sparades till:\n{}',
+    'Could not save preview image:\n{}':
+        'Kunde inte spara förhandsbilden:\n{}',
+    'Could not render heatmap preview:\n{}':
+        'Kunde inte rita förhandsvisningen av värmekartan:\n{}',
+    'Heatmaps successfully exported to:\n{}':
+        'Värmekartorna exporterades till:\n{}',
+    'Could not open chart image:\n{}':
+        'Kunde inte öppna diagrambilden:\n{}',
+    'Could not open in system viewer:\n{}':
+        'Kunde inte öppna i systemets bildvisare:\n{}',
+    'Could not save chart copy:\n{}':
+        'Kunde inte spara en kopia av diagrammet:\n{}',
+    'Evals done: {}':
+        'Utförda utvärderingar: {}',
+    '1+2*{} = {}-Dimensional (projected down) plot<br>for total desired {} fungi for {} dispensers':
+        '1+2*{} = {}-dimensionellt (nedprojicerat) diagram<br>för totalt antal önskade {}-svampar för {} automater',
+    'x-coords for {} dispensers':
+        'x-koordinater för {} automater',
+    'z-coords for {} dispensers':
+        'z-koordinater för {} automater',
+    '{} Weighted Total':
+        'Viktad summa för {}',
+    'Background Optimisation Cancelled — {}':
+        'Optimeringen i bakgrunden avbröts — {}',
+    'Background Optimisation Error — {}':
+        'Fel i optimeringen i bakgrunden — {}',
+    '{} (Z × Y)  •  Sum: {}':
+        '{} (Z × Y)  •  Summa: {}',
+    'X = {} (Platform)':
+        'X = {} (plattform)',
+    'X = {} (Overhang)':
+        'X = {} (överhäng)',
+    'Elapsed time: {} seconds':
+        'Förfluten tid: {} sekunder',
+    'Heatmap data calculated and output to excel file in {} seconds':
+        'Värmekartedata beräknades och skrevs till en Excel-fil på {} sekunder',
+    'Error occurred whilst exporting heatmaps: {}':
+        'Ett fel uppstod vid export av värmekartor: {}',
+    'Invalid schematic dimensions {}x{}x{} (X x Y x Z): expected {}x{}x{} (above nylium) or {}x{}x{} (including center nylium at base).':
+        'Ogiltiga Schematic-mått {}x{}x{} (X x Y x Z): förväntat {}x{}x{} (ovanför nycel) eller {}x{}x{} (med nycel i mitten av basen).',
+    'Optimised in {} s over {} iterations ({} restarts)':
+        'Optimerat på {} s under {} iterationer ({} omstarter)',
+    '~{} min':
+        '~{} min',
+    '~{} days':
+        '~{} dagar',
+    'Crimson Fungi at ({}, {})':
+        'Karmosinsvampar vid ({}, {})',
+    'Warped Fungi at ({}, {})':
+        'Förvrängda svampar vid ({}, {})',
+    'Finished generating layout versions: {} unique optimal version found.':
+        'Layoutversionerna har genererats: {} unik optimal version hittades.',
+    'Generating optimal layout versions ({}%): {} checked • {} unique version found':
+        'Genererar versioner av optimala layouter ({} %): {} kontrollerade • {} unik version hittad',
+    'Finished generating layout versions: {} unique optimal versions found.':
+        'Layoutversionerna har genererats: {} unika optimala versioner hittades.',
+    'Generating optimal layout versions ({}%): {} checked • {} unique versions found':
+        'Genererar versioner av optimala layouter ({} %): {} kontrollerade • {} unika versioner hittade',
+    'Feasible ({} canonical subset).':
+        'Genomförbart ({} kanonisk delmängd).',
+    'Feasible ({} canonical subsets).':
+        'Genomförbart ({} kanoniska delmängder).',
+    'Cancelled after {} positions — applied best found ({})':
+        'Avbröts efter {} positioner — bästa funna tillämpades ({})',
+    'Cancelled after {} positions — applied best found ({}) (Crimson objective used; Warped metrics shown)':
+        'Avbröts efter {} positioner — bästa funna tillämpades ({}) (karmosin används som mål; värden för förvrängd nycel visas)',
+    'BnB complete: {} positions checked, best {}':
+        'BnB klar: {} positioner kontrollerade, bäst {}',
+    'BnB complete: {} positions checked, best {} (Crimson objective used; Warped metrics shown)':
+        'BnB klar: {} positioner kontrollerade, bäst {} (karmosin används som mål; värden för förvrängd nycel visas)',
+    'Annealing complete: {} positions checked, best {}':
+        'Annealing klar: {} positioner kontrollerade, bäst {}',
+    'Annealing complete: {} positions checked, best {} (Crimson objective used; Warped metrics shown)':
+        'Annealing klar: {} positioner kontrollerade, bäst {} (karmosin används som mål; värden för förvrängd nycel visas)',
+    'Cancelled after {} layouts — applied best found ({})':
+        'Avbröts efter {} layouter — bästa funna tillämpades ({})',
+    'Cancelled after {} layouts — applied best found ({}) (Crimson objective used; Warped metrics shown)':
+        'Avbröts efter {} layouter — bästa funna tillämpades ({}) (karmosin används som mål; värden för förvrängd nycel visas)',
+    'BnB complete: {} layouts checked, best {}':
+        'BnB klar: {} layouter kontrollerade, bäst {}',
+    'BnB complete: {} layouts checked, best {} (Crimson objective used; Warped metrics shown)':
+        'BnB klar: {} layouter kontrollerade, bäst {} (karmosin används som mål; värden för förvrängd nycel visas)',
+    'Annealing complete: {} layouts checked, best {}':
+        'Annealing klar: {} layouter kontrollerade, bäst {}',
+    'Annealing complete: {} layouts checked, best {} (Crimson objective used; Warped metrics shown)':
+        'Annealing klar: {} layouter kontrollerade, bäst {} (karmosin används som mål; värden för förvrängd nycel visas)',
+    'Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}':
+        'Kontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
+    'Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}':
+        'Kontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
+    'Paused • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}':
+        'Pausad • Kontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
+    'Paused • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}':
+        'Pausad • Kontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
+    'Starting Simulated Annealing ({})...':
+        'Startar Simulated Annealing ({})...',
+    'Using native Warped evaluation • Starting Simulated Annealing ({})...':
+        'Använder nativ förvrängd utvärdering • Startar Simulated Annealing ({})...',
+    'Using Crimson maths for Warped core • Starting Simulated Annealing ({})...':
+        'Använder karmosinmatematik för förvrängd kärna • Startar Simulated Annealing ({})...',
+    '{}x{} Crimson Platform  •  {} Dispenser  •  {} Cycle  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} karmosinplattform  •  {} automat  •  {} cykel  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    '{}x{} Crimson Platform  •  {} Dispenser  •  {} Cycles  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} karmosinplattform  •  {} automat  •  {} cykler  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    '{}x{} Crimson Platform  •  {} Dispensers  •  {} Cycle  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} karmosinplattform  •  {} automater  •  {} cykel  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    '{}x{} Crimson Platform  •  {} Dispensers  •  {} Cycles  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} karmosinplattform  •  {} automater  •  {} cykler  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    '{}x{} Warped Platform  •  {} Dispenser  •  {} Cycle  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} förvrängd plattform  •  {} automat  •  {} cykel  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    '{}x{} Warped Platform  •  {} Dispenser  •  {} Cycles  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} förvrängd plattform  •  {} automat  •  {} cykler  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    '{}x{} Warped Platform  •  {} Dispensers  •  {} Cycle  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} förvrängd plattform  •  {} automater  •  {} cykel  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    '{}x{} Warped Platform  •  {} Dispensers  •  {} Cycles  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
+        '{}x{} förvrängd plattform  •  {} automater  •  {} cykler  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
+    '{}x{} Crimson platform  •  {} dispenser  •  {} cycle  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} karmosinplattform  •  {} automat  •  {} cykel  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{}x{} Crimson platform  •  {} dispenser  •  {} cycles  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} karmosinplattform  •  {} automat  •  {} cykler  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{}x{} Crimson platform  •  {} dispensers  •  {} cycle  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} karmosinplattform  •  {} automater  •  {} cykel  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{}x{} Crimson platform  •  {} dispensers  •  {} cycles  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} karmosinplattform  •  {} automater  •  {} cykler  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{}x{} Warped platform  •  {} dispenser  •  {} cycle  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} förvrängd plattform  •  {} automat  •  {} cykel  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{}x{} Warped platform  •  {} dispenser  •  {} cycles  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} förvrängd plattform  •  {} automat  •  {} cykler  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{}x{} Warped platform  •  {} dispensers  •  {} cycle  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} förvrängd plattform  •  {} automater  •  {} cykel  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{}x{} Warped platform  •  {} dispensers  •  {} cycles  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
+        '{}x{} förvrängd plattform  •  {} automater  •  {} cykler  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
+    '{} Unique Optimal Layout':
+        '{} unik optimal layout',
+    '{} Unique Optimal Layout  •  Optimal: {} Crimson Fungi':
+        '{} unik optimal layout  •  Optimalt: {} karmosinsvampar',
+    '{} Unique Optimal Layout  •  Optimal: {} Warped Fungi':
+        '{} unik optimal layout  •  Optimalt: {} förvrängda svampar',
+    '{} Unique Optimal Layout ({} Position)':
+        '{} unik optimal layout ({} position)',
+    '{} Unique Optimal Layout ({} Position)  •  Optimal: {} Crimson Fungi':
+        '{} unik optimal layout ({} position)  •  Optimalt: {} karmosinsvampar',
+    '{} Unique Optimal Layout ({} Position)  •  Optimal: {} Warped Fungi':
+        '{} unik optimal layout ({} position)  •  Optimalt: {} förvrängda svampar',
+    '{} Unique Optimal Layout ({} Positions)':
+        '{} unik optimal layout ({} positioner)',
+    '{} Unique Optimal Layout ({} Positions)  •  Optimal: {} Crimson Fungi':
+        '{} unik optimal layout ({} positioner)  •  Optimalt: {} karmosinsvampar',
+    '{} Unique Optimal Layout ({} Positions)  •  Optimal: {} Warped Fungi':
+        '{} unik optimal layout ({} positioner)  •  Optimalt: {} förvrängda svampar',
+    '{} Unique Optimal Layouts':
+        '{} unika optimala layouter',
+    '{} Unique Optimal Layouts  •  Optimal: {} Crimson Fungi':
+        '{} unika optimala layouter  •  Optimalt: {} karmosinsvampar',
+    '{} Unique Optimal Layouts  •  Optimal: {} Warped Fungi':
+        '{} unika optimala layouter  •  Optimalt: {} förvrängda svampar',
+    '{} Unique Optimal Layouts ({} Position)':
+        '{} unika optimala layouter ({} position)',
+    '{} Unique Optimal Layouts ({} Position)  •  Optimal: {} Crimson Fungi':
+        '{} unika optimala layouter ({} position)  •  Optimalt: {} karmosinsvampar',
+    '{} Unique Optimal Layouts ({} Position)  •  Optimal: {} Warped Fungi':
+        '{} unika optimala layouter ({} position)  •  Optimalt: {} förvrängda svampar',
+    '{} Unique Optimal Layouts ({} Positions)':
+        '{} unika optimala layouter ({} positioner)',
+    '{} Unique Optimal Layouts ({} Positions)  •  Optimal: {} Crimson Fungi':
+        '{} unika optimala layouter ({} positioner)  •  Optimalt: {} karmosinsvampar',
+    '{} Unique Optimal Layouts ({} Positions)  •  Optimal: {} Warped Fungi':
+        '{} unika optimala layouter ({} positioner)  •  Optimalt: {} förvrängda svampar',
+    'Position {}  •  {} layout':
+        'Position {}  •  {} layout',
+    'Position {}  •  {} firing-order layouts':
+        'Position {}  •  {} varianter av avfyrningsordningen',
+    'Position {}  •  {}  •  {} layout':
+        'Position {}  •  {}  •  {} layout',
+    'Position {}  •  {}  •  {} firing-order layouts':
+        'Position {}  •  {}  •  {} varianter av avfyrningsordningen',
+    'Position {} (cont.)  •  {} layout':
+        'Position {} (forts.)  •  {} layout',
+    'Position {} (cont.)  •  {} firing-order layouts':
+        'Position {} (forts.)  •  {} varianter av avfyrningsordningen',
+    'Position {} (cont.)  •  {}  •  {} layout':
+        'Position {} (forts.)  •  {}  •  {} layout',
+    'Position {} (cont.)  •  {}  •  {} firing-order layouts':
+        'Position {} (forts.)  •  {}  •  {} varianter av avfyrningsordningen',
+    'Optimises using Crimson calculations. Verifies top layouts with {}.':
+        'Optimerar med karmosinberäkningar. Verifierar de bästa layouterna med {}.',
+}

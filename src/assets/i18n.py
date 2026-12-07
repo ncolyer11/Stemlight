@@ -1,4 +1,4 @@
-"""Lightweight UI translation layer (English / Mandarin Chinese / Spanish).
+"""Lightweight UI translation layer (English / Mandarin Chinese / Spanish / German / Swedish).
 
 Design
 ------
@@ -20,7 +20,7 @@ from __future__ import annotations
 import importlib
 import re
 
-LANGUAGES = {"en": "English", "zh": "中文 (简体)", "es": "Español"}
+LANGUAGES = {"en": "English", "zh": "中文 (简体)", "es": "Español", "de": "Deutsch", "sv": "Svenska"}
 DEFAULT_LANGUAGE = "en"
 
 _language = DEFAULT_LANGUAGE
@@ -55,10 +55,10 @@ def _load(code: str):
         try:
             mod = importlib.import_module(f"src.assets.locales.{code}")
             exact = dict(getattr(mod, "TRANSLATIONS", {}))
-            for eng, tra in dict(getattr(mod, "TEMPLATES", {})).items():
+            # Most literal text first, so specific templates win over generic ones with more slots.
+            entries = dict(getattr(mod, "TEMPLATES", {})).items()
+            for eng, tra in sorted(entries, key=lambda item: -len(item[0].replace("{}", ""))):
                 templates.append(_compile_template(eng, tra))
-            # Longest templates first so specific ones win over generic ones.
-            templates.sort(key=lambda t: -len(t[0].pattern))
         except Exception:
             exact, templates = {}, []
     _catalogs[code] = (exact, templates)
@@ -70,7 +70,7 @@ def get_language() -> str:
 
 
 def set_language(code, *, persist: bool = False) -> str:
-    """Set the active UI language ('en', 'zh' or 'es') and optionally persist it."""
+    """Set the active UI language (a code from LANGUAGES) and optionally persist it."""
     global _language
     _language = normalise_language(code)
     if persist:

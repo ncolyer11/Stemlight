@@ -230,7 +230,7 @@ def show_navigation_help(parent=None):
     """Show navigation controls for opening tools and returning to the Main Menu."""
     title = "Controls & Navigation"
     message = (
-        "Left-click any tool: Open inside the main window (\u2190 Back to Menu or Alt+Left to return)\n"
+        "Left-click any tool: Open inside the main window\n"
         "Middle-click or Ctrl+Left-click any tool: Open in a separate window\n"
         "Mouse back button or Alt+Left: Return to the menu\n"
         "Mouse forward button or Alt+Right: Reopen the last tool"

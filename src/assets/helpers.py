@@ -1728,6 +1728,8 @@ def _render_help_card_lines(card_inner, message: str, wrap_len: int) -> None:
 
 def show_help_dialog(title, message, parent=None, width=600):
     """Display a non-flickering dark-themed modal help dialog with card layout."""
+    # Translate whole before it's split into lines: the catalogues hold complete messages
+    title, message = i18n.tr(title), i18n.tr(message)
     dialog = tk.Toplevel(parent) if parent is not None else tk.Toplevel()
     dialog.withdraw()
     dialog.title(title)

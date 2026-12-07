@@ -1,3 +1,9 @@
+## Owner decisions (all languages)
+
+* Foliage model and optimiser names are never translated: Light, Kirkwood, Exact, Branch-and-Bound, BnB, Simulated Annealing, Annealing, Brute Force. This applies wherever they are named (menus, status lines, tooltips, help text, headlines).
+* In dropdown/menu entries only the name stays English; the bracketed tag is translated ("Kirkwood (Recommended)" -> "Kirkwood (<recommended>)"). The "Brute Force (C·P(B,N))" entries stay exactly as in English, since the bracket is a formula.
+* "exact"/"light" as ordinary adjectives (100% exact, light blue) are translated normally.
+* This supersedes any older row below that gives a translated model or optimiser name.
 
 ## Spanish (es)
 
@@ -79,3 +85,116 @@ Fixed: "Dark blue concrete" now 蓝色混凝土 (the in-game name; 深蓝色 doe
 * Changed: "PH"/"BV" abbreviations for BM were ambiguous (PH = pH); the two prose uses now spell out "polvo de hueso". "BV" remains only in the slider label "(BV ÷ {})".
 * Unverifiable / non-official (kept as descriptive Spanish, not game terms): hongo gigante, follaje, tronco, copa, cámara de explosión, diseño, esquema.
 * "casilla" is used for grid tiles/cells and for the plural-suffix template " ({} Position{})" (English passes "s", and "posición"+"s" would be wrong); "posición" elsewhere.
+
+## German (de)
+
+Variant: de_de (Germany). Official terms verified against the game's `de_de.json` lang file
+(https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21/assets/minecraft/lang/de_de.json, Java 1.21).
+Style: informal "du" imperative in instructions ("Klicke", "Gib ... ein"); short nouns or infinitives on buttons/menus; German keyboard names "Strg" (Ctrl) and "Umschalt" (Shift), with "Alt", "Esc", "Enter" unchanged; space before "%"; decimal point left as in code (runtime numbers and typed input use a point); the literal input value 'Off' stays English because the entry field shows and parses it.
+
+| English | German (chosen) | Source / note |
+|---|---|---|
+| dispenser | Werfer | de_de `block.minecraft.dispenser` (note: "Spender" is the dropper, `block.minecraft.dropper`) |
+| bone meal / bonemeal | Knochenmehl | de_de `item.minecraft.bone_meal` |
+| crimson nylium | Karmesin-Nezel | de_de `block.minecraft.crimson_nylium` |
+| warped nylium | Wirr-Nezel | de_de `block.minecraft.warped_nylium` |
+| nylium (generic) | Nezel | derived from the two above |
+| Crimson / Warped | Karmesin / Wirr | de_de crimson/warped block names and `biome.minecraft.crimson_forest` / `warped_forest` |
+| crimson / warped fungus | Karmesinpilz / Wirrpilz | de_de `block.minecraft.crimson_fungus` / `warped_fungus` |
+| shroomlight | Pilzlicht (pl. Pilzlichter) | de_de `block.minecraft.shroomlight`; plural is ordinary grammar |
+| nether wart block | Netherwarzenblock; UI shorthand Warzenblock | de_de `block.minecraft.nether_wart_block` |
+| stem | Stiel | de_de `block.minecraft.crimson_stem` / `warped_stem` (Karmesinstiel, Wirrstiel) |
+| vines | Ranken | de_de `block.minecraft.vine`; also `weeping_vines` Trauerranken, `twisting_vines` Zwirbelranken |
+| nether sprouts | Nethersprossen | de_de `block.minecraft.nether_sprouts` |
+| red / blue / cyan / light blue concrete | Roter / Blauer / Türkiser / Hellblauer Beton | de_de `block.minecraft.*_concrete`; "Dark blue concrete" is the in-game "Blauer Beton" |
+| piston | Kolben | de_de `block.minecraft.piston`; "clearing pistons" = Räumkolben (descriptive) |
+| Nether | Nether | de_de `advancements.nether.root.title` |
+| Huge Fungus, Hat, Foliage, Blast Chamber, Schematic | kept English | not in the lang file; compounds are hyphenated (Hat-Höhe, Foliage-Modell) |
+| Core, VUNTF, Ncore | kept English | community jargon |
+| Stemlight, ncolyer, litemapy, Branch-and-Bound, BnB | kept as-is | owner decision |
+| Kirkwood, Light, VRM, X/Y/Z, YAML, Excel, WB | kept as-is | model names / notation |
+| Exact, Simulated Annealing, Annealing, Brute Force | kept English | model/optimiser names (owner decision) |
+| layout, heatmap, drops | Layout, Heatmap, Drops | usual German loanwords |
+| trunk | Stamm | descriptive, not a game term (distinct from Stiel = stem blocks) |
+| nether tree farm | Nether-Baumfarm | Nether official; Baumfarm descriptive |
+| firing order | Feuerreihenfolge | descriptive |
+| cleared / clearing dispenser | Räum-Werfer (status field: "Geräumt") | descriptive; one term for the dispenser |
+| blocked block | blockierter Block | descriptive |
+| layer | Ebene | descriptive |
+| Playerless / Playerful Core Tools | Core-Tools ohne Spieler / mit Spieler | tool names, translated (owner decision) |
+| Dual Core Tools, Ncore VUNTF Tools | Dual-Core-Tools, Ncore-VUNTF-Tools | tool names |
+
+### German notes
+
+* Unverifiable / non-official (descriptive German, not game terms): Stamm, Baumfarm, Netherpilz, Feuerreihenfolge, Räum-Werfer, Räumkolben, Wachstumswerfer, Ranken-Ebene, Innen/Außen/Ecken/Rankenregion.
+* `' ({} Position{})'` is rendered " ({} Slot{})" because English passes "s" as the plural suffix and "Position"+"s" would be wrong in German.
+* "{}-Pilze" fallback templates receive "Crimson"/"Warped" in English from the call site; the specific templates use Karmesinpilze / Wirrpilze.
+
+### German review
+
+* Re-verified the official terms in the table against de_de.json (1.21.4, https://assets.mcasset.cloud/1.21.4/assets/minecraft/lang/de_de.json): all match (Werfer = dispenser, Spender = dropper, Stiel = stem, Pilzlicht, Netherwarzenblock, Nethersprossen, Nezel, the four concretes). "Hat" exists only as a skin part ("Hut") and stays "Hat".
+* Model and optimiser names are now English everywhere (owner decision), replacing "Exakt" and "Exaktes Branch-and-Bound".
+* One term for the clearing/cleared dispenser ("Räum-Werfer"); "geräumt" remains for the status field and the cleared block.
+* Progress texts such as "Analysiere..." / "Erzeuge..." read like commands; now "Analyse läuft..." / "... werden erzeugt".
+* Wording fixes: "Reset Grid" = "Raster zurücksetzen" ("Leeren" is the Clear button), "Outputs" = "Ergebnisse" ("Ausgaben" also means expenses), "feasible layout" = "zulässiges Layout", "objective" = "Zielfunktion", "Raw ... per VRM" = "(brutto)", "Peak" = "Max.", firing-order variants, "klicke auf ...".
+* For a native speaker: Räum-Werfer, Räumkolben, Feuerreihenfolge, Core (kept English), Stamm, Drops, the " ({} Slot{})" fallback.
+
+## Swedish (sv)
+
+Variant: sv_se. Official terms verified against the game's `sv_se.json` lang file (Java 1.21.4,
+https://assets.mcasset.cloud/1.21.4/assets/minecraft/lang/sv_se.json, compared with `en_us.json` from the same place).
+Style: "du" in instructions ("Klicka", "Dra"); short imperatives/nouns on buttons and menus; compounds written as one word,
+hyphenated after English words, abbreviations and numbers ("Foliage-modell", "VRM-avkodare", "5x5-plattform").
+Space before % in Swedish text; decimal points left as in code. "Nether" compounds are capitalised as in game ("Netherportal").
+
+| English | Swedish (chosen) | Source / note |
+|---|---|---|
+| dispenser | automat (pl. automater) | `block.minecraft.dispenser` |
+| bone meal / bonemeal | benmjöl | `item.minecraft.bone_meal` |
+| crimson nylium | karmosinnycel | `block.minecraft.crimson_nylium` |
+| warped nylium | förvrängd nycel | `block.minecraft.warped_nylium` |
+| nylium (generic) | nycel | derived from the two above |
+| Crimson / Warped (adjective) | karmosin(-) / förvrängd | from the nylium, fungus and stem names; values interpolated at runtime ({}-svampar etc.) arrive in English |
+| crimson / warped fungus | karmosinsvamp / förvrängd svamp | `block.minecraft.crimson_fungus` / `warped_fungus` |
+| nether fungus | Nethersvamp | derived compound, not a lang entry |
+| shroomlight / "Shrooms" | svampljus | `block.minecraft.shroomlight` |
+| nether wart block | nethervårtsblock | `block.minecraft.nether_wart_block` |
+| wart block (shorthand) | vårtblock | `block.minecraft.warped_wart_block` ("Förvrängt vårtblock") |
+| "(Warts)" | (vårtor) | `item.minecraft.nether_wart` ("Nethervårta") |
+| stem / trunk | stam; counted stem blocks: stamblock | `block.minecraft.crimson_stem` ("Karmosinstam"); "stamblock" keeps counted stems apart from the trunk |
+| vines | klätterväxt | `block.minecraft.vine`; also used for the "vines region" |
+| nether sprouts | netherskott | `block.minecraft.nether_sprouts` |
+| red / blue / cyan / light blue concrete | röd / blå / turkos / ljusblå betong | `block.minecraft.*_concrete`; "Dark blue concrete" is the in-game blå betong |
+| piston | kolv ("rensningskolvar") | `block.minecraft.piston` |
+| composted / composting | komposterad / kompostering | `block.minecraft.composter` ("Kompost") |
+| Nether | Nether | `advancements.nether.root.title` |
+| Huge Fungus, Hat, Foliage, Blast Chamber, Schematic, ncore, VUNTF | kept English | not in the lang file (Hat: owner decision, although `Hat` the sound/item word exists as "Hatt") |
+| Branch-and-Bound, BnB, Stemlight, ncolyer, litemapy, Kirkwood, Light, VRM, X/Y/Z, YAML, Excel | kept as-is | names and notation |
+| Exact, Simulated Annealing, Annealing, Brute Force | kept English | model/optimiser names (owner decision) |
+| accurate | noggrann | not "exakt", which would read as the Exact model |
+| optimiser / optimise | optimerare / optimera | |
+| layout | layout (pl. layouter) | |
+| heatmap | värmekarta | |
+| firing order | avfyrningsordning | |
+| cleared / clearing dispenser | rensad automat | descriptive; one term for both |
+| blocked block | blockerat block | |
+| Playerless / Playerful / Dual Core Tools | Verktyg för spelarlösa kärnor / kärnor med spelare / dubbelkärnor | tool names, translated |
+| Ncore VUNTF Tools | Ncore VUNTF-verktyg | |
+| nether tree farm | Netherträdfarm | descriptive, not a game term |
+
+### Swedish notes
+
+* Unverifiable / non-official (descriptive Swedish, review welcome): Netherträdfarm, Nethersvamp, kärna, avfyrningsordning, rensad automat, avkylning.
+* The typed value 'Off' stays English in the threshold hint because the entry parser only accepts English words.
+* " ({} Position{})" and "{} Unique Optimal Layout{}{}{}" receive the English plural "s".
+
+### Swedish review
+
+* Re-verified the official terms in the table against sv_se.json (1.21.4): all match (automat = dispenser, utmatare = dropper, stam, svampljus, nethervårtsblock, nycel, klätterväxt, netherskott, the four concretes). "Hat" exists only as a skin part ("Hatt") and stays "Hat".
+* Model and optimiser names are now English everywhere (owner decision), replacing "Exakt", "Simulerad glödgning", "Glödgning" and "Totalsökning".
+* "accurate" is "noggrann", so it no longer reads as the Exact model.
+* Counted stems are "stamblock" so they are not confused with the trunk ("stam").
+* One term for the clearing/cleared dispenser ("rensad automat"); the grid's clear action in the tooltip is now "Ta bort".
+* Wording fixes: Branch-and-Bound has one gender (en), "Warped" is no longer used without a noun ("förvrängd nycel"), "Raw ... per VRM" = "(brutto)", firing-order variants, "Föregående", clearer error titles.
+* The optimiser dropdown tag is "(bäst val)" for "(Recommended)": "(rekommenderas)" was cut off after "Exact Branch-and-Bound". Elsewhere "rekommenderas" is used.
+* For a native speaker: rensad automat, rensningskolvar, kärna (core), Netherträdfarm, Nethersvamp, stamblock, "Mellan" (font size), the gender of the English loans Foliage, Schematic and Branch-and-Bound.
