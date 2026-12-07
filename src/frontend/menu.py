@@ -1,0 +1,160 @@
+import src.Assets.helpers as _helpers_mod
+import tkinter as tk
+from src.Assets.constants import (
+    OPTIMISER_DISPLAY_NAMES,
+    SOLVER_DISPLAY_NAMES,
+)
+from src.Assets import (
+    i18n as _i18n,
+    colours,
+)
+from .constants import (
+    CARD_BG,
+    _OPTIMISER_KEY_ORDER,
+    _SOLVER_KEY_ORDER,
+)
+
+
+class MenuMixin:
+    def _build_menu(self):
+        menu_font = self._scaled_font("Segoe UI", 10)
+        click_menu_cls = getattr(_helpers_mod, "ClickMenuBar", None)
+        toolbar = None
+        used_click_menu = False
+        if callable(click_menu_cls):
+            try:
+                toolbar = click_menu_cls(
+                    self.host_window,
+                    bg=CARD_BG,
+                    fg=colours.fg,
+                    active_bg=colours.bg_widget,
+                )
+                used_click_menu = True
+            except TypeError:
+                try:
+                    toolbar = click_menu_cls(self.host_window)
+                    used_click_menu = True
+                except Exception:
+                    toolbar = None
+            except Exception:
+                toolbar = None
+        if toolbar is None:
+            toolbar = tk.Menu(self.host_window)
+
+        menu_master = self.host_window if used_click_menu else toolbar
+        file_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
+        toolbar.add_cascade(label="File", menu=file_menu)
+        if self.on_back is not None:
+            file_menu.add_command(label="Back to Main Menu", accelerator="Alt+Left", command=self.on_back)
+            file_menu.add_separator()
+        file_menu.add_command(label="Import Layout...", command=self.import_layout)
+        file_menu.add_command(label="Export Layout...", command=self.export_layout)
+        file_menu.add_command(label="Preview Heatmap...", command=self.preview_heatmap)
+        file_menu.add_command(label="Export Custom Heatmaps...", command=self.export_heatmaps)
+        file_menu.add_separator()
+        file_menu.add_command(
+            label="Exit" if self.embedded else "Close Window",
+            command=self._handle_file_exit,
+        )
+
+        view_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
+        toolbar.add_cascade(label="View", menu=view_menu)
+        view_menu.add_command(
+            label="Optimal Layouts...",
+            command=self.reopen_last_optimal_layouts,
+            state=tk.NORMAL if self._last_optimal_snapshot else tk.DISABLED,
+        )
+
+        config_menu = tk.Menu(
+            menu_master,
+            tearoff=0,
+            font=menu_font,
+            postcommand=self._sync_config_menu_from_disk,
+        )
+        toolbar.add_cascade(label="Config", menu=config_menu)
+
+        solver_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Foliage Model", menu=solver_menu)
+        for key in _SOLVER_KEY_ORDER:
+            solver_menu.add_radiobutton(
+                label=SOLVER_DISPLAY_NAMES[key],
+                variable=self.solver_key_var,
+                value=key,
+                command=lambda k=key: self.select_solver(k, defer_recalc=True),
+            )
+
+        opt_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Optimiser Mode", menu=opt_menu)
+        for key in _OPTIMISER_KEY_ORDER:
+            opt_menu.add_radiobutton(
+                label=OPTIMISER_DISPLAY_NAMES[key],
+                variable=self.optimiser_key_var,
+                value=key,
+                command=lambda k=key: self.select_optimiser_mode(k),
+            )
+
+        dp_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Decimal Places", menu=dp_menu)
+        for dp in range(1, 6):
+            dp_menu.add_radiobutton(
+                label=str(dp),
+                variable=self.dp_var,
+                value=dp,
+                command=lambda d=dp: self.set_decimal_places(d),
+            )
+
+        font_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Font Size", menu=font_menu)
+        for preset in ("Small", "Medium", "Large"):
+            font_menu.add_radiobutton(
+                label=preset,
+                variable=self.font_size_var,
+                value=preset,
+                command=lambda p=preset: self._on_select_font_size(p),
+            )
+
+        language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Language", menu=language_menu)
+        for code, name in _i18n.LANGUAGES.items():
+            language_menu.add_radiobutton(
+                label=name,
+                variable=self.language_var,
+                value=code,
+                command=lambda c=code: self._on_select_language(c),
+            )
+
+        config_menu.add_separator()
+        config_menu.add_checkbutton(
+            label="Show Warped Notice",
+            variable=self.show_warped_notice_var,
+            command=self._toggle_show_warped_notice_pref,
+        )
+        config_menu.add_checkbutton(
+            label="Hide Wart Blocks in Output",
+            variable=self.hide_wb_in_outputs_var,
+            command=self._toggle_hide_wb_in_outputs_pref,
+        )
+
+        help_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
+        toolbar.add_cascade(label="Help", menu=help_menu)
+        help_menu.add_command(label="What's this Tool For?", command=self.show_info_message)
+        help_menu.add_command(label="How to Use this Tool", command=self.show_use_message)
+        help_menu.add_command(label="Advanced Features", command=self.show_advanced_features)
+
+        self._file_menu = file_menu
+        self._view_menu = view_menu
+        self._config_menu = config_menu
+        return toolbar
+
+    def _handle_file_exit(self):
+        if self.embedded:
+            try:
+                self.host_window.destroy()
+            except Exception:
+                pass
+        else:
+            self.cleanup()
+            try:
+                self.host_window.destroy()
+            except Exception:
+                pass

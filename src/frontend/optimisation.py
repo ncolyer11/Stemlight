@@ -1,0 +1,764 @@
+import inspect
+import queue
+import threading
+import time
+import tkinter as tk
+from src.Optimiser_Manager import (
+    BackgroundOptimisationJob,
+    format_eta,
+    get_optimiser_manager,
+)
+from src.Assets.constants import (
+    CRIMSON,
+    OPTIMISER_BNB,
+    OPTIMISER_BRUTE,
+    OPTIMISER_SA,
+    UNCONSTRAINED_WB_PER_FUNGUS,
+    WARPED,
+)
+from src.Assets.data_classes import (
+    Dimensions,
+    Dispenser,
+    PlayerlessCore,
+)
+from typing import (
+    List,
+    Tuple,
+)
+from src import backend as _backend_mod
+from src.Assets import (
+    i18n as _i18n,
+    colours,
+)
+from src.Exact_BnB_Optimiser import (
+    check_bnb_feasibility,
+    optimise_bnb,
+)
+from src.backend import (
+    collect_viable_coords,
+    filter_unique_d4_layouts,
+    output_viable_coords,
+)
+from tkinter import messagebox
+from dataclasses import replace
+from src.Stochastic_Optimisation import start_optimisation
+from .constants import (
+    BTN_DARK_FG,
+    DISABLED_FG,
+    UNCONSTRAINED_WB_THRESHOLD,
+)
+
+
+class OptimisationMixin:
+    def _configure_pause_button(self, mode: str):
+        """Apply consistent raised styling to Pause/Resume across idle, active, and paused states."""
+        if mode == "active":
+            self.pause_button.configure(
+                state=tk.NORMAL,
+                text="Pause",
+                bg="#4DA6FF",
+                fg=BTN_DARK_FG,
+                activebackground="#358CE6",
+                activeforeground=BTN_DARK_FG,
+                relief=tk.RAISED,
+                bd=2,
+                cursor="hand2",
+            )
+        elif mode == "paused":
+            self.pause_button.configure(
+                state=tk.NORMAL,
+                text="Resume",
+                bg=colours.aqua_green,
+                fg=BTN_DARK_FG,
+                activebackground="#009574",
+                activeforeground=BTN_DARK_FG,
+                relief=tk.RAISED,
+                bd=2,
+                cursor="hand2",
+            )
+        else:
+            self.pause_button.configure(
+                state=tk.DISABLED,
+                text="Pause",
+                bg="#222220",
+                fg="#585856",
+                disabledforeground="#585856",
+                relief=tk.RAISED,
+                bd=2,
+                cursor="arrow",
+            )
+
+    def _set_running_ui_state(self, running: bool):
+        self._is_optimising = running
+        ctrl_state = tk.DISABLED if running else tk.NORMAL
+        combo_state = "disabled" if running else "readonly"
+        for stepper in (self.row_spin, self.col_spin, self.cycles_spin):
+            for child_attr in ("_entry", "_minus_btn", "_plus_btn"):
+                w = getattr(stepper, child_attr, None)
+                if w is not None:
+                    try:
+                        w.configure(state=ctrl_state)
+                        if child_attr != "_entry":
+                            w.configure(cursor="arrow" if running else "hand2")
+                    except Exception:
+                        pass
+        for w in (
+            self.wb_per_fungus_slider,
+            self.wb_readout_entry,
+            self.disable_bm_check_chk,
+            self.bc_effic_slider,
+            self.bc_readout_entry,
+            self.reset_grid_btn,
+            self.reset_all_btn,
+            self.import_yaml_btn,
+            self.optimise_button,
+            self.preview_heatmap_button,
+            self.heatmap_button,
+            self.include_cleared_chk,
+        ):
+            try:
+                w.configure(state=ctrl_state)
+            except Exception:
+                pass
+        for menu, item_labels in (
+            (self._config_menu, ("Foliage Model", "Optimiser Mode")),
+            (self._file_menu, ("Import Layout...", "Preview Heatmap...", "Export Custom Heatmaps...")),
+        ):
+            if menu is not None:
+                for label in item_labels:
+                    try:
+                        menu.entryconfigure(_i18n.tr(label), state=ctrl_state)
+                    except Exception:
+                        pass
+        for cbox in (self.solver_combo, self.optimiser_combo):
+            try:
+                cbox.configure(state=combo_state)
+            except Exception:
+                pass
+        try:
+            self.nylium_switch.set_enabled(not running)
+        except Exception:
+            pass
+        if not running:
+            self._is_paused = False
+            self._update_optimiser_controls_state()
+        else:
+            self.run_time_slider.configure(state=tk.DISABLED)
+            self._refresh_rt_unit_buttons()
+
+        if running:
+            self.preview_heatmap_button.configure(
+                state=tk.DISABLED,
+                bg="#222220",
+                fg=DISABLED_FG,
+                disabledforeground=DISABLED_FG,
+                cursor="arrow",
+            )
+            self.heatmap_button.configure(
+                state=tk.DISABLED,
+                bg="#222220",
+                fg=DISABLED_FG,
+                disabledforeground=DISABLED_FG,
+                cursor="arrow",
+            )
+            self._configure_pause_button("active")
+            self.cancel_button.configure(
+                state=tk.NORMAL,
+                bg=colours.dark_orange,
+                fg=BTN_DARK_FG,
+                activeforeground=BTN_DARK_FG,
+                relief=tk.RAISED,
+                bd=2,
+                cursor="hand2",
+            )
+        else:
+            self.preview_heatmap_button.configure(
+                state=tk.NORMAL,
+                bg="#4DA6FF",
+                fg=BTN_DARK_FG,
+                disabledforeground=BTN_DARK_FG,
+                cursor="hand2",
+            )
+            self.heatmap_button.configure(
+                state=tk.NORMAL,
+                bg=colours.aqua_green,
+                fg=BTN_DARK_FG,
+                disabledforeground=BTN_DARK_FG,
+                cursor="hand2",
+            )
+            self._configure_pause_button("idle")
+            self.cancel_button.configure(
+                state=tk.DISABLED,
+                bg=colours.bg_widget,
+                fg=DISABLED_FG,
+                relief=tk.RAISED,
+                bd=2,
+                cursor="arrow",
+            )
+
+    @staticmethod
+    def _viable_coords_layout(L_opt: PlayerlessCore, chosen_mode: str) -> PlayerlessCore:
+        """Return the optimised layout for viable-placement enumeration."""
+        return L_opt
+
+    @staticmethod
+    def _call_with_supported_kwargs(fn, *args, **kwargs):
+        """Invoke fn passing only kwargs accepted by its signature (handles test stubs cleanly)."""
+        try:
+            sig = inspect.signature(fn)
+            has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+            if has_var_kw:
+                filtered = kwargs
+            else:
+                filtered = {k: v for k, v in kwargs.items() if k in sig.parameters}
+        except Exception:
+            filtered = kwargs
+        return fn(*args, **filtered)
+
+    @staticmethod
+    def _fallback_unique_d4_layouts(best_coords, best_val: float) -> list:
+        placements = [[int(d.row), int(d.col), int(d.cleared)] for d in best_coords]
+        return [(float(best_val), 0.0, placements)]
+
+    def _reattach_background_optimisation(self):
+        """Reattach an active or recently finished embedded background optimisation."""
+        if not self.embedded:
+            return
+        mgr = get_optimiser_manager()
+        job = mgr.get_embedded_job()
+        if job is None:
+            return
+        if job.status in ("running", "paused"):
+            mgr.poll_job(finalize_done=True)
+
+        if job.status in ("running", "paused"):
+            self._active_job = job
+            self._cancel_event = job.cancel_event
+            self._pause_event = job.pause_event
+            self._progress_queue = job.progress_queue
+            self._worker_thread = job.worker_thread
+            self._opt_start_time = job.start_time
+            self._paused_total_sec = job.paused_total_sec
+            self._pause_started_at = job.pause_started_at
+            self._active_run_time = job.active_run_time
+            self._active_opt_mode = job.chosen_mode
+            self._last_progress_item = job.last_progress_item
+            self._is_paused = job.is_paused
+
+            self._set_running_ui_state(True)
+            if job.is_paused:
+                self._configure_pause_button("paused")
+            elif job.cancelling:
+                self._configure_pause_button("idle")
+                self.cancel_button.configure(state=tk.DISABLED, cursor="arrow")
+
+            self.progress_pct_var.set(job.last_pct)
+            self.progress_text_var.set(job.last_text)
+            if getattr(job, "alt_active", False):
+                self._show_alt_progress(job.alt_pct, job.alt_text)
+            else:
+                self._hide_alt_progress()
+            if job.last_evals > 0:
+                self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
+            self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
+        elif job.done_payload is not None and not job.result_delivered:
+            payload = job.done_payload
+            already_applied = bool(job.saved_state_applied)
+            mgr.mark_delivered(job)
+            if already_applied:
+                self.progress_pct_var.set(job.last_pct)
+                self.progress_text_var.set(job.last_text)
+                if job.last_evals > 0:
+                    self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
+                _, _mode, best_coords, best_val, _cnt, alt_count, unique_layouts, was_cancelled, error = payload
+                if best_coords and error is None:
+                    self._record_last_optimal_layouts(
+                        unique_layouts or self._fallback_unique_d4_layouts(best_coords, best_val),
+                        best_val,
+                    )
+                if error is not None:
+                    self.host_window.after(
+                        20,
+                        lambda err=error: messagebox.showwarning("Optimisation Error", str(err), parent=self.host_window),
+                    )
+                elif not best_coords:
+                    notice = job.last_text
+                    self.host_window.after(
+                        20,
+                        lambda msg=notice: messagebox.showinfo("Optimisation Notice", msg, parent=self.host_window),
+                    )
+                elif not was_cancelled and alt_count is not None:
+                    self.host_window.after(
+                        20,
+                        lambda ac=alt_count, ul=unique_layouts, bv=best_val: self.print_viable_coords(
+                            ac, unique_layouts=ul, optimal_fungi=bv
+                        ),
+                    )
+            else:
+                self.host_window.after(10, lambda p=payload: self._finish_optimisation(p))
+
+    def optimise(self):
+        """Launch Branch-and-Bound or Simulated Annealing in a worker thread with progress bar."""
+        if self._is_optimising:
+            return
+        mgr = get_optimiser_manager()
+        can_start, running_job = mgr.can_start_new()
+        if not can_start:
+            active_desc = running_job.platform_label if running_job is not None else "Background job"
+            messagebox.showinfo(
+                "Optimisation Already Running",
+                f"An optimisation is already running ({active_desc}).\n\n"
+                "Only one optimisation runs at a time so CPU cores and progress tracking stay fast and uncluttered.\n"
+                "Pause, cancel, or wait for the active optimisation to finish first.",
+                parent=self.host_window,
+            )
+            return
+        mgr.dismiss_if_finished()
+
+        self._dismiss_order_popup()
+        self._on_dimension_edit()
+        self._on_cycles_edit()
+        if self.L.num_disps == 0:
+            messagebox.showinfo(
+                "No Dispensers",
+                "Place at least 1 dispenser on the grid to specify how many dispensers to optimise.",
+                parent=self.host_window,
+            )
+            return
+
+        # Sync latest scalar slider/input state before freezing
+        if self._disable_bm_check or bool(self.disable_bm_check_var.get()):
+            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+        else:
+            slider_bm = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
+            if abs(slider_bm - self._wb_to_bm(self.L.wb_per_fungus)) >= 0.025 or float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD:
+                self.L.wb_per_fungus = self._bm_to_wb(slider_bm)
+
+        # Brute Force reuses the Branch-and-Bound pipeline (same progress/results plumbing) with pruning off.
+        brute_force = self.L.optimiser_mode == OPTIMISER_BRUTE
+        chosen_mode = OPTIMISER_BNB if brute_force else self.L.optimiser_mode
+        eff_solver = self.L.solver_type
+
+        eval_nylium = self.L.nylium_type if chosen_mode == OPTIMISER_SA else CRIMSON
+        L_opt = PlayerlessCore(
+            num_disps=self.L.num_disps,
+            disp_coords=[d.copy() for d in self.L.disp_coords],
+            size=Dimensions(self.L.size.length, self.L.size.width),
+            nylium_type=eval_nylium,
+            cycles=self.L.cycles,
+            blocked_blocks=list(self.L.blocked_blocks),
+            wb_per_fungus=self.L.wb_per_fungus,
+            blast_chamber_effic=self.L.blast_chamber_effic,
+            run_time=self.L.run_time,
+            additional_property=False,
+            solver_type=eff_solver,
+            optimiser_mode=chosen_mode,
+        )
+
+        if chosen_mode == OPTIMISER_BNB:
+            feasible, reason = check_bnb_feasibility(L_opt)
+            if not feasible:
+                use_sa = messagebox.askyesno(
+                    "Branch-and-Bound Not Applicable",
+                    f"{reason}\n\nRun Simulated Annealing for {self.run_time_label_var.get()} instead?",
+                    parent=self.host_window,
+                )
+                if not use_sa:
+                    return
+                chosen_mode = OPTIMISER_SA
+                eval_nylium = self.L.nylium_type
+                L_opt = replace(L_opt, nylium_type=eval_nylium, optimiser_mode=OPTIMISER_SA)
+
+        self._cancel_event = threading.Event()
+        self._pause_event = threading.Event()
+        self._progress_queue = queue.Queue()
+        self._is_paused = False
+        self._opt_start_time = time.monotonic()
+        self._paused_total_sec = 0.0
+        self._pause_started_at = None
+        self._active_run_time = max(1, int(L_opt.run_time))
+        self._active_opt_mode = chosen_mode
+        self._last_progress_item = None
+
+        if self.L.nylium_type == WARPED:
+            warped_prefix = (
+                "Using native Warped evaluation \u2022 "
+                if chosen_mode == OPTIMISER_SA
+                else "Using Crimson maths for Warped core \u2022 "
+            )
+        else:
+            warped_prefix = ""
+        if chosen_mode == OPTIMISER_BNB:
+            start_text = f"{warped_prefix}Starting " + ("Brute Force..." if brute_force else "Exact Branch-and-Bound...")
+        else:
+            start_text = f"{warped_prefix}Starting Simulated Annealing ({self.run_time_label_var.get()})..."
+        self.progress_pct_var.set(0.0)
+        self.progress_text_var.set(start_text)
+        self._hide_alt_progress()
+
+        nylium_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
+        mode_word = ("Brute Force" if brute_force else "BnB") if chosen_mode == OPTIMISER_BNB else "Annealing"
+        job = BackgroundOptimisationJob(
+            job_id=mgr.next_job_id(),
+            session_key="embedded" if self.embedded else f"window:{self.window_id}",
+            embedded=bool(self.embedded),
+            platform_label=f"{self.L.size.length}x{self.L.size.width} {nylium_word} \u2022 {mode_word}",
+            chosen_mode=chosen_mode,
+            eval_nylium=int(eval_nylium),
+            nylium_type=int(self.L.nylium_type),
+            include_cleared=bool(self._include_cleared),
+            cancel_event=self._cancel_event,
+            pause_event=self._pause_event,
+            progress_queue=self._progress_queue,
+            start_time=self._opt_start_time,
+            active_run_time=self._active_run_time,
+            last_text=start_text,
+        )
+        self._active_job = job
+        mgr.register_job(job)
+
+        self._set_running_ui_state(True)
+
+        pq = self._progress_queue
+        cancel_ev = self._cancel_event
+        pause_ev = self._pause_event
+
+        def _on_bnb_progress(checked: int, total: int, best_val: float, pruned: int):
+            pq.put(("progress", "bnb", checked, total, best_val, pruned))
+
+        def _on_sa_progress(checked: int, total: int, best_val: float):
+            pq.put(("progress", "sa", checked, total, best_val, 0))
+
+        def _on_alt_progress(pct: float, checked: int, total: int, found: int):
+            pq.put(("alt_progress", int(checked), int(total), int(found), float(pct)))
+
+        def _worker():
+            try:
+                search_cleared = bool(job.include_cleared)
+                solver_candidates: List[Dispenser] = []
+                if chosen_mode == OPTIMISER_BNB:
+                    best_coords, best_val, count = self._call_with_supported_kwargs(
+                        optimise_bnb,
+                        L_opt,
+                        progress_callback=_on_bnb_progress,
+                        cancel_event=cancel_ev,
+                        pause_event=pause_ev,
+                        include_cleared=search_cleared,
+                        candidate_out=solver_candidates,
+                        brute_force=brute_force,
+                    )
+                else:
+                    best_coords, best_val, count = self._call_with_supported_kwargs(
+                        start_optimisation,
+                        L_opt,
+                        solver_type=L_opt.solver_type,
+                        eval_nylium_type=eval_nylium,
+                        progress_callback=_on_sa_progress,
+                        cancel_event=cancel_ev,
+                        pause_event=pause_ev,
+                        include_cleared=search_cleared,
+                        candidate_out=solver_candidates,
+                    )
+                alt_count = None
+                unique_layouts = None
+                if best_coords and not cancel_ev.is_set():
+                    if chosen_mode == OPTIMISER_SA:
+                        pq.put(("alt_progress", 0, 0, 0, 0.0))
+                    L_viable = self._viable_coords_layout(L_opt, chosen_mode)
+                    all_metrics = None
+                    try:
+                        discover_fn = getattr(_backend_mod, "discover_optimal_layouts", None)
+                        if callable(discover_fn):
+                            all_metrics, unique_layouts = self._call_with_supported_kwargs(
+                                discover_fn,
+                                L_viable,
+                                best_coords,
+                                best_val,
+                                seed_layouts=solver_candidates,
+                                cancel_event=cancel_ev,
+                                progress_callback=_on_alt_progress if chosen_mode == OPTIMISER_SA else None,
+                            )
+                    except Exception:
+                        all_metrics = None
+                        unique_layouts = None
+                    try:
+                        alt_count = self._call_with_supported_kwargs(
+                            output_viable_coords,
+                            L_viable,
+                            best_coords,
+                            best_val,
+                            metrics_override=all_metrics,
+                        )
+                    except Exception:
+                        alt_count = None
+                    if not unique_layouts:
+                        try:
+                            collect_fn = getattr(_backend_mod, "collect_viable_coords", None) or collect_viable_coords
+                            filter_fn = getattr(_backend_mod, "filter_unique_d4_layouts", None) or filter_unique_d4_layouts
+                            if callable(collect_fn) and callable(filter_fn):
+                                collected = collect_fn(L_viable, best_coords, best_val)
+                                metrics_list = (
+                                    collected[0]
+                                    if isinstance(collected, tuple) and len(collected) >= 1 and isinstance(collected[0], list)
+                                    else collected
+                                )
+                                unique_layouts = filter_fn(metrics_list, L_viable.size)
+                        except Exception:
+                            unique_layouts = None
+                    if not unique_layouts:
+                        unique_layouts = self._fallback_unique_d4_layouts(best_coords, best_val)
+                pq.put(("done", chosen_mode, best_coords, best_val, count, alt_count, unique_layouts, cancel_ev.is_set(), None))
+            except Exception as exc:
+                pq.put(("done", chosen_mode, [], 0.0, 0, None, None, cancel_ev.is_set(), exc))
+
+        self._worker_thread = threading.Thread(target=_worker, daemon=True)
+        job.worker_thread = self._worker_thread
+        self._worker_thread.start()
+        self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
+
+    def _show_alt_progress(self, pct: float, text: str) -> None:
+        if not self._alt_progress_visible:
+            try:
+                self.alt_progress_frame.pack(fill=tk.X, pady=(self._pad(2), 0))
+            except Exception:
+                pass
+            self._alt_progress_visible = True
+        self.alt_progress_pct_var.set(min(100.0, max(0.0, float(pct))))
+        self.alt_progress_text_var.set(str(text))
+
+    def _hide_alt_progress(self) -> None:
+        if self._alt_progress_visible:
+            try:
+                self.alt_progress_frame.pack_forget()
+            except Exception:
+                pass
+            self._alt_progress_visible = False
+        self.alt_progress_pct_var.set(0.0)
+        self.alt_progress_text_var.set("")
+
+    def _active_elapsed_seconds(self) -> float:
+        now = time.monotonic()
+        paused_extra = (now - self._pause_started_at) if self._pause_started_at is not None else 0.0
+        return max(0.0, now - self._opt_start_time - self._paused_total_sec - paused_extra)
+
+    def _format_progress_status(self, item: tuple) -> Tuple[float, str]:
+        _, mode, checked, total, best_val, pruned = item
+        pct = (100.0 * checked / total) if total > 0 else 0.0
+        elapsed = self._active_elapsed_seconds()
+        el_int = int(elapsed)
+        elapsed_str = f"{el_int}s" if el_int < 60 else f"{el_int // 60}m {el_int % 60}s"
+
+        if mode == "bnb":
+            if checked > 0 and total > checked and elapsed >= 0.2:
+                rem_sec = (total - checked) / (checked / elapsed)
+                eta_str = format_eta(rem_sec)
+            elif total > 0 and checked >= total:
+                eta_str = "~0s left"
+            else:
+                eta_str = "estimating..."
+        else:
+            rem_sec = max(0.0, self._active_run_time - elapsed)
+            eta_str = format_eta(rem_sec)
+
+        paused_prefix = "Paused \u2022 " if self._is_paused else ""
+        if mode == "bnb":
+            text = (
+                f"{paused_prefix}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
+                f"{elapsed_str} elapsed, {eta_str}  \u2022  Pruned: {pruned:,}  \u2022  Best: {best_val:.5f}"
+            )
+        else:
+            text = (
+                f"{paused_prefix}Checked {checked:,} / ~{total:,} layouts ({pct:.1f}%)  \u2022  "
+                f"{elapsed_str} elapsed, {eta_str}  \u2022  Best: {best_val:.5f}"
+            )
+        return min(100.0, pct), text
+
+    def toggle_pause_optimisation(self):
+        """Pause or resume the active optimisation worker without losing elapsed/ETA accuracy."""
+        if not self._is_optimising or self._pause_event is None:
+            return
+        if self._active_job is not None:
+            job = get_optimiser_manager().toggle_pause()
+            if job is not None:
+                self._is_paused = job.is_paused
+                self._paused_total_sec = job.paused_total_sec
+                self._pause_started_at = job.pause_started_at
+                self._configure_pause_button("paused" if job.is_paused else "active")
+                self.progress_pct_var.set(job.last_pct)
+                self.progress_text_var.set(job.last_text)
+            return
+        if self._pause_event.is_set():
+            if self._pause_started_at is not None:
+                self._paused_total_sec += max(0.0, time.monotonic() - self._pause_started_at)
+                self._pause_started_at = None
+            self._is_paused = False
+            self._pause_event.clear()
+            self._configure_pause_button("active")
+            if self._last_progress_item is not None:
+                pct, text = self._format_progress_status(self._last_progress_item)
+                self.progress_pct_var.set(pct)
+                self.progress_text_var.set(text)
+            else:
+                self.progress_text_var.set("Resuming optimisation...")
+        else:
+            self._pause_started_at = time.monotonic()
+            self._is_paused = True
+            self._pause_event.set()
+            self._configure_pause_button("paused")
+            if self._last_progress_item is not None:
+                pct, text = self._format_progress_status(self._last_progress_item)
+                self.progress_pct_var.set(pct)
+                self.progress_text_var.set(text)
+            else:
+                self.progress_text_var.set("Paused \u2022 Optimisation paused...")
+
+    def cancel_optimisation(self):
+        """Request early cancellation of a running optimisation."""
+        if self._active_job is not None:
+            get_optimiser_manager().cancel_active()
+            self._is_paused = False
+            self._pause_started_at = None
+            self.progress_text_var.set("Cancelling optimisation...")
+            self._configure_pause_button("idle")
+            self.cancel_button.configure(state=tk.DISABLED, cursor="arrow")
+            return
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+            if self._pause_event is not None:
+                self._pause_event.clear()
+            self._is_paused = False
+            self._pause_started_at = None
+            self.progress_text_var.set("Cancelling optimisation...")
+            self._configure_pause_button("idle")
+            self.cancel_button.configure(state=tk.DISABLED, cursor="arrow")
+
+    def _poll_optimise_queue(self):
+        self._poll_job = None
+        if self._cleaned_up or self._progress_queue is None:
+            return
+
+        if self._active_job is not None:
+            job, latest_progress, done_payload = get_optimiser_manager().poll_job(finalize_done=True)
+            if job is not None:
+                self._last_progress_item = job.last_progress_item
+                if job.last_evals > 0:
+                    self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
+                if job.alt_active:
+                    self.progress_pct_var.set(100.0)
+                    self.progress_text_var.set(job.last_text)
+                    self._show_alt_progress(job.alt_pct, job.alt_text)
+                elif latest_progress is not None or (job.last_progress_item is not None and not self._is_paused and done_payload is None):
+                    self.progress_pct_var.set(job.last_pct)
+                    self.progress_text_var.set(job.last_text)
+            if done_payload is not None:
+                self._finish_optimisation(done_payload)
+                return
+            if not self._cleaned_up:
+                self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
+            return
+
+        done_payload = None
+        latest_progress = None
+        latest_alt = None
+        while True:
+            try:
+                item = self._progress_queue.get_nowait()
+            except queue.Empty:
+                break
+            if item[0] == "progress":
+                latest_progress = item
+                self._last_progress_item = item
+                self.evals_status_var.set(f"Evals done: {item[2]:,}")
+            elif item[0] == "alt_progress":
+                latest_alt = item
+            elif item[0] == "done":
+                done_payload = item
+
+        if latest_alt is not None:
+            alt_pct, alt_text = BackgroundOptimisationJob.format_alt_progress_status(latest_alt)
+            self.progress_pct_var.set(100.0)
+            self.progress_text_var.set("Annealing complete — checking for other optimal layout versions...")
+            self._show_alt_progress(alt_pct, alt_text)
+        elif latest_progress is not None:
+            pct, text = self._format_progress_status(latest_progress)
+            self.progress_pct_var.set(pct)
+            self.progress_text_var.set(text)
+        elif self._last_progress_item is not None and not self._is_paused and done_payload is None:
+            pct, text = self._format_progress_status(self._last_progress_item)
+            self.progress_pct_var.set(pct)
+            self.progress_text_var.set(text)
+
+        if done_payload is not None:
+            self._finish_optimisation(done_payload)
+            return
+
+        if not self._cleaned_up:
+            self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
+
+    def _finish_optimisation(self, done_payload):
+        _, mode, best_coords, best_val, count, alt_count, unique_layouts, was_cancelled, error = done_payload
+        if self._active_job is not None:
+            get_optimiser_manager().mark_delivered(self._active_job)
+            self._active_job = None
+        self._set_running_ui_state(False)
+        self._worker_thread = None
+
+        if error is not None:
+            self._hide_alt_progress()
+            self.progress_pct_var.set(0.0)
+            self.progress_text_var.set(f"Optimisation error: {error}")
+            messagebox.showwarning("Optimisation Error", str(error), parent=self.host_window)
+            return
+
+        if not best_coords or len(best_coords) == 0:
+            self._hide_alt_progress()
+            self.progress_pct_var.set(0.0)
+            msg = (
+                "Cancelled before a feasible layout was found."
+                if was_cancelled
+                else "No feasible layout found for the current wart block efficiency target."
+            )
+            self.progress_text_var.set(msg)
+            messagebox.showinfo("Optimisation Notice", msg, parent=self.host_window)
+            return
+
+        self.progress_pct_var.set(100.0 if not was_cancelled else self.progress_pct_var.get())
+        self.L.disp_coords = [
+            Dispenser(d.row, d.col, time.time() + i * 1e-4, d.cleared) for i, d in enumerate(best_coords)
+        ]
+        self.L.num_disps = len(self.L.disp_coords)
+        self._refresh_grid_tile_images()
+        self.recalculate_all()
+        self.evals_status_var.set(f"Evals done: {count:,}")
+        self._record_last_optimal_layouts(
+            unique_layouts or self._fallback_unique_d4_layouts(best_coords, best_val),
+            best_val,
+        )
+
+        warped_tail = (
+            " (Crimson objective used; Warped metrics shown)"
+            if self.L.nylium_type == WARPED and mode == OPTIMISER_BNB
+            else ""
+        )
+        unit_word = "positions" if mode == OPTIMISER_BNB else "layouts"
+        if was_cancelled:
+            self._hide_alt_progress()
+            self.progress_text_var.set(
+                f"Cancelled after {count:,} {unit_word} — applied best found ({best_val:.5f}){warped_tail}"
+            )
+        else:
+            mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
+            self.progress_text_var.set(
+                f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}{warped_tail}"
+            )
+            if mode == OPTIMISER_SA:
+                n_u = len(unique_layouts) if unique_layouts is not None else (int(alt_count) if alt_count is not None else 1)
+                ver_word = "version" if n_u == 1 else "versions"
+                self._show_alt_progress(
+                    100.0,
+                    f"Finished generating layout versions: {n_u:,} unique optimal {ver_word} found.",
+                )
+            else:
+                self._hide_alt_progress()
+            if alt_count is not None:
+                self.print_viable_coords(alt_count, unique_layouts=unique_layouts, optimal_fungi=best_val)

@@ -42,7 +42,7 @@ from src.Fast_Dispenser_Distribution import (
     calc_crimson_grid_with_bm,
     fast_calc_fung_dist,
 )
-from src.Playerless_Core_Tools_Backend import (
+from src.backend import (
     calc_huge_fungus_distribution,
     calculate_distribution,
     calculate_fungus_distribution,
@@ -861,7 +861,7 @@ def test_filter_unique_d4_layouts():
 
 
 def test_output_viable_coords_and_discovery_stay_within_tolerance(tmp_path, monkeypatch):
-    from src.Playerless_Core_Tools_Backend import _align_and_key_geom_d4, discover_optimal_layouts
+    from src.backend import _align_and_key_geom_d4, discover_optimal_layouts
 
     monkeypatch.chdir(tmp_path)
     best = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(1, 3, 0, UNCLEARED),
@@ -888,7 +888,7 @@ def test_output_viable_coords_and_discovery_stay_within_tolerance(tmp_path, monk
 
 
 def test_compute_fixed_firing_prefix():
-    from src.Playerless_Core_Tools_Backend import compute_fixed_firing_prefix
+    from src.backend import compute_fixed_firing_prefix
 
     core_11 = _make_core(3, 11, 11, cycles=1, solver_type=SOLVER_KIRKWOOD)
     assert compute_fixed_firing_prefix(core_11, [(2, 2, UNCLEARED), (2, 8, UNCLEARED), (8, 2, UNCLEARED)]) == 0

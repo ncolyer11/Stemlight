@@ -1,0 +1,215 @@
+import numpy as np
+from src.Assets.constants import (
+    AVG_BM_TO_GROW_FUNG,
+    CLEARED,
+    CRMS_FUNG_CHANCE,
+    DEFAULT_SOLVER,
+    FOLIAGE_COLLECTION_EFFIC,
+    FOLIAGE_PER_BM,
+    NETHER_FOLIAGE_SEL_CACHE,
+    TWISTING_SEL_CHANCE,
+    WARPED,
+    WARP_FUNG_CHANCE,
+)
+from src.Assets.data_classes import (
+    PlayerlessCore,
+    PlayerlessCoreDistOutput,
+    PlayerlessCoreOutput,
+)
+from typing import Tuple
+from src.Fast_Dispenser_Distribution import calc_crimson_grid
+from .heatmaps import compute_custom_heatmap_grids
+
+
+def selection_chance(x1, y1):
+    """Calculates the probability of a block being selected for 
+    foliage generation given its offset from a dispenser"""
+    x1 = np.abs(x1).astype(int)
+    y1 = np.abs(y1).astype(int)
+    # Need to take min of x1 and y1 to avoid index out of bounds as numpy evaluates both branches
+    return np.where((x1 > 2) | (y1 > 2), 0, NETHER_FOLIAGE_SEL_CACHE[np.minimum(x1, 2),
+                                                                     np.minimum(y1, 2)])
+
+
+def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
+    """Calculates the distribution of foliage and fungi on a custom size grid of nylium"""
+    disps = L.disp_coords[:L.num_disps] if L.num_disps <= len(L.disp_coords) else L.disp_coords
+    if L.nylium_type != WARPED:
+        solver_type = getattr(L, "solver_type", DEFAULT_SOLVER) or DEFAULT_SOLVER
+        total_foliage_grid, bm_for_prod, disp_foliage_grids, disp_bm_used = calc_crimson_grid(
+            L.size.length,
+            L.size.width,
+            disps,
+            L.cycles,
+            L.blocked_blocks,
+            solver_type=solver_type,
+            return_per_step=True,
+            return_disp_bm=True,
+        )
+        total_des_fungi_grid = total_foliage_grid * CRMS_FUNG_CHANCE
+        disp_des_fungi_grids = disp_foliage_grids * CRMS_FUNG_CHANCE
+        zeros = np.zeros((L.size.length, L.size.width), dtype=np.float64)
+        return PlayerlessCoreDistOutput(
+            total_foliage_grid=total_foliage_grid,
+            total_des_fungi_grid=total_des_fungi_grid,
+            disp_foliage_grids=disp_foliage_grids,
+            disp_des_fungi_grids=disp_des_fungi_grids,
+            sprouts_grid=zeros,
+            twisting_grid=zeros.copy(),
+            bm_for_prod=bm_for_prod,
+            disp_bm_used=disp_bm_used,
+        )
+
+    n_disps = len(disps)
+    n_cycles = max(0, L.cycles)
+    valid_blocked = [
+        (int(r), int(c))
+        for r, c in L.blocked_blocks
+        if 0 <= int(r) < L.size.length and 0 <= int(c) < L.size.width
+    ]
+    fungi_weight = WARP_FUNG_CHANCE
+    sprouts_grid = np.zeros((L.size.length, L.size.width))
+    twisting_grid = np.zeros((L.size.length, L.size.width))
+    # 4D array for storing distribution of foliage for all dispensers and cycles
+    disp_foliage_grids = np.zeros((n_disps, n_cycles, L.size.length, L.size.width))
+    # 2D array for storing distribution of all the foliage
+    total_foliage_grid = np.zeros((L.size.length, L.size.width))
+
+    # 4D array for storing distribution of desired fungus for all dispensers and cycles
+    disp_des_fungi_grids = np.zeros((n_disps, n_cycles, L.size.length, L.size.width))
+    # 2D array for storing distribution of desired fungus
+    total_des_fungi_grid = np.zeros((L.size.length, L.size.width))
+    row, col = np.ogrid[:L.size.length, :L.size.width]
+
+    # 'bm_for_prod': bone meal used across all cycles of firing the given dispensers
+    bm_for_prod = 0.0
+    disp_bm_used = [0.0] * n_disps
+    for cycle in range(n_cycles):
+        for disp_n in range(n_disps):
+            disp_row, disp_col = disps[disp_n].row, disps[disp_n].col
+            disp_bm_used[disp_n] += float(1.0 - total_foliage_grid[disp_row, disp_col])
+            foliage_chance, bm_for_prod = generate_foliage(
+                disps, total_foliage_grid, bm_for_prod, disp_n, row, col
+            )
+            for row_b, col_b in valid_blocked:
+                foliage_chance[row_b, col_b] = 0
+
+            des_fungi_chance = foliage_chance * fungi_weight
+            disp_des_fungi_grids[disp_n][cycle] = (1 - total_foliage_grid) * des_fungi_chance
+            total_des_fungi_grid += disp_des_fungi_grids[disp_n][cycle]
+            
+            disp_foliage_grids[disp_n][cycle] = (1 - total_foliage_grid) * foliage_chance
+            total_foliage_grid += disp_foliage_grids[disp_n][cycle]
+            
+            # If warped nylium, generate sprouts and twisting vines
+            sprouts_chance = (1 - total_foliage_grid) * foliage_chance
+            disp_foliage_grids[disp_n][cycle] += sprouts_chance
+            total_foliage_grid += sprouts_chance
+            sprouts_grid += sprouts_chance
+            
+            # Math for this was kinda fun actually
+            new_disp_chance = 1 - total_foliage_grid[disp_row, disp_col]
+            twisting_chance = (1 - total_foliage_grid) * TWISTING_SEL_CHANCE \
+                              * np.where((row == disp_row) & (col == disp_col),
+                                         1, new_disp_chance)
+            disp_foliage_grids[disp_n][cycle] += twisting_chance
+            total_foliage_grid += twisting_chance
+            twisting_grid += twisting_chance
+        
+        # Replicate triggering pistons to clear foliage on top of selected dispensers between cycles
+        if cycle < n_cycles - 1:
+            for disp in disps:
+                if disp.cleared == CLEARED:
+                    disp_row, disp_col = disp.row, disp.col
+                    total_foliage_grid[disp_row, disp_col] = 0
+                    total_des_fungi_grid[disp_row, disp_col] = 0
+                    disp_foliage_grids[:, :, disp_row, disp_col] = 0
+                    disp_des_fungi_grids[:, :, disp_row, disp_col] = 0
+                    sprouts_grid[disp_row, disp_col] = 0
+                    twisting_grid[disp_row, disp_col] = 0
+    
+    return PlayerlessCoreDistOutput(
+        total_foliage_grid=total_foliage_grid,
+        total_des_fungi_grid=total_des_fungi_grid,
+        disp_foliage_grids=disp_foliage_grids,
+        disp_des_fungi_grids=disp_des_fungi_grids,
+        sprouts_grid=sprouts_grid,
+        twisting_grid=twisting_grid,
+        bm_for_prod=bm_for_prod,
+        disp_bm_used=disp_bm_used,
+    )
+
+
+def generate_foliage(disp_coords, foliage_grid, bm_for_prod, disp_n, row,
+                     col) -> Tuple[np.ndarray, float]:
+    """Generates the distribution of foliage around a dispenser at a given position"""
+    disp_row, disp_col = disp_coords[disp_n].row, disp_coords[disp_n].col
+    disp_bm_chance = 1 - foliage_grid[disp_row, disp_col]
+    bm_for_prod += disp_bm_chance
+
+    # P(foliage at row, col) = P(Air above dispensers) * P(row, col being selected)
+    # Note, don't double multiply the chance of air above the position if it's at the dispenser
+    foliage_chance = np.where((row == disp_row) & (col == disp_col), 1, disp_bm_chance) \
+                     * selection_chance(row - disp_row, col - disp_col)
+    return foliage_chance, bm_for_prod
+
+
+def get_totals(D: PlayerlessCoreDistOutput) -> Tuple[float, float, float]:
+    """Calculates the total amount of foliage, fungi and bone meal required to grow the fungi"""
+    total_fungi = np.sum(D.total_des_fungi_grid)
+    # Total foliage EXCLUDES desired fungi and sprouts, and 2 / 3 of twisting vines don't drop
+    total_foliage = np.sum(D.total_foliage_grid - D.sprouts_grid
+                           - 2 * D.twisting_grid / 3) - total_fungi
+    bm_for_grow = AVG_BM_TO_GROW_FUNG * total_fungi
+
+    return total_fungi, total_foliage, bm_for_grow
+
+
+def calculate_fungus_distribution(L: PlayerlessCore) -> PlayerlessCoreOutput:
+    """Calculates the distribution of foliage and fungi on a custom size grid of nylium"""
+    L.disp_coords.sort(key=lambda d: d.timestamp)
+
+    out = calculate_distribution(L)
+    # Total foliage EXCLUDES desired fungi and sprouts
+    total_des_fungi, total_foliage, bm_for_grow = get_totals(out)
+
+    # Subtract the bit of bone meal retrieved from composting the excess foliage at 82.5% efficiency
+    bm_from_compost = (FOLIAGE_COLLECTION_EFFIC * total_foliage) / FOLIAGE_PER_BM
+    
+    return PlayerlessCoreOutput(
+        total_foliage=total_foliage,
+        total_des_fungi=total_des_fungi,
+        bm_for_prod=out.bm_for_prod - bm_from_compost,
+        bm_for_grow=bm_for_grow,
+        bm_total=out.bm_for_prod + bm_for_grow,
+        disp_foliage_grids=out.disp_foliage_grids,
+        disp_des_fungi_grids=out.disp_des_fungi_grids,
+        disp_bm_used=out.disp_bm_used,
+    )
+
+
+def calc_huge_fungus_distribution(
+    L: PlayerlessCore, 
+    dist_data: PlayerlessCoreOutput = None
+) -> Tuple[float, float]:
+    """
+    Approximately calculates huge fungi generation based off desired fungus distribution
+    """
+    # Only approximately as calculating the expected wart block distribution given an expected 
+    # warped fungi distribution relies on a heap of interacting variables and also that's not even
+    # inclduing the fact wart blocks from some early-grown fungi can act as pre-placed wart blocks
+    # and can cause VRM in later grown fungi
+
+    # Return early if grid is empty
+    if len(L.disp_coords) == 0 or L.num_disps == 0:
+        return 0.0, 0.0
+    # Growing after all produced, makes the same output as growing after each cycle
+    # Avoid recalculating fungus distribution if it's already been calculated
+    if dist_data is None:
+        dist_data = calculate_fungus_distribution(L)
+    
+    des_fungi_grid = np.sum(dist_data.disp_des_fungi_grids, axis=(0, 1))
+    bm_for_prod = dist_data.bm_for_prod
+    hf_grids = compute_custom_heatmap_grids(L.size.length, L.size.width, des_fungi_grid)
+    total_wb = float(np.sum(hf_grids[2])) * L.blast_chamber_effic
+    return total_wb, bm_for_prod

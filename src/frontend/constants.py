@@ -1,0 +1,95 @@
+import os
+from PIL import Image
+from src.Assets.constants import (
+    OPTIMISER_BNB,
+    OPTIMISER_BRUTE,
+    OPTIMISER_DISPLAY_NAMES,
+    OPTIMISER_SA,
+    SOLVER_DISPLAY_NAMES,
+    SOLVER_EXACT,
+    SOLVER_KIRKWOOD,
+    SOLVER_LIGHT,
+    WARTS_PER_BM,
+)
+from src.Assets import (
+    i18n as _i18n,
+    colours,
+)
+
+
+#################
+### CONSTANTS ###
+#################
+
+DEFAULT_RUN_TIME = 7
+DEFAULT_SIDE_LEN = 5
+MAX_SIDE_LEN = 11
+SLIDER_MAX_CYCLES = 20
+MAX_CYCLES = 20
+MAX_RT_SLIDER = 60
+DEFAULT_DP = 2
+GALLERY_PAGE_SIZE = 24
+_RT_UNIT_SECONDS = {"s": 1, "min": 60, "hr": 3600}
+_RT_UNITS = ("s", "min", "hr")
+DP = 5
+
+RUN_TIME_VALS = [1, 4, 7, 10, 15, 30, 60, 300, 1000]
+BC_EFFIC_VALS = [0.0, 0.5, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
+
+WDTH = 92
+HGHT = 46
+RAD = 23
+SWITCH_BASE_W = WDTH
+SWITCH_BASE_H = HGHT
+SWITCH_BASE_R = RAD
+NATIVE_TILE_PX = 54
+MAX_NATIVE_TILE_GRID = 8
+MIN_TILE_PX = 28
+WB_THRESHOLD_MIN = 20.0
+BM_SLIDER_MIN = 2.5
+BM_SLIDER_MAX = 10.0
+BM_SLIDER_STEP = 0.05
+WB_THRESHOLD_MAX = round(BM_SLIDER_MAX * WARTS_PER_BM, 2)
+UNCONSTRAINED_WB_THRESHOLD = 10_000.0
+
+CARD_BORDER = colours.bg_widget
+CARD_BG = colours.off_black
+HEADER_BG = colours.dark_blue_grey
+MUTED_FG = "#B5B5B5"
+DISABLED_FG = "#7A7A7A"
+BTN_DARK_FG = "#111111"
+
+_TILE_TEXTURE_PATHS = {
+    "dispenser": "src/Images/dispenser.png",
+    "cleared": "src/Images/cleared_dispenser.png",
+    "crimson": "src/Images/crimson_nylium.png",
+    "warped": "src/Images/warped_nylium.png",
+    "blocked": "src/Images/blocked_block.png",
+}
+_PKG_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+_SOLVER_KEY_ORDER = [SOLVER_KIRKWOOD, SOLVER_EXACT, SOLVER_LIGHT]
+_OPTIMISER_KEY_ORDER = [OPTIMISER_BNB, OPTIMISER_BRUTE, OPTIMISER_SA]
+_SOLVER_LABEL_TO_KEY = {SOLVER_DISPLAY_NAMES[k]: k for k in _SOLVER_KEY_ORDER}
+_OPTIMISER_LABEL_TO_KEY = {OPTIMISER_DISPLAY_NAMES[k]: k for k in _OPTIMISER_KEY_ORDER}
+_BNB_FAMILY = (OPTIMISER_BNB, OPTIMISER_BRUTE)
+
+_INFO_MESSAGE = (
+    "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium "
+    "to maximise fungus production while satisfying a bone meal efficiency threshold."
+)
+_CLEARING_NOTE = (
+    "Known limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before "
+    "the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. "
+    "A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage "
+    "from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with "
+    "cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the "
+    "final cycle, whereas in reality it is cleared directly after each growth attempt and still counts "
+    "towards the composted foliage pool."
+)
+# Dropdown labels are shown translated; accept both English and translated text when mapping back.
+_SOLVER_LABEL_TO_KEY.update({_i18n.tr(SOLVER_DISPLAY_NAMES[k]): k for k in _SOLVER_KEY_ORDER})
+_OPTIMISER_LABEL_TO_KEY.update({_i18n.tr(OPTIMISER_DISPLAY_NAMES[k]): k for k in _OPTIMISER_KEY_ORDER})
+
+_NEAREST = getattr(getattr(Image, "Resampling", Image), "NEAREST", Image.NEAREST)
+_LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)

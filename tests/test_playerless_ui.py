@@ -23,9 +23,16 @@ from src.Assets.constants import (
     WARTS_PER_BM,
 )
 from src.Assets.data_classes import Dimensions, Dispenser, PlayerlessCore
-from src import Playerless_Core_Tools_Frontend as pct_ui
-from src.Playerless_Core_Tools_Backend import estimate_optimiser_compute_info
+from src import frontend as pct_ui
+from src.backend import estimate_optimiser_compute_info
 import Main_Menu
+
+
+def _patch_frontend(monkeypatch, name, value):
+    """Patch ``name`` in every frontend submodule that uses it (the old single module is now a package)."""
+    for key, mod in list(sys.modules.items()):
+        if key.startswith("src.frontend") and hasattr(mod, name):
+            monkeypatch.setattr(mod, name, value)
 
 
 class _FakeVar:
@@ -329,10 +336,10 @@ def test_bnb_with_light_solver_uses_kirkwood_for_viable_coords_and_status(monkey
         def start(self):
             self._target()
 
-    monkeypatch.setattr(pct_ui, "optimise_bnb", _fake_bnb)
-    monkeypatch.setattr(pct_ui, "output_viable_coords", _fake_viable)
+    _patch_frontend(monkeypatch, "optimise_bnb", _fake_bnb)
+    _patch_frontend(monkeypatch, "output_viable_coords", _fake_viable)
     monkeypatch.setattr(pct_ui.threading, "Thread", _SyncThread)
-    monkeypatch.setattr(pct_ui, "show_custom_message", lambda **kw: None)
+    _patch_frontend(monkeypatch, "show_custom_message", lambda **kw: None)
 
     view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
     app = view["app"]
@@ -360,7 +367,7 @@ def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatc
     host.winfo_screenheight.return_value = 1080
 
     shown = []
-    monkeypatch.setattr(pct_ui, "show_custom_message", lambda **kw: shown.append(kw["message"]))
+    _patch_frontend(monkeypatch, "show_custom_message", lambda **kw: shown.append(kw["message"]))
 
     view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
     app = view["app"]
@@ -568,7 +575,7 @@ def test_compute_custom_heatmap_grids_matches_reference():
     import numpy as np
     from src.Assets.constants import BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD
     from src.Assets.helpers import get_cell_value
-    from src.Playerless_Core_Tools_Backend import compute_custom_heatmap_grids
+    from src.backend import compute_custom_heatmap_grids
 
     rng = np.random.default_rng(123)
     grid = rng.uniform(0.0, 0.25, size=(4, 3))
@@ -665,8 +672,8 @@ def test_single_active_optimisation_blocks_second_window(monkeypatch):
         return [Dispenser(0, 0, 0.0, 0)], 1.0, 10
 
     info_dialogs = []
-    monkeypatch.setattr(pct_ui, "optimise_bnb", _slow_bnb)
-    monkeypatch.setattr(pct_ui, "output_viable_coords", lambda *a, **kw: None)
+    _patch_frontend(monkeypatch, "optimise_bnb", _slow_bnb)
+    _patch_frontend(monkeypatch, "output_viable_coords", lambda *a, **kw: None)
     monkeypatch.setattr(pct_ui.messagebox, "showinfo", lambda title, msg, **kw: info_dialogs.append((title, msg)))
 
     c1, h1 = _make_widget_factory()(), _make_widget_factory()()
@@ -714,8 +721,8 @@ def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatc
     monkeypatch.setattr(Main_Menu, "swap_window_menu", lambda _r, new_m, prev_menu=None: new_m)
     monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
     monkeypatch.setattr(Main_Menu, "_create_menu_bar", lambda _r: MagicMock())
-    monkeypatch.setattr(pct_ui, "show_custom_message", lambda **kw: None)
-    monkeypatch.setattr(pct_ui, "output_viable_coords", lambda *a, **kw: 1)
+    _patch_frontend(monkeypatch, "show_custom_message", lambda **kw: None)
+    _patch_frontend(monkeypatch, "output_viable_coords", lambda *a, **kw: 1)
 
     stage1 = threading.Event()
     stage2 = threading.Event()
@@ -729,7 +736,7 @@ def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatc
             return [], 0.0, 250
         return [Dispenser(2, 2, 0.0, 0)], 2.25, 1000
 
-    monkeypatch.setattr(pct_ui, "optimise_bnb", _controlled_bnb)
+    _patch_frontend(monkeypatch, "optimise_bnb", _controlled_bnb)
 
     root = _make_widget_factory()()
     root.winfo_fpixels.return_value = 96.0

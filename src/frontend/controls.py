@@ -1,0 +1,659 @@
+import tkinter as tk
+from src.Assets.constants import (
+    AVG_BM_TO_GROW_FUNG,
+    CRIMSON,
+    DEFAULT_OPTIMISER,
+    DEFAULT_SOLVER,
+    OPTIMISER_BRUTE,
+    OPTIMISER_DISPLAY_NAMES,
+    OPTIMISER_SA,
+    SOLVER_DISPLAY_NAMES,
+    UNCONSTRAINED_WB_PER_FUNGUS,
+    WARPED,
+)
+from src.Assets.data_classes import (
+    Dimensions,
+    PlayerlessCoreOutput,
+)
+from typing import Optional
+from src import backend as _backend_mod
+from src.Assets import (
+    i18n as _i18n,
+    colours,
+)
+from src.backend import (
+    estimate_bm_efficiency_window,
+    estimate_optimiser_compute_info,
+    estimate_solver_compute_info,
+)
+from .constants import (
+    BM_SLIDER_MAX,
+    BM_SLIDER_MIN,
+    BTN_DARK_FG,
+    DISABLED_FG,
+    MAX_RT_SLIDER,
+    MAX_SIDE_LEN,
+    MUTED_FG,
+    SLIDER_MAX_CYCLES,
+    UNCONSTRAINED_WB_THRESHOLD,
+    _BNB_FAMILY,
+    _OPTIMISER_LABEL_TO_KEY,
+    _RT_UNIT_SECONDS,
+    _SOLVER_LABEL_TO_KEY,
+)
+from .utils import (
+    decompose_run_time,
+    format_efficiency_label,
+)
+
+
+class ControlsMixin:
+    def _sync_controls_from_layout(self):
+        self._syncing_controls = True
+        try:
+            self.L.solver_type = self._normalize_solver(getattr(self.L, "solver_type", DEFAULT_SOLVER))
+            self.L.optimiser_mode = self._normalize_optimiser(getattr(self.L, "optimiser_mode", DEFAULT_OPTIMISER))
+            self.length_var.set(str(self.L.size.length))
+            self.width_var.set(str(self.L.size.width))
+            self.cycles_var.set(str(self.L.cycles))
+            self._disable_bm_check = float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
+            self.disable_bm_check_var.set(self._disable_bm_check)
+            bm_slider_val = self._last_bm_cap if self._disable_bm_check else self._wb_to_bm(self.L.wb_per_fungus)
+            self._last_bm_cap = bm_slider_val
+            self._programmatic_wb_val = self._quantize_bm_step(bm_slider_val)
+            self.wb_per_fungus_slider.set(self._programmatic_wb_val)
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{bm_slider_val:.2f}")
+
+            self.nylium_switch.assign(self.L.nylium_type)
+            self._refresh_nylium_labels_and_notice()
+
+            bce_label = format_efficiency_label(float(self.L.blast_chamber_effic))
+            bc_pct_int = int(round(max(0.0, min(1.0, float(self.L.blast_chamber_effic))) * 100.0))
+            self._programmatic_bc_val = bc_pct_int
+            self.bc_effic_slider.set(bc_pct_int)
+            self.bc_effic_label_var.set(bce_label)
+
+            rt_val, rt_unit = decompose_run_time(int(self.L.run_time))
+            self._rt_unit = rt_unit
+            self.run_time_slider.set(rt_val)
+            self.run_time_label_var.set(
+                f"{rt_val} {rt_unit}" if rt_val * _RT_UNIT_SECONDS[rt_unit] == int(self.L.run_time) else f"{int(self.L.run_time)} s"
+            )
+
+            self.solver_key_var.set(self.L.solver_type)
+            self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[self.L.solver_type]))
+            self.optimiser_key_var.set(self.L.optimiser_mode)
+            self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[self.L.optimiser_mode]))
+            self._update_optimiser_controls_state()
+        finally:
+            self._syncing_controls = False
+
+    def _refresh_rt_unit_buttons(self):
+        is_sa = self.L.optimiser_mode == OPTIMISER_SA
+        for unit, btn in self.rt_unit_buttons.items():
+            selected = unit == self._rt_unit
+            if not is_sa or self._is_optimising:
+                btn.configure(
+                    state=tk.DISABLED,
+                    bg="#222220",
+                    fg="#585856",
+                    disabledforeground="#585856",
+                    relief=tk.SUNKEN if selected else tk.RAISED,
+                    cursor="arrow",
+                )
+            else:
+                btn.configure(
+                    state=tk.NORMAL,
+                    bg=colours.warped if selected else colours.bg_widget,
+                    fg=BTN_DARK_FG if selected else colours.fg,
+                    disabledforeground=DISABLED_FG,
+                    relief=tk.SUNKEN if selected else tk.RAISED,
+                    cursor="hand2",
+                )
+
+    def _refresh_nylium_labels_and_notice(self):
+        if self.L.nylium_type == WARPED:
+            self.warped_lbl.config(fg=colours.warped)
+            self.crimson_lbl.config(fg=MUTED_FG)
+            if not self._warped_notice_hidden:
+                self.warped_notice_frame.grid(row=2, column=0, sticky="ew", pady=(0, self._pad(6)))
+            else:
+                self.warped_notice_frame.grid_remove()
+        else:
+            self.crimson_lbl.config(fg=colours.crimson)
+            self.warped_lbl.config(fg=MUTED_FG)
+            self.warped_notice_frame.grid_remove()
+
+    def _update_optimiser_controls_state(self):
+        is_sa = self.L.optimiser_mode == OPTIMISER_SA
+        if is_sa:
+            if not self._is_optimising:
+                self.run_time_slider.configure(state=tk.NORMAL)
+            self.rt_title_lbl.config(fg=colours.fg)
+            self.rt_readout_lbl.config(bg=colours.bg_widget, fg=colours.fg)
+            self.run_time_note_var.set(f"Simulated Annealing runs timed cooling for {self.run_time_label_var.get()}.")
+        else:
+            self.run_time_slider.configure(state=tk.DISABLED)
+            self.rt_title_lbl.config(fg="#585856")
+            self.rt_readout_lbl.config(bg="#222220", fg="#585856")
+            if self.L.optimiser_mode == OPTIMISER_BRUTE:
+                self.run_time_note_var.set("Brute Force checks every layout and firing order (ignores Run Time).")
+            else:
+                self.run_time_note_var.set("Branch-and-Bound proves optimality automatically (ignores Run Time).")
+        self._refresh_rt_unit_buttons()
+
+    def update_compute_estimate(self):
+        """Refresh the live solver & optimiser compute-time estimate."""
+        solver_info = estimate_solver_compute_info(
+            length=self.L.size.length,
+            width=self.L.size.width,
+            num_disps=self.L.num_disps,
+            cycles=self.L.cycles,
+            nylium_type=self.L.nylium_type,
+            solver_type=self.L.solver_type,
+            disp_coords=self.L.disp_coords,
+            blocked_blocks=self.L.blocked_blocks,
+        )
+        est_opt_fn = getattr(_backend_mod, "estimate_optimiser_compute_info", None) or estimate_optimiser_compute_info
+        opt_info = est_opt_fn(
+            length=self.L.size.length,
+            width=self.L.size.width,
+            num_disps=self.L.num_disps,
+            cycles=self.L.cycles,
+            nylium_type=self.L.nylium_type,
+            solver_type=self.L.solver_type,
+            optimiser_mode=self.L.optimiser_mode,
+            run_time=int(self.L.run_time),
+            blocked_blocks=self.L.blocked_blocks,
+            include_cleared=bool(self._include_cleared),
+        )
+
+        if not solver_info.get("feasible", True):
+            self.solver_est_headline_var.set(solver_info["headline"])
+            self.solver_est_detail_var.set(solver_info.get("warning") or solver_info["detail"])
+            self.est_headline_lbl.config(fg=colours.crimson)
+            return solver_info
+
+        if self.L.optimiser_mode in _BNB_FAMILY and isinstance(opt_info, dict):
+            headline = opt_info["headline"]
+            detail = solver_info.get("warning") or opt_info["detail"]
+            self.solver_est_headline_var.set(headline)
+            self.solver_est_detail_var.set(detail)
+            is_slow = (opt_info.get("estimated_seconds") or 0.0) >= 60.0
+            if not opt_info.get("feasible", True) or solver_info.get("warning") or is_slow:
+                self.est_headline_lbl.config(fg=colours.dark_orange)
+            else:
+                self.est_headline_lbl.config(fg=colours.aqua_green)
+        else:
+            # In SA mode, do NOT show any optimisation time estimate; show active Foliage Model & guidance
+            if isinstance(opt_info, dict) and opt_info.get("estimated_seconds") is None:
+                headline = opt_info["headline"]
+                detail = solver_info.get("warning") or opt_info["detail"]
+            else:
+                headline = solver_info["headline"]
+                detail = solver_info.get("warning") or solver_info["detail"]
+            if self.L.nylium_type == WARPED and "bit longer versus crimson" not in detail.lower():
+                detail = f"{detail} (it just takes a bit longer versus Crimson)"
+            self.solver_est_headline_var.set(headline)
+            self.solver_est_detail_var.set(detail)
+            if solver_info.get("warning"):
+                self.est_headline_lbl.config(fg=colours.dark_orange)
+            else:
+                self.est_headline_lbl.config(fg=colours.aqua_green)
+        return solver_info
+
+    def _clamp_int_var(self, var: tk.StringVar, min_val: int, max_val: int, fallback: int) -> int:
+        try:
+            val = int(float(var.get().strip()))
+        except Exception:
+            val = fallback
+        val = max(min_val, min(max_val, val))
+        if var.get() != str(val):
+            var.set(str(val))
+        return val
+
+    def _on_dimension_edit(self):
+        if self._syncing_controls or self._is_optimising:
+            return
+        new_l = self._clamp_int_var(self.length_var, 1, MAX_SIDE_LEN, self.L.size.length)
+        new_w = self._clamp_int_var(self.width_var, 1, MAX_SIDE_LEN, self.L.size.width)
+        if (new_l, new_w) != (self.L.size.length, self.L.size.width):
+            self.L.size = Dimensions(new_l, new_w)
+            self.rebuild_grid()
+            self.recalculate_all()
+
+    def _on_cycles_edit(self):
+        if self._syncing_controls or self._is_optimising:
+            return
+        new_c = self._clamp_int_var(self.cycles_var, 1, SLIDER_MAX_CYCLES, self.L.cycles)
+        if new_c != self.L.cycles:
+            self.L.cycles = new_c
+            self.recalculate_all()
+
+    def _on_wb_slider_change(self, val_str):
+        bm_val = self._quantize_bm_step(float(val_str))
+        if self._programmatic_wb_val is not None and abs(bm_val - self._programmatic_wb_val) < 0.015:
+            self._programmatic_wb_val = None
+            return
+        self._programmatic_wb_val = None
+        if self._is_optimising:
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.2f}")
+            return
+        self._disable_bm_check = False
+        self.disable_bm_check_var.set(False)
+        self._last_bm_cap = bm_val
+        self.wb_readout_var.set(f"{bm_val:.2f}")
+        self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+        self._redraw_bm_band_canvas()
+
+    def _on_disable_bm_check_toggle(self):
+        if self._is_optimising:
+            self.disable_bm_check_var.set(bool(self._disable_bm_check))
+            return
+        disabled = bool(self.disable_bm_check_var.get())
+        self._disable_bm_check = disabled
+        if disabled:
+            self.wb_readout_var.set("Off")
+            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+        else:
+            bm_val = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
+            self._last_bm_cap = bm_val
+            self.wb_readout_var.set(f"{bm_val:.2f}")
+            self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+        self._redraw_bm_band_canvas()
+
+    def _reset_wb_slider(self, _event=None):
+        if self._is_optimising:
+            return
+        self._disable_bm_check = False
+        self.disable_bm_check_var.set(False)
+        self._last_bm_cap = BM_SLIDER_MAX
+        self._programmatic_wb_val = self._quantize_bm_step(BM_SLIDER_MAX)
+        self.wb_per_fungus_slider.set(BM_SLIDER_MAX)
+        self.wb_readout_var.set(f"{BM_SLIDER_MAX:.2f}")
+        self.L.wb_per_fungus = self._bm_to_wb(BM_SLIDER_MAX)
+        self._redraw_bm_band_canvas()
+
+    def _commit_wb_entry(self, _event=None):
+        if self._syncing_controls or self._is_optimising:
+            return
+        raw = str(self.wb_readout_var.get()).strip()
+        if not raw or raw.lower() in ("off", "none", "disabled", "uncapped", "unconstrained"):
+            self._disable_bm_check = True
+            self.disable_bm_check_var.set(True)
+            self.wb_readout_var.set("Off")
+            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+            self._redraw_bm_band_canvas()
+            return
+        try:
+            parsed = float(raw)
+        except (TypeError, ValueError):
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
+            return
+        bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(parsed, 2)))
+        self._disable_bm_check = False
+        self.disable_bm_check_var.set(False)
+        self._last_bm_cap = bm_val
+        self._programmatic_wb_val = self._quantize_bm_step(bm_val)
+        self.wb_per_fungus_slider.set(self._programmatic_wb_val)
+        self.wb_readout_var.set(f"{bm_val:.2f}")
+        self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+        self._redraw_bm_band_canvas()
+
+    def _commit_bc_entry(self, _event=None):
+        if self._syncing_controls or self._is_optimising:
+            return
+        raw = str(self.bc_effic_label_var.get()).strip().rstrip("%").strip()
+        try:
+            pct = max(0.0, min(100.0, float(raw)))
+        except (TypeError, ValueError):
+            self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
+            return
+        effic = max(0.0, min(1.0, pct / 100.0))
+        prev_effic = float(self.L.blast_chamber_effic)
+        self._cancel_bc_recalc_job()
+        self.L.blast_chamber_effic = effic
+        self.bc_effic_label_var.set(format_efficiency_label(effic))
+        bc_pct_int = int(round(pct))
+        self._programmatic_bc_val = bc_pct_int
+        self.bc_effic_slider.set(bc_pct_int)
+        if abs(effic - prev_effic) > 1e-9:
+            self.recalculate_all()
+
+    def _on_bm_band_click(self, event=None):
+        if self._is_optimising or event is None:
+            return
+        canvas = getattr(self, "bm_band_canvas", None)
+        if canvas is None:
+            return
+        try:
+            w = int(canvas.winfo_width())
+            x_click = float(event.x)
+        except Exception:
+            return
+        pad_x = 10
+        x0_tr = float(pad_x)
+        x1_tr = float(max(pad_x + 20, w - pad_x))
+        frac = max(0.0, min(1.0, (x_click - x0_tr) / max(1.0, x1_tr - x0_tr)))
+        target_bm = self._quantize_bm_step(BM_SLIDER_MIN + frac * (BM_SLIDER_MAX - BM_SLIDER_MIN))
+        self.wb_per_fungus_slider.set(target_bm)
+        self._on_wb_slider_change(str(target_bm))
+
+    def _refresh_bm_efficiency_band(self, dist_data: Optional[PlayerlessCoreOutput] = None):
+        current_bm = None
+        ref = dist_data if dist_data is not None else self._last_dist_data
+        if ref is not None and getattr(ref, "total_des_fungi", 0.0) > 1e-12:
+            current_bm = float(ref.bm_for_prod) / float(ref.total_des_fungi) + AVG_BM_TO_GROW_FUNG
+
+        est_fn = getattr(_backend_mod, "estimate_bm_efficiency_window", None) or estimate_bm_efficiency_window
+        info = est_fn(
+            length=self.L.size.length,
+            width=self.L.size.width,
+            num_disps=self.L.num_disps,
+            cycles=self.L.cycles,
+            nylium_type=self.L.nylium_type,
+            blocked_blocks=self.L.blocked_blocks,
+            include_cleared=bool(self._include_cleared),
+            current_bm_per_fungus=current_bm,
+        )
+        self._bm_band_info = info
+        bm_min = info.get("bm_min")
+        bm_max = info.get("bm_max")
+        if not info.get("feasible") or bm_min is None or bm_max is None:
+            self.bm_band_var.set("Place \u22651 dispenser to highlight active BM range")
+        elif bm_max - bm_min < 0.08:
+            self.bm_band_var.set(f"Active threshold: ~{bm_min:.2f} (efficient \u25c0 \u25b6 max fungi)")
+        else:
+            self.bm_band_var.set(f"Active range: {bm_min:.2f}\u2013{bm_max:.2f} (efficient \u25c0 \u25b6 max fungi)")
+        self._redraw_bm_band_canvas()
+
+    def _redraw_bm_band_canvas(self, _event=None):
+        canvas = getattr(self, "bm_band_canvas", None)
+        if canvas is None:
+            return
+        try:
+            w = int(canvas.winfo_width())
+            h = int(canvas.winfo_height())
+        except Exception:
+            w, h = 280, 12
+        if w <= 2:
+            try:
+                w = int(canvas.winfo_reqwidth())
+            except Exception:
+                w = 280
+        if w <= 2:
+            w = 280
+        if h <= 2:
+            h = max(10, int(round(11 * self.ui_scale)))
+
+        try:
+            canvas.delete("all")
+        except Exception:
+            return
+
+        pad_x = 10
+        x0_tr = pad_x
+        x1_tr = max(pad_x + 20, w - pad_x)
+        track_w = x1_tr - x0_tr
+        y0, y1 = 2, max(6, h - 2)
+        span = max(1e-6, BM_SLIDER_MAX - BM_SLIDER_MIN)
+
+        def _val_to_x(v: float) -> float:
+            frac = max(0.0, min(1.0, (float(v) - BM_SLIDER_MIN) / span))
+            return x0_tr + frac * track_w
+
+        canvas.create_rectangle(x0_tr, y0, x1_tr, y1, fill="#232322", outline="#383836", width=1)
+
+        info = getattr(self, "_bm_band_info", {}) or {}
+        bm_min = info.get("bm_min")
+        bm_max = info.get("bm_max")
+        if info.get("feasible") and bm_min is not None and bm_max is not None:
+            gx0 = _val_to_x(bm_min)
+            gx1 = _val_to_x(bm_max)
+            min_vis_w = max(8.0, float(self._pad(8)))
+            if gx1 - gx0 < min_vis_w:
+                mid = 0.5 * (gx0 + gx1)
+                gx0 = max(float(x0_tr), mid - 0.5 * min_vis_w)
+                gx1 = min(float(x1_tr), gx0 + min_vis_w)
+                gx0 = max(float(x0_tr), gx1 - min_vis_w)
+
+            # Green (higher BM eff.) -> orange -> red (max fungi / lower BM eff.)
+            stops = ((74, 132, 93), (168, 108, 56), (142, 72, 69))
+            steps = 21
+            seg_w = (gx1 - gx0) / steps
+            for idx in range(steps):
+                t = idx / max(1, steps - 1)
+                if t <= 0.5:
+                    u = t * 2.0
+                    c0, c1 = stops[0], stops[1]
+                else:
+                    u = (t - 0.5) * 2.0
+                    c0, c1 = stops[1], stops[2]
+                r = int(round(c0[0] + (c1[0] - c0[0]) * u))
+                g = int(round(c0[1] + (c1[1] - c0[1]) * u))
+                b = int(round(c0[2] + (c1[2] - c0[2]) * u))
+                sx0 = gx0 + idx * seg_w
+                sx1 = gx1 if idx == steps - 1 else (sx0 + seg_w + 0.5)
+                canvas.create_rectangle(sx0, y0, sx1, y1, fill=f"#{r:02X}{g:02X}{b:02X}", outline="")
+
+            canvas.create_line(gx0, y0 - 1, gx0, y1 + 1, fill="#6FA680", width=1)
+            canvas.create_line(gx1, y0 - 1, gx1, y1 + 1, fill="#B06A66", width=1)
+
+        cur_bm = info.get("current_bm")
+        if cur_bm is not None and BM_SLIDER_MIN - 0.05 <= cur_bm <= BM_SLIDER_MAX + 0.05:
+            cx = _val_to_x(cur_bm)
+            canvas.create_line(cx, 0, cx, y0 + 2, fill="#9EC1D6", width=2)
+
+        if not getattr(self, "_disable_bm_check", False):
+            try:
+                slider_bm = self._wb_to_bm(self.L.wb_per_fungus)
+            except Exception:
+                slider_bm = BM_SLIDER_MAX
+            tx = _val_to_x(slider_bm)
+            canvas.create_line(tx, max(0, y0 - 1), tx, min(h, y1 + 1), fill="#E6E6E4", width=2)
+
+    def _cancel_bc_recalc_job(self):
+        if self._bc_recalc_job is not None:
+            try:
+                self.host_window.after_cancel(self._bc_recalc_job)
+            except Exception:
+                pass
+            self._bc_recalc_job = None
+
+    def _run_debounced_bc_recalc(self):
+        self._bc_recalc_job = None
+        if not self._cleaned_up and not self._is_optimising:
+            self.recalculate_all()
+
+    def _flush_bc_recalculate(self, _event=None):
+        if self._bc_recalc_job is not None:
+            self._cancel_bc_recalc_job()
+            if not self._cleaned_up and not self._is_optimising:
+                self.recalculate_all()
+
+    def _on_bc_slider_change(self, val_str):
+        if self._syncing_controls:
+            return
+        try:
+            pct = max(0.0, min(100.0, float(val_str)))
+        except Exception:
+            return
+        if self._programmatic_bc_val is not None and int(round(pct)) == self._programmatic_bc_val:
+            self._programmatic_bc_val = None
+            return
+        self._programmatic_bc_val = None
+        if self._is_optimising:
+            self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
+            return
+        clamped = max(0.0, min(1.0, pct / 100.0))
+        self.L.blast_chamber_effic = clamped
+        self.bc_effic_label_var.set(format_efficiency_label(clamped))
+        self._cancel_bc_recalc_job()
+        try:
+            self._bc_recalc_job = self.host_window.after(60, self._run_debounced_bc_recalc)
+        except Exception:
+            self.recalculate_all()
+
+    def _reset_bc_slider(self, _event=None):
+        if self._is_optimising:
+            return
+        self._cancel_bc_recalc_job()
+        self._programmatic_bc_val = 100
+        self.bc_effic_slider.set(100)
+        self.set_bce(1.0, sync_slider=False)
+
+    def _clear_combobox_highlight(self, combo):
+        try:
+            combo.selection_clear()
+        except Exception:
+            pass
+        try:
+            self.grid_canvas.focus_set()
+        except Exception:
+            pass
+
+    def _schedule_idle_recalculate(self):
+        """Defer heavy recalculation until dropdown/menu dismissal finishes."""
+        if self.update_job is not None:
+            try:
+                self.host_window.after_cancel(self.update_job)
+            except Exception:
+                pass
+            self.update_job = None
+        if isinstance(self.host_window, tk.Misc):
+            try:
+                self.update_job = self.host_window.after_idle(self.recalculate_all)
+                return
+            except Exception:
+                pass
+        self.recalculate_all()
+
+    def _on_include_cleared_toggle(self):
+        if self._is_optimising:
+            self.include_cleared_var.set(bool(self._include_cleared))
+            return
+        self._include_cleared = bool(self.include_cleared_var.get())
+        self.update_compute_estimate()
+        self._refresh_bm_efficiency_band()
+
+    def _on_solver_combo_change(self, _event=None):
+        key = _SOLVER_LABEL_TO_KEY.get(self.solver_label_var.get(), DEFAULT_SOLVER)
+        self._clear_combobox_highlight(self.solver_combo)
+        self.select_solver(key, defer_recalc=True)
+
+    def _on_optimiser_combo_change(self, _event=None):
+        key = _OPTIMISER_LABEL_TO_KEY.get(self.optimiser_label_var.get(), DEFAULT_OPTIMISER)
+        self._clear_combobox_highlight(self.optimiser_combo)
+        self.select_optimiser_mode(key)
+
+    def _on_rt_slider_change(self, val_str):
+        if self._syncing_controls or self._is_optimising:
+            return
+        try:
+            val = max(1, min(MAX_RT_SLIDER, int(round(float(val_str)))))
+        except Exception:
+            return
+        self.L.run_time = val * _RT_UNIT_SECONDS[self._rt_unit]
+        self.run_time_label_var.set(f"{val} {self._rt_unit}")
+        self._update_optimiser_controls_state()
+
+    def _select_rt_unit(self, unit: str):
+        if self._is_optimising or self.L.optimiser_mode != OPTIMISER_SA or unit not in _RT_UNIT_SECONDS:
+            return
+        self._rt_unit = unit
+        try:
+            val = max(1, min(MAX_RT_SLIDER, int(round(float(self.run_time_slider.get())))))
+        except Exception:
+            val = 1
+        self.L.run_time = val * _RT_UNIT_SECONDS[unit]
+        self.run_time_label_var.set(f"{val} {unit}")
+        self._update_optimiser_controls_state()
+
+    def select_solver(self, solver_key: str, *, defer_recalc: bool = False):
+        """Select Crimson foliage model (light, kirkwood, exact) and refresh outputs/estimate."""
+        if self._is_optimising:
+            self.solver_key_var.set(self.L.solver_type)
+            self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[self._normalize_solver(self.L.solver_type)]))
+            return
+        solver_key = self._normalize_solver(solver_key)
+        self.L.solver_type = solver_key
+        self.solver_key_var.set(solver_key)
+        self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[solver_key]))
+        if defer_recalc:
+            self.update_compute_estimate()
+            self._schedule_idle_recalculate()
+        else:
+            self.recalculate_all()
+
+    def select_optimiser_mode(self, opt_key: str):
+        """Select optimiser engine (bnb or sa) and toggle Run Time controls."""
+        if self._is_optimising:
+            self.optimiser_key_var.set(self.L.optimiser_mode)
+            self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[self._normalize_optimiser(self.L.optimiser_mode)]))
+            return
+        opt_key = self._normalize_optimiser(opt_key)
+        self.L.optimiser_mode = opt_key
+        self.optimiser_key_var.set(opt_key)
+        self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[opt_key]))
+        self._update_optimiser_controls_state()
+        self.update_compute_estimate()
+
+    def set_bce(self, effic: float, *, sync_slider: bool = True, defer_recalc: bool = False):
+        """Update blast chamber efficiency and refresh outputs."""
+        if self._is_optimising:
+            self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
+            return
+        self._cancel_bc_recalc_job()
+        clamped = max(0.0, min(1.0, float(effic)))
+        self.L.blast_chamber_effic = clamped
+        self.bc_effic_label_var.set(format_efficiency_label(clamped))
+        if sync_slider:
+            prev_sync = self._syncing_controls
+            self._syncing_controls = True
+            try:
+                self.bc_effic_slider.set(int(round(clamped * 100.0)))
+            finally:
+                self._syncing_controls = prev_sync
+        if not defer_recalc:
+            self.recalculate_all()
+
+    def set_rt(self, seconds: int):
+        """Update Simulated Annealing run time (picking fitting unit s/min/hr) and caption."""
+        if self._is_optimising:
+            return
+        sec = max(1, int(seconds))
+        self.L.run_time = sec
+        rt_val, rt_unit = decompose_run_time(sec)
+        self._rt_unit = rt_unit
+        prev_sync = self._syncing_controls
+        self._syncing_controls = True
+        try:
+            self.run_time_slider.set(rt_val)
+        finally:
+            self._syncing_controls = prev_sync
+        if rt_val * _RT_UNIT_SECONDS[rt_unit] == sec:
+            self.run_time_label_var.set(f"{rt_val} {rt_unit}")
+        else:
+            self.run_time_label_var.set(f"{sec} s")
+        self._update_optimiser_controls_state()
+
+    def _set_nylium_and_refresh(self, nylium_type: int):
+        if self._is_optimising:
+            return
+        self.nylium_switch.assign(nylium_type)
+        self.update_nylium_type(nylium_type)
+
+    def update_nylium_type(self, nylium_type: Optional[int] = None, skip_calc: bool = False):
+        """Sync nylium mode with switch and update empty tile art & Warped notice."""
+        if self._is_optimising:
+            return
+        if nylium_type is None:
+            self.L.nylium_type = self.nylium_switch.nylium_type
+        else:
+            self.L.nylium_type = CRIMSON if nylium_type == CRIMSON else WARPED
+            self.nylium_switch.assign(self.L.nylium_type)
+
+        self._refresh_nylium_labels_and_notice()
+        self._refresh_grid_tile_images()
+        if not skip_calc:
+            self.recalculate_all()

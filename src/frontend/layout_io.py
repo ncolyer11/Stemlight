@@ -1,0 +1,233 @@
+import math
+import numpy as np
+import os
+from src.Assets.constants import (
+    DEFAULT_OPTIMISER,
+    DEFAULT_SOLVER,
+    UNCONSTRAINED_WB_PER_FUNGUS,
+)
+from src.Assets.data_classes import (
+    Dimensions,
+    PlayerlessCore,
+)
+from typing import Optional
+from src.backend import calculate_fungus_distribution
+from src.Assets import colours
+from src.Assets.helpers import (
+    export_custom_heatmaps,
+    show_custom_message,
+)
+from tkinter import (
+    filedialog,
+    messagebox,
+)
+from .constants import (
+    MAX_SIDE_LEN,
+    SLIDER_MAX_CYCLES,
+    UNCONSTRAINED_WB_THRESHOLD,
+)
+from .utils import _resolve_asset_path
+
+
+class LayoutIOMixin:
+    def _resolve_layouts_dir(self) -> str:
+        if os.path.isdir("layouts"):
+            return "layouts"
+        pkg_layouts = _resolve_asset_path("layouts")
+        return pkg_layouts if os.path.isdir(pkg_layouts) else "."
+
+    def _apply_imported_layout(self, loaded: PlayerlessCore, source_label: str):
+        loaded.blocked_blocks = [tuple(b) for b in loaded.blocked_blocks]
+        loaded.size = Dimensions(
+            max(1, min(MAX_SIDE_LEN, int(loaded.size.length))),
+            max(1, min(MAX_SIDE_LEN, int(loaded.size.width))),
+        )
+        loaded.cycles = max(1, min(SLIDER_MAX_CYCLES, int(loaded.cycles)))
+        loaded.solver_type = self._normalize_solver(getattr(loaded, "solver_type", DEFAULT_SOLVER))
+        loaded.optimiser_mode = self._normalize_optimiser(getattr(loaded, "optimiser_mode", DEFAULT_OPTIMISER))
+        if float(loaded.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD or abs(float(loaded.wb_per_fungus) - 120.0) < 0.5:
+            loaded.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+        self.L = loaded
+        self.D.selected_block = ()
+        self._sync_controls_from_layout()
+        self.rebuild_grid()
+        self.recalculate_all()
+        self.progress_text_var.set(f"Imported layout: {source_label}")
+
+    def import_layout(self):
+        """Import a layout YAML file, supporting older files missing newer fields."""
+        if self._is_optimising:
+            return
+        init_dir = self._resolve_layouts_dir()
+        file_path = filedialog.askopenfilename(
+            title="Import Layout",
+            initialdir=init_dir,
+            filetypes=(("YAML files", "*.yaml"), ("All files", "*.*")),
+            parent=self.host_window,
+        )
+        if not file_path:
+            return
+        try:
+            loaded = PlayerlessCore.from_yaml(file_path)
+            self._apply_imported_layout(loaded, os.path.basename(file_path))
+        except Exception as err:
+            messagebox.showerror("Import Error", f"Could not load layout:\n{err}", parent=self.host_window)
+            return
+
+    def import_layout_from_clipboard(self):
+        """Paste a YAML layout directly from the system clipboard."""
+        if self._is_optimising:
+            return
+        try:
+            clip_text = self.host_window.clipboard_get()
+        except Exception:
+            clip_text = ""
+        if not clip_text or not str(clip_text).strip():
+            messagebox.showerror("Import Error", "Clipboard is empty or does not contain text.", parent=self.host_window)
+            return
+        try:
+            loaded = PlayerlessCore.from_yaml_str(clip_text)
+            self._apply_imported_layout(loaded, "clipboard")
+        except Exception as err:
+            messagebox.showerror("Import Error", f"Could not parse clipboard YAML:\n{err}", parent=self.host_window)
+
+    def export_layout(self):
+        """Export the current layout to YAML."""
+        self._on_dimension_edit()
+        self._on_cycles_edit()
+        init_dir = self._resolve_layouts_dir()
+        file_path = filedialog.asksaveasfilename(
+            title="Export Layout",
+            initialdir=init_dir,
+            defaultextension=".yaml",
+            filetypes=(("YAML files", "*.yaml"), ("All files", "*.*")),
+            parent=self.host_window,
+        )
+        if not file_path:
+            return
+        try:
+            self.L.to_yaml(file_path)
+            self.progress_text_var.set(f"Exported layout to {os.path.basename(file_path)}")
+        except Exception as err:
+            messagebox.showerror("Export Error", f"Could not save layout:\n{err}", parent=self.host_window)
+
+    def export_layout_to_clipboard(self):
+        """Copy the serialized YAML layout straight to the system clipboard."""
+        self._on_dimension_edit()
+        self._on_cycles_edit()
+        try:
+            yaml_str = self.L.to_yaml_str()
+            self.host_window.clipboard_clear()
+            self.host_window.clipboard_append(yaml_str)
+            self.host_window.update_idletasks()
+            self.progress_text_var.set("Copied layout YAML to clipboard")
+        except Exception as err:
+            messagebox.showerror("Export Error", f"Could not copy layout to clipboard:\n{err}", parent=self.host_window)
+
+    def preview_heatmap(self):
+        """Open an interactive matplotlib 3D/2D heatmap preview for the active platform."""
+        if self._is_optimising:
+            return
+        self._on_dimension_edit()
+        self._on_cycles_edit()
+        if self._heatmap_preview_win is not None:
+            try:
+                if self._heatmap_preview_win.winfo_exists():
+                    self._heatmap_preview_win.destroy()
+            except Exception:
+                pass
+            self._heatmap_preview_win = None
+        if self._optimal_gallery_win is not None:
+            try:
+                if self._optimal_gallery_win.winfo_exists():
+                    self._optimal_gallery_win.destroy()
+            except Exception:
+                pass
+            self._optimal_gallery_win = None
+        try:
+            from src.Heatmap_Preview import open_heatmap_preview
+
+            win = open_heatmap_preview(
+                self.host_window,
+                self.L,
+                ui_scale=self.ui_scale,
+                on_export_excel=self.export_heatmaps,
+            )
+            self._heatmap_preview_win = win
+            return win
+        except Exception as err:
+            messagebox.showwarning(
+                "Heatmap Preview Error",
+                f"Could not render heatmap preview:\n{err}",
+                parent=self.host_window,
+            )
+            return None
+
+    def export_heatmaps(self):
+        """Export custom huge fungus heatmaps to a user-chosen Excel workbook."""
+        if self._is_optimising:
+            return
+        self._on_dimension_edit()
+        self._on_cycles_edit()
+        out_path = filedialog.asksaveasfilename(
+            title="Export Custom Heatmaps",
+            initialfile="weighted_fungi_heatmap.xlsx",
+            defaultextension=".xlsx",
+            filetypes=(("Excel Workbook", "*.xlsx"), ("All files", "*.*")),
+            parent=self.host_window,
+        )
+        if not out_path:
+            return
+        disp_des_fungi_grids = calculate_fungus_distribution(self.L).disp_des_fungi_grids
+        platform_dims = Dimensions(self.L.size.length, self.L.size.width)
+        result = export_custom_heatmaps(platform_dims, np.sum(disp_des_fungi_grids, axis=(0, 1)), output_path=out_path)
+        if result == 0:
+            messagebox.showinfo("Success", f"Heatmaps successfully exported to:\n{out_path}", parent=self.host_window)
+        else:
+            messagebox.showwarning("Export Error", f"An error occurred:\n{result}", parent=self.host_window)
+
+    def print_viable_coords(self, result, unique_layouts=None, optimal_fungi: Optional[float] = None):
+        if isinstance(result, (int, float)) and not isinstance(result, BaseException):
+            n_layouts = int(result)
+            transforms = 8 if self.L.size.length == self.L.size.width else 4
+            trimmed_count = max(0, transforms * math.factorial(self.L.num_disps) - transforms)
+            trimmed_string = (
+                f"\n\nNote {trimmed_count:,} possible "
+                "alternate placements (permutations of firing order) were trimmed "
+                "for computational reasons."
+            )
+            file_path = "Alternate Dispenser Placements.txt"
+            if n_layouts <= 0:
+                message = (
+                    "Optimisation complete. No additional matching placements within 0.1% of the best "
+                    "were found; the best layout found has been applied on the grid."
+                )
+            elif n_layouts == 1:
+                message = f"Optimisation complete: found 1 optimal layout (exported to {file_path})."
+            else:
+                message = (
+                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts within 0.1% "
+                    f"of the best (exported to {file_path})."
+                )
+            message = f"{message}{trimmed_string if self.L.num_disps > 8 else ''}"
+            layouts_for_gallery = (
+                unique_layouts
+                if unique_layouts
+                else self._fallback_unique_d4_layouts(self.L.disp_coords, optimal_fungi or 0.0)
+            )
+            self._record_last_optimal_layouts(layouts_for_gallery, optimal_fungi)
+            self._call_with_supported_kwargs(
+                show_custom_message,
+                title="Success",
+                message=message,
+                file_path=file_path,
+                open_button_colour=colours.aqua_green,
+                close_button_colour=colours.crimson,
+                bg_colour=colours.bg,
+                fg_colour=colours.fg,
+                fg_button_colour=None,
+                parent=self.host_window,
+                extra_button_text="View Unique Layouts",
+                extra_button_colour=colours.warped,
+                extra_button_command=lambda: self.show_unique_layouts_gallery(layouts_for_gallery, optimal_fungi),
+            )

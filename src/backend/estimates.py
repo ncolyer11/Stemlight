@@ -1,0 +1,562 @@
+import math
+import numpy as np
+from src.Assets.constants import (
+    AVG_BM_TO_GROW_FUNG,
+    CLEARED,
+    CRIMSON,
+    DEFAULT_OPTIMISER,
+    DEFAULT_SOLVER,
+    NETHER_FOLIAGE_SEL_CACHE,
+    OPTIMISER_BNB,
+    OPTIMISER_BRUTE,
+    OPTIMISER_SA,
+    SOLVER_DISPLAY_NAMES,
+    SOLVER_EXACT,
+    SOLVER_KIRKWOOD,
+    SOLVER_LIGHT,
+    UNCLEARED,
+    WARPED,
+)
+from src.Assets.data_classes import (
+    Dimensions,
+    Dispenser,
+    PlayerlessCore,
+)
+from typing import (
+    List,
+    Optional,
+    Tuple,
+)
+from src.Fast_Dispenser_Distribution import (
+    _collect_active_cells,
+    _extract_disp_specs,
+    _partition_connected_components,
+)
+from src.Exact_BnB_Optimiser import count_canonical_subsets
+from functools import lru_cache
+from .constants import NULL_TIME
+from .foliage import calculate_fungus_distribution
+
+
+def _format_eval_duration(seconds: float) -> str:
+    """Format an estimated evaluation duration cleanly for UI display."""
+    if seconds <= 0.0:
+        return "0.00 ms"
+    if seconds < 1e-5:
+        return "<0.01 ms"
+    if seconds < 1e-3:
+        return f"~{seconds * 1e3:.2f} ms"
+    if seconds < 1.0:
+        return f"~{seconds * 1e3:.1f} ms"
+    if seconds < 60.0:
+        return f"~{seconds:.2f} s"
+    if seconds < 3600.0:
+        return f"~{seconds / 60.0:.1f} min"
+    if seconds < 86400.0:
+        return f"~{seconds / 3600.0:.1f} hr"
+    return f"~{seconds / 86400.0:.1f} days"
+
+
+def estimate_solver_compute_info(
+    length: int,
+    width: int,
+    num_disps: int,
+    cycles: int,
+    nylium_type: int = CRIMSON,
+    solver_type: str = DEFAULT_SOLVER,
+    disp_coords=None,
+    blocked_blocks=(),
+) -> dict:
+    """Estimate single-evaluation runtime, feasibility, and plain guidance for a solver."""
+    if solver_type not in (SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT):
+        raise ValueError(f"Unknown solver_type: {solver_type!r}")
+
+    warped_note = ""
+    if nylium_type == WARPED:
+        warped_note = (
+            " Uses native Warped calculations; optimisation uses Crimson calculations."
+        )
+
+    if num_disps <= 0:
+        if solver_type == SOLVER_LIGHT:
+            headline = "Light (Fast)"
+            detail = (
+                "Place dispensers on the grid to see timing. "
+                "Light is the fastest baseline model (1x)."
+            )
+        elif solver_type == SOLVER_KIRKWOOD:
+            headline = "Kirkwood (Recommended)"
+            detail = (
+                "Place dispensers on the grid to see timing. "
+                "Kirkwood is ~5-30x slower than Light."
+            )
+        else:
+            headline = SOLVER_DISPLAY_NAMES[SOLVER_EXACT]
+            detail = (
+                "Place dispensers on the grid to see timing. Exact runs full 2^N overlap math "
+                "(exponential in cluster size; ~2-10x slower than Light for small clusters)."
+            )
+        return {
+            "estimated_seconds": 0.0,
+            "formatted_time": "0.00 ms",
+            "headline": headline,
+            "detail": detail + warped_note,
+            "feasible": True,
+            "warning": "",
+            "max_component_m": 0,
+            "num_components": 0,
+            "active_cells": 0,
+            "solver_type": solver_type,
+            "nylium_type": nylium_type,
+        }
+
+    blocked_set = {
+        (int(r), int(c)) for r, c in blocked_blocks if 0 <= int(r) < length and 0 <= int(c) < width
+    }
+    if disp_coords:
+        specs = _extract_disp_specs(disp_coords)
+        components, _ = _partition_connected_components(length, width, specs, blocked_set)
+        comp_sizes = [len(c) for c in components]
+        max_comp_m = max(comp_sizes)
+        num_components = len(components)
+        active_cells = len(_collect_active_cells(length, width, specs, blocked_set))
+        m_eff = len(specs)
+    else:
+        m_eff = int(num_disps)
+        total_unblocked = max(0, length * width - len(blocked_set))
+        active_cells = min(total_unblocked, m_eff * 25)
+        comp_sizes = [m_eff]
+        max_comp_m = m_eff
+        num_components = 1
+
+    c_eff = max(1, int(cycles))
+    feasible = True
+    warning = ""
+
+    if nylium_type == WARPED:
+        est_sec = c_eff * m_eff * (4.0e-5 + 2.5e-7 * length * width)
+        formatted = _format_eval_duration(est_sec)
+        headline = f"Native Warped ({formatted})"
+        detail = (
+            "Uses native Warped calculations; optimisation uses Crimson calculations."
+        )
+    elif solver_type == SOLVER_LIGHT:
+        est_sec = 2.0e-5 + c_eff * m_eff * 1.1e-5
+        formatted = _format_eval_duration(est_sec)
+        headline = f"Light ({formatted})"
+        detail = "Fastest baseline model (1x speed)."
+    elif solver_type == SOLVER_KIRKWOOD:
+        est_sec = 8.0e-5 + c_eff * m_eff * (
+            9.0e-5 + 1.2e-7 * max(1, m_eff - 1) * max(1, active_cells)
+        )
+        formatted = _format_eval_duration(est_sec)
+        headline = f"Kirkwood ({formatted})"
+        detail = "Captures overlapping foliage correlations; ~5-30x slower than Light."
+    else:  # SOLVER_EXACT
+        work_units = sum(mc * (2.0 ** min(mc, 1000)) for mc in comp_sizes)
+        est_sec = 5.0e-5 + c_eff * (m_eff * 5.0e-5 + work_units * 3.8e-6)
+        formatted = _format_eval_duration(est_sec)
+        headline = f"Exact ({formatted})"
+        detail = "Exact (2^N, exponential in overlap size; compare with Light/Kirkwood)."
+        if est_sec >= 0.5:
+            warning = f"Exact calculation is slow ({formatted}) for this overlap size."
+
+    return {
+        "estimated_seconds": float(est_sec),
+        "formatted_time": formatted,
+        "headline": headline,
+        "detail": detail,
+        "feasible": feasible,
+        "warning": warning,
+        "max_component_m": max_comp_m,
+        "num_components": num_components,
+        "active_cells": active_cells,
+        "solver_type": solver_type,
+        "nylium_type": nylium_type,
+    }
+
+
+def estimate_optimiser_compute_info(
+    length: int,
+    width: int,
+    num_disps: int,
+    cycles: int,
+    nylium_type: int = CRIMSON,
+    solver_type: str = DEFAULT_SOLVER,
+    optimiser_mode: str = DEFAULT_OPTIMISER,
+    run_time: int = 7,
+    blocked_blocks=(),
+    include_cleared: bool = False,
+) -> dict:
+    """Estimate optimiser runtime, feasibility, and subset count for BnB or SA."""
+    if optimiser_mode not in (OPTIMISER_BNB, OPTIMISER_BRUTE, OPTIMISER_SA):
+        raise ValueError(f"Unknown optimiser_mode: {optimiser_mode!r}")
+    if solver_type not in (SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT):
+        raise ValueError(f"Unknown solver_type: {solver_type!r}")
+
+    if optimiser_mode == OPTIMISER_SA:
+        if nylium_type == WARPED:
+            headline = "Foliage Model: Native Warped"
+            detail = "Uses native Warped calculations (it just takes a bit longer versus Crimson)."
+        elif solver_type == SOLVER_LIGHT:
+            headline = "Foliage Model: Light (Fast)"
+            detail = "Fastest updates; slightly less accurate when dispensers overlap."
+        elif solver_type == SOLVER_KIRKWOOD:
+            headline = "Foliage Model: Kirkwood"
+            detail = "Captures multi-dispenser overlap correlations accurately."
+        else:
+            headline = f"Foliage Model: {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}"
+            detail = "100% exact foliage math (exponential in overlap size; check estimated time above)."
+        return {
+            "estimated_seconds": None,
+            "formatted_time": "",
+            "headline": headline,
+            "detail": detail,
+            "feasible": True,
+            "subset_count": None,
+        }
+
+    # OPTIMISER_BNB / OPTIMISER_BRUTE
+    is_brute = optimiser_mode == OPTIMISER_BRUTE
+    algo_name = "Brute Force" if is_brute else "Branch-and-Bound"
+    if num_disps <= 0:
+        if solver_type == SOLVER_LIGHT:
+            detail = (
+                "Branch-and-Bound finds the guaranteed best layout using Light math "
+                "(fast; slightly less accurate when dispensers overlap)."
+            )
+        elif solver_type == SOLVER_EXACT:
+            detail = (
+                f"Branch-and-Bound finds the guaranteed best layout by searching with "
+                f"Kirkwood and checking top layouts with {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
+            )
+        else:
+            detail = "Branch-and-Bound finds the guaranteed best layout using the Kirkwood model."
+        if nylium_type == WARPED:
+            detail += " Optimises using Crimson calculations."
+        if is_brute:
+            detail = (
+                "Brute Force evaluates every layout and firing order (guaranteed best; "
+                "no pruning, so large searches take far longer)."
+            )
+        return {
+            "estimated_seconds": 0.0,
+            "formatted_time": "0.00 ms",
+            "headline": "Place \u22651 dispenser to see estimated optimisation time.",
+            "detail": detail,
+            "feasible": True,
+            "subset_count": 0,
+        }
+
+    if blocked_blocks:
+        return {
+            "estimated_seconds": None,
+            "formatted_time": "N/A",
+            "headline": f"{algo_name} unavailable with blocked blocks",
+            "detail": f"{algo_name} does not support blocked blocks; switch Optimiser to Simulated Annealing.",
+            "feasible": False,
+            "subset_count": None,
+        }
+
+    n_cells = max(0, int(length)) * max(0, int(width))
+    if length < 1 or width < 1 or num_disps > n_cells:
+        return {
+            "estimated_seconds": None,
+            "formatted_time": "N/A",
+            "headline": "Too many dispensers for platform",
+            "detail": "More dispensers than available platform cells.",
+            "feasible": False,
+            "subset_count": 0,
+        }
+
+    subset_count = count_canonical_subsets(length, width, num_disps)
+    c_eff = max(1, int(cycles))
+    comb_count = math.comb(n_cells, num_disps)
+
+    # Empirical BnB model calibrated across real runs (M=1..5, C=1..4, 3x3..7x7 platforms)
+    gen_cost = comb_count * 1.1e-6
+    if solver_type == SOLVER_LIGHT:
+        root_ub_cost = (0.000040 + 0.000010 * int(num_disps)) * (c_eff ** 0.45)
+        overlap = min(1.0, (19.0 / max(16.0, float(n_cells))) ** 3.2)
+        base_m = {1: 0.00003, 2: 0.00008, 3: 0.00022, 4: 0.00060, 5: 0.00120}.get(
+            int(num_disps),
+            0.00120 * (1.8 ** max(0, int(num_disps) - 5)),
+        )
+        cycle_branch = c_eff ** 0.40
+        cleared_mult = (
+            1.60 + 1.80 * overlap * (1.15 ** max(0, int(num_disps) - 1))
+            if (include_cleared and c_eff >= 2)
+            else 1.0
+        )
+    else:
+        root_ub_cost = (0.000025 + 0.000010 * int(num_disps)) * (c_eff ** 1.40)
+        overlap = min(1.0, (18.2 / max(16.0, float(n_cells))) ** 4.4)
+        base_m = {1: 0.00015, 2: 0.0011, 3: 0.0085, 4: 0.025, 5: 0.020}.get(
+            int(num_disps),
+            0.020 * (1.65 ** max(0, int(num_disps) - 5)),
+        )
+        cycle_branch = c_eff ** 1.60
+        cleared_mult = (
+            1.35 + 1.80 * overlap * (1.20 ** max(0, int(num_disps) - 1))
+            if (include_cleared and c_eff >= 2)
+            else 1.0
+        )
+    search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch) * cleared_mult
+    est_sec = gen_cost + search_cost
+    if is_brute:
+        # Exhaustive: canonical subsets x all firing orders (x 2^M cleared masks when searching them).
+        # Per-evaluation cost calibrated on real runs (Kirkwood ~55us per firing, Light ~2.8us), with
+        # ~3x overhead for tree walking, symmetry bookkeeping and candidate collection.
+        m_int = int(num_disps)
+        masks = (2 ** m_int) if (include_cleared and c_eff >= 2) else 1
+        evals = subset_count * math.factorial(m_int) * masks
+        per_firing = 2.8e-6 if solver_type == SOLVER_LIGHT else 55e-6
+        eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
+        est_sec = gen_cost + 3.0 * evals * eval_cost
+
+    if solver_type == SOLVER_EXACT:
+        exact_info = estimate_solver_compute_info(
+            length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT
+        )
+        exact_eval = exact_info["estimated_seconds"] if exact_info["feasible"] else (0.001 * c_eff)
+        exact_rescore_factor = (1.0 + 0.5 * min(max(1, int(num_disps)), 4)) if (include_cleared and c_eff >= 2) else 1.0
+        est_sec = est_sec * 1.15 + min(subset_count, 16) * exact_eval * exact_rescore_factor
+
+    formatted = _format_eval_duration(est_sec)
+    display_fmt = formatted if formatted.startswith(("~", "<")) else f"~{formatted}"
+    is_slow = est_sec >= 60.0
+    if is_slow:
+        headline = f"Estimated optimisation time for current layout: {display_fmt} (will take a while)"
+    else:
+        headline = f"Estimated optimisation time for current layout: {display_fmt}"
+
+    if nylium_type == WARPED:
+        detail = "Optimises using Crimson calculations."
+        if solver_type == SOLVER_LIGHT:
+            detail += " Uses Light search (fast; slightly less accurate when dispensers overlap)."
+        elif solver_type == SOLVER_EXACT:
+            detail += f" Verifies top layouts with {SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
+    else:
+        if solver_type == SOLVER_LIGHT:
+            detail = "Light model enabled (fast Branch-and-Bound; slightly less accurate when dispensers overlap)."
+        elif solver_type == SOLVER_EXACT:
+            detail = (
+                f"Searches with Kirkwood, then checks top layouts with "
+                f"{SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}."
+            )
+        else:
+            detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
+    if is_brute:
+        detail = (
+            "Brute Force evaluates every layout and firing order (guaranteed best; no pruning). "
+            + detail
+        )
+    if include_cleared and c_eff < 2:
+        detail += " Cleared dispensers only apply on 2+ cycles."
+
+    return {
+        "estimated_seconds": float(est_sec),
+        "formatted_time": formatted,
+        "headline": headline,
+        "detail": detail,
+        "feasible": True,
+        "subset_count": subset_count,
+    }
+
+
+@lru_cache(maxsize=64)
+def _estimate_bm_window_cached(
+    length: int,
+    width: int,
+    num_disps: int,
+    cycles: int,
+    nylium_type: int,
+    blocked_key: Tuple[Tuple[int, int], ...],
+    include_cleared: bool,
+) -> Tuple[Optional[float], Optional[float]]:
+    """Fast heuristic probe estimating the active [bm_min, bm_max] efficiency band."""
+    blocked_set = set(blocked_key)
+    free = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked_set]
+    if num_disps <= 0 or num_disps > len(free):
+        return None, None
+
+    # Score each cell by its unblocked 5x5 selection weight (interior cells minimize waste)
+    cov = {}
+    half_r, half_c = 0.5 * (length - 1), 0.5 * (width - 1)
+    for r, c in free:
+        s = 0.0
+        for dr in range(-2, 3):
+            for dc in range(-2, 3):
+                rr, cc = r + dr, c + dc
+                if 0 <= rr < length and 0 <= cc < width and (rr, cc) not in blocked_set:
+                    s += float(NETHER_FOLIAGE_SEL_CACHE[abs(dr), abs(dc)])
+        cov[(r, c)] = s
+
+    by_cov_desc = sorted(free, key=lambda rc: (-cov[rc], abs(rc[0] - half_r) + abs(rc[1] - half_c)))
+
+    chosen_eff = [by_cov_desc[0]]
+    while len(chosen_eff) < num_disps:
+        rem = [rc for rc in free if rc not in chosen_eff]
+        best_rc = max(
+            rem,
+            key=lambda rc: cov[rc]
+            - 1.5 * sum(1.0 / (1.0 + (rc[0] - p[0]) ** 2 + (rc[1] - p[1]) ** 2) for p in chosen_eff),
+        )
+        chosen_eff.append(best_rc)
+
+    chosen_dense = by_cov_desc[:num_disps]
+    uncl_cands: List[List[Tuple[int, int]]] = [
+        chosen_eff,
+        chosen_dense,
+    ]
+    rng = np.random.default_rng(7)
+    for _ in range(16):
+        idxs = rng.choice(len(free), size=num_disps, replace=False)
+        uncl_cands.append([free[int(i)] for i in idxs])
+
+    fast_solver = SOLVER_LIGHT
+    eval_core = PlayerlessCore(
+        num_disps=num_disps,
+        disp_coords=[],
+        size=Dimensions(length, width),
+        nylium_type=nylium_type,
+        cycles=cycles,
+        blocked_blocks=list(blocked_key),
+        wb_per_fungus=120.0,
+        blast_chamber_effic=1.0,
+        run_time=7,
+        additional_property=False,
+        solver_type=fast_solver,
+        optimiser_mode=OPTIMISER_BNB,
+    )
+
+    def _eval_pts(pts_list: List[Tuple[int, int]], clr: int) -> Optional[Tuple[float, float]]:
+        eval_core.disp_coords = [Dispenser(r, c, NULL_TIME, clr) for r, c in pts_list]
+        out = calculate_fungus_distribution(eval_core)
+        f_val = float(out.total_des_fungi)
+        if f_val <= 1e-9:
+            return None
+        return f_val, float(out.bm_for_prod) / f_val + AVG_BM_TO_GROW_FUNG
+
+    sampled: List[Tuple[float, float, List[Tuple[int, int]], int]] = []
+    for pts in uncl_cands:
+        res = _eval_pts(pts, UNCLEARED)
+        if res is not None:
+            sampled.append((res[0], res[1], pts, UNCLEARED))
+
+    if not sampled:
+        return None, None
+
+    # Fast 1-pass coordinate ascent from best UNCLEARED candidate so max_f reflects true uncleared peak
+    best_uncl_item = max(sampled, key=lambda item: item[0])
+    climb_pts = list(best_uncl_item[2])
+    climb_f, climb_bm = best_uncl_item[0], best_uncl_item[1]
+    free_probe = [rc for rc in by_cov_desc[: min(len(by_cov_desc), 20)]]
+    occ_set = set(climb_pts)
+    for idx_d in range(num_disps):
+        orig_rc = climb_pts[idx_d]
+        best_swap = None
+        for cand_rc in free_probe:
+            if cand_rc in occ_set:
+                continue
+            climb_pts[idx_d] = cand_rc
+            res = _eval_pts(climb_pts, UNCLEARED)
+            if res is not None and res[0] > climb_f + 1e-7:
+                if best_swap is None or res[0] > best_swap[0]:
+                    best_swap = (res[0], res[1], cand_rc)
+        if best_swap is not None:
+            occ_set.remove(orig_rc)
+            occ_set.add(best_swap[2])
+            climb_pts[idx_d] = best_swap[2]
+            climb_f, climb_bm = best_swap[0], best_swap[1]
+        else:
+            climb_pts[idx_d] = orig_rc
+    sampled.append((climb_f, climb_bm, list(climb_pts), UNCLEARED))
+
+    best_uncl_f = max(item[0] for item in sampled)
+    min_uncl_bm = min(item[1] for item in sampled)
+
+    # Only include CLEARED layouts in the active band when they strictly improve peak fungi
+    # or strictly reduce BM/fungus (i.e. are not Pareto-dominated by UNCLEARED).
+    if include_cleared and cycles >= 2:
+        for pts in (chosen_eff, climb_pts):
+            res = _eval_pts(pts, CLEARED)
+            if res is not None:
+                f_clr, bm_clr = res
+                if f_clr > best_uncl_f + 1e-6 or bm_clr < min_uncl_bm - 1e-6:
+                    sampled.append((f_clr, bm_clr, list(pts), CLEARED))
+
+    # Refine Pareto endpoints with Kirkwood on Crimson so bounds align with BnB thresholds
+    if nylium_type == CRIMSON:
+        min_pt = min(sampled, key=lambda item: item[1])
+        max_pt = max(sampled, key=lambda item: item[0])
+        kirk_core = PlayerlessCore(
+            num_disps=num_disps,
+            disp_coords=[],
+            size=Dimensions(length, width),
+            nylium_type=CRIMSON,
+            cycles=cycles,
+            blocked_blocks=list(blocked_key),
+            wb_per_fungus=120.0,
+            blast_chamber_effic=1.0,
+            run_time=7,
+            additional_property=False,
+            solver_type=SOLVER_KIRKWOOD,
+            optimiser_mode=OPTIMISER_BNB,
+        )
+        refined: List[Tuple[float, float]] = []
+        seen_end = set()
+        for _, _, pts, clr in (min_pt, max_pt):
+            key = (tuple(pts), clr)
+            if key in seen_end:
+                continue
+            seen_end.add(key)
+            kirk_core.disp_coords = [Dispenser(r, c, NULL_TIME, clr) for r, c in pts]
+            out_k = calculate_fungus_distribution(kirk_core)
+            fk = float(out_k.total_des_fungi)
+            if fk > 1e-9:
+                refined.append((fk, float(out_k.bm_for_prod) / fk + AVG_BM_TO_GROW_FUNG))
+        if refined:
+            bm_min = min(r[1] for r in refined)
+            bm_max = max(refined, key=lambda r: r[0])[1]
+            return float(bm_min), float(max(bm_min, bm_max))
+
+    bm_min = min(item[1] for item in sampled)
+    bm_max = max(sampled, key=lambda item: item[0])[1]
+    return float(bm_min), float(max(bm_min, bm_max))
+
+
+def estimate_bm_efficiency_window(
+    length: int,
+    width: int,
+    num_disps: int,
+    cycles: int,
+    nylium_type: int = CRIMSON,
+    blocked_blocks=(),
+    include_cleared: bool = False,
+    current_bm_per_fungus: Optional[float] = None,
+) -> dict:
+    """Return estimated [bm_min, bm_max] range where BM/Fungus constraints affect optimal layouts."""
+    l_int = max(1, int(length))
+    w_int = max(1, int(width))
+    m_int = max(0, int(num_disps))
+    c_int = max(1, int(cycles))
+    ny_int = WARPED if int(nylium_type) == WARPED else CRIMSON
+    blocked_key = tuple(
+        sorted(
+            {
+                (int(r), int(c))
+                for r, c in (blocked_blocks or ())
+                if 0 <= int(r) < l_int and 0 <= int(c) < w_int
+            }
+        )
+    )
+    bm_min, bm_max = _estimate_bm_window_cached(
+        l_int, w_int, m_int, c_int, ny_int, blocked_key, bool(include_cleared)
+    )
+    return {
+        "feasible": bm_min is not None and bm_max is not None,
+        "bm_min": bm_min,
+        "bm_max": bm_max,
+        "current_bm": float(current_bm_per_fungus) if current_bm_per_fungus is not None else None,
+    }

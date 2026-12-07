@@ -1744,7 +1744,7 @@ def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"w
         outWorkbook = xlsxwriter.Workbook(output_path)
         start_time = time.time()
         
-        from src.Playerless_Core_Tools_Backend import compute_custom_heatmap_grids
+        from src.backend import compute_custom_heatmap_grids
 
         hf = Dimensions(
             NT_MAX_RAD + p.length + NT_MAX_RAD,

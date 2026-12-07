@@ -21,7 +21,7 @@ from src.Assets.constants import (
     WARPED,
 )
 from src.Assets.helpers import get_monitor_work_area, place_window_safely, set_title_and_icon
-from src.Playerless_Core_Tools_Backend import (
+from src.backend import (
     calculate_fungus_distribution,
     compute_custom_heatmap_grids,
     estimate_solver_compute_info,

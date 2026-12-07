@@ -20,10 +20,10 @@ from src import (
     Nether_Tree_Farm_Rates_Calculator,
     Chart_Display,
     Nether_Tree_Farm_Layout_Efficiency_Calculator,
-    Playerless_Core_Tools_Frontend,
     Trunk_Distribution_Calculator,
     Credits,
 )
+from src import frontend as Playerless_Core_Tools_Frontend
 
 BANNER_BG = "#120E1A"
 BANNER_CROP_BOX = (0, 160, 1280, 480)  # 4:1 crop around wordmark & warped fungus stem
