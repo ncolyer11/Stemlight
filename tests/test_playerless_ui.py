@@ -846,6 +846,6 @@ def test_time_estimates_stop_counting_at_50_hours():
 def test_brute_force_label_shows_the_cleared_term_only_when_cleared_is_searched():
     label = pct_ui.PlayerlessCoreToolsApp._optimiser_label
     app = MagicMock()
-    for include, cycles, expected in ((False, 3, "C·BPN"), (True, 1, "C·BPN"), (True, 2, "C·2^N·BPN")):
+    for include, cycles, expected in ((False, 3, "C·P(B,N)"), (True, 1, "C·P(B,N)"), (True, 2, "C·2^N·P(B,N)")):
         app._include_cleared, app.L.cycles = include, cycles
-        assert label(app, "brute") == f"Brute Force (O({expected}))"
+        assert label(app, "brute") == f"Brute Force ({expected})"

@@ -5,10 +5,12 @@ Minecraft terms follow the official es_es lang file (see GLOSSARY.md).
 """
 
 TRANSLATIONS: dict[str, str] = {
+    'C = number of cycles\nB = number of blocks (length × width)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!': 'C = número de ciclos\nB = número de bloques (largo × ancho)\nN = número de dispensadores\nP(B,N) = permutaciones: B! / (B−N)!',
+    'C = number of cycles\nB = number of blocks (length × width)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not': 'C = número de ciclos\nB = número de bloques (largo × ancho)\nN = número de dispensadores\nP(B,N) = permutaciones: B! / (B−N)!\n2^N = cada dispensador despejado o no',
     "Exact Branch-and-Bound (Recommended)": "Branch-and-Bound exacto (recomendado)",
     "Simulated Annealing (Versatile)": "Recocido simulado (versátil)",
-    "Brute Force (O(C·BPN))": "Fuerza bruta (O(C·BPN))",
-    "Brute Force (O(C·2^N·BPN))": "Fuerza bruta (O(C·2^N·BPN))",
+    "Brute Force (C·P(B,N))": "Fuerza bruta (C·P(B,N))",
+    "Brute Force (C·2^N·P(B,N))": "Fuerza bruta (C·2^N·P(B,N))",
     "Estimated optimisation time for current layout: ≥ 50 hours (too long!!)": "Tiempo estimado de optimización para el diseño actual: ≥ 50 horas (¡¡demasiado!!)",
     'Brute Force checks every layout and firing order.': 'Fuerza bruta revisa todos los diseños y órdenes de disparo.',
     'Brute Force evaluates every layout and firing order.': 'Fuerza bruta evalúa todos los diseños y órdenes de disparo.',

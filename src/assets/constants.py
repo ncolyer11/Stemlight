@@ -31,10 +31,12 @@ DEFAULT_OPTIMISER = OPTIMISER_BNB
 OPTIMISER_DISPLAY_NAMES = {
     OPTIMISER_BNB: "Exact Branch-and-Bound (Recommended)",
     OPTIMISER_SA: "Simulated Annealing (Versatile)",
-    OPTIMISER_BRUTE: "Brute Force (O(C·BPN))",
+    OPTIMISER_BRUTE: "Brute Force (C·P(B,N))",
 }
 # Shown instead when cleared states are searched too (needs 2+ cycles): C cycles, B blocks, N dispensers
-OPTIMISER_BRUTE_CLEARED_NAME = "Brute Force (O(C·2^N·BPN))"
+OPTIMISER_BRUTE_CLEARED_NAME = "Brute Force (C·2^N·P(B,N))"
+OPTIMISER_BRUTE_TOOLTIP = 'C = number of cycles\nB = number of blocks (length × width)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!'
+OPTIMISER_BRUTE_CLEARED_TOOLTIP = OPTIMISER_BRUTE_TOOLTIP + "\n2^N = each dispenser cleared or not"
 
 # def get_dpi_scale_factor():
 #     """Get the resolution scale factor based on monitor DPI."""

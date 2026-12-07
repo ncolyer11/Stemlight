@@ -263,6 +263,7 @@ class RightPaneMixin:
         )
         self.optimiser_combo.grid(row=9, column=1, sticky="ew", pady=self._pad(3))
         self.optimiser_combo.bind("<<ComboboxSelected>>", self._on_optimiser_combo_change)
+        self.optimiser_tooltip = ToolTip(self.optimiser_combo, "")
 
         # Run Time Slider (1..60) + [ s | min | hr ] unit selector (enabled for Simulated Annealing)
         rt_head = tk.Frame(params_body, bg=CARD_BG)

@@ -1,5 +1,7 @@
 import tkinter as tk
 from src.assets.constants import (
+    OPTIMISER_BRUTE_CLEARED_TOOLTIP,
+    OPTIMISER_BRUTE_TOOLTIP,
     OPTIMISER_BRUTE_CLEARED_NAME,
     AVG_BM_TO_GROW_FUNG,
     CRIMSON,
@@ -194,10 +196,20 @@ class ControlsMixin:
             name = OPTIMISER_BRUTE_CLEARED_NAME
         return _i18n.tr(name)
 
+    def _optimiser_tooltip_text(self) -> str:
+        """Key to the letters in the Brute Force label; the other optimisers have no tooltip."""
+        if self.L.optimiser_mode != OPTIMISER_BRUTE:
+            return ""
+        cleared = self._include_cleared is True and self.L.cycles >= 2
+        return _i18n.tr(OPTIMISER_BRUTE_CLEARED_TOOLTIP if cleared else OPTIMISER_BRUTE_TOOLTIP)
+
     def _refresh_optimiser_labels(self):
         labels = [self._optimiser_label(key) for key in _OPTIMISER_KEY_ORDER]
         self.optimiser_combo.configure(values=labels)
         self.optimiser_label_var.set(self._optimiser_label(self._normalize_optimiser(self.L.optimiser_mode)))
+        tooltip = getattr(self, "optimiser_tooltip", None)
+        if tooltip is not None:
+            tooltip.tooltip_text = self._optimiser_tooltip_text()
         menu = getattr(self, "optimiser_menu", None)
         if menu is not None:
             menu.entryconfigure(_OPTIMISER_KEY_ORDER.index(OPTIMISER_BRUTE),

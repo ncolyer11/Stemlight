@@ -73,3 +73,12 @@ def test_every_optimiser_name_is_translated(code):
 
     i18n.set_language(code)
     assert not [name for name in [*OPTIMISER_DISPLAY_NAMES.values(), OPTIMISER_BRUTE_CLEARED_NAME] if i18n.tr(name) == name]
+
+
+@pytest.mark.parametrize("code", ["es", "zh"])
+def test_brute_force_tooltips_are_translated(code):
+    from src.assets import constants
+
+    i18n.set_language(code)
+    for text in (constants.OPTIMISER_BRUTE_TOOLTIP, constants.OPTIMISER_BRUTE_CLEARED_TOOLTIP):
+        assert i18n.tr(text) != text
