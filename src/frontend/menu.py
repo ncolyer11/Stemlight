@@ -75,6 +75,7 @@ class MenuMixin:
 
         solver_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Foliage Model", menu=solver_menu)
+        self.solver_menu = solver_menu
         for key in _SOLVER_KEY_ORDER:
             solver_menu.add_radiobutton(
                 label=SOLVER_DISPLAY_NAMES[key],

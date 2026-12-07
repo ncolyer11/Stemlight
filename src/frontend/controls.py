@@ -8,6 +8,7 @@ from src.assets.constants import (
     OPTIMISER_DISPLAY_NAMES,
     OPTIMISER_SA,
     SOLVER_DISPLAY_NAMES,
+    SOLVER_LIGHT,
     UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
 )
@@ -27,6 +28,8 @@ from src.backend import (
     estimate_solver_compute_info,
 )
 from .constants import (
+    _OPTIMISER_KEY_ORDER,
+    _SOLVER_KEY_ORDER,
     BM_SLIDER_MAX,
     BM_SLIDER_MIN,
     BTN_DARK_FG,
@@ -80,8 +83,7 @@ class ControlsMixin:
                 f"{rt_val} {rt_unit}" if rt_val * _RT_UNIT_SECONDS[rt_unit] == int(self.L.run_time) else f"{int(self.L.run_time)} s"
             )
 
-            self.solver_key_var.set(self.L.solver_type)
-            self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[self.L.solver_type]))
+            self._show_effective_solver()
             self.optimiser_key_var.set(self.L.optimiser_mode)
             self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[self.L.optimiser_mode]))
             self._update_optimiser_controls_state()
@@ -112,6 +114,7 @@ class ControlsMixin:
                 )
 
     def _refresh_nylium_labels_and_notice(self):
+        self._show_effective_solver()
         if self.L.nylium_type == WARPED:
             self.warped_lbl.config(fg=colours.warped)
             self.crimson_lbl.config(fg=MUTED_FG)
@@ -137,7 +140,7 @@ class ControlsMixin:
             self.rt_title_lbl.config(fg="#585856")
             self.rt_readout_lbl.config(bg="#222220", fg="#585856")
             if self.L.optimiser_mode == OPTIMISER_BRUTE:
-                self.run_time_note_var.set("Brute Force checks every layout and firing order (ignores Run Time).")
+                self.run_time_note_var.set("Brute Force checks every layout and firing order.")
             else:
                 self.run_time_note_var.set("Branch-and-Bound proves optimality automatically (ignores Run Time).")
         self._refresh_rt_unit_buttons()
@@ -150,7 +153,7 @@ class ControlsMixin:
             num_disps=self.L.num_disps,
             cycles=self.L.cycles,
             nylium_type=self.L.nylium_type,
-            solver_type=self.L.solver_type,
+            solver_type=self._effective_solver(),
             disp_coords=self.L.disp_coords,
             blocked_blocks=self.L.blocked_blocks,
         )
@@ -161,7 +164,7 @@ class ControlsMixin:
             num_disps=self.L.num_disps,
             cycles=self.L.cycles,
             nylium_type=self.L.nylium_type,
-            solver_type=self.L.solver_type,
+            solver_type=self._effective_solver(),
             optimiser_mode=self.L.optimiser_mode,
             run_time=int(self.L.run_time),
             blocked_blocks=self.L.blocked_blocks,
@@ -536,13 +539,61 @@ class ControlsMixin:
         self.update_compute_estimate()
         self._refresh_bm_efficiency_band()
 
+    @staticmethod
+    def _picked_key(combo, key_order, label_to_key, label, current):
+        """Key for the combobox selection. Position first, as labels change with the UI language."""
+        try:
+            index = combo.current()
+        except Exception:
+            index = -1
+        if isinstance(index, int) and 0 <= index < len(key_order):
+            return key_order[index]
+        return label_to_key.get(label, current)
+
+    def _effective_solver(self) -> str:
+        """Foliage model actually used: Warped only has the Light maths so far."""
+        if self.L.nylium_type == WARPED:
+            return SOLVER_LIGHT
+        return self._normalize_solver(self.L.solver_type)
+
+    def _show_effective_solver(self):
+        """Show the model in use and grey out the ones unavailable for the current nylium."""
+        key = self._effective_solver()
+        self.solver_key_var.set(key)
+        self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[key]))
+        menu = getattr(self, "solver_menu", None)
+        if menu is not None:
+            for index, solver in enumerate(_SOLVER_KEY_ORDER):
+                unavailable = self.L.nylium_type == WARPED and solver != SOLVER_LIGHT
+                try:
+                    menu.entryconfigure(index, state=tk.DISABLED if unavailable else tk.NORMAL)
+                except Exception:
+                    pass
+
+    def _style_solver_dropdown(self):
+        """Grey the unavailable rows of the open dropdown (ttk has no per-item disabled state)."""
+        try:
+            popdown = self.solver_combo.tk.eval(f"ttk::combobox::PopdownWindow {self.solver_combo}")
+            listbox = f"{popdown}.f.l"
+            self.solver_combo.tk.eval(f"ttk::combobox::ConfigureListbox {self.solver_combo}")
+            for index, solver in enumerate(_SOLVER_KEY_ORDER):
+                unavailable = self.L.nylium_type == WARPED and solver != SOLVER_LIGHT
+                colour = DISABLED_FG if unavailable else ""
+                self.solver_combo.tk.call(
+                    listbox, "itemconfigure", index, "-foreground", colour, "-selectforeground", colour
+                )
+        except Exception:
+            pass
+
     def _on_solver_combo_change(self, _event=None):
-        key = _SOLVER_LABEL_TO_KEY.get(self.solver_label_var.get(), DEFAULT_SOLVER)
+        key = self._picked_key(self.solver_combo, _SOLVER_KEY_ORDER, _SOLVER_LABEL_TO_KEY,
+                               self.solver_label_var.get(), self._effective_solver())
         self._clear_combobox_highlight(self.solver_combo)
         self.select_solver(key, defer_recalc=True)
 
     def _on_optimiser_combo_change(self, _event=None):
-        key = _OPTIMISER_LABEL_TO_KEY.get(self.optimiser_label_var.get(), DEFAULT_OPTIMISER)
+        key = self._picked_key(self.optimiser_combo, _OPTIMISER_KEY_ORDER, _OPTIMISER_LABEL_TO_KEY,
+                               self.optimiser_label_var.get(), self.L.optimiser_mode)
         self._clear_combobox_highlight(self.optimiser_combo)
         self.select_optimiser_mode(key)
 
@@ -571,14 +622,12 @@ class ControlsMixin:
 
     def select_solver(self, solver_key: str, *, defer_recalc: bool = False):
         """Select Crimson foliage model (light, kirkwood, exact) and refresh outputs/estimate."""
-        if self._is_optimising:
-            self.solver_key_var.set(self.L.solver_type)
-            self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[self._normalize_solver(self.L.solver_type)]))
+        # On Warped the model is fixed to Light, and the Crimson choice is kept for later
+        if self._is_optimising or self.L.nylium_type == WARPED:
+            self._show_effective_solver()
             return
-        solver_key = self._normalize_solver(solver_key)
-        self.L.solver_type = solver_key
-        self.solver_key_var.set(solver_key)
-        self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[solver_key]))
+        self.L.solver_type = self._normalize_solver(solver_key)
+        self._show_effective_solver()
         if defer_recalc:
             self.update_compute_estimate()
             self._schedule_idle_recalculate()

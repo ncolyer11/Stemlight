@@ -337,7 +337,7 @@ class OptimisationMixin:
         # Brute Force reuses the Branch-and-Bound pipeline (same progress/results plumbing) with pruning off.
         brute_force = self.L.optimiser_mode == OPTIMISER_BRUTE
         chosen_mode = OPTIMISER_BNB if brute_force else self.L.optimiser_mode
-        eff_solver = self.L.solver_type
+        eff_solver = self._effective_solver()
 
         eval_nylium = self.L.nylium_type if chosen_mode == OPTIMISER_SA else CRIMSON
         L_opt = PlayerlessCore(

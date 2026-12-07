@@ -202,6 +202,7 @@ class RightPaneMixin:
             values=[_i18n.tr(SOLVER_DISPLAY_NAMES[k]) for k in _SOLVER_KEY_ORDER],
             state="readonly",
             style="Stemlight.TCombobox",
+            postcommand=self._style_solver_dropdown,
         )
         self.solver_combo.grid(row=7, column=1, sticky="ew", pady=self._pad(3))
         self.solver_combo.bind("<<ComboboxSelected>>", self._on_solver_combo_change)

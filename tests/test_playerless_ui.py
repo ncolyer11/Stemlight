@@ -801,3 +801,21 @@ def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatc
         stage2.set()
         menu.on_close()
         reset_optimiser_manager()
+
+
+def test_selections_are_independent_and_warped_locks_the_model_to_light():
+    """Picking one dropdown never changes the other, even if its labels are in an unknown language."""
+    app = MagicMock()
+    combo = MagicMock()
+    combo.current.return_value = 2
+    order = pct_ui._OPTIMISER_KEY_ORDER
+    assert pct_ui.PlayerlessCoreToolsApp._picked_key(combo, order, {}, "Fuerza bruta", "bnb") == order[2]
+    combo.current.return_value = -1
+    assert pct_ui.PlayerlessCoreToolsApp._picked_key(combo, order, {}, "???", "sa") == "sa"
+
+    app.L.nylium_type = WARPED
+    app.L.solver_type = "exact"
+    assert pct_ui.PlayerlessCoreToolsApp._effective_solver(app) == "light"
+    app._is_optimising = False
+    pct_ui.PlayerlessCoreToolsApp.select_solver(app, "kirkwood")
+    assert app.L.solver_type == "exact"  # the Crimson choice survives a visit to Warped
