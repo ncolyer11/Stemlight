@@ -763,7 +763,7 @@ class ClickMenuBar:
             icon_name = str(self._safe_menu_cget(menu, idx, "image", "") or "")
             if icon_name:
                 try:
-                    text_lbl.configure(image=icon_name, compound="left", text=f" {label}")
+                    text_lbl.configure(image=icon_name, compound="right", text=f"{label} ")
                 except Exception:
                     pass
 
@@ -2106,7 +2106,7 @@ def add_language_cascade(config_menu, language_menu):
         config_menu.add_cascade(label="Language", menu=language_menu)
         return
     language_menu._globe_icon = icon  # keep a reference so Tk doesn't drop the image
-    config_menu.add_cascade(label="Language", menu=language_menu, image=icon, compound="left")
+    config_menu.add_cascade(label="Language", menu=language_menu, image=icon, compound="right")
 
 
 def restart_app(parent):
