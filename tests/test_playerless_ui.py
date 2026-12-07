@@ -831,3 +831,13 @@ def test_recommended_run_time_follows_the_problem_and_is_whole_units():
     assert rec(14, 81, 3, False, True) > rec(14, 81, 3, False, False)
     assert rec(8, 49, 2, True, False) > rec(8, 49, 2, False, False)
     assert rec(400, 400, 5, True, True) % 3600 == 0
+
+
+def test_time_estimates_stop_counting_at_50_hours():
+    from src.backend.estimates import _format_eval_duration
+    from src.Optimiser_Manager import format_eta
+
+    assert _format_eval_duration(49 * 3600) == "~49.0 hr"
+    assert _format_eval_duration(50 * 3600) == ">= 50 hours (too long!!)"
+    assert _format_eval_duration(1e18) == ">= 50 hours (too long!!)"
+    assert format_eta(1e12) == ">= 50 hours left (too long!!)"

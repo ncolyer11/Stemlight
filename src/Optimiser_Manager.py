@@ -12,6 +12,8 @@ from src.assets.constants import OPTIMISER_BNB, WARPED
 def format_eta(seconds: float) -> str:
     """Format an estimated remaining time concisely for progress displays."""
     sec = max(0, int(round(seconds)))
+    if sec >= 50 * 3600:
+        return ">= 50 hours left (too long!!)"
     if sec < 60:
         return f"~{sec}s left"
     mins, rem = divmod(sec, 60)

@@ -39,6 +39,10 @@ from .constants import NULL_TIME
 from .foliage import calculate_fungus_distribution
 
 
+MAX_SHOWN_SECONDS = 50 * 3600
+TOO_LONG_TEXT = ">= 50 hours (too long!!)"
+
+
 def _format_eval_duration(seconds: float) -> str:
     """Format an estimated evaluation duration cleanly for UI display."""
     if seconds <= 0.0:
@@ -53,9 +57,9 @@ def _format_eval_duration(seconds: float) -> str:
         return f"~{seconds:.2f} s"
     if seconds < 3600.0:
         return f"~{seconds / 60.0:.1f} min"
-    if seconds < 86400.0:
+    if seconds < MAX_SHOWN_SECONDS:
         return f"~{seconds / 3600.0:.1f} hr"
-    return f"~{seconds / 86400.0:.1f} days"
+    return TOO_LONG_TEXT
 
 
 def estimate_solver_compute_info(
@@ -328,9 +332,9 @@ def estimate_optimiser_compute_info(
         est_sec = est_sec * 1.15 + min(subset_count, 16) * exact_eval * exact_rescore_factor
 
     formatted = _format_eval_duration(est_sec)
-    display_fmt = formatted if formatted.startswith(("~", "<")) else f"~{formatted}"
+    display_fmt = formatted if formatted.startswith(("~", "<", ">")) else f"~{formatted}"
     is_slow = est_sec >= 60.0
-    if is_slow:
+    if is_slow and formatted != TOO_LONG_TEXT:
         headline = f"Estimated optimisation time for current layout: {display_fmt} (will take a while)"
     else:
         headline = f"Estimated optimisation time for current layout: {display_fmt}"
