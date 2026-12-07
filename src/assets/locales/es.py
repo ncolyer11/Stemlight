@@ -1,4 +1,4 @@
-"""Spanish (es_es) catalog. See src/Assets/i18n.py for the format.
+"""Spanish (es_es) catalog. See src/assets/i18n.py for the format.
 
 Conventions: instructions use informal "tu" imperative; buttons/menus use short nouns or infinitives.
 Minecraft terms follow the official es_es lang file (see GLOSSARY.md).

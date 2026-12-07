@@ -6,7 +6,7 @@ import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from PIL import ImageTk
-from src.Assets.constants import CLEARED, UNCLEARED
+from src.assets.constants import CLEARED, UNCLEARED
 
 from .constants import *  # noqa: F401,F403  (public constants)
 from .constants import (

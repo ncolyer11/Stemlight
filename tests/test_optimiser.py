@@ -4,8 +4,8 @@ import itertools
 import numpy as np
 import pytest
 
-from src.Assets.constants import CRIMSON, WARPED, UNCLEARED
-from src.Assets.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.assets.constants import CRIMSON, WARPED, UNCLEARED
+from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
 from src.Stochastic_Optimisation import (
     acceptance_probability,

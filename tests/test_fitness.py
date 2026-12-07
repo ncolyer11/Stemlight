@@ -7,8 +7,8 @@ import pytest
 
 import reference_impl as ref
 from src import Fast_Dispenser_Distribution as fast
-from src.Assets.constants import CLEARED, CRIMSON, UNCLEARED, WARPED
-from src.Assets.data_classes import Dispenser
+from src.assets.constants import CLEARED, CRIMSON, UNCLEARED, WARPED
+from src.assets.data_classes import Dispenser
 
 RTOL = 1e-12
 ATOL = 1e-12
@@ -107,7 +107,7 @@ def test_hf_dist_matches_reference():
 
 def test_heatmap_npz_matches_old_python_module():
     import os
-    from src.Assets import heatmap_data, heatmap_loader
+    from src.assets import heatmap_data, heatmap_loader
 
     names = ("heatmap_array", "heatmap_array_xyz", "compressed_heatmap_array")
     with np.load(os.path.join(os.path.dirname(heatmap_loader.__file__), "heatmap_data.npz")) as npz:

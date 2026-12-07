@@ -5,7 +5,7 @@ a = Analysis(
     ['Main_Menu.py'],
     pathex=[],
     binaries=[],
-    datas=[('src/Images/*', 'src/Images'), ('src/Assets/*', 'src/Assets')],
+    datas=[('src/assets', 'src/assets')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

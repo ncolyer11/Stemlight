@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.Assets.constants import (
+from src.assets.constants import (
     CLEARED,
     CRIMSON,
     DEFAULT_OPTIMISER,
@@ -22,7 +22,7 @@ from src.Assets.constants import (
     WARPED,
     WARTS_PER_BM,
 )
-from src.Assets.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src import frontend as pct_ui
 from src.backend import estimate_optimiser_compute_info
 import Main_Menu
@@ -92,7 +92,7 @@ def _patch_headless_tk(monkeypatch):
 def test_all_shipped_layouts_load_with_backward_compatible_defaults():
     import yaml
 
-    layouts_dir = Path(__file__).resolve().parent.parent / "layouts"
+    layouts_dir = Path(__file__).resolve().parent.parent / "outputs" / "layouts"
     yamls = sorted(layouts_dir.glob("*.yaml"))
     assert yamls, "Expected at least one layout YAML in layouts/"
     for path in yamls:
@@ -198,7 +198,7 @@ def test_main_menu_embeds_and_unmounts_playerless_core_tools(monkeypatch):
 
 
 def test_export_custom_heatmaps_non_square_grid(tmp_path):
-    from src.Assets.helpers import export_custom_heatmaps
+    from src.assets.helpers import export_custom_heatmaps
     import numpy as np
 
     out_xlsx = tmp_path / "heatmap_9x1.xlsx"
@@ -261,7 +261,7 @@ def test_running_ui_state_locks_menus_slider_radios_and_exports(monkeypatch):
 
 def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch):
     import numpy as np
-    from src.Assets.data_classes import PlayerlessCoreOutput
+    from src.assets.data_classes import PlayerlessCoreOutput
 
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
@@ -573,8 +573,8 @@ def test_unique_layouts_gallery_2500_layouts_paginated_composite(monkeypatch):
 def test_compute_custom_heatmap_grids_matches_reference():
     import itertools
     import numpy as np
-    from src.Assets.constants import BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD
-    from src.Assets.helpers import get_cell_value
+    from src.assets.constants import BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD
+    from src.assets.helpers import get_cell_value
     from src.backend import compute_custom_heatmap_grids
 
     rng = np.random.default_rng(123)
@@ -600,7 +600,7 @@ def test_compute_custom_heatmap_grids_matches_reference():
 
 def test_heatmap_preview_figures_all_modes_and_empty_grid(tmp_path):
     import numpy as np
-    from src.Assets.constants import CLEARED, CRIMSON, SOLVER_EXACT, SOLVER_KIRKWOOD, UNCLEARED, WARPED
+    from src.assets.constants import CLEARED, CRIMSON, SOLVER_EXACT, SOLVER_KIRKWOOD, UNCLEARED, WARPED
     from src.Heatmap_Preview import (
         BLOCK_MODE_ORDER,
         build_heatmap_preview_figure,

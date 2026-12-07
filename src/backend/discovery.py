@@ -1,7 +1,8 @@
 import itertools
 import numpy as np
+import os
 import time
-from src.Assets.constants import (
+from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     DEFAULT_OPTIMISER,
@@ -9,11 +10,12 @@ from src.Assets.constants import (
     UNCLEARED,
     WARTS_PER_BM,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     Dimensions,
     Dispenser,
     PlayerlessCore,
 )
+from src.assets.helpers import outputs_dir
 from typing import (
     List,
     Optional,
@@ -471,7 +473,7 @@ def export_alt_placements(size: Dimensions, metrics, optimal_value, worst_value,
     """Write the sorted list to a file"""
     num_alt_placements = len(metrics)
     blocked_set = {(int(r), int(c)) for r, c in blocked_blocks}
-    with open("Alternate Dispenser Placements.txt", "w") as f:
+    with open(os.path.join(outputs_dir(), "Alternate Dispenser Placements.txt"), "w") as f:
         f.write(f"Number of alternate placements: {num_alt_placements}\n")
         lost_f = optimal_value - worst_value
         worst_loss = round(lost_f / optimal_value * 100, 5) if optimal_value > 1e-12 else 0.0

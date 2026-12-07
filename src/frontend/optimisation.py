@@ -8,7 +8,7 @@ from src.Optimiser_Manager import (
     format_eta,
     get_optimiser_manager,
 )
-from src.Assets.constants import (
+from src.assets.constants import (
     CRIMSON,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
@@ -16,7 +16,7 @@ from src.Assets.constants import (
     UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     Dimensions,
     Dispenser,
     PlayerlessCore,
@@ -26,7 +26,7 @@ from typing import (
     Tuple,
 )
 from src import backend as _backend_mod
-from src.Assets import (
+from src.assets import (
     i18n as _i18n,
     colours,
 )

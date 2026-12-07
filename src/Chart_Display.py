@@ -6,14 +6,15 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 from PIL import Image, ImageTk
 
-from src.Assets import colours
-from src.Assets.helpers import (
+from src.assets import colours
+from src.assets.helpers import (
     ClickMenuBar,
     add_global_config_menu,
     ToolTip,
     bind_canvas_mousewheel,
     create_view_header,
     get_font_scale_factor,
+    outputs_dir,
     get_ui_scale,
     open_file,
     place_window_safely,
@@ -247,7 +248,7 @@ def compute_fit_zoom(
 
 def resolve_chart_path(filename: str) -> str:
     """Resolve the disk path for a chart image using `resource_path`."""
-    return resource_path(f"src/Images/{filename}")
+    return resource_path(f"src/assets/images/{filename}")
 
 
 def save_chart_copy(source_path: str, dest_path: str, *, angle: int = 0) -> None:
@@ -292,6 +293,7 @@ def _prompt_save_copy(source_path: str, parent_window, *, angle: int = 0) -> Non
     dest_path = filedialog.asksaveasfilename(
         parent=parent_window,
         title="Save Chart Copy As",
+        initialdir=outputs_dir(),
         initialfile=base_name,
         defaultextension=ext,
         filetypes=[

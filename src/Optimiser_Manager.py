@@ -6,7 +6,7 @@ import threading
 import time
 from typing import Optional, Tuple
 
-from src.Assets.constants import OPTIMISER_BNB, WARPED
+from src.assets.constants import OPTIMISER_BNB, WARPED
 
 
 def format_eta(seconds: float) -> str:

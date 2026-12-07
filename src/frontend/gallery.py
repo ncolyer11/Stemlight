@@ -1,6 +1,6 @@
 import math
 import tkinter as tk
-from src.Assets.constants import (
+from src.assets.constants import (
     CLEARED,
     UNCLEARED,
     WARPED,
@@ -15,14 +15,14 @@ from PIL import (
     Image,
     ImageDraw,
 )
-from src.Assets.helpers import (
+from src.assets.helpers import (
     ToolTip,
     bind_canvas_mousewheel,
     get_monitor_work_area,
     set_title_and_icon,
 )
 from src import backend as _backend_mod
-from src.Assets import (
+from src.assets import (
     i18n as _i18n,
     colours,
 )

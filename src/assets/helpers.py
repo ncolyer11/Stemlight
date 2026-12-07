@@ -14,13 +14,13 @@ from tkinter import font
 
 from litemapy import Schematic
 
-from src.Assets import heatmap_loader
-from src.Assets.constants import (
+from src.assets import heatmap_loader
+from src.assets.constants import (
     AVG_SHROOMS, AVG_STEMS, AVG_TOP_WART, AVG_WARTS, BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD,
     NT_MAX_WD, RSF
 )
-from src.Assets.version import version
-from src.Assets.data_classes import PlayerfulCoreOutput, Dimensions
+from src.assets.version import version
+from src.assets.data_classes import PlayerfulCoreOutput, Dimensions
 
 try:
     from ctypes import windll
@@ -1374,6 +1374,25 @@ def resource_path(relative_path):
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     return os.path.join(repo_root, relative_path)
 
+# Overrides the default outputs folder (used by the tests)
+OUTPUTS_ROOT = None
+
+
+def outputs_dir(*parts):
+    """Folder for generated files: outputs/ in the repo, or beside the executable in a built app."""
+    if OUTPUTS_ROOT is not None:
+        root = str(OUTPUTS_ROOT)
+    elif getattr(sys, "frozen", False):
+        root = os.path.join(os.path.dirname(sys.executable), "outputs")
+    else:
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "outputs")
+    path = os.path.join(root, *parts)
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError:
+        return os.getcwd()
+    return path
+
 def set_title_and_icon(root, program_name, skip_prg_name=False):
     """Set the title and icon of the tkinter window"""
     version_string = f"Stemlight{version}: "
@@ -1381,12 +1400,12 @@ def set_title_and_icon(root, program_name, skip_prg_name=False):
                f"{program_name}")
     try:
         # Try to use the .ico file
-        icon_path = resource_path('src/Assets/icon.ico')
+        icon_path = resource_path('src/assets/icon.ico')
         root.iconbitmap(icon_path)
     except Exception:
         # If that fails, try to use the .xbm file
         try:
-            icon_path = resource_path('src/Assets/icon.xbm')
+            icon_path = resource_path('src/assets/icon.xbm')
             root.iconbitmap('@' + icon_path)
         except Exception:
             pass  # If that also fails, don't bother setting an icon
@@ -2046,7 +2065,7 @@ def add_global_config_menu(toolbar, menu_parent, menu_font):
 
 
 # Apply the persisted UI language and make Tk widgets translate their text transparently.
-from src.Assets import i18n  # noqa: E402
+from src.assets import i18n  # noqa: E402
 
 i18n.init_from_preferences()
 i18n.install_tk_hooks()

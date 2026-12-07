@@ -8,8 +8,8 @@ import pytest
 from PIL import Image
 
 from src import Chart_Display
-from src.Assets import colours, helpers
-from src.Assets.helpers import resource_path
+from src.assets import colours, helpers
+from src.assets.helpers import resource_path
 
 
 def _fake_tk_module():
@@ -126,7 +126,7 @@ def test_image_files_catalog_categories_and_paths_exist():
         assert isinstance(details["notes"], str) and details["notes"].strip()
         counts[details["category"]] += 1
 
-        disk_path = Path(resource_path(f"src/Images/{filename}"))
+        disk_path = Path(resource_path(f"src/assets/images/{filename}"))
         assert disk_path.is_file(), f"Missing chart file: {disk_path}"
 
     assert sum(counts.values()) == 20

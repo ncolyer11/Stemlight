@@ -23,7 +23,7 @@ def _find_heatmap_file():
     candidates = [os.path.join(os.path.dirname(os.path.abspath(__file__)), HEATMAP_FILE_NAME)]
     bundle_dir = getattr(sys, "_MEIPASS", None)
     if bundle_dir is not None:
-        candidates.append(os.path.join(bundle_dir, "src", "Assets", HEATMAP_FILE_NAME))
+        candidates.append(os.path.join(bundle_dir, "src", "assets", HEATMAP_FILE_NAME))
     for path in candidates:
         if os.path.isfile(path):
             return path

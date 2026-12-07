@@ -7,7 +7,7 @@ import time
 import numpy as np
 import pytest
 
-from src.Assets.constants import (
+from src.assets.constants import (
     CLEARED,
     CRIMSON,
     FOLIAGE_COLLECTION_EFFIC,
@@ -23,7 +23,7 @@ from src.Assets.constants import (
     UNCLEARED,
     WARPED,
 )
-from src.Assets.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src.Exact_BnB_Optimiser import (
     MAX_BNB_SUBSETS,
     _KirkwoodGridEngine,
@@ -872,7 +872,7 @@ def test_output_viable_coords_and_discovery_stay_within_tolerance(tmp_path, monk
     assert len(metrics) >= 1 and opt_val == pytest.approx(opt) and worst <= opt_val
     assert all(abs(f - opt) / opt <= 0.001 + 1e-9 for f, _, _ in metrics)  # only near-optimal placements
     assert output_viable_coords(core, best, opt) == len(metrics)
-    assert (tmp_path / "Alternate Dispenser Placements.txt").exists()
+    assert (tmp_path / "outputs" / "Alternate Dispenser Placements.txt").exists()
 
     # Discovery on a roomy board: every returned layout is within 0.1% of the optimum, and each
     # spatial geometry is reported once (not once per firing order)
@@ -913,7 +913,7 @@ def test_brute_force_matches_branch_and_bound(length, width, m, cycles, include_
 
 
 def test_estimate_optimiser_compute_info_brute_force_mode():
-    from src.Assets.constants import OPTIMISER_BRUTE
+    from src.assets.constants import OPTIMISER_BRUTE
     kw = dict(length=5, width=5, cycles=3, solver_type=SOLVER_KIRKWOOD, optimiser_mode=OPTIMISER_BRUTE)
     small = estimate_optimiser_compute_info(num_disps=3, **kw)
     big = estimate_optimiser_compute_info(num_disps=5, **kw)

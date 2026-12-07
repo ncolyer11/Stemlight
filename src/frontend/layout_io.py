@@ -1,20 +1,21 @@
 import math
 import numpy as np
 import os
-from src.Assets.constants import (
+from src.assets.constants import (
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
     UNCONSTRAINED_WB_PER_FUNGUS,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     Dimensions,
     PlayerlessCore,
 )
 from typing import Optional
 from src.backend import calculate_fungus_distribution
-from src.Assets import colours
-from src.Assets.helpers import (
+from src.assets import colours
+from src.assets.helpers import (
     export_custom_heatmaps,
+    outputs_dir,
     show_custom_message,
 )
 from tkinter import (
@@ -26,15 +27,11 @@ from .constants import (
     SLIDER_MAX_CYCLES,
     UNCONSTRAINED_WB_THRESHOLD,
 )
-from .utils import _resolve_asset_path
 
 
 class LayoutIOMixin:
     def _resolve_layouts_dir(self) -> str:
-        if os.path.isdir("layouts"):
-            return "layouts"
-        pkg_layouts = _resolve_asset_path("layouts")
-        return pkg_layouts if os.path.isdir(pkg_layouts) else "."
+        return outputs_dir("layouts")
 
     def _apply_imported_layout(self, loaded: PlayerlessCore, source_label: str):
         loaded.blocked_blocks = [tuple(b) for b in loaded.blocked_blocks]
@@ -171,6 +168,7 @@ class LayoutIOMixin:
         self._on_cycles_edit()
         out_path = filedialog.asksaveasfilename(
             title="Export Custom Heatmaps",
+            initialdir=outputs_dir(),
             initialfile="weighted_fungi_heatmap.xlsx",
             defaultextension=".xlsx",
             filetypes=(("Excel Workbook", "*.xlsx"), ("All files", "*.*")),
@@ -196,18 +194,18 @@ class LayoutIOMixin:
                 "alternate placements (permutations of firing order) were trimmed "
                 "for computational reasons."
             )
-            file_path = "Alternate Dispenser Placements.txt"
+            file_path = os.path.join(outputs_dir(), "Alternate Dispenser Placements.txt")
             if n_layouts <= 0:
                 message = (
                     "Optimisation complete. No additional matching placements within 0.1% of the best "
                     "were found; the best layout found has been applied on the grid."
                 )
             elif n_layouts == 1:
-                message = f"Optimisation complete: found 1 optimal layout (exported to {file_path})."
+                message = f"Optimisation complete: found 1 optimal layout (exported to outputs/{os.path.basename(file_path)})."
             else:
                 message = (
                     f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts within 0.1% "
-                    f"of the best (exported to {file_path})."
+                    f"of the best (exported to outputs/{os.path.basename(file_path)})."
                 )
             message = f"{message}{trimmed_string if self.L.num_disps > 8 else ''}"
             layouts_for_gallery = (

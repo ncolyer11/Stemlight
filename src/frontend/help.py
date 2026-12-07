@@ -1,6 +1,6 @@
-import src.Assets.helpers as _helpers_mod
+import src.assets.helpers as _helpers_mod
 import tkinter as tk
-from src.Assets.constants import (
+from src.assets.constants import (
     SOLVER_DISPLAY_NAMES,
     SOLVER_EXACT,
     SOLVER_KIRKWOOD,

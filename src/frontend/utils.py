@@ -1,12 +1,12 @@
 import os
 import tkinter as tk
-from src.Assets.constants import (
+from src.assets.constants import (
     CRIMSON,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
     WARTS_PER_BM,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     Dimensions,
     PlayerlessCore,
 )
@@ -16,7 +16,7 @@ from PIL import (
     ImageTk,
 )
 from typing import Tuple
-from src.Assets.helpers import resource_path
+from src.assets.helpers import resource_path
 from .constants import (
     BM_SLIDER_MAX,
     DEFAULT_RUN_TIME,

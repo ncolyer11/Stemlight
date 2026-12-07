@@ -9,8 +9,8 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from src.Assets import colours
-from src.Assets.constants import (
+from src.assets import colours
+from src.assets.constants import (
     BLOCK_TYPES,
     CLEARED,
     NT_MAX_HT,
@@ -20,7 +20,7 @@ from src.Assets.constants import (
     SOLVER_KIRKWOOD,
     WARPED,
 )
-from src.Assets.helpers import get_monitor_work_area, place_window_safely, set_title_and_icon
+from src.assets.helpers import get_monitor_work_area, outputs_dir, place_window_safely, set_title_and_icon
 from src.backend import (
     calculate_fungus_distribution,
     compute_custom_heatmap_grids,
@@ -828,6 +828,7 @@ def open_heatmap_preview(
         default_name = f"heatmap_{BLOCK_MODE_LABELS[state['block_mode']].lower().replace(' ', '_')}_{data.length}x{data.width}.png"
         out_path = filedialog.asksaveasfilename(
             title="Save Heatmap Preview Image",
+            initialdir=outputs_dir(),
             initialfile=default_name,
             defaultextension=".png",
             filetypes=(

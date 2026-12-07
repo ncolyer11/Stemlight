@@ -6,8 +6,8 @@ from tkinter import messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from src.Assets import colours, helpers, i18n
-from src.Assets.helpers import (
+from src.assets import colours, helpers, i18n
+from src.assets.helpers import (
     get_monitor_work_area,
     get_ui_scale,
     resource_path,
@@ -349,7 +349,7 @@ class MainMenuApp:
         if callable(sub_fn):
             sub_fn(self._pref_listener)
 
-        self._banner_source = load_cropped_banner(resource_path("src/Images/stemlight_banner.png"))
+        self._banner_source = load_cropped_banner(resource_path("src/assets/images/stemlight_banner.png"))
         self._banner_photo = None
         self._banner_resize_after_id = None
         self._last_banner_width = 0
@@ -843,7 +843,7 @@ class MainMenuApp:
         if job is not None and not job.embedded:
             # Raise the standalone Toplevel window if it is still alive
             try:
-                from src.Assets.helpers import all_program_instances
+                from src.assets.helpers import all_program_instances
                 for inst in all_program_instances.values():
                     if getattr(inst, "_active_job", None) is job:
                         win = getattr(inst, "host_window", None)

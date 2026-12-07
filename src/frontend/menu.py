@@ -1,10 +1,10 @@
-import src.Assets.helpers as _helpers_mod
+import src.assets.helpers as _helpers_mod
 import tkinter as tk
-from src.Assets.constants import (
+from src.assets.constants import (
     OPTIMISER_DISPLAY_NAMES,
     SOLVER_DISPLAY_NAMES,
 )
-from src.Assets import (
+from src.assets import (
     i18n as _i18n,
     colours,
 )

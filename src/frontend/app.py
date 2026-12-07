@@ -1,4 +1,4 @@
-import src.Assets.helpers as _helpers_mod
+import src.assets.helpers as _helpers_mod
 import queue
 import threading
 import tkinter as tk
@@ -13,18 +13,18 @@ from typing import (
     Optional,
     Tuple,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     DisplayInfo,
     PlayerlessCore,
     PlayerlessCoreOutput,
 )
 from PIL import Image
-from src.Assets.constants import (
+from src.assets.constants import (
     OPTIMISER_DISPLAY_NAMES,
     SOLVER_DISPLAY_NAMES,
 )
-from src.Assets import i18n as _i18n
-from src.Assets.helpers import (
+from src.assets import i18n as _i18n
+from src.assets.helpers import (
     all_program_instances,
     get_ui_scale,
 )

@@ -1,6 +1,6 @@
 import numpy as np
 import time
-from src.Assets.constants import (
+from src.assets.constants import (
     CLEARED,
     WARPED,
     WARTS_PER_BM,
@@ -10,12 +10,12 @@ from typing import (
     Optional,
     Tuple,
 )
-from src.Assets.data_classes import PlayerlessCoreOutput
+from src.assets.data_classes import PlayerlessCoreOutput
 from src.backend import (
     calc_huge_fungus_distribution,
     calculate_fungus_distribution,
 )
-from src.Assets import colours
+from src.assets import colours
 from .constants import DEFAULT_DP
 
 

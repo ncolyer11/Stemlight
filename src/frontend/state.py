@@ -1,5 +1,5 @@
 import time
-from src.Assets.constants import (
+from src.assets.constants import (
     CRIMSON,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
@@ -9,7 +9,7 @@ from src.Assets.constants import (
     WARPED,
     WARTS_PER_BM,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     Dimensions,
     Dispenser,
 )

@@ -3,8 +3,8 @@
 import tkinter as tk
 from tkinter import messagebox
 
-from src.Assets import colours as cols, constants as const, helpers
-from src.Assets.helpers import (
+from src.assets import colours as cols, constants as const, helpers
+from src.assets.helpers import (
     create_view_header,
     get_ui_scale,
     place_window_safely,

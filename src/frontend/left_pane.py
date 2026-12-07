@@ -1,13 +1,13 @@
 import tkinter as tk
-from src.Assets.constants import (
+from src.assets.constants import (
     CRIMSON,
     WARPED,
 )
-from src.Assets.helpers import (
+from src.assets.helpers import (
     ToolTip,
     bind_canvas_mousewheel,
 )
-from src.Assets import colours
+from src.assets import colours
 from tkinter import ttk
 from .constants import (
     BTN_DARK_FG,

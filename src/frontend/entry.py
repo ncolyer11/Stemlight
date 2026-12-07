@@ -1,18 +1,18 @@
-import src.Assets.helpers as _helpers_mod
+import src.assets.helpers as _helpers_mod
 import tkinter as tk
 from typing import (
     Callable,
     Optional,
 )
-from src.Assets.data_classes import PlayerlessCore
-from src.Assets.helpers import (
+from src.assets.data_classes import PlayerlessCore
+from src.assets.helpers import (
     all_program_instances,
     get_ui_scale,
     place_window_safely,
     set_title_and_icon,
     swap_window_menu,
 )
-from src.Assets import colours
+from src.assets import colours
 from .app import PlayerlessCoreToolsApp
 from .utils import build_default_core
 

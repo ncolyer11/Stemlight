@@ -4,7 +4,7 @@ import pandas as pd
 from random import randint
 from random import random as rand
 from time import time
-from src.Assets.constants import CRMS_FUNG_CHANCE, FUNG_SPREAD_RAD
+from src.assets.constants import CRMS_FUNG_CHANCE, FUNG_SPREAD_RAD
 
 # Define key points and weights
 A, B, C, D, E, F = (2, 2), (1, 2), (0, 2), (1, 1), (0, 1), (0, 0)

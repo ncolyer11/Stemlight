@@ -6,8 +6,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 from urllib.parse import unquote, urlparse
 
-from src.Assets import colours as col, constants as const, helpers
-from src.Assets.helpers import (
+from src.assets import colours as col, constants as const, helpers
+from src.assets.helpers import (
     ToolTip,
     create_view_header,
     get_default_schematics_dir,

@@ -2,15 +2,15 @@
 
 import tkinter as tk
 
-from src.Assets import colours, helpers
-from src.Assets.helpers import (
+from src.assets import colours, helpers
+from src.assets.helpers import (
     create_view_header,
     get_ui_scale,
     place_window_safely,
     set_title_and_icon,
     swap_window_menu,
 )
-from src.Assets.version import version
+from src.assets.version import version
 
 
 def _font_scale_factor() -> float:

@@ -1,6 +1,6 @@
 import os
 from PIL import Image
-from src.Assets.constants import (
+from src.assets.constants import (
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
     OPTIMISER_DISPLAY_NAMES,
@@ -11,7 +11,7 @@ from src.Assets.constants import (
     SOLVER_LIGHT,
     WARTS_PER_BM,
 )
-from src.Assets import (
+from src.assets import (
     i18n as _i18n,
     colours,
 )
@@ -60,11 +60,11 @@ DISABLED_FG = "#7A7A7A"
 BTN_DARK_FG = "#111111"
 
 _TILE_TEXTURE_PATHS = {
-    "dispenser": "src/Images/dispenser.png",
-    "cleared": "src/Images/cleared_dispenser.png",
-    "crimson": "src/Images/crimson_nylium.png",
-    "warped": "src/Images/warped_nylium.png",
-    "blocked": "src/Images/blocked_block.png",
+    "dispenser": "src/assets/images/dispenser.png",
+    "cleared": "src/assets/images/cleared_dispenser.png",
+    "crimson": "src/assets/images/crimson_nylium.png",
+    "warped": "src/assets/images/warped_nylium.png",
+    "blocked": "src/assets/images/blocked_block.png",
 }
 _PKG_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

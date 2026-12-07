@@ -1,10 +1,10 @@
 import tkinter as tk
 from typing import Optional
-from src.Assets.helpers import (
+from src.assets.helpers import (
     ToolTip,
     create_view_header,
 )
-from src.Assets import colours
+from src.assets import colours
 from tkinter import ttk
 from .constants import (
     CARD_BG,

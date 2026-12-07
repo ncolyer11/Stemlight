@@ -1,4 +1,4 @@
-"""Simplified Chinese (Mandarin) catalog. See src/Assets/i18n.py for the format.
+"""Simplified Chinese (Mandarin) catalog. See src/assets/i18n.py for the format.
 
 Term decisions: see GLOSSARY.md (Mandarin section). Generated entries (variants for plural words,
 Crimson/Warped, etc.) exist because words substituted into f-strings are not translated individually.

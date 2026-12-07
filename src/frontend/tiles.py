@@ -1,10 +1,10 @@
 import tkinter as tk
 import warnings
-from src.Assets.constants import (
+from src.assets.constants import (
     CLEARED,
     WARPED,
 )
-from src.Assets.data_classes import Dimensions
+from src.assets.data_classes import Dimensions
 from PIL import (
     Image,
     ImageDraw,
@@ -14,7 +14,7 @@ from typing import (
     Optional,
     Tuple,
 )
-from src.Assets import colours
+from src.assets import colours
 from .constants import (
     CARD_BG,
     CARD_BORDER,

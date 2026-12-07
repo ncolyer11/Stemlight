@@ -1,5 +1,5 @@
 import numpy as np
-from src.Assets.constants import (
+from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRMS_FUNG_CHANCE,
@@ -11,7 +11,7 @@ from src.Assets.constants import (
     WARPED,
     WARP_FUNG_CHANCE,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     PlayerlessCore,
     PlayerlessCoreDistOutput,
     PlayerlessCoreOutput,

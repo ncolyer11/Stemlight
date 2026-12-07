@@ -1,5 +1,5 @@
 import tkinter as tk
-from src.Assets.constants import (
+from src.assets.constants import (
     FOLIAGE_COLLECTION_EFFIC,
     OPTIMISER_DISPLAY_NAMES,
     SOLVER_DISPLAY_NAMES,
@@ -10,11 +10,11 @@ from typing import (
     Optional,
     Tuple,
 )
-from src.Assets.helpers import (
+from src.assets.helpers import (
     ToolTip,
     bind_canvas_mousewheel,
 )
-from src.Assets import (
+from src.assets import (
     i18n as _i18n,
     colours,
 )

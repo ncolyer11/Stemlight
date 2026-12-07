@@ -1,6 +1,6 @@
-import src.Assets.helpers as _helpers_mod
-from src.Assets import i18n as _i18n
-from src.Assets.helpers import all_program_instances
+import src.assets.helpers as _helpers_mod
+from src.assets import i18n as _i18n
+from src.assets.helpers import all_program_instances
 from tkinter import messagebox
 
 

@@ -3,7 +3,7 @@
 Design
 ------
 * English strings in the code are the lookup keys, so no call sites need rewriting.
-* Catalogs live in ``src/Assets/locales/<code>.py`` and expose:
+* Catalogs live in ``src/assets/locales/<code>.py`` and expose:
     - ``TRANSLATIONS``: ``{english_exact_string: translated_string}``
     - ``TEMPLATES``:    ``{english_with_{}_placeholders: translated_with_same_placeholders}``
       used for dynamic strings (f-strings) that embed numbers/names.
@@ -53,7 +53,7 @@ def _load(code: str):
     templates: list = []
     if code != DEFAULT_LANGUAGE:
         try:
-            mod = importlib.import_module(f"src.Assets.locales.{code}")
+            mod = importlib.import_module(f"src.assets.locales.{code}")
             exact = dict(getattr(mod, "TRANSLATIONS", {}))
             for eng, tra in dict(getattr(mod, "TEMPLATES", {})).items():
                 templates.append(_compile_template(eng, tra))
@@ -75,7 +75,7 @@ def set_language(code, *, persist: bool = False) -> str:
     _language = normalise_language(code)
     if persist:
         try:
-            from src.Assets import helpers
+            from src.assets import helpers
             helpers.save_preference("language", _language)
         except Exception:
             pass
@@ -84,7 +84,7 @@ def set_language(code, *, persist: bool = False) -> str:
 
 def init_from_preferences() -> str:
     try:
-        from src.Assets import helpers
+        from src.assets import helpers
         return set_language(helpers.get_preference("language", DEFAULT_LANGUAGE))
     except Exception:
         return _language

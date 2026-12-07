@@ -16,7 +16,7 @@ from src import (
     Nether_Tree_Farm_Rates_Calculator,
     Trunk_Distribution_Calculator,
 )
-from src.Assets import constants as const
+from src.assets import constants as const
 
 
 def _fake_tk_module():
@@ -750,7 +750,7 @@ def test_trunk_distribution_state_round_trip(monkeypatch):
 
 def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     from litemapy import BlockState, Region, Schematic
-    from src.Assets import helpers
+    from src.assets import helpers
 
     def _save(reg, name: str) -> str:
         out = tmp_path / name
@@ -759,7 +759,7 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
         return str(out)
 
     # 1. Existing 7x27x7 full_vrm0_layout.litematic stays valid
-    full_path = helpers.resource_path("src/Assets/full_vrm0_layout.litematic")
+    full_path = helpers.resource_path("src/assets/full_vrm0_layout.litematic")
     rates_27 = helpers.schem_layout_to_rates_data(full_path, 1.0, 1.0)
     eff_27 = helpers.schem_layout_to_efficiency_and_vrms(full_path)
     assert rates_27[0] > 0.0 and eff_27.vrm0s > 0

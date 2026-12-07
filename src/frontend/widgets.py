@@ -1,6 +1,6 @@
 import tkinter as tk
 import warnings
-from src.Assets.constants import (
+from src.assets.constants import (
     CRIMSON,
     WARPED,
 )
@@ -9,7 +9,7 @@ from PIL import (
     ImageDraw,
 )
 from typing import List
-from src.Assets import colours
+from src.assets import colours
 from .constants import (
     CARD_BG,
     HGHT,
@@ -79,7 +79,7 @@ class SlideSwitch(tk.Canvas):
         self.bind("<Button-1>", self.toggle)
 
     def _load_circle_knob(self):
-        circle_path = _resolve_asset_path("src/Images/netherrack_circle.png")
+        circle_path = _resolve_asset_path("src/assets/images/netherrack_circle.png")
         # Prefer native tk.PhotoImage subsample(4, 4) at standard 46px height for crisp 40px knob
         if self._switch_h <= 52:
             try:

@@ -1,7 +1,7 @@
 import numpy as np
-import src.Assets.constants as const
-from src.Assets.helpers import get_cell_value
-from src.Assets import heatmap_data
+import src.assets.constants as const
+from src.assets.helpers import get_cell_value
+from src.assets import heatmap_data
 
 def compress_heatmap_data():
     # Initialize a compressed heatmap array

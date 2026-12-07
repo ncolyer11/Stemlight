@@ -1,12 +1,12 @@
 import math
 import time
 import tkinter as tk
-from src.Assets.constants import (
+from src.assets.constants import (
     CLEARED,
     UNCLEARED,
 )
-from src.Assets.data_classes import Dispenser
-from src.Assets import colours
+from src.assets.data_classes import Dispenser
+from src.assets import colours
 from .constants import (
     BTN_DARK_FG,
     CARD_BG,

@@ -1,11 +1,11 @@
 import itertools
-from src.Assets.data_classes import Dimensions
+from src.assets.data_classes import Dimensions
 from typing import (
     List,
     Optional,
     Tuple,
 )
-from src.Assets.constants import UNCLEARED
+from src.assets.constants import UNCLEARED
 
 
 def remove_duplicates(nested_list):

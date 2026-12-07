@@ -18,9 +18,8 @@ if %errorlevel% neq 0 (
 
 :: Build with PyInstaller
 pyinstaller ^
---add-data "src/Images/*;src/Images" ^
---add-data "src/Assets/*;src/Assets" ^
---icon="src/Assets/icon.ico" ^
+--add-data "src/assets;src/assets" ^
+--icon="src/assets/icon.ico" ^
 --name "Stemlight for Windows" ^
 --windowed ^
 Main_Menu.py

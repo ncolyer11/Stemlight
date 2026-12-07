@@ -1,6 +1,6 @@
 import math
 import numpy as np
-from src.Assets.constants import (
+from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRIMSON,
@@ -17,7 +17,7 @@ from src.Assets.constants import (
     UNCLEARED,
     WARPED,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     Dimensions,
     Dispenser,
     PlayerlessCore,

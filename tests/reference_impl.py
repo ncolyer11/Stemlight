@@ -7,8 +7,8 @@ warped_calc_hf_dist, which is why it can't be called as is)."""
 
 import numpy as np
 
-from src.Assets.constants import *
-from src.Assets.heatmap_data import heatmap_array_xyz
+from src.assets.constants import *
+from src.assets.heatmap_data import heatmap_array_xyz
 
 # The following functions are designed to have little to no looped function calls,
 # resulting in some repetitive code

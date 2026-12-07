@@ -554,8 +554,8 @@
  {
   "en": "Close",
   "where": [
-   "src/Assets/helpers.py:1534",
-   "src/Assets/helpers.py:1686",
+   "src/assets/helpers.py:1534",
+   "src/assets/helpers.py:1686",
    "src/Heatmap_Preview.py:849"
   ]
  },
@@ -785,7 +785,7 @@
  {
   "en": "Exact (2^N, Very Slow)",
   "where": [
-   "src/Assets/constants.py:21"
+   "src/assets/constants.py:21"
   ]
  },
  {
@@ -797,7 +797,7 @@
  {
   "en": "Exact Branch-and-Bound",
   "where": [
-   "src/Assets/constants.py:30"
+   "src/assets/constants.py:30"
   ]
  },
  {
@@ -1200,7 +1200,7 @@
  {
   "en": "Kirkwood (Recommended)",
   "where": [
-   "src/Assets/constants.py:21",
+   "src/assets/constants.py:21",
    "src/Playerless_Core_Tools_Backend.py:249"
   ]
  },
@@ -1252,7 +1252,7 @@
  {
   "en": "Light (Uncorrelated Fast)",
   "where": [
-   "src/Assets/constants.py:21"
+   "src/assets/constants.py:21"
   ]
  },
  {
@@ -1400,7 +1400,7 @@
  {
   "en": "Open File",
   "where": [
-   "src/Assets/helpers.py:1492"
+   "src/assets/helpers.py:1492"
   ]
  },
  {
@@ -1842,8 +1842,8 @@
   "en": "Segoe UI Semibold",
   "where": [
    "Main_Menu.py:396",
-   "src/Assets/helpers.py:1498",
-   "src/Assets/helpers.py:1524"
+   "src/assets/helpers.py:1498",
+   "src/assets/helpers.py:1524"
   ]
  },
  {
@@ -1912,7 +1912,7 @@
  {
   "en": "Simulated Annealing (Timed Cooling)",
   "where": [
-   "src/Assets/constants.py:30"
+   "src/assets/constants.py:30"
   ]
  },
  {
@@ -2103,7 +2103,7 @@
  {
   "en": "Wart Blocks (VRM 0)",
   "where": [
-   "src/Assets/constants.py:84"
+   "src/assets/constants.py:84"
   ]
  },
  {
@@ -2263,7 +2263,7 @@
  {
   "en": "← Back to Menu",
   "where": [
-   "src/Assets/helpers.py:1205"
+   "src/assets/helpers.py:1205"
   ]
  }
 ]

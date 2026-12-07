@@ -1,11 +1,11 @@
 import numpy as np
-from src.Assets.constants import (
+from src.assets.constants import (
     BLOCK_TYPES,
     NT_MAX_HT,
     NT_MAX_RAD,
     NT_MAX_WD,
 )
-from src.Assets.heatmap_loader import heatmap_array_xyz
+from src.assets.heatmap_loader import heatmap_array_xyz
 
 
 # Precomputed (block_type, dx, dz, y) kernel derived from heatmap_array_xyz[b, row_from_top, z, x]

@@ -17,13 +17,12 @@ if [ $? -ne 0 ]; then
 fi
 
 # Optional: extract version if needed
-# version=$(python3 -c "from src.Assets.version import version; print(version)")
+# version=$(python3 -c "from src.assets.version import version; print(version)")
 
 # Run PyInstaller
 pyinstaller \
---add-data "src/Images/*:src/Images" \
---add-data "src/Assets/*:src/Assets" \
---icon="src/Assets/icon.ico" \
+--add-data "src/assets:src/assets" \
+--icon="src/assets/icon.ico" \
 --name "Stemlight for Linux" \
 --windowed \
 Main_Menu.py

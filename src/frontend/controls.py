@@ -1,5 +1,5 @@
 import tkinter as tk
-from src.Assets.constants import (
+from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CRIMSON,
     DEFAULT_OPTIMISER,
@@ -11,13 +11,13 @@ from src.Assets.constants import (
     UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
 )
-from src.Assets.data_classes import (
+from src.assets.data_classes import (
     Dimensions,
     PlayerlessCoreOutput,
 )
 from typing import Optional
 from src import backend as _backend_mod
-from src.Assets import (
+from src.assets import (
     i18n as _i18n,
     colours,
 )

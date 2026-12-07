@@ -6,8 +6,8 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
-from src.Assets import colours, helpers
-from src.Assets.helpers import (
+from src.assets import colours, helpers
+from src.assets.helpers import (
     create_view_header,
     get_ui_scale,
     place_window_safely,

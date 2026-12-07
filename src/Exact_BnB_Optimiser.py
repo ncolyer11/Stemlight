@@ -11,7 +11,7 @@ from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
-from src.Assets.constants import (
+from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     FOLIAGE_COLLECTION_EFFIC,
@@ -22,7 +22,7 @@ from src.Assets.constants import (
     UNCLEARED,
     WARTS_PER_BM,
 )
-from src.Assets.data_classes import Dispenser, PlayerlessCore
+from src.assets.data_classes import Dispenser, PlayerlessCore
 from src.Fast_Dispenser_Distribution import calc_crimson_grid
 
 MAX_BNB_SUBSETS = 250000

@@ -2,8 +2,8 @@
 
 import pytest
 
-from src.Assets import i18n
-from src.Assets.locales import es, zh
+from src.assets import i18n
+from src.assets.locales import es, zh
 
 
 @pytest.fixture(autouse=True)
