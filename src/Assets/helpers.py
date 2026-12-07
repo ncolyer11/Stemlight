@@ -1992,3 +1992,61 @@ def create_dispenser_distribution(size):
     padded_dist[offset:offset+5, offset:offset+5] = dist_5x5
     
     return padded_dist
+
+
+def add_global_config_menu(toolbar, menu_parent, menu_font):
+    """Add a Config cascade (Font Size + Language) to a tool window's menu bar.
+
+    Both settings are global preferences shared with the main menu and the Playerless tool.
+    Windows that are already open pick the change up when they are next opened.
+    """
+    from tkinter import messagebox
+
+    try:
+        font_var = tk.StringVar(master=menu_parent, value=get_font_size_preset().capitalize())
+        lang_var = tk.StringVar(master=menu_parent, value=i18n.get_language())
+    except Exception:  # headless / stubbed toolkits: the Config menu is optional chrome
+        return None
+
+    config_menu = tk.Menu(menu_parent, tearoff=0, font=menu_font)
+    toolbar.add_cascade(label="Config", menu=config_menu)
+
+    font_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+    config_menu.add_cascade(label="Font Size", menu=font_menu)
+
+    def _notify(msg):
+        try:
+            messagebox.showinfo("Config", msg)
+        except Exception:
+            pass
+
+    def _on_font(preset):
+        set_font_size_preset(preset.lower(), persist=True)
+        font_var.set(preset)
+        _notify("Font size updated. Reopen this tool (or restart Stemlight) to apply it to open windows.")
+
+    for preset in ("Small", "Medium", "Large"):
+        font_menu.add_radiobutton(
+            label=preset, variable=font_var, value=preset, command=lambda p=preset: _on_font(p)
+        )
+
+    language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+    config_menu.add_cascade(label="Language", menu=language_menu)
+
+    def _on_language(code):
+        i18n.set_language(code, persist=True)
+        lang_var.set(i18n.get_language())
+        _notify("Language updated. Restart Stemlight to apply it to windows that are already open.")
+
+    for code, name in i18n.LANGUAGES.items():
+        language_menu.add_radiobutton(
+            label=name, variable=lang_var, value=code, command=lambda c=code: _on_language(c)
+        )
+    return config_menu
+
+
+# Apply the persisted UI language and make Tk widgets translate their text transparently.
+from src.Assets import i18n  # noqa: E402
+
+i18n.init_from_preferences()
+i18n.install_tk_hooks()

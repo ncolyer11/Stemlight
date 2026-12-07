@@ -9,6 +9,7 @@ from PIL import Image, ImageTk
 from src.Assets import colours
 from src.Assets.helpers import (
     ClickMenuBar,
+    add_global_config_menu,
     ToolTip,
     bind_canvas_mousewheel,
     create_view_header,
@@ -1414,6 +1415,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         view_menu.add_command(label=f"Category: {cat_name}", command=lambda c=cat_name: _set_category(c))
     view_menu.add_separator()
     view_menu.add_command(label="Clear Filters", command=_clear_filters)
+
+    add_global_config_menu(toolbar, toolbar.frame, _chart_font(10))
 
     help_menu = tk.Menu(toolbar.frame, tearoff=0, font=_chart_font(10))
     toolbar.add_cascade(label="Help", menu=help_menu)

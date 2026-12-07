@@ -6,7 +6,7 @@ from tkinter import messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from src.Assets import colours, helpers
+from src.Assets import colours, helpers, i18n
 from src.Assets.helpers import (
     get_monitor_work_area,
     get_ui_scale,
@@ -310,6 +310,16 @@ class MainMenuApp:
                 variable=self.font_size_var,
                 value=preset,
                 command=lambda p=preset: self._on_select_font_size(p),
+            )
+        language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Language", menu=language_menu)
+        self.language_var = tk.StringVar(value=i18n.get_language())
+        for code, name in i18n.LANGUAGES.items():
+            language_menu.add_radiobutton(
+                label=name,
+                variable=self.language_var,
+                value=code,
+                command=lambda c=code: self._on_select_language(c),
             )
         config_menu.add_separator()
         self.hide_wb_in_outputs_var = tk.BooleanVar(
@@ -853,6 +863,17 @@ class MainMenuApp:
         self.font_size_var.set(_get_font_size_preset())
         self._refresh_card_fonts()
 
+    def _on_select_language(self, code: str):
+        i18n.set_language(code, persist=True)
+        self.language_var.set(i18n.get_language())
+        try:
+            messagebox.showinfo(
+                "Language",
+                "Language updated. Restart Stemlight to apply it to windows that are already open.",
+            )
+        except Exception:
+            pass
+
     def _on_toggle_hide_wb_in_outputs(self):
         hide = bool(self.hide_wb_in_outputs_var.get())
         helpers.save_preference("hide_wb_in_outputs", hide)
@@ -863,6 +884,11 @@ class MainMenuApp:
         if key == "hide_wb_in_outputs":
             try:
                 self.hide_wb_in_outputs_var.set(bool(value))
+            except Exception:
+                pass
+        elif key == "language":
+            try:
+                self.language_var.set(i18n.normalise_language(value))
             except Exception:
                 pass
         elif key == "font_size":
@@ -955,6 +981,12 @@ class MainMenuApp:
                 wraplength=int(285 * self.ui_scale),
             )
             subtitle_lbl.pack(fill=tk.X, anchor="w", pady=(max(2, int(3 * self.ui_scale)), 0))
+            # Wrap the description to the card's real width so longer (translated) text uses all of it.
+            text_box.bind(
+                "<Configure>",
+                lambda e, lbl=subtitle_lbl: lbl.configure(wraplength=max(120, int(e.width) - 6)),
+                add="+",
+            )
 
             self._card_labels.append((title_lbl, subtitle_lbl))
             self._bind_card_interactions(
@@ -1165,6 +1197,17 @@ class MainMenuApp:
             size = view.get("size")
             if size:
                 self.root.geometry(clamp_window_geometry(size[0], size[1], mon_w, mon_h, x=x, y=y, bounds=bounds))
+
+            if i18n.get_language() != i18n.DEFAULT_LANGUAGE:
+                # Translated text is often wider than English; grow the window (never shrink it)
+                # so the view's natural size fits instead of being clipped.
+                self.root.update_idletasks()
+                req_w = min(int(self.root.winfo_reqwidth()), max_w)
+                req_h = min(int(self.root.winfo_reqheight()), max_h)
+                cur_w, cur_h = int(self.root.winfo_width()), int(self.root.winfo_height())
+                if req_w > cur_w or req_h > cur_h:
+                    new_w, new_h = max(cur_w, req_w), max(cur_h, req_h)
+                    self.root.geometry(clamp_window_geometry(new_w, new_h, mon_w, mon_h, x=x, y=y, bounds=bounds))
         except Exception:
             pass
 

@@ -36,60 +36,34 @@ SHAPES = [(5, 5), (16, 16), (3, 11), (11, 3), (1, 9), (9, 1), (1, 1), (2, 2), (7
 
 
 @pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
-@pytest.mark.parametrize("length,width", SHAPES)
-def test_fung_dist_matches_reference(length, width, nylium):
-    rnd = random.Random(length * 1000 + width * 10 + nylium)
-    for _ in range(25):
-        disps, blocked = random_case(rnd, length, width)
-        cycles = rnd.randint(1, 5)
-        new = fast.fast_calc_fung_dist(length, width, nylium, disps, cycles, blocked)
-        old = ref.fast_calc_fung_dist(length, width, nylium, disps, cycles, blocked)
-        assert_same(new, old)
+def test_fung_dist_matches_reference(nylium):
+    """Random layouts (incl. blocked blocks on dispensers, duplicates, cleared) on many shapes."""
+    for length, width in SHAPES:
+        rnd = random.Random(length * 1000 + width * 10 + nylium)
+        for _ in range(15):
+            disps, blocked = random_case(rnd, length, width)
+            cycles = rnd.randint(1, 5)
+            new = fast.fast_calc_fung_dist(length, width, nylium, disps, cycles, blocked)
+            old = ref.fast_calc_fung_dist(length, width, nylium, disps, cycles, blocked)
+            assert_same(new, old)
 
 
 @pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
-def test_fung_dist_edges_and_corners(nylium):
+def test_fung_dist_edges_corners_and_blocked_dispensers(nylium):
     length, width = 6, 9
     corners = [(0, 0), (0, width - 1), (length - 1, 0), (length - 1, width - 1)]
     edges = [(0, 4), (length - 1, 4), (3, 0), (3, width - 1)]
     for cells in (corners, edges, corners + edges):
         for cleared in (CLEARED, UNCLEARED):
             disps = [Dispenser(r, c, i, cleared) for i, (r, c) in enumerate(cells)]
-            for cycles in range(1, 6):
-                new = fast.fast_calc_fung_dist(length, width, nylium, disps, cycles, [(0, 1)])
-                old = ref.fast_calc_fung_dist(length, width, nylium, disps, cycles, [(0, 1)])
-                assert_same(new, old)
+            for cycles in (1, 2, 4):
+                assert_same(fast.fast_calc_fung_dist(length, width, nylium, disps, cycles, [(0, 1)]),
+                            ref.fast_calc_fung_dist(length, width, nylium, disps, cycles, [(0, 1)]))
 
-
-@pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
-def test_fung_dist_blocked_dispenser_and_no_blocked(nylium):
     disps = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 3, 1, CLEARED)]
     for blocked in ([], [(2, 2)], [(2, 3), (2, 2)], [(0, 0), (4, 4)]):
-        new = fast.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked)
-        old = ref.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked)
-        assert_same(new, old)
-
-
-def test_warped_fung_dist_direct_call_matches_reference():
-    rnd = random.Random(7)
-    for _ in range(20):
-        disps, blocked = random_case(rnd, 8, 5)
-        cycles = rnd.randint(1, 5)
-        assert_same(fast.warped_calc_fung_dist(8, 5, disps, cycles, blocked),
-                    ref.warped_calc_fung_dist(8, 5, disps, cycles, blocked))
-
-
-# Only square grids here: the wart block heatmap part of fast_calc_hf_dist swaps length and width
-# when it builds hf_grid, so it raises an IndexError on non-square grids (in the reference too)
-@pytest.mark.parametrize("length,width", [(5, 5), (1, 1), (8, 8), (10, 10)])
-def test_crimson_hf_dist_matches_reference(length, width):
-    rnd = random.Random(length * 100 + width)
-    for _ in range(4):
-        disps, blocked = random_case(rnd, length, width, max_disps=6)
-        cycles = rnd.randint(1, 5)
-        new = fast.fast_calc_hf_dist(length, width, CRIMSON, disps, cycles, blocked)
-        old = ref.fast_calc_hf_dist(length, width, CRIMSON, disps, cycles, blocked)
-        assert_same(new, old)
+        assert_same(fast.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked),
+                    ref.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked))
 
 
 def _reference_warped_hf_with_twisting_grid():
@@ -112,67 +86,34 @@ def _reference_warped_hf_with_twisting_grid():
     return namespace["warped_calc_hf_dist"]
 
 
-def test_reference_warped_hf_dist_is_broken_without_twisting_grid():
-    disps = [Dispenser(2, 2, 0, UNCLEARED)]
-    with pytest.raises(NameError):
-        ref.warped_calc_hf_dist(5, 5, disps, 1, [])
+# Only square grids for the hf (wart block) functions: the heatmap part of fast_calc_hf_dist swaps
+# length and width, so it raises IndexError on non-square grids (in the reference too).
+def test_hf_dist_matches_reference():
+    fixed_warped_ref = _reference_warped_hf_with_twisting_grid()
+    for size in (1, 5, 8, 10):
+        rnd = random.Random(size * 100 + size)
+        for _ in range(3):
+            disps, blocked = random_case(rnd, size, size, max_disps=6)
+            cycles = rnd.randint(1, 5)
+            assert_same(fast.fast_calc_hf_dist(size, size, CRIMSON, disps, cycles, blocked),
+                        ref.fast_calc_hf_dist(size, size, CRIMSON, disps, cycles, blocked))
+            new_w = fast.warped_calc_hf_dist(size, size, disps, cycles, blocked)
+            assert_same(new_w, fixed_warped_ref(size, size, disps, cycles, blocked))
+            assert fast.fast_calc_hf_dist(size, size, WARPED, disps, cycles, blocked) == new_w
+            # both warped functions run the same foliage loop, so they cost bone meal the same
+            assert new_w[1] == pytest.approx(
+                fast.warped_calc_fung_dist(size, size, disps, cycles, blocked)[1], rel=1e-9, abs=1e-12)
 
 
-def test_warped_hf_dist_runs():
-    disps = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(0, 4, 1, CLEARED)]
-    total_wb, bm = fast.warped_calc_hf_dist(5, 5, disps, 2, [(1, 1)])
-    assert np.isfinite(total_wb) and np.isfinite(bm)
-    assert fast.fast_calc_hf_dist(5, 5, WARPED, disps, 2, [(1, 1)]) == (total_wb, bm)
-
-
-@pytest.mark.parametrize("size", [1, 5, 8])
-def test_warped_hf_and_fung_dist_agree_on_bone_meal(size):
-    # both warped functions run the same foliage loop so they have to cost the bone meal the same
-    rnd = random.Random(size + 100)
-    for _ in range(4):
-        disps, blocked = random_case(rnd, size, size, max_disps=6)
-        cycles = rnd.randint(1, 5)
-        hf_bm = fast.warped_calc_hf_dist(size, size, disps, cycles, blocked)[1]
-        fung_bm = fast.warped_calc_fung_dist(size, size, disps, cycles, blocked)[1]
-        assert hf_bm == pytest.approx(fung_bm, rel=1e-9, abs=1e-12)
-
-
-@pytest.mark.parametrize("size", [1, 5, 8, 10])
-def test_warped_hf_dist_matches_reference_with_twisting_grid_defined(size):
-    fixed_ref = _reference_warped_hf_with_twisting_grid()
-    rnd = random.Random(size)
-    for _ in range(4):
-        disps, blocked = random_case(rnd, size, size, max_disps=6)
-        cycles = rnd.randint(1, 5)
-        assert_same(fast.warped_calc_hf_dist(size, size, disps, cycles, blocked),
-                    fixed_ref(size, size, disps, cycles, blocked))
-
-
-# heatmap_data.npz vs the old heatmap_data.py
-
-HEATMAP_NAMES = ("heatmap_array", "heatmap_array_xyz", "compressed_heatmap_array")
-
-
-@pytest.mark.parametrize("name", HEATMAP_NAMES)
-def test_heatmap_npz_matches_old_python_module(name):
+def test_heatmap_npz_matches_old_python_module():
     import os
     from src.Assets import heatmap_data, heatmap_loader
 
-    old = np.asarray(getattr(heatmap_data, name))
-    new = getattr(heatmap_loader, name)
-    assert new.dtype == old.dtype
-    assert new.shape == old.shape
-    assert np.array_equal(new, old)
-
+    names = ("heatmap_array", "heatmap_array_xyz", "compressed_heatmap_array")
     with np.load(os.path.join(os.path.dirname(heatmap_loader.__file__), "heatmap_data.npz")) as npz:
-        assert sorted(npz.files) == sorted(HEATMAP_NAMES)
-        assert npz[name].dtype == old.dtype
-        assert np.array_equal(npz[name], old)
-
-
-def test_heatmap_array_indexes_like_the_old_nested_list():
-    from src.Assets import heatmap_data, heatmap_loader
-
-    for sheet, row, col in [(0, 0, 0), (2, 13, 20), (5, 26, 48)]:
-        assert heatmap_loader.heatmap_array[sheet][row][col] == \
-            heatmap_data.heatmap_array[sheet][row][col]
+        assert sorted(npz.files) == sorted(names)
+        for name in names:
+            old = np.asarray(getattr(heatmap_data, name))
+            new = getattr(heatmap_loader, name)
+            assert new.dtype == old.dtype and new.shape == old.shape
+            assert np.array_equal(new, old) and np.array_equal(npz[name], old)

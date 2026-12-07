@@ -12,7 +12,8 @@ import numpy as np
 from src.Assets.constants import (
     AVG_BM_TO_GROW_FUNG, BLOCK_TYPES, CLEARED, CRIMSON, CRMS_FUNG_CHANCE, DEFAULT_OPTIMISER,
     DEFAULT_SOLVER, FOLIAGE_COLLECTION_EFFIC, FOLIAGE_PER_BM, MAX_EXACT_COMPONENT_M,
-    NETHER_FOLIAGE_SEL_CACHE, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD, OPTIMISER_BNB, OPTIMISER_SA,
+    NETHER_FOLIAGE_SEL_CACHE, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD, OPTIMISER_BNB, OPTIMISER_BRUTE,
+    OPTIMISER_SA,
     SOLVER_DISPLAY_NAMES, SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT, TWISTING_SEL_CHANCE,
     UNCLEARED, WARPED, WARP_FUNG_CHANCE, WARTS_PER_BM
 )
@@ -350,7 +351,7 @@ def estimate_optimiser_compute_info(
     include_cleared: bool = False,
 ) -> dict:
     """Estimate optimiser runtime, feasibility, and subset count for BnB or SA."""
-    if optimiser_mode not in (OPTIMISER_BNB, OPTIMISER_SA):
+    if optimiser_mode not in (OPTIMISER_BNB, OPTIMISER_BRUTE, OPTIMISER_SA):
         raise ValueError(f"Unknown optimiser_mode: {optimiser_mode!r}")
     if solver_type not in (SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT):
         raise ValueError(f"Unknown solver_type: {solver_type!r}")
@@ -377,7 +378,9 @@ def estimate_optimiser_compute_info(
             "subset_count": None,
         }
 
-    # OPTIMISER_BNB
+    # OPTIMISER_BNB / OPTIMISER_BRUTE
+    is_brute = optimiser_mode == OPTIMISER_BRUTE
+    algo_name = "Brute Force" if is_brute else "Branch-and-Bound"
     if num_disps <= 0:
         if solver_type == SOLVER_LIGHT:
             detail = (
@@ -393,10 +396,15 @@ def estimate_optimiser_compute_info(
             detail = "Branch-and-Bound finds the guaranteed best layout using the Kirkwood model."
         if nylium_type == WARPED:
             detail += " Optimises using Crimson calculations."
+        if is_brute:
+            detail = (
+                "Brute Force evaluates every layout and firing order (guaranteed best; "
+                "no pruning, so large searches take far longer)."
+            )
         return {
             "estimated_seconds": 0.0,
             "formatted_time": "0.00 ms",
-            "headline": "Place 1+ dispensers to see estimated optimisation time.",
+            "headline": "Place \u22651 dispenser to see estimated optimisation time.",
             "detail": detail,
             "feasible": True,
             "subset_count": 0,
@@ -406,8 +414,8 @@ def estimate_optimiser_compute_info(
         return {
             "estimated_seconds": None,
             "formatted_time": "N/A",
-            "headline": "Branch-and-Bound unavailable with blocked blocks",
-            "detail": "Branch-and-Bound does not support blocked blocks; switch Optimiser to Simulated Annealing.",
+            "headline": f"{algo_name} unavailable with blocked blocks",
+            "detail": f"{algo_name} does not support blocked blocks; switch Optimiser to Simulated Annealing.",
             "feasible": False,
             "subset_count": None,
         }
@@ -457,6 +465,16 @@ def estimate_optimiser_compute_info(
         )
     search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch) * cleared_mult
     est_sec = gen_cost + search_cost
+    if is_brute:
+        # Exhaustive: canonical subsets x all firing orders (x 2^M cleared masks when searching them).
+        # Per-evaluation cost calibrated on real runs (Kirkwood ~55us per firing, Light ~2.8us), with
+        # ~3x overhead for tree walking, symmetry bookkeeping and candidate collection.
+        m_int = int(num_disps)
+        masks = (2 ** m_int) if (include_cleared and c_eff >= 2) else 1
+        evals = subset_count * math.factorial(m_int) * masks
+        per_firing = 2.8e-6 if solver_type == SOLVER_LIGHT else 55e-6
+        eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
+        est_sec = gen_cost + 3.0 * evals * eval_cost
 
     if solver_type == SOLVER_EXACT:
         exact_info = estimate_solver_compute_info(
@@ -490,6 +508,11 @@ def estimate_optimiser_compute_info(
             )
         else:
             detail = "Kirkwood model enabled (accurate for overlapping dispensers)."
+    if is_brute:
+        detail = (
+            "Brute Force evaluates every layout and firing order (guaranteed best; no pruning). "
+            + detail
+        )
     if include_cleared and c_eff < 2:
         detail += " Cleared dispensers only apply on 2+ cycles."
 

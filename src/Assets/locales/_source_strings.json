@@ -1,0 +1,2269 @@
+[
+ {
+  "en": "\n\nNote {} possible alternate placements (permutations of firing order) were trimmed for computational reasons.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5555"
+  ]
+ },
+ {
+  "en": "  • Crimson Fungi",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2236"
+  ]
+ },
+ {
+  "en": "  • Wart Blocks",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2238",
+   "src/Playerless_Core_Tools_Frontend.py:3569"
+  ]
+ },
+ {
+  "en": "  • for Growth",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2241",
+   "src/Playerless_Core_Tools_Frontend.py:3569"
+  ]
+ },
+ {
+  "en": "  • for Production",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2240",
+   "src/Playerless_Core_Tools_Frontend.py:3569"
+  ]
+ },
+ {
+  "en": "  • to Produce a Fungus",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2239",
+   "src/Playerless_Core_Tools_Frontend.py:3569"
+  ]
+ },
+ {
+  "en": " Advanced Options ",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:660"
+  ]
+ },
+ {
+  "en": " Uses native Warped calculations; optimisation uses Crimson calculations.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:237"
+  ]
+ },
+ {
+  "en": "...To Layer:",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:261"
+  ]
+ },
+ {
+  "en": "1+2*{} = {}-Dimensional (projected down) plot<br>for total desired {} fungi for {} dispensers",
+  "where": [
+   "src/Dispenser_Layouts_Visualiser.py:325"
+  ]
+ },
+ {
+  "en": "100% exact foliage math (exponential in overlap size; check estimated time above).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:370"
+  ]
+ },
+ {
+  "en": "2nd Layer Dispenser:",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:270"
+  ]
+ },
+ {
+  "en": "3D Slice:",
+  "where": [
+   "src/Heatmap_Preview.py:902"
+  ]
+ },
+ {
+  "en": "3D View:",
+  "where": [
+   "src/Heatmap_Preview.py:1005"
+  ]
+ },
+ {
+  "en": "3D spatial probability heatmap showing where nether wart blocks generate around a grown fungus.",
+  "where": [
+   "src/Chart_Display.py:55"
+  ]
+ },
+ {
+  "en": "3D spatial probability heatmap showing where shroomlights generate around a grown fungus.",
+  "where": [
+   "src/Chart_Display.py:49"
+  ]
+ },
+ {
+  "en": "< Prev",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5077"
+  ]
+ },
+ {
+  "en": "Active range: {}–{} (efficient ◀ ▶ max fungi)",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2799"
+  ]
+ },
+ {
+  "en": "Active threshold: ~{} (efficient ◀ ▶ max fungi)",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2797"
+  ]
+ },
+ {
+  "en": "Actual Size 100%",
+  "where": [
+   "src/Chart_Display.py:884"
+  ]
+ },
+ {
+  "en": "Additional wart blocks generated from VRM without accounting for wart blocks lost via blocking from the pre-placed wart block.",
+  "where": [
+   "src/Chart_Display.py:148"
+  ]
+ },
+ {
+  "en": "Additional wart blocks generated from VRM,\nnot taking into account the wart blocks lost\nvia blocking from the pre-placed wart block",
+  "where": [
+   "src/Chart_Display.py:148"
+  ]
+ },
+ {
+  "en": "Additional wart blocks generated per cycle for a\npre-placed VRM wart block placed at that given position",
+  "where": [
+   "src/Chart_Display.py:142"
+  ]
+ },
+ {
+  "en": "Additional wart blocks generated per cycle for a pre-placed VRM wart block at that position.",
+  "where": [
+   "src/Chart_Display.py:142"
+  ]
+ },
+ {
+  "en": "Advanced Features",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1207"
+  ]
+ },
+ {
+  "en": "All",
+  "where": [
+   "src/Heatmap_Preview.py:909"
+  ]
+ },
+ {
+  "en": "All X Slices",
+  "where": [
+   "src/Heatmap_Preview.py:760"
+  ]
+ },
+ {
+  "en": "All other foliage generated at this position (excluding desired fungi).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2300"
+  ]
+ },
+ {
+  "en": "Alternate Dispenser Placements.txt",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5560"
+  ]
+ },
+ {
+  "en": "An error occurred:\n{}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4566"
+  ]
+ },
+ {
+  "en": "An optimisation is already running ({}).\n\nOnly one optimisation runs at a time so CPU cores and progress tracking stay fast and uncluttered.\nPause, cancel, or wait for the active optimisation to finish first.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3955"
+  ]
+ },
+ {
+  "en": "Analysing...",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:267"
+  ]
+ },
+ {
+  "en": "Analysing: {}",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:268"
+  ]
+ },
+ {
+  "en": "Annealing Run Time",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2124"
+  ]
+ },
+ {
+  "en": "Annealing complete — checking for other optimal layout versions...",
+  "where": [
+   "src/Optimiser_Manager.py:280",
+   "src/Playerless_Core_Tools_Frontend.py:4324"
+  ]
+ },
+ {
+  "en": "Average bone meal required to grow the generated desired fungi into huge fungi.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2260"
+  ]
+ },
+ {
+  "en": "Average number of shroomlights generated at each vertical Y-layer.",
+  "where": [
+   "src/Chart_Display.py:79"
+  ]
+ },
+ {
+  "en": "Average number of wart blocks generated at each vertical Y-layer.",
+  "where": [
+   "src/Chart_Display.py:85"
+  ]
+ },
+ {
+  "en": "Avg Fungi Generated",
+  "where": [
+   "src/Dispenser_Layouts_Visualiser.py:344"
+  ]
+ },
+ {
+  "en": "Back to Main Menu",
+  "where": [
+   "Main_Menu.py:1069",
+   "src/Chart_Display.py:1407",
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:122"
+  ]
+ },
+ {
+  "en": "Background Optimisation Complete — {}",
+  "where": [
+   "Main_Menu.py:747"
+  ]
+ },
+ {
+  "en": "Background Optimisation Paused — {}",
+  "where": [
+   "Main_Menu.py:708"
+  ]
+ },
+ {
+  "en": "Background Optimisation {} — {}",
+  "where": [
+   "Main_Menu.py:756"
+  ]
+ },
+ {
+  "en": "Blast Chamber Eff.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2012"
+  ]
+ },
+ {
+  "en": "Block:",
+  "where": [
+   "src/Heatmap_Preview.py:741"
+  ]
+ },
+ {
+  "en": "Bone Meal / Fungus (WB ÷ {})",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1928"
+  ]
+ },
+ {
+  "en": "Bone Meal Used",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3680"
+  ]
+ },
+ {
+  "en": "Bone Meal per Fungi",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3681"
+  ]
+ },
+ {
+  "en": "Bone meal spent by the nylium dispensers that creates the fungi.\nFactors in {}% of bone meal retrieved from composting excess foliage.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2255"
+  ]
+ },
+ {
+  "en": "Bonemeal Produced/h",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:500"
+  ]
+ },
+ {
+  "en": "Bonemeal Required/h",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:502"
+  ]
+ },
+ {
+  "en": "Bonemeal Used/h",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:501"
+  ]
+ },
+ {
+  "en": "Branch-and-Bound Not Applicable",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4006"
+  ]
+ },
+ {
+  "en": "Branch-and-Bound does not support blocked blocks; switch Optimiser to Simulated Annealing.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:406"
+  ]
+ },
+ {
+  "en": "Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with {}.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:388"
+  ]
+ },
+ {
+  "en": "Branch-and-Bound finds the guaranteed best layout using Light math (fast; slightly less accurate when dispensers overlap).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:383"
+  ]
+ },
+ {
+  "en": "Branch-and-Bound finds the guaranteed best layout using the Kirkwood model.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:393"
+  ]
+ },
+ {
+  "en": "Branch-and-Bound proves optimality automatically (ignores Run Time).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2572"
+  ]
+ },
+ {
+  "en": "Branch-and-Bound unavailable with blocked blocks",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:406"
+  ]
+ },
+ {
+  "en": "Calculate!",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:915"
+  ]
+ },
+ {
+  "en": "Calculation Error",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:881"
+  ]
+ },
+ {
+  "en": "Cancel",
+  "where": [
+   "Main_Menu.py:557",
+   "src/Playerless_Core_Tools_Frontend.py:1622"
+  ]
+ },
+ {
+  "en": "Cancelled after {} {} — applied best found ({}){}",
+  "where": [
+   "src/Optimiser_Manager.py:140",
+   "src/Playerless_Core_Tools_Frontend.py:4390"
+  ]
+ },
+ {
+  "en": "Cancelling optimisation...",
+  "where": [
+   "src/Optimiser_Manager.py:238",
+   "src/Playerless_Core_Tools_Frontend.py:4265",
+   "src/Playerless_Core_Tools_Frontend.py:4275"
+  ]
+ },
+ {
+  "en": "Captures multi-dispenser overlap correlations accurately.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:367"
+  ]
+ },
+ {
+  "en": "Captures overlapping foliage correlations; ~5-30x slower than Light.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:315"
+  ]
+ },
+ {
+  "en": "Category: {}",
+  "where": [
+   "src/Chart_Display.py:1414"
+  ]
+ },
+ {
+  "en": "Chance of a certain trunk height being picked after a fungus grows",
+  "where": [
+   "src/Chart_Display.py:73"
+  ]
+ },
+ {
+  "en": "Chance of a certain trunk height being picked after a fungus grows.",
+  "where": [
+   "src/Chart_Display.py:73"
+  ]
+ },
+ {
+  "en": "Chance of a shroomlight generating in just the corners region",
+  "where": [
+   "src/Chart_Display.py:130"
+  ]
+ },
+ {
+  "en": "Chance of a shroomlight generating in just the corners region.",
+  "where": [
+   "src/Chart_Display.py:130"
+  ]
+ },
+ {
+  "en": "Chance of a shroomlight generating in just the external region",
+  "where": [
+   "src/Chart_Display.py:124"
+  ]
+ },
+ {
+  "en": "Chance of a shroomlight generating in just the external region.",
+  "where": [
+   "src/Chart_Display.py:124"
+  ]
+ },
+ {
+  "en": "Chance of a wart block generating in just the internal region",
+  "where": [
+   "src/Chart_Display.py:118"
+  ]
+ },
+ {
+  "en": "Chance of a wart block generating in just the internal region.",
+  "where": [
+   "src/Chart_Display.py:118"
+  ]
+ },
+ {
+  "en": "Chance of a wart block generating in just the vines region (no VRM)",
+  "where": [
+   "src/Chart_Display.py:136"
+  ]
+ },
+ {
+  "en": "Chance of a wart block generating in just the vines region (without VRM).",
+  "where": [
+   "src/Chart_Display.py:136"
+  ]
+ },
+ {
+  "en": "Chance of growing a fungus with a certain trunk and hat height.\nMultiply the hat height chance by the trunk height\nchance on the right to get the total probability",
+  "where": [
+   "src/Chart_Display.py:106"
+  ]
+ },
+ {
+  "en": "Chance of growing a fungus with a specific trunk and hat height. Multiply the hat height chance by the trunk height chance on the right to get total probability.",
+  "where": [
+   "src/Chart_Display.py:106"
+  ]
+ },
+ {
+  "en": "Chart Viewer Help",
+  "where": [
+   "src/Chart_Display.py:1380"
+  ]
+ },
+ {
+  "en": "Chart Viewer Shortcuts",
+  "where": [
+   "src/Chart_Display.py:1420"
+  ]
+ },
+ {
+  "en": "Chart {} / {}",
+  "where": [
+   "src/Chart_Display.py:718"
+  ]
+ },
+ {
+  "en": "Clear",
+  "where": [
+   "src/Chart_Display.py:1360",
+   "src/Nether_Tree_Farm_Rates_Calculator.py:748"
+  ]
+ },
+ {
+  "en": "Clear Filters",
+  "where": [
+   "src/Chart_Display.py:1416"
+  ]
+ },
+ {
+  "en": "Clear placed dispensers & blocked blocks.\nShift-click: reset all parameters too.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1368"
+  ]
+ },
+ {
+  "en": "Click to browse or drop a .litematic layout schematic here.",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:728"
+  ]
+ },
+ {
+  "en": "Click to collapse or expand layouts for this position.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5331"
+  ]
+ },
+ {
+  "en": "Click: load layout from a YAML file.\nShift+Click: paste layout YAML from clipboard.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1296"
+  ]
+ },
+ {
+  "en": "Click: save layout to a YAML file.\nShift+Click: copy layout YAML to clipboard.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1295"
+  ]
+ },
+ {
+  "en": "Clipboard is empty or does not contain text.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4465"
+  ]
+ },
+ {
+  "en": "Close",
+  "where": [
+   "src/Assets/helpers.py:1534",
+   "src/Assets/helpers.py:1686",
+   "src/Heatmap_Preview.py:849"
+  ]
+ },
+ {
+  "en": "Close (Esc)",
+  "where": [
+   "src/Credits.py:93"
+  ]
+ },
+ {
+  "en": "Close Viewer",
+  "where": [
+   "src/Chart_Display.py:874"
+  ]
+ },
+ {
+  "en": "Config",
+  "where": [
+   "Main_Menu.py:303",
+   "src/Playerless_Core_Tools_Frontend.py:1139"
+  ]
+ },
+ {
+  "en": "Controls & Navigation",
+  "where": [
+   "Main_Menu.py:234",
+   "Main_Menu.py:337"
+  ]
+ },
+ {
+  "en": "Copied layout YAML to clipboard",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4502"
+  ]
+ },
+ {
+  "en": "Corners Region Heatmap\n(Shrooms)",
+  "where": [
+   "src/Chart_Display.py:130"
+  ]
+ },
+ {
+  "en": "Could not analyse the selected schematic:\n{}",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:221"
+  ]
+ },
+ {
+  "en": "Could not calculate rates:\n{}",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:881"
+  ]
+ },
+ {
+  "en": "Could not copy layout to clipboard:\n{}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4504"
+  ]
+ },
+ {
+  "en": "Could not load layout:\n{}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4453"
+  ]
+ },
+ {
+  "en": "Could not open chart image:\n{}",
+  "where": [
+   "src/Chart_Display.py:605"
+  ]
+ },
+ {
+  "en": "Could not open in system viewer:\n{}",
+  "where": [
+   "src/Chart_Display.py:832"
+  ]
+ },
+ {
+  "en": "Could not open {}:\n{}",
+  "where": [
+   "Main_Menu.py:1165"
+  ]
+ },
+ {
+  "en": "Could not parse clipboard YAML:\n{}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4471"
+  ]
+ },
+ {
+  "en": "Could not render heatmap preview:\n{}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4538"
+  ]
+ },
+ {
+  "en": "Could not save chart copy:\n{}",
+  "where": [
+   "src/Chart_Display.py:307"
+  ]
+ },
+ {
+  "en": "Could not save layout:\n{}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4491"
+  ]
+ },
+ {
+  "en": "Could not save preview image:\n{}",
+  "where": [
+   "src/Heatmap_Preview.py:847"
+  ]
+ },
+ {
+  "en": "Created: May 11, 2023\n{}\nMade by: ncolyer",
+  "where": [
+   "src/Credits.py:62"
+  ]
+ },
+ {
+  "en": "Crimson",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1402"
+  ]
+ },
+ {
+  "en": "Crimson Fungi Spread (%)",
+  "where": [
+   "src/Chart_Display.py:166"
+  ]
+ },
+ {
+  "en": "Cycles must be at least 1.",
+  "where": [
+   "src/Exact_BnB_Optimiser.py:134"
+  ]
+ },
+ {
+  "en": "Decimal Places",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:127",
+   "src/Nether_Tree_Farm_Rates_Calculator.py:493",
+   "src/Playerless_Core_Tools_Frontend.py:1162"
+  ]
+ },
+ {
+  "en": "Different Regions",
+  "where": [
+   "src/Chart_Display.py:40"
+  ]
+ },
+ {
+  "en": "Disable BM efficiency check",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1990"
+  ]
+ },
+ {
+  "en": "Dismiss",
+  "where": [
+   "Main_Menu.py:524"
+  ]
+ },
+ {
+  "en": "Enabled",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:672",
+   "src/Nether_Tree_Farm_Rates_Calculator.py:691"
+  ]
+ },
+ {
+  "en": "Encoded Layout .litematic",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:897"
+  ]
+ },
+ {
+  "en": "Error",
+  "where": [
+   "Main_Menu.py:1165"
+  ]
+ },
+ {
+  "en": "Error Opening Chart",
+  "where": [
+   "src/Chart_Display.py:605"
+  ]
+ },
+ {
+  "en": "Error Opening Viewer",
+  "where": [
+   "src/Chart_Display.py:832"
+  ]
+ },
+ {
+  "en": "Error Saving Chart",
+  "where": [
+   "src/Chart_Display.py:307"
+  ]
+ },
+ {
+  "en": "Estimated Farm Output",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:933"
+  ]
+ },
+ {
+  "en": "Estimated optimisation time for current layout: {}",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:475"
+  ]
+ },
+ {
+  "en": "Estimated optimisation time for current layout: {} (will take a while)",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:473"
+  ]
+ },
+ {
+  "en": "Evals done: {}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3909",
+   "src/Playerless_Core_Tools_Frontend.py:3919",
+   "src/Playerless_Core_Tools_Frontend.py:4289"
+  ]
+ },
+ {
+  "en": "Exact (2^N, Very Slow)",
+  "where": [
+   "src/Assets/constants.py:21"
+  ]
+ },
+ {
+  "en": "Exact (2^N, exponential in overlap size; compare with Light/Kirkwood).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:321"
+  ]
+ },
+ {
+  "en": "Exact Branch-and-Bound",
+  "where": [
+   "src/Assets/constants.py:30"
+  ]
+ },
+ {
+  "en": "Exact Branch-and-Bound does not support blocked blocks; please use Simulated Annealing.",
+  "where": [
+   "src/Exact_BnB_Optimiser.py:141"
+  ]
+ },
+ {
+  "en": "Exact Branch-and-Bound requires at least 1 dispenser.",
+  "where": [
+   "src/Exact_BnB_Optimiser.py:132"
+  ]
+ },
+ {
+  "en": "Exact calculation is slow ({}) for this overlap size.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:323"
+  ]
+ },
+ {
+  "en": "Excel Workbook",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4555"
+  ]
+ },
+ {
+  "en": "Exclude layer 2",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:273"
+  ]
+ },
+ {
+  "en": "Exit",
+  "where": [
+   "Main_Menu.py:1071",
+   "Main_Menu.py:295",
+   "src/Chart_Display.py:1409"
+  ]
+ },
+ {
+  "en": "Expected Total: {} / run",
+  "where": [
+   "src/Heatmap_Preview.py:660"
+  ]
+ },
+ {
+  "en": "Export Custom Heatmaps",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4551"
+  ]
+ },
+ {
+  "en": "Export Custom Heatmaps...",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1118",
+   "src/Playerless_Core_Tools_Frontend.py:3772"
+  ]
+ },
+ {
+  "en": "Export Error",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4491",
+   "src/Playerless_Core_Tools_Frontend.py:4504",
+   "src/Playerless_Core_Tools_Frontend.py:4566"
+  ]
+ },
+ {
+  "en": "Export Excel...",
+  "where": [
+   "src/Heatmap_Preview.py:866"
+  ]
+ },
+ {
+  "en": "Export Heatmap",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1660"
+  ]
+ },
+ {
+  "en": "Export Layout",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4478"
+  ]
+ },
+ {
+  "en": "Export Layout...",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1116"
+  ]
+ },
+ {
+  "en": "Exported layout to {}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4489"
+  ]
+ },
+ {
+  "en": "External Region Heatmap\n(Shrooms)",
+  "where": [
+   "src/Chart_Display.py:124"
+  ]
+ },
+ {
+  "en": "Fastest baseline model (1x speed).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:308"
+  ]
+ },
+ {
+  "en": "Fastest updates; slightly less accurate when dispensers overlap.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:364"
+  ]
+ },
+ {
+  "en": "Feasible ({} canonical {}).",
+  "where": [
+   "src/Exact_BnB_Optimiser.py:148"
+  ]
+ },
+ {
+  "en": "File",
+  "where": [
+   "Main_Menu.py:1068",
+   "Main_Menu.py:294",
+   "src/Chart_Display.py:1402"
+  ]
+ },
+ {
+  "en": "Filter charts...",
+  "where": [
+   "src/Chart_Display.py:1314"
+  ]
+ },
+ {
+  "en": "Filter:",
+  "where": [
+   "src/Chart_Display.py:1283"
+  ]
+ },
+ {
+  "en": "Finished generating layout versions: {} unique optimal {} found.",
+  "where": [
+   "src/Optimiser_Manager.py:151"
+  ]
+ },
+ {
+  "en": "Fit to Window",
+  "where": [
+   "src/Chart_Display.py:883"
+  ]
+ },
+ {
+  "en": "Foliage Model",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1142",
+   "src/Playerless_Core_Tools_Frontend.py:2047",
+   "src/Playerless_Core_Tools_Frontend.py:3771"
+  ]
+ },
+ {
+  "en": "Foliage Model: Kirkwood",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:366"
+  ]
+ },
+ {
+  "en": "Foliage Model: Light (Fast)",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:363"
+  ]
+ },
+ {
+  "en": "Foliage Model: Native Warped",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:360"
+  ]
+ },
+ {
+  "en": "Foliage at ({}, {})",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3651"
+  ]
+ },
+ {
+  "en": "Font Size",
+  "where": [
+   "Main_Menu.py:305",
+   "src/Playerless_Core_Tools_Frontend.py:1172"
+  ]
+ },
+ {
+  "en": "From Layer:",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:252"
+  ]
+ },
+ {
+  "en": "Fungi after X Bone Meals",
+  "where": [
+   "src/Chart_Display.py:172"
+  ]
+ },
+ {
+  "en": "Fungus Growth Chance",
+  "where": [
+   "src/Chart_Display.py:67"
+  ]
+ },
+ {
+  "en": "Fungus Used/h",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:499"
+  ]
+ },
+ {
+  "en": "Fungus distribution after bone-mealing a 5x5 platform of crimson nylium",
+  "where": [
+   "src/Chart_Display.py:166"
+  ]
+ },
+ {
+  "en": "Fungus distribution after bone-mealing a 5x5 platform of crimson nylium.",
+  "where": [
+   "src/Chart_Display.py:166"
+  ]
+ },
+ {
+  "en": "Fungus distribution after bone-mealing a 5x5 platform of warped nylium",
+  "where": [
+   "src/Chart_Display.py:160"
+  ]
+ },
+ {
+  "en": "Fungus distribution after bone-mealing a 5x5 platform of warped nylium.",
+  "where": [
+   "src/Chart_Display.py:160"
+  ]
+ },
+ {
+  "en": "Gallery Navigation:\n• Click any chart card to inspect it on the right.\n• Double-click a card or press Enter to open the Photo Window.\n• Filter by category or search captions and notes.\n\nPop-Out Photo Window Shortcuts:\n• Drag image to pan, mousewheel to zoom\n• Left / Right: Previous / Next chart\n• + / -: Zoom in / out\n• 0 / 1: Fit to window / Actual size (100%)\n• R: Rotate 90° clockwise\n• Ctrl+S: Save copy as...\n• Esc: Close viewer",
+  "where": [
+   "src/Chart_Display.py:1380"
+  ]
+ },
+ {
+  "en": "Generated: {}  ({} @ {}% Blast Eff.)",
+  "where": [
+   "src/Heatmap_Preview.py:658"
+  ]
+ },
+ {
+  "en": "Generating optimal layout versions ({}%): {} checked • {} unique {} found",
+  "where": [
+   "src/Optimiser_Manager.py:100"
+  ]
+ },
+ {
+  "en": "Growth & Heights",
+  "where": [
+   "src/Chart_Display.py:106",
+   "src/Chart_Display.py:27",
+   "src/Chart_Display.py:61"
+  ]
+ },
+ {
+  "en": "Growth probability for nether fungi across successive bone-meal attempts.",
+  "where": [
+   "src/Chart_Display.py:67"
+  ]
+ },
+ {
+  "en": "Hat Height Chances",
+  "where": [
+   "src/Chart_Display.py:97"
+  ]
+ },
+ {
+  "en": "Heatmap Preview Error",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4538"
+  ]
+ },
+ {
+  "en": "Heatmap preview saved to:\n{}",
+  "where": [
+   "src/Heatmap_Preview.py:845"
+  ]
+ },
+ {
+  "en": "Heatmaps successfully exported to:\n{}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4564"
+  ]
+ },
+ {
+  "en": "Help",
+  "where": [
+   "Main_Menu.py:336",
+   "src/Chart_Display.py:1419",
+   "src/Nether_Tree_Farm_Rates_Calculator.py:489"
+  ]
+ },
+ {
+  "en": "Hide Empty Air (<0.8%)",
+  "where": [
+   "src/Heatmap_Preview.py:967"
+  ]
+ },
+ {
+  "en": "Hide Wart Blocks in Output",
+  "where": [
+   "Main_Menu.py:328",
+   "src/Playerless_Core_Tools_Frontend.py:1197"
+  ]
+ },
+ {
+  "en": "Highlighted band shows where changing Bone Meal / Fungus actually affects layouts:\n  • Left (green): higher bone-meal efficiency\n  • Middle (orange): balanced efficiency vs yield\n  • Right (red): higher fungi yield / lower bone-meal efficiency\n  • Blue tick: current grid layout",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1971"
+  ]
+ },
+ {
+  "en": "How to Use This Tool",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:490"
+  ]
+ },
+ {
+  "en": "How to Use this Tool",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1206"
+  ]
+ },
+ {
+  "en": "Import Error",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4453",
+   "src/Playerless_Core_Tools_Frontend.py:4465",
+   "src/Playerless_Core_Tools_Frontend.py:4471"
+  ]
+ },
+ {
+  "en": "Import Layout",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4441"
+  ]
+ },
+ {
+  "en": "Import Layout...",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1115",
+   "src/Playerless_Core_Tools_Frontend.py:3772"
+  ]
+ },
+ {
+  "en": "Imported layout: {}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4434"
+  ]
+ },
+ {
+  "en": "Include cleared in search",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2190"
+  ]
+ },
+ {
+  "en": "Infinite Dispensers",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:688"
+  ]
+ },
+ {
+  "en": "Internal Region Heatmap\n(Warts)",
+  "where": [
+   "src/Chart_Display.py:118"
+  ]
+ },
+ {
+  "en": "Invalid File",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:794"
+  ]
+ },
+ {
+  "en": "Invalid Input",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:856",
+   "src/Trunk_Distribution_Calculator.py:315"
+  ]
+ },
+ {
+  "en": "Invalid Schematic",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:877"
+  ]
+ },
+ {
+  "en": "Kirkwood (Recommended)",
+  "where": [
+   "src/Assets/constants.py:21",
+   "src/Playerless_Core_Tools_Backend.py:249"
+  ]
+ },
+ {
+  "en": "Kirkwood model enabled (accurate for overlapping dispensers).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:492"
+  ]
+ },
+ {
+  "en": "Language",
+  "where": [
+   "Main_Menu.py:315",
+   "Main_Menu.py:870",
+   "src/Playerless_Core_Tools_Frontend.py:1182"
+  ]
+ },
+ {
+  "en": "Language updated. Restart Stemlight to apply it to windows that are already open.",
+  "where": [
+   "Main_Menu.py:870",
+   "src/Playerless_Core_Tools_Frontend.py:598"
+  ]
+ },
+ {
+  "en": "Last calc: 1 eval ({} ms)",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3543"
+  ]
+ },
+ {
+  "en": "Layer 2 Dispenser",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:669"
+  ]
+ },
+ {
+  "en": "Left-click any tool: Open inside the main window (← Back to Menu or Alt+Left to return)\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window",
+  "where": [
+   "Main_Menu.py:235"
+  ]
+ },
+ {
+  "en": "Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1449"
+  ]
+ },
+ {
+  "en": "Light (Uncorrelated Fast)",
+  "where": [
+   "src/Assets/constants.py:21"
+  ]
+ },
+ {
+  "en": "Light model enabled (fast Branch-and-Bound; slightly less accurate when dispensers overlap).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:485"
+  ]
+ },
+ {
+  "en": "Litematic files",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:259",
+   "src/Nether_Tree_Farm_Rates_Calculator.py:773"
+  ]
+ },
+ {
+  "en": "Made by ncolyer",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:961"
+  ]
+ },
+ {
+  "en": "More dispensers than available platform cells.",
+  "where": [
+   "src/Exact_BnB_Optimiser.py:139",
+   "src/Playerless_Core_Tools_Backend.py:417"
+  ]
+ },
+ {
+  "en": "Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Exact Branch-and-Bound (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1554"
+  ]
+ },
+ {
+  "en": "Net Bone Meal",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2242",
+   "src/Playerless_Core_Tools_Frontend.py:3569"
+  ]
+ },
+ {
+  "en": "Nether Tree Farm Layout Efficiency Calculator",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:418"
+  ]
+ },
+ {
+  "en": "Nether Tree Farm Rates Calculator",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:992"
+  ]
+ },
+ {
+  "en": "Next >",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5088"
+  ]
+ },
+ {
+  "en": "Next Chart",
+  "where": [
+   "src/Chart_Display.py:879"
+  ]
+ },
+ {
+  "en": "No Dispensers",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3969"
+  ]
+ },
+ {
+  "en": "No chart selected",
+  "where": [
+   "src/Chart_Display.py:1004"
+  ]
+ },
+ {
+  "en": "No charts match the active category or search filter.",
+  "where": [
+   "src/Chart_Display.py:1136"
+  ]
+ },
+ {
+  "en": "No optimal layout results are available yet. Run Optimise first.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5536"
+  ]
+ },
+ {
+  "en": "No preview available",
+  "where": [
+   "src/Chart_Display.py:1009"
+  ]
+ },
+ {
+  "en": "Note that the 3rd (light blue), vines layer\nfor the far left tree should be VL1 (dark blue)",
+  "where": [
+   "src/Chart_Display.py:40"
+  ]
+ },
+ {
+  "en": "Note the hat height seen in-game is 1 block higher\nthan what's shown in the graph",
+  "where": [
+   "src/Chart_Display.py:97"
+  ]
+ },
+ {
+  "en": "Notes",
+  "where": [
+   "src/Chart_Display.py:492"
+  ]
+ },
+ {
+  "en": "Number of dispenser activation cycles before reset (1-20).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1340"
+  ]
+ },
+ {
+  "en": "Nylium Platform:",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1374"
+  ]
+ },
+ {
+  "en": "Nylium platform length (1-11 blocks).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1322"
+  ]
+ },
+ {
+  "en": "Nylium platform width (1-11 blocks).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1331"
+  ]
+ },
+ {
+  "en": "Off",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2688",
+   "src/Playerless_Core_Tools_Frontend.py:2716"
+  ]
+ },
+ {
+  "en": "Open File",
+  "where": [
+   "src/Assets/helpers.py:1492"
+  ]
+ },
+ {
+  "en": "Open Photo Window",
+  "where": [
+   "src/Chart_Display.py:534"
+  ]
+ },
+ {
+  "en": "Open Selected Chart",
+  "where": [
+   "src/Chart_Display.py:1403"
+  ]
+ },
+ {
+  "en": "Open Tool",
+  "where": [
+   "Main_Menu.py:540",
+   "Main_Menu.py:720",
+   "Main_Menu.py:741"
+  ]
+ },
+ {
+  "en": "Open in System Viewer",
+  "where": [
+   "src/Chart_Display.py:872"
+  ]
+ },
+ {
+  "en": "Optimal Layouts",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5536"
+  ]
+ },
+ {
+  "en": "Optimal Layouts...",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1127"
+  ]
+ },
+ {
+  "en": "Optimisation Already Running",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3955"
+  ]
+ },
+ {
+  "en": "Optimisation Error",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3929",
+   "src/Playerless_Core_Tools_Frontend.py:4354"
+  ]
+ },
+ {
+  "en": "Optimisation Notice",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3935",
+   "src/Playerless_Core_Tools_Frontend.py:4366"
+  ]
+ },
+ {
+  "en": "Optimisation complete. No additional matching placements within 0.1% of the best were found; the best layout found has been applied on the grid.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5562"
+  ]
+ },
+ {
+  "en": "Optimisation complete: found 1 optimal layout (exported to {}).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5567"
+  ]
+ },
+ {
+  "en": "Optimisation complete: found {} equivalent optimal layouts within 0.1% of the best (exported to {}).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5569"
+  ]
+ },
+ {
+  "en": "Optimisation error: {}",
+  "where": [
+   "src/Optimiser_Manager.py:119",
+   "src/Playerless_Core_Tools_Frontend.py:4353"
+  ]
+ },
+ {
+  "en": "Optimise",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1584"
+  ]
+ },
+ {
+  "en": "Optimiser",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2103"
+  ]
+ },
+ {
+  "en": "Optimiser Mode",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1152",
+   "src/Playerless_Core_Tools_Frontend.py:3771"
+  ]
+ },
+ {
+  "en": "Optimises using Crimson calculations.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:478"
+  ]
+ },
+ {
+  "en": "Optimising in Background — {}",
+  "where": [
+   "Main_Menu.py:726"
+  ]
+ },
+ {
+  "en": "Outputs",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:291"
+  ]
+ },
+ {
+  "en": "Overview of the 7 nether fungus generation regions. Note that the 3rd (light blue) vines layer for the far left tree should be VL1 (dark blue).",
+  "where": [
+   "src/Chart_Display.py:40"
+  ]
+ },
+ {
+  "en": "Page 1 / 1 (0 layouts)",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5404"
+  ]
+ },
+ {
+  "en": "Page {} / {} (#{}–#{} of {})",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5402"
+  ]
+ },
+ {
+  "en": "Pause",
+  "where": [
+   "Main_Menu.py:574",
+   "Main_Menu.py:728",
+   "src/Playerless_Core_Tools_Frontend.py:1602"
+  ]
+ },
+ {
+  "en": "Paused • Optimisation paused...",
+  "where": [
+   "src/Optimiser_Manager.py:225",
+   "src/Playerless_Core_Tools_Frontend.py:4257"
+  ]
+ },
+ {
+  "en": "Percentage of stems harvested per fungi\nas you harvest more layers",
+  "where": [
+   "src/Chart_Display.py:91"
+  ]
+ },
+ {
+  "en": "Percentage of stems harvested per fungus as you harvest more trunk layers.",
+  "where": [
+   "src/Chart_Display.py:91"
+  ]
+ },
+ {
+  "en": "Percentage of wart blocks recovered by the blast chamber (0-100%).\nDouble-click the slider to reset to 100%.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2020"
+  ]
+ },
+ {
+  "en": "Place at least 1 dispenser on the grid to specify how many dispensers to optimise.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3969"
+  ]
+ },
+ {
+  "en": "Place dispensers on the grid to see timing. Exact runs full 2^N overlap math (exponential in cluster size; ~2-10x slower than Light for small clusters).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:256"
+  ]
+ },
+ {
+  "en": "Place dispensers on the grid to see timing. Kirkwood is ~5-30x slower than Light.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:250"
+  ]
+ },
+ {
+  "en": "Place dispensers on the grid to see timing. Light is the fastest baseline model (1x).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:244"
+  ]
+ },
+ {
+  "en": "Place ≥1 dispenser to highlight active BM range",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2795"
+  ]
+ },
+ {
+  "en": "Place ≥1 dispenser to see estimated optimisation time.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:396"
+  ]
+ },
+ {
+  "en": "Platform dimensions must be positive.",
+  "where": [
+   "src/Exact_BnB_Optimiser.py:136"
+  ]
+ },
+ {
+  "en": "Playerless Core Tools",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5753"
+  ]
+ },
+ {
+  "en": "Please drop a .litematic schematic file.",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:794"
+  ]
+ },
+ {
+  "en": "Please enter valid numeric values for all fields.",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:856"
+  ]
+ },
+ {
+  "en": "Please enter whole numbers between 1 and {} for layer bounds.",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:315"
+  ]
+ },
+ {
+  "en": "Please enter whole numbers between 1 and {}.",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:313"
+  ]
+ },
+ {
+  "en": "Position {}{}{}  •  {} {}",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5294"
+  ]
+ },
+ {
+  "en": "Preview Heatmap",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1641"
+  ]
+ },
+ {
+  "en": "Preview Heatmap...",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1117",
+   "src/Playerless_Core_Tools_Frontend.py:3772"
+  ]
+ },
+ {
+  "en": "Previous Chart",
+  "where": [
+   "src/Chart_Display.py:878"
+  ]
+ },
+ {
+  "en": "Probability distribution of fungus hat heights. Note that the hat height seen in-game is 1 block higher than what is shown in the graph.",
+  "where": [
+   "src/Chart_Display.py:97"
+  ]
+ },
+ {
+  "en": "Probability distribution of total shroomlights generated per huge fungus.",
+  "where": [
+   "src/Chart_Display.py:61"
+  ]
+ },
+ {
+  "en": "Raw Wart Blocks per VRM",
+  "where": [
+   "src/Chart_Display.py:148"
+  ]
+ },
+ {
+  "en": "Regions & VRM",
+  "where": [
+   "src/Chart_Display.py:118",
+   "src/Chart_Display.py:124",
+   "src/Chart_Display.py:130"
+  ]
+ },
+ {
+  "en": "Reset Grid",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1350"
+  ]
+ },
+ {
+  "en": "Reset grid zoom to 100%.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1503"
+  ]
+ },
+ {
+  "en": "Restrict optimal layouts to meet a bone meal self-sustainability threshold.\nDouble-click the slider to reset to {}.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1936"
+  ]
+ },
+ {
+  "en": "Resume",
+  "where": [
+   "Main_Menu.py:710",
+   "src/Playerless_Core_Tools_Frontend.py:3715"
+  ]
+ },
+ {
+  "en": "Resuming optimisation...",
+  "where": [
+   "src/Optimiser_Manager.py:214",
+   "src/Playerless_Core_Tools_Frontend.py:4246"
+  ]
+ },
+ {
+  "en": "Right-click any tile in the grid to inspect block & dispenser stats.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2279"
+  ]
+ },
+ {
+  "en": "Rotate 90° CW",
+  "where": [
+   "src/Chart_Display.py:885"
+  ]
+ },
+ {
+  "en": "STEMLIGHT",
+  "where": [
+   "Main_Menu.py:393"
+  ]
+ },
+ {
+  "en": "Save Chart Copy As",
+  "where": [
+   "src/Chart_Display.py:291"
+  ]
+ },
+ {
+  "en": "Save Copy As...",
+  "where": [
+   "src/Chart_Display.py:871"
+  ]
+ },
+ {
+  "en": "Save Copy...",
+  "where": [
+   "src/Chart_Display.py:552"
+  ]
+ },
+ {
+  "en": "Save Error",
+  "where": [
+   "src/Heatmap_Preview.py:847"
+  ]
+ },
+ {
+  "en": "Save Heatmap Preview Image",
+  "where": [
+   "src/Heatmap_Preview.py:829"
+  ]
+ },
+ {
+  "en": "Save Image...",
+  "where": [
+   "src/Heatmap_Preview.py:882"
+  ]
+ },
+ {
+  "en": "Save Selected Copy...",
+  "where": [
+   "src/Chart_Display.py:1404"
+  ]
+ },
+ {
+  "en": "Saved",
+  "where": [
+   "src/Heatmap_Preview.py:845"
+  ]
+ },
+ {
+  "en": "Schematic Error",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:221"
+  ]
+ },
+ {
+  "en": "Schematic: Failed to load",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:220"
+  ]
+ },
+ {
+  "en": "Schematic: None",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:392"
+  ]
+ },
+ {
+  "en": "Schematic: None (drop or click .litematic)",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:718",
+   "src/Nether_Tree_Farm_Rates_Calculator.py:737"
+  ]
+ },
+ {
+  "en": "Schematic: {}",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:734"
+  ]
+ },
+ {
+  "en": "Schematics should be created and imported with the following format:\n - No VRM: Red concrete (a position such as the trunk region or any spot not 3 blocks above a pre-placed wart block).\n - VRM1: Dark blue concrete (1 block above a pre-placed wart block).\n - VRM2: Cyan concrete (2 blocks above a pre-placed wart block).\n - VRM3: Light blue concrete (3 blocks above a pre-placed wart block).\n\nNote in some layouts there may be intermediary types of VRM which can generally be approximated by selecting the closest integer VRM.\n\nOnce you've encoded all your layout with concrete, take either a 7x27x7 schematic centred just above the base nylium block, or a 7x28x7 schematic including the center Crimson/Warped nylium at the bottom (3, 0, 3).",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:459"
+  ]
+ },
+ {
+  "en": "Searches with Kirkwood, then checks top layouts with {}.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:487"
+  ]
+ },
+ {
+  "en": "Segoe UI Semibold",
+  "where": [
+   "Main_Menu.py:396",
+   "src/Assets/helpers.py:1498",
+   "src/Assets/helpers.py:1524"
+  ]
+ },
+ {
+  "en": "Select Encoded Layout Schematic",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:256",
+   "src/Nether_Tree_Farm_Rates_Calculator.py:769"
+  ]
+ },
+ {
+  "en": "Select Schematic",
+  "where": [
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:208",
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:219",
+   "src/Nether_Tree_Farm_Layout_Efficiency_Calculator.py:279"
+  ]
+ },
+ {
+  "en": "Select a chart from the gallery or adjust your filter.",
+  "where": [
+   "src/Chart_Display.py:1007"
+  ]
+ },
+ {
+  "en": "Selected Slice X = {}",
+  "where": [
+   "src/Heatmap_Preview.py:372"
+  ]
+ },
+ {
+  "en": "Show Warped Notice",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1192"
+  ]
+ },
+ {
+  "en": "Show firing order arrows",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:5091"
+  ]
+ },
+ {
+  "en": "Shroomlight Distribution",
+  "where": [
+   "src/Chart_Display.py:61"
+  ]
+ },
+ {
+  "en": "Shroomlight Efficiency",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:504"
+  ]
+ },
+ {
+  "en": "Shroomlight Heatmap",
+  "where": [
+   "src/Chart_Display.py:49"
+  ]
+ },
+ {
+  "en": "Shroomlights per Layer",
+  "where": [
+   "src/Chart_Display.py:79"
+  ]
+ },
+ {
+  "en": "Simulated Annealing (Timed Cooling)",
+  "where": [
+   "src/Assets/constants.py:30"
+  ]
+ },
+ {
+  "en": "Simulated Annealing runs timed cooling for {}.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2567"
+  ]
+ },
+ {
+  "en": "Spread & Rates",
+  "where": [
+   "src/Chart_Display.py:160",
+   "src/Chart_Display.py:166",
+   "src/Chart_Display.py:172"
+  ]
+ },
+ {
+  "en": "Starting optimisation...",
+  "where": [
+   "src/Optimiser_Manager.py:48"
+  ]
+ },
+ {
+  "en": "Stem Efficiency",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:503"
+  ]
+ },
+ {
+  "en": "Stemlight",
+  "where": [
+   "src/Credits.py:49"
+  ]
+ },
+ {
+  "en": "Stems per Cycle: {}\nStem Efficiency: {}%",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:158"
+  ]
+ },
+ {
+  "en": "Success",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4564",
+   "src/Playerless_Core_Tools_Frontend.py:5580"
+  ]
+ },
+ {
+  "en": "Surplus bone meal after 1 global cycle of the core and harvest.\nTakes bone meal from composted wart blocks minus production and growth bone meal.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2268"
+  ]
+ },
+ {
+  "en": "Too many dispensers for platform",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:417"
+  ]
+ },
+ {
+  "en": "Total Drops/h",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:506"
+  ]
+ },
+ {
+  "en": "Total compostable foliage produced excluding sprouts and desired fungi.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2264"
+  ]
+ },
+ {
+  "en": "Total fungi generated after bone-mealing a 5x5 platform\nof warped vs crimson nylium a repeated amount of times",
+  "where": [
+   "src/Chart_Display.py:172"
+  ]
+ },
+ {
+  "en": "Total fungi generated after bone-mealing a 5x5 platform of warped versus crimson nylium a repeated number of times.",
+  "where": [
+   "src/Chart_Display.py:172"
+  ]
+ },
+ {
+  "en": "Total:",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2215"
+  ]
+ },
+ {
+  "en": "Trunk Distribution Calculator",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:348"
+  ]
+ },
+ {
+  "en": "Trunk Efficiency",
+  "where": [
+   "src/Chart_Display.py:91"
+  ]
+ },
+ {
+  "en": "Trunk Height Chances",
+  "where": [
+   "src/Chart_Display.py:73"
+  ]
+ },
+ {
+  "en": "Trunk-Hat Pair Height Chances",
+  "where": [
+   "src/Chart_Display.py:106"
+  ]
+ },
+ {
+  "en": "Type Blast Chamber efficiency percentage (0–100%), then press Enter.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2025"
+  ]
+ },
+ {
+  "en": "Type a Bone Meal / Fungus threshold (2.5–10.0) or 'Off', then press Enter.",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1941"
+  ]
+ },
+ {
+  "en": "Uses native Warped calculations (it just takes a bit longer versus Crimson).",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:361"
+  ]
+ },
+ {
+  "en": "Uses native Warped calculations; optimisation uses Crimson calculations.",
+  "where": [
+   "src/Playerless_Core_Tools_Backend.py:301"
+  ]
+ },
+ {
+  "en": "View",
+  "where": [
+   "src/Chart_Display.py:1412",
+   "src/Chart_Display.py:877",
+   "src/Playerless_Core_Tools_Frontend.py:1126"
+  ]
+ },
+ {
+  "en": "View Results",
+  "where": [
+   "Main_Menu.py:749"
+  ]
+ },
+ {
+  "en": "Vines Region Heatmap\n(Warts)",
+  "where": [
+   "src/Chart_Display.py:136"
+  ]
+ },
+ {
+  "en": "Warped",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1382"
+  ]
+ },
+ {
+  "en": "Warped Fungi Spread (%)",
+  "where": [
+   "src/Chart_Display.py:160"
+  ]
+ },
+ {
+  "en": "Warped Nylium Optimisation Note",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1517"
+  ]
+ },
+ {
+  "en": "Wart Block Efficiency",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:505"
+  ]
+ },
+ {
+  "en": "Wart Block Heatmap",
+  "where": [
+   "src/Chart_Display.py:55"
+  ]
+ },
+ {
+  "en": "Wart Blocks (VRM 0)",
+  "where": [
+   "src/Assets/constants.py:84"
+  ]
+ },
+ {
+  "en": "Wart Blocks per Layer",
+  "where": [
+   "src/Chart_Display.py:85"
+  ]
+ },
+ {
+  "en": "Wart Blocks per VRM",
+  "where": [
+   "src/Chart_Display.py:142"
+  ]
+ },
+ {
+  "en": "Wart Blocks/h",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:498"
+  ]
+ },
+ {
+  "en": "What's this Tool For?",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1205"
+  ]
+ },
+ {
+  "en": "Zoom In",
+  "where": [
+   "src/Chart_Display.py:881"
+  ]
+ },
+ {
+  "en": "Zoom Out",
+  "where": [
+   "src/Chart_Display.py:882"
+  ]
+ },
+ {
+  "en": "Zoom grid in (or Ctrl+MouseWheel up).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1504"
+  ]
+ },
+ {
+  "en": "Zoom grid out (or Ctrl+MouseWheel down).",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:1502"
+  ]
+ },
+ {
+  "en": "layers 1-{}",
+  "where": [
+   "src/Trunk_Distribution_Calculator.py:257",
+   "src/Trunk_Distribution_Calculator.py:266"
+  ]
+ },
+ {
+  "en": "x-coords for {} dispensers",
+  "where": [
+   "src/Dispenser_Layouts_Visualiser.py:328"
+  ]
+ },
+ {
+  "en": "z-coords for {} dispensers",
+  "where": [
+   "src/Dispenser_Layouts_Visualiser.py:336"
+  ]
+ },
+ {
+  "en": "{}\n\nRun Simulated Annealing for {} instead?",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4006"
+  ]
+ },
+ {
+  "en": "{} (it just takes a bit longer versus Crimson)",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:2626"
+  ]
+ },
+ {
+  "en": "{} / {} charts",
+  "where": [
+   "src/Chart_Display.py:1228",
+   "src/Chart_Display.py:1427"
+  ]
+ },
+ {
+  "en": "{} Fungi Produced",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3679"
+  ]
+ },
+ {
+  "en": "{} Fungi at ({}, {})",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:3650"
+  ]
+ },
+ {
+  "en": "{} Weighted Total",
+  "where": [
+   "src/dependent_foliage_sim.py:97"
+  ]
+ },
+ {
+  "en": "{} dispenser{} 5x5 dpi={} {}.png",
+  "where": [
+   "src/Dispenser_Layouts_Visualiser.py:274"
+  ]
+ },
+ {
+  "en": "{}Starting Exact Branch-and-Bound...",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4037"
+  ]
+ },
+ {
+  "en": "{}Starting Simulated Annealing ({})...",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4039"
+  ]
+ },
+ {
+  "en": "{}_dispenser{}_5x5 ({}).csv",
+  "where": [
+   "src/Dispenser_Layouts_Visualiser.py:135",
+   "src/Dispenser_Layouts_Visualiser.py:61",
+   "src/Dispenser_Layouts_Visualiser.py:78"
+  ]
+ },
+ {
+  "en": "{}_dispenser{}_5x5 dpi={} ({}).png",
+  "where": [
+   "src/Dispenser_Layouts_Visualiser.py:85"
+  ]
+ },
+ {
+  "en": "{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter",
+  "where": [
+   "src/Playerless_Core_Tools_Frontend.py:4871"
+  ]
+ },
+ {
+  "en": "~{}h {}m left",
+  "where": [
+   "src/Optimiser_Manager.py:21"
+  ]
+ },
+ {
+  "en": "~{}m {}s left",
+  "where": [
+   "src/Optimiser_Manager.py:19"
+  ]
+ },
+ {
+  "en": "← Back to Menu",
+  "where": [
+   "src/Assets/helpers.py:1205"
+  ]
+ }
+]

@@ -26,10 +26,12 @@ SOLVER_DISPLAY_NAMES = {
 
 OPTIMISER_BNB = "bnb"
 OPTIMISER_SA = "sa"
+OPTIMISER_BRUTE = "brute"
 DEFAULT_OPTIMISER = OPTIMISER_BNB
 OPTIMISER_DISPLAY_NAMES = {
     OPTIMISER_BNB: "Exact Branch-and-Bound",
-    OPTIMISER_SA: "Simulated Annealing (Timed Cooling)",
+    OPTIMISER_BRUTE: "Brute Force",
+    OPTIMISER_SA: "Simulated Annealing",
 }
 
 # def get_dpi_scale_factor():

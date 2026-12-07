@@ -1145,8 +1145,14 @@ def optimise_bnb(
     pause_event: Any = None,
     include_cleared: bool = False,
     candidate_out: Optional[List[List[Dispenser]]] = None,
+    brute_force: bool = False,
 ) -> Tuple[List[Dispenser], float, int]:
     """Find the exact optimal Crimson dispenser layout via Branch-and-Bound.
+
+    With ``brute_force=True`` every upper-bound prune is disabled, so every canonical subset,
+    firing order (and cleared mask when ``include_cleared``) is evaluated exhaustively.
+    Same objective, symmetry reduction, BM filter and exact re-scoring as Branch-and-Bound;
+    only the pruning differs (useful as an independent cross-check of the pruned search).
 
     Evaluates using Crimson mechanics even when ``L.nylium_type == WARPED``.
     When ``include_cleared`` is True and ``L.cycles >= 2``, searches cleared vs
@@ -1278,11 +1284,12 @@ def optimise_bnb(
             return False
 
         threshold = best_fungi * prune_margin
-        root_ub = engine.upper_bound_fast(
-            fresh, s_list, m, 0, cycles, threshold, allow_split=True, cleared_cells=cl_t
-        )
-        if root_ub < threshold - 1e-12:
-            return True
+        if not brute_force:
+            root_ub = engine.upper_bound_fast(
+                fresh, s_list, m, 0, cycles, threshold, allow_split=True, cleared_cells=cl_t
+            )
+            if root_ub < threshold - 1e-12:
+                return True
 
         cur_order = list(sub)
 
@@ -1300,7 +1307,7 @@ def optimise_bnb(
                     _record_cand(f, leaf_order, cl_t)
                 return
 
-            if h > 0 and m - h > 2:
+            if not brute_force and h > 0 and m - h > 2:
                 thr = best_fungi * prune_margin
                 ub = engine.upper_bound_fast(
                     st,
@@ -1330,7 +1337,7 @@ def optimise_bnb(
                     c_ub = engine.run_1box_ub(
                         nxt_st, cur_order, m, h + 1, cycles, cleared_cells=cl_t
                     )
-                    if c_ub >= thr - 1e-12:
+                    if brute_force or c_ub >= thr - 1e-12:
                         children.append((c_ub, cur_order[h], nxt_st, nxt_bm))
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
 
@@ -1338,7 +1345,7 @@ def optimise_bnb(
                 for c_ub, picked_cell, nxt_st, nxt_bm in children:
                     if _wait_if_paused(pause_event, cancel_event):
                         return
-                    if c_ub < best_fungi * prune_margin - 1e-12:
+                    if not brute_force and c_ub < best_fungi * prune_margin - 1e-12:
                         break
                     swap_i = cur_order.index(picked_cell, h)
                     cur_order[h], cur_order[swap_i] = cur_order[swap_i], cur_order[h]
@@ -1366,13 +1373,13 @@ def optimise_bnb(
         sub_set = set(sub)
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
 
-        if search_cleared and m >= 2:
+        if search_cleared and m >= 2 and not brute_force:
             fresh_u = engine.fresh_box(m)
             thr_u = best_fungi * prune_margin
             union_ub = engine.upper_bound_fast(
                 fresh_u, list(sub), m, 0, cycles, thr_u, allow_split=True, union_clear=True
             )
-            if union_ub < thr_u - 1e-12:
+            if not brute_force and union_ub < thr_u - 1e-12:
                 return True
 
         all_pruned = True

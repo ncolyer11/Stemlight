@@ -25,6 +25,7 @@ from src.Assets.constants import (
     DEFAULT_SOLVER,
     FOLIAGE_COLLECTION_EFFIC,
     OPTIMISER_BNB,
+    OPTIMISER_BRUTE,
     OPTIMISER_DISPLAY_NAMES,
     OPTIMISER_SA,
     SOLVER_DISPLAY_NAMES,
@@ -77,6 +78,7 @@ from src.Optimiser_Manager import (
 )
 from src.Stochastic_Optimisation import start_optimisation
 import src.Assets.helpers as _helpers_mod
+from src.Assets import i18n as _i18n
 
 
 #################
@@ -131,9 +133,13 @@ _TILE_TEXTURE_PATHS = {
 _PKG_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _SOLVER_KEY_ORDER = [SOLVER_KIRKWOOD, SOLVER_EXACT, SOLVER_LIGHT]
-_OPTIMISER_KEY_ORDER = [OPTIMISER_BNB, OPTIMISER_SA]
+_OPTIMISER_KEY_ORDER = [OPTIMISER_BNB, OPTIMISER_BRUTE, OPTIMISER_SA]
 _SOLVER_LABEL_TO_KEY = {SOLVER_DISPLAY_NAMES[k]: k for k in _SOLVER_KEY_ORDER}
 _OPTIMISER_LABEL_TO_KEY = {OPTIMISER_DISPLAY_NAMES[k]: k for k in _OPTIMISER_KEY_ORDER}
+_BNB_FAMILY = (OPTIMISER_BNB, OPTIMISER_BRUTE)
+# Dropdown labels are shown translated; accept both English and translated text when mapping back.
+_SOLVER_LABEL_TO_KEY.update({_i18n.tr(SOLVER_DISPLAY_NAMES[k]): k for k in _SOLVER_KEY_ORDER})
+_OPTIMISER_LABEL_TO_KEY.update({_i18n.tr(OPTIMISER_DISPLAY_NAMES[k]): k for k in _OPTIMISER_KEY_ORDER})
 
 _NEAREST = getattr(getattr(Image, "Resampling", Image), "NEAREST", Image.NEAREST)
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
@@ -466,6 +472,7 @@ class PlayerlessCoreToolsApp:
         self.disable_bm_check_var = tk.BooleanVar(value=bool(self._disable_bm_check))
         self.dp_var = tk.IntVar(value=self._dp_value)
         self.font_size_var = tk.StringVar(value=self._current_font_preset_title())
+        self.language_var = tk.StringVar(value=_i18n.get_language())
         self.show_warped_notice_var = tk.BooleanVar(
             value=not bool(self._get_pref("hide_warped_notice", False))
         )
@@ -474,9 +481,9 @@ class PlayerlessCoreToolsApp:
         self.grid_zoom_var = tk.StringVar(value=f"{int(round(self._grid_zoom * 100))}%")
 
         self.solver_key_var = tk.StringVar(value=self._normalize_solver(self.L.solver_type))
-        self.solver_label_var = tk.StringVar(value=SOLVER_DISPLAY_NAMES[self.solver_key_var.get()])
+        self.solver_label_var = tk.StringVar(value=_i18n.tr(SOLVER_DISPLAY_NAMES[self.solver_key_var.get()]))
         self.optimiser_key_var = tk.StringVar(value=self._normalize_optimiser(self.L.optimiser_mode))
-        self.optimiser_label_var = tk.StringVar(value=OPTIMISER_DISPLAY_NAMES[self.optimiser_key_var.get()])
+        self.optimiser_label_var = tk.StringVar(value=_i18n.tr(OPTIMISER_DISPLAY_NAMES[self.optimiser_key_var.get()]))
         rt_val, rt_unit = decompose_run_time(self.L.run_time)
         self._rt_unit = rt_unit
         self.rt_unit_buttons: Dict[str, tk.Button] = {}
@@ -581,6 +588,24 @@ class PlayerlessCoreToolsApp:
             except Exception:
                 pass
         return "Medium"
+
+    def _on_select_language(self, code: str):
+        _i18n.set_language(code, persist=True)
+        self.language_var.set(_i18n.get_language())
+        for inst in list(all_program_instances.values()):
+            fn = getattr(inst, "_on_global_pref_change", None)
+            if callable(fn):
+                try:
+                    fn("language", _i18n.get_language())
+                except Exception:
+                    pass
+        try:
+            messagebox.showinfo(
+                "Language",
+                "Language updated. Restart Stemlight to apply it to windows that are already open.",
+            )
+        except Exception:
+            pass
 
     def _on_select_font_size(self, preset: str):
         key = str(preset).strip().lower()
@@ -1156,6 +1181,16 @@ class PlayerlessCoreToolsApp:
                 variable=self.font_size_var,
                 value=preset,
                 command=lambda p=preset: self._on_select_font_size(p),
+            )
+
+        language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Language", menu=language_menu)
+        for code, name in _i18n.LANGUAGES.items():
+            language_menu.add_radiobutton(
+                label=name,
+                variable=self.language_var,
+                value=code,
+                command=lambda c=code: self._on_select_language(c),
             )
 
         config_menu.add_separator()
@@ -2025,7 +2060,7 @@ class PlayerlessCoreToolsApp:
         self.solver_combo = ttk.Combobox(
             params_body,
             textvariable=self.solver_label_var,
-            values=[SOLVER_DISPLAY_NAMES[k] for k in _SOLVER_KEY_ORDER],
+            values=[_i18n.tr(SOLVER_DISPLAY_NAMES[k]) for k in _SOLVER_KEY_ORDER],
             state="readonly",
             style="Stemlight.TCombobox",
         )
@@ -2081,7 +2116,7 @@ class PlayerlessCoreToolsApp:
         self.optimiser_combo = ttk.Combobox(
             params_body,
             textvariable=self.optimiser_label_var,
-            values=[OPTIMISER_DISPLAY_NAMES[k] for k in _OPTIMISER_KEY_ORDER],
+            values=[_i18n.tr(OPTIMISER_DISPLAY_NAMES[k]) for k in _OPTIMISER_KEY_ORDER],
             state="readonly",
             style="Stemlight.TCombobox",
         )
@@ -2388,9 +2423,9 @@ class PlayerlessCoreToolsApp:
             )
 
             self.solver_key_var.set(self.L.solver_type)
-            self.solver_label_var.set(SOLVER_DISPLAY_NAMES[self.L.solver_type])
+            self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[self.L.solver_type]))
             self.optimiser_key_var.set(self.L.optimiser_mode)
-            self.optimiser_label_var.set(OPTIMISER_DISPLAY_NAMES[self.L.optimiser_mode])
+            self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[self.L.optimiser_mode]))
             self._update_optimiser_controls_state()
         finally:
             self._syncing_controls = False
@@ -2466,6 +2501,11 @@ class PlayerlessCoreToolsApp:
             return
         if key == "hide_wb_in_outputs":
             self._apply_hide_wb_in_outputs(bool(value), refresh_ui=True)
+        elif key == "language":
+            try:
+                self.language_var.set(_i18n.normalise_language(value))
+            except Exception:
+                pass
         elif key == "font_size":
             preset = str(value).strip().capitalize()
             if preset in ("Small", "Medium", "Large"):
@@ -2534,7 +2574,10 @@ class PlayerlessCoreToolsApp:
             self.run_time_slider.configure(state=tk.DISABLED)
             self.rt_title_lbl.config(fg="#585856")
             self.rt_readout_lbl.config(bg="#222220", fg="#585856")
-            self.run_time_note_var.set("Branch-and-Bound proves optimality automatically (ignores Run Time).")
+            if self.L.optimiser_mode == OPTIMISER_BRUTE:
+                self.run_time_note_var.set("Brute Force checks every layout and firing order (ignores Run Time).")
+            else:
+                self.run_time_note_var.set("Branch-and-Bound proves optimality automatically (ignores Run Time).")
         self._refresh_rt_unit_buttons()
 
     def update_compute_estimate(self):
@@ -2569,7 +2612,7 @@ class PlayerlessCoreToolsApp:
             self.est_headline_lbl.config(fg=colours.crimson)
             return solver_info
 
-        if self.L.optimiser_mode == OPTIMISER_BNB and isinstance(opt_info, dict):
+        if self.L.optimiser_mode in _BNB_FAMILY and isinstance(opt_info, dict):
             headline = opt_info["headline"]
             detail = solver_info.get("warning") or opt_info["detail"]
             self.solver_est_headline_var.set(headline)
@@ -2970,12 +3013,12 @@ class PlayerlessCoreToolsApp:
         """Select Crimson foliage model (light, kirkwood, exact) and refresh outputs/estimate."""
         if self._is_optimising:
             self.solver_key_var.set(self.L.solver_type)
-            self.solver_label_var.set(SOLVER_DISPLAY_NAMES[self._normalize_solver(self.L.solver_type)])
+            self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[self._normalize_solver(self.L.solver_type)]))
             return
         solver_key = self._normalize_solver(solver_key)
         self.L.solver_type = solver_key
         self.solver_key_var.set(solver_key)
-        self.solver_label_var.set(SOLVER_DISPLAY_NAMES[solver_key])
+        self.solver_label_var.set(_i18n.tr(SOLVER_DISPLAY_NAMES[solver_key]))
         if defer_recalc:
             self.update_compute_estimate()
             self._schedule_idle_recalculate()
@@ -2986,12 +3029,12 @@ class PlayerlessCoreToolsApp:
         """Select optimiser engine (bnb or sa) and toggle Run Time controls."""
         if self._is_optimising:
             self.optimiser_key_var.set(self.L.optimiser_mode)
-            self.optimiser_label_var.set(OPTIMISER_DISPLAY_NAMES[self._normalize_optimiser(self.L.optimiser_mode)])
+            self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[self._normalize_optimiser(self.L.optimiser_mode)]))
             return
         opt_key = self._normalize_optimiser(opt_key)
         self.L.optimiser_mode = opt_key
         self.optimiser_key_var.set(opt_key)
-        self.optimiser_label_var.set(OPTIMISER_DISPLAY_NAMES[opt_key])
+        self.optimiser_label_var.set(_i18n.tr(OPTIMISER_DISPLAY_NAMES[opt_key]))
         self._update_optimiser_controls_state()
         self.update_compute_estimate()
 
@@ -3739,7 +3782,7 @@ class PlayerlessCoreToolsApp:
             if menu is not None:
                 for label in item_labels:
                     try:
-                        menu.entryconfigure(label, state=ctrl_state)
+                        menu.entryconfigure(_i18n.tr(label), state=ctrl_state)
                     except Exception:
                         pass
         for cbox in (self.solver_combo, self.optimiser_combo):
@@ -3946,7 +3989,9 @@ class PlayerlessCoreToolsApp:
             if abs(slider_bm - self._wb_to_bm(self.L.wb_per_fungus)) >= 0.025 or float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD:
                 self.L.wb_per_fungus = self._bm_to_wb(slider_bm)
 
-        chosen_mode = self.L.optimiser_mode
+        # Brute Force reuses the Branch-and-Bound pipeline (same progress/results plumbing) with pruning off.
+        brute_force = self.L.optimiser_mode == OPTIMISER_BRUTE
+        chosen_mode = OPTIMISER_BNB if brute_force else self.L.optimiser_mode
         eff_solver = self.L.solver_type
 
         eval_nylium = self.L.nylium_type if chosen_mode == OPTIMISER_SA else CRIMSON
@@ -3999,7 +4044,7 @@ class PlayerlessCoreToolsApp:
         else:
             warped_prefix = ""
         if chosen_mode == OPTIMISER_BNB:
-            start_text = f"{warped_prefix}Starting Exact Branch-and-Bound..."
+            start_text = f"{warped_prefix}Starting " + ("Brute Force..." if brute_force else "Exact Branch-and-Bound...")
         else:
             start_text = f"{warped_prefix}Starting Simulated Annealing ({self.run_time_label_var.get()})..."
         self.progress_pct_var.set(0.0)
@@ -4007,7 +4052,7 @@ class PlayerlessCoreToolsApp:
         self._hide_alt_progress()
 
         nylium_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
-        mode_word = "BnB" if chosen_mode == OPTIMISER_BNB else "Annealing"
+        mode_word = ("Brute Force" if brute_force else "BnB") if chosen_mode == OPTIMISER_BNB else "Annealing"
         job = BackgroundOptimisationJob(
             job_id=mgr.next_job_id(),
             session_key="embedded" if self.embedded else f"window:{self.window_id}",
@@ -4055,6 +4100,7 @@ class PlayerlessCoreToolsApp:
                         pause_event=pause_ev,
                         include_cleared=search_cleared,
                         candidate_out=solver_candidates,
+                        brute_force=brute_force,
                     )
                 else:
                     best_coords, best_val, count = self._call_with_supported_kwargs(
@@ -5480,7 +5526,7 @@ class PlayerlessCoreToolsApp:
         }
         if self._view_menu is not None:
             try:
-                self._view_menu.entryconfigure("Optimal Layouts...", state=tk.NORMAL)
+                self._view_menu.entryconfigure(_i18n.tr("Optimal Layouts..."), state=tk.NORMAL)
             except Exception:
                 pass
 

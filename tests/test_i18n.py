@@ -1,0 +1,47 @@
+"""Translation layer: catalogs are well-formed and lookups fall back safely."""
+
+import pytest
+
+from src.Assets import i18n
+from src.Assets.locales import es, zh
+
+
+@pytest.fixture(autouse=True)
+def _restore_language():
+    yield
+    i18n.set_language("en")
+
+
+@pytest.mark.parametrize("mod", [zh, es])
+def test_catalog_placeholders_and_keys(mod):
+    for eng, tra in mod.TEMPLATES.items():
+        assert eng.count("{}") == tra.count("{}"), eng
+    assert not [k for k in mod.TRANSLATIONS if "{}" in k]
+
+
+@pytest.mark.parametrize("code", ["zh", "es"])
+def test_tr_translates_templates_and_falls_back(code):
+    i18n.set_language(code)
+    assert i18n.tr("Config") != "Config"
+    assert i18n.tr("some string that is not in any catalog") == "some string that is not in any catalog"
+    assert i18n.tr("Stemlight") == "Stemlight"
+
+
+def test_english_is_identity_and_bad_codes_normalise():
+    i18n.set_language("en")
+    assert i18n.tr("Config") == "Config"
+    assert i18n.normalise_language("zh_CN") == "zh"
+    assert i18n.normalise_language("xx") == "en"
+
+
+def test_template_placeholder_matches_empty_text():
+    """A `{}` slot may be empty (e.g. an empty plural suffix) and must still match."""
+    i18n._catalogs["zz"] = ({}, [i18n._compile_template("Layout{} found", "Found{}")])
+    try:
+        i18n._language = "zz"
+        assert i18n.tr("Layout found") == "Found"
+        assert i18n.tr("Layouts found") == "Founds"
+    finally:
+        i18n._catalogs.pop("zz", None)
+        i18n._cache.clear()
+        i18n.set_language("en")
