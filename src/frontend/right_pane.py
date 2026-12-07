@@ -67,12 +67,12 @@ class RightPaneMixin:
         _, params_body = self._build_and_place_card(self.right_pane, "Parameters & Model", row=0)
         params_body.grid_columnconfigure(1, weight=1)
 
-        # Bone Meal / Fungus (WB ÷ 8.06) slider + live numerical readout
+        # Bone Meal (WB ÷ 8.06) / Fungus slider + live numerical readout
         wb_head = tk.Frame(params_body, bg=CARD_BG)
         wb_head.grid(row=0, column=0, columnspan=2, sticky="ew")
         wb_lbl = tk.Label(
             wb_head,
-            text=f"Bone Meal / Fungus (WB \u00f7 {WARTS_PER_BM:.2f})",
+            text=f"Bone Meal (WB \u00f7 {WARTS_PER_BM:.2f}) / Fungus",
             bg=CARD_BG,
             fg=colours.fg,
             font=self._scaled_font("Segoe UI Semibold", 9),

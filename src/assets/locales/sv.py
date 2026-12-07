@@ -1228,8 +1228,8 @@ TEMPLATES: dict[str, str] = {
         'Varje spelarlös kärna i en Netherträdfarm använder en plattform av nycel med 1 eller flera automater.\n\n1. Ställ in Längd, Bredd och Cykler med knapparna - / + eller textrutorna.\n2. Vänsterklicka på rutor för att placera automater (i avfyrningsordning) och se resultaten direkt till höger. Klicka på ordningsnumret nere till höger på en placerad automat för att byta avfyrningsordning.\n3. Välj Foliage-modell ({}, {} eller {}) och Optimeringsläge (Exact Branch-and-Bound eller Simulated Annealing) innan du klickar på Optimera.\n4. Använd Pausa / Fortsätt eller Avbryt under optimeringen, och ändra Inställningar -> Decimaler (1-5) när du vill.',
     'Created: May 11, 2023\n{}\nMade by: ncolyer':
         'Skapad: 11 maj 2023\n{}\nSkapad av: ncolyer',
-    'Bone Meal / Fungus (WB ÷ {})':
-        'Benmjöl / svamp (WB ÷ {})',
+    'Bone Meal (WB ÷ {}) / Fungus':
+        'Benmjöl (WB ÷ {}) / svamp',
     'Restrict optimal layouts to meet a bone meal self-sustainability threshold.\nDouble-click the slider to reset to {}.':
         'Begränsar de optimala layouterna till sådana som når ett tröskelvärde för självförsörjning med benmjöl.\nDubbelklicka på reglaget för att återställa till {}.',
     'Bone meal spent by the nylium dispensers that creates the fungi.\nFactors in {}% of bone meal retrieved from composting excess foliage.':

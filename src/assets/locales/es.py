@@ -701,7 +701,7 @@ TEMPLATES: dict[str, str] = {
 
     # ------------------------------------------------------------------ Runtime-formatted help text
     "Created: May 11, 2023\n{}\nMade by: ncolyer": "Creado: 11 de mayo de 2023\n{}\nHecho por: ncolyer",
-    "Bone Meal / Fungus (WB ÷ {})": "Polvo de hueso / hongo (BV ÷ {})",
+    "Bone Meal (WB ÷ {}) / Fungus": "Polvo de hueso (BV ÷ {}) / hongo",
     "Restrict optimal layouts to meet a bone meal self-sustainability threshold.\nDouble-click the slider to reset to {}.":
         "Limita los diseños óptimos a los que cumplan un umbral de autosuficiencia de polvo de hueso.\nHaz doble clic en el control deslizante para restablecerlo a {}.",
     "Bone meal spent by the nylium dispensers that creates the fungi.\nFactors in {}% of bone meal retrieved from composting excess foliage.":

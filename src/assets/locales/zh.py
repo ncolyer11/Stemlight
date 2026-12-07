@@ -476,7 +476,7 @@ TEMPLATES: dict[str, str] = {
     'Background Optimisation Complete — {}': '后台优化已完成——{}',
     'Background Optimisation Paused — {}': '后台优化已暂停——{}',
     'Background Optimisation {} — {}': '后台优化{}——{}',
-    'Bone Meal / Fungus (WB ÷ {})': '骨粉 / 菌（疣块 ÷ {}）',
+    'Bone Meal (WB ÷ {}) / Fungus': '骨粉（疣块 ÷ {}）/ 菌',
     'Bone meal spent by the nylium dispensers that creates the fungi.\nFactors in {}% of bone meal retrieved from composting excess foliage.': '用于生成菌的菌岩发射器所消耗的骨粉。\n已计入堆肥多余 Foliage 所回收的 {}% 骨粉。',
     'Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with {}.': 'Branch-and-Bound 使用 Kirkwood 搜索并用 {} 检验最优布局，从而找出可证明的最佳布局。',
     'Cancelled after {} {} — applied best found ({}){}': '已在 {} {} 后取消——已应用找到的最佳结果（{}）{}',
