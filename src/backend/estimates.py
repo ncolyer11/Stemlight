@@ -65,9 +65,9 @@ def _format_eval_duration(seconds: float) -> str:
 # One description per foliage model, shown the same way whichever optimiser is picked
 LIGHT_DETAIL = "Light model is faster but slightly less accurate when dispensers overlap."
 KIRKWOOD_DETAIL = "Kirkwood deals with multi-dispenser correlations accurately."
-EXACT_DETAIL = "Exact works out all correlation sets (can be very slow)."
+EXACT_DETAIL = "Exact Tracking works out all correlation sets (can be very slow)."
 WARPED_DETAIL = "Light uses native Warped calculations (it just takes a bit longer versus Crimson)."
-BRUTE_DETAIL = "Brute Force evaluates every layout and firing order."
+BRUTE_DETAIL = "Exact Brute Force evaluates every layout and firing order."
 
 
 def _model_detail(nylium_type: int, solver_type: str) -> str:
@@ -76,23 +76,23 @@ def _model_detail(nylium_type: int, solver_type: str) -> str:
     return {SOLVER_LIGHT: LIGHT_DETAIL, SOLVER_KIRKWOOD: KIRKWOOD_DETAIL}.get(solver_type, EXACT_DETAIL)
 BLOCKED_ADVICE = (
     "Branch-and-Bound does not support blocked blocks; "
-    "switch Optimiser to Brute Force or Simulated Annealing."
+    "switch Optimiser to Exact Brute Force or Simulated Annealing."
 )
 BLOCKED_ADVICE_NOT_LIGHT = (
     "Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch "
-    "Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light."
+    "Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light."
 )
 MODEL_NO_BLOCKED_OR_CLEARED = {
     SOLVER_KIRKWOOD: "Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.",
-    SOLVER_EXACT: "Exact does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.",
+    SOLVER_EXACT: "Exact Tracking does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.",
 }
 MODEL_NO_BLOCKED = {
     SOLVER_KIRKWOOD: "Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.",
-    SOLVER_EXACT: "Exact does not support blocked blocks yet; switch Foliage Model to Light.",
+    SOLVER_EXACT: "Exact Tracking does not support blocked blocks yet; switch Foliage Model to Light.",
 }
 MODEL_NO_CLEARED = {
     SOLVER_KIRKWOOD: "Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.",
-    SOLVER_EXACT: "Exact does not support cleared dispensers yet; switch Foliage Model to Light.",
+    SOLVER_EXACT: "Exact Tracking does not support cleared dispensers yet; switch Foliage Model to Light.",
 }
 
 
@@ -153,7 +153,7 @@ def estimate_solver_compute_info(
         else:
             headline = SOLVER_DISPLAY_NAMES[SOLVER_EXACT]
             detail = (
-                "Place dispensers on the grid to see timing. Exact runs full 2^N overlap math "
+                "Place dispensers on the grid to see timing. Exact Tracking runs full 2^N overlap math "
                 "(exponential in cluster size; ~2-10x slower than Light for small clusters)."
             )
         return {
@@ -214,10 +214,10 @@ def estimate_solver_compute_info(
         work_units = sum(mc * (2.0 ** min(mc, 1000)) for mc in comp_sizes)
         est_sec = 5.0e-5 + c_eff * (m_eff * 5.0e-5 + work_units * 3.8e-6)
         formatted = _format_eval_duration(est_sec)
-        headline = f"Exact ({formatted})"
-        detail = "Exact (2^N, exponential in overlap size; compare with Light/Kirkwood)."
+        headline = f"Exact Tracking ({formatted})"
+        detail = "Exact Tracking (2^N, exponential in overlap size; compare with Light/Kirkwood)."
         if est_sec >= 0.5:
-            warning = f"Exact calculation is slow ({formatted}) for this overlap size."
+            warning = f"Exact Tracking calculation is slow ({formatted}) for this overlap size."
 
     return {
         "estimated_seconds": float(est_sec),
@@ -273,7 +273,7 @@ def estimate_optimiser_compute_info(
 
     # OPTIMISER_BNB / OPTIMISER_BRUTE
     is_brute = optimiser_mode == OPTIMISER_BRUTE
-    algo_name = "Brute Force" if is_brute else "Branch-and-Bound"
+    algo_name = "Exact Brute Force" if is_brute else "Branch-and-Bound"
     blocked = _on_grid(blocked_blocks, length, width)
     if blocked and not is_brute:
         return {

@@ -261,8 +261,6 @@ class OptimisationMixin:
                 self._show_alt_progress(job.alt_pct, job.alt_text)
             else:
                 self._hide_alt_progress()
-            if job.last_evals > 0:
-                self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
             self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
         elif job.done_payload is not None and not job.result_delivered:
             payload = job.done_payload
@@ -271,8 +269,6 @@ class OptimisationMixin:
             if already_applied:
                 self.progress_pct_var.set(job.last_pct)
                 self.progress_text_var.set(job.last_text)
-                if job.last_evals > 0:
-                    self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
                 _, _mode, best_coords, best_val, _cnt, alt_count, unique_layouts, was_cancelled, error = payload
                 if best_coords and error is None:
                     self._record_last_optimal_layouts(
@@ -408,7 +404,7 @@ class OptimisationMixin:
         else:
             warped_prefix = ""
         if chosen_mode == OPTIMISER_BNB:
-            start_text = f"{warped_prefix}Starting " + ("Brute Force..." if brute_force else "Exact Branch-and-Bound...")
+            start_text = f"{warped_prefix}Starting " + ("Exact Brute Force..." if brute_force else "Exact Branch-and-Bound...")
         else:
             start_text = f"{warped_prefix}Starting Simulated Annealing ({self.run_time_label_var.get()})..."
         self.progress_pct_var.set(0.0)
@@ -416,7 +412,7 @@ class OptimisationMixin:
         self._hide_alt_progress()
 
         nylium_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
-        mode_word = ("Brute Force" if brute_force else "BnB") if chosen_mode == OPTIMISER_BNB else "Annealing"
+        mode_word = ("Exact Brute Force" if brute_force else "BnB") if chosen_mode == OPTIMISER_BNB else "Annealing"
         job = BackgroundOptimisationJob(
             job_id=mgr.next_job_id(),
             session_key="embedded" if self.embedded else f"window:{self.window_id}",
@@ -660,8 +656,6 @@ class OptimisationMixin:
             job, latest_progress, done_payload = get_optimiser_manager().poll_job(finalize_done=True)
             if job is not None:
                 self._last_progress_item = job.last_progress_item
-                if job.last_evals > 0:
-                    self.evals_status_var.set(f"Evals done: {job.last_evals:,}")
                 if job.alt_active:
                     self.progress_pct_var.set(100.0)
                     self.progress_text_var.set(job.last_text)
@@ -687,7 +681,6 @@ class OptimisationMixin:
             if item[0] == "progress":
                 latest_progress = item
                 self._last_progress_item = item
-                self.evals_status_var.set(f"Evals done: {item[2]:,}")
             elif item[0] == "alt_progress":
                 latest_alt = item
             elif item[0] == "done":
@@ -748,7 +741,6 @@ class OptimisationMixin:
         self.L.num_disps = len(self.L.disp_coords)
         self._refresh_grid_tile_images()
         self.recalculate_all()
-        self.evals_status_var.set(f"Evals done: {count:,}")
         self._record_last_optimal_layouts(
             unique_layouts or self._fallback_unique_d4_layouts(best_coords, best_val),
             best_val,

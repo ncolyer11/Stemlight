@@ -413,18 +413,28 @@ def test_import_and_export_layout_roundtrip(monkeypatch, tmp_path):
         app._on_dimension_edit()
         app.add_dispenser(1, 2, cleared=True)
         app.set_cleared_or_blocked(2, 5)
+        app._include_cleared = True
         app.export_layout()
         assert yaml_path.exists()
 
         app.reset_all()
         assert app.L.num_disps == 0
+        app._include_cleared = False
 
         app.import_layout()
+        assert app._include_cleared is True
         assert app.L.num_disps == 1
         assert (app.L.disp_coords[0].row, app.L.disp_coords[0].col) == (1, 2)
         assert app.L.disp_coords[0].cleared == CLEARED
         assert (app.L.size.length, app.L.size.width) == (7, 9)
         assert app.L.blocked_blocks == [(2, 5)]
+
+        # a file from before the setting was saved still imports and leaves the checkbox alone
+        old = "".join(ln for ln in yaml_path.read_text().splitlines(True) if "include_cleared" not in ln)
+        yaml_path.write_text(old)
+        app._include_cleared = False
+        app.import_layout()
+        assert app.L.num_disps == 1 and app._include_cleared is False
     finally:
         view["cleanup"]()
 
@@ -820,7 +830,27 @@ def test_selections_are_independent_and_warped_locks_the_model_to_light():
     assert pct_ui.PlayerlessCoreToolsApp._effective_solver(app) == "light"
     app._is_optimising = False
     pct_ui.PlayerlessCoreToolsApp.select_solver(app, "kirkwood")
-    assert app.L.solver_type == "exact"  # the Crimson choice survives a visit to Warped
+    assert app.L.solver_type == "exact"  # a locked dropdown ignores picks
+
+
+def test_warped_switches_the_model_to_light_and_it_stays_there(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    host = _make_widget_factory()()
+    host.winfo_fpixels.return_value = 96.0
+    host.winfo_screenwidth.return_value = 1920
+    host.winfo_screenheight.return_value = 1080
+    view = pct_ui.mount(_make_widget_factory()(), host_window=host, embedded=True, on_back=lambda: None,
+                        saved_state={"nylium_type": WARPED, "solver_type": SOLVER_KIRKWOOD})
+    app = view["app"]
+    try:
+        assert app.L.solver_type == SOLVER_LIGHT  # restored Warped state
+        app.update_nylium_type(CRIMSON)
+        app.select_solver(SOLVER_KIRKWOOD)
+        app.update_nylium_type(WARPED)
+        app.update_nylium_type(CRIMSON)
+        assert app.L.solver_type == SOLVER_LIGHT
+    finally:
+        view["cleanup"]()
 
 
 def test_recommended_run_time_follows_the_problem_and_is_whole_units():
@@ -850,7 +880,7 @@ def test_brute_force_label_shows_the_cleared_term_only_when_cleared_is_searched(
     app = MagicMock()
     for include, cycles, expected in ((False, 3, "C·P(B,N)"), (True, 1, "C·P(B,N)"), (True, 2, "C·2^N·P(B,N)")):
         app._include_cleared, app.L.cycles = include, cycles
-        assert label(app, "brute") == f"Brute Force ({expected})"
+        assert label(app, "brute") == f"Exact Brute Force ({expected})"
 
 
 def test_brute_force_runs_with_blocked_blocks_without_the_bnb_warning(monkeypatch):

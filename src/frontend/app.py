@@ -115,7 +115,6 @@ class PlayerlessCoreToolsApp(
         self._active_opt_mode: str = self.L.optimiser_mode
         self._last_progress_item: Optional[tuple] = None
         self._last_dist_data: Optional[PlayerlessCoreOutput] = None
-        self._last_eval_ms: Optional[float] = None
         self._warped_notice_hidden = bool(self._get_pref("hide_warped_notice", False))
         self._show_wb_in_outputs = not bool(self._get_pref("hide_wb_in_outputs", False))
         self._disable_bm_check: bool = float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
@@ -194,7 +193,6 @@ class PlayerlessCoreToolsApp(
         self._alt_progress_visible: bool = False
         self.solver_est_headline_var = tk.StringVar(value="")
         self.solver_est_detail_var = tk.StringVar(value="")
-        self.evals_status_var = tk.StringVar(value="Last calc: 0 evals")
         self.run_time_note_var = tk.StringVar(value="")
         self.bm_band_var = tk.StringVar(value="")
         self._bm_band_info: dict = {"feasible": False, "bm_min": None, "bm_max": None, "current_bm": None}

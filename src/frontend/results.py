@@ -1,5 +1,4 @@
 import numpy as np
-import time
 from src.assets.constants import (
     CLEARED,
     WARPED,
@@ -51,17 +50,12 @@ class ResultsMixin:
             self._show_outputs_unavailable()
             return None
 
-        t0 = time.perf_counter()
         try:
             dist_data = calculate_fungus_distribution(eval_layout)
         except ValueError as err:
             self.progress_text_var.set(str(err))
             return None
-        dt_ms = (time.perf_counter() - t0) * 1000.0
-        self._last_eval_ms = dt_ms
         self._last_dist_data = dist_data
-        ms_str = f"{dt_ms:.2f}" if dt_ms < 10.0 else f"{dt_ms:.1f}"
-        self.evals_status_var.set(f"Last calc: 1 eval ({ms_str} ms)")
 
         self._sync_hide_wb_pref_from_disk(refresh_ui=False)
         self.calculate(dist_data)
@@ -139,7 +133,6 @@ class ResultsMixin:
             if row_pair is not None:
                 row_pair[1].config(text="\u2014", fg=colours.fg)
         self._clear_block_stats()
-        self.evals_status_var.set("")
         self._refresh_bm_efficiency_band()
 
     def _clear_block_stats(self):

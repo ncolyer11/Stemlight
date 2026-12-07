@@ -48,7 +48,6 @@ class BackgroundOptimisationJob:
     last_progress_item: Optional[tuple] = None
     last_pct: float = 0.0
     last_text: str = "Starting optimisation..."
-    last_evals: int = 0
     alt_active: bool = False
     alt_pct: float = 0.0
     alt_text: str = ""
@@ -112,8 +111,6 @@ class BackgroundOptimisationJob:
         self.cancelling = False
         self.is_paused = False
         self.pause_started_at = None
-        if count is not None:
-            self.last_evals = int(count)
 
         if error is not None:
             self.status = "error"
@@ -253,7 +250,6 @@ class OptimiserManager:
             if item[0] == "progress":
                 latest_progress = item
                 job.last_progress_item = item
-                job.last_evals = int(item[2])
             elif item[0] == "alt_progress":
                 latest_alt = item
             elif item[0] == "done":

@@ -63,6 +63,7 @@ class ControlsMixin:
         self._syncing_controls = True
         try:
             self.L.solver_type = self._normalize_solver(getattr(self.L, "solver_type", DEFAULT_SOLVER))
+            self._set_light_on_warped()
             self.L.optimiser_mode = self._normalize_optimiser(getattr(self.L, "optimiser_mode", DEFAULT_OPTIMISER))
             self.length_var.set(str(self.L.size.length))
             self.width_var.set(str(self.L.size.width))
@@ -178,7 +179,7 @@ class ControlsMixin:
         if solver == SOLVER_KIRKWOOD:
             reasons.append("The Kirkwood foliage model does not support cleared dispensers yet.")
         elif solver == SOLVER_EXACT:
-            reasons.append("The Exact foliage model does not support cleared dispensers yet.")
+            reasons.append("The Exact Tracking foliage model does not support cleared dispensers yet.")
         return reasons
 
     def _cleared_unavailable(self) -> bool:
@@ -215,7 +216,7 @@ class ControlsMixin:
             self.rt_title_lbl.config(fg="#585856")
             self.rt_readout_lbl.config(bg="#222220", fg="#585856")
             if mode == OPTIMISER_BRUTE:
-                self.run_time_note_var.set("Brute Force checks every layout and firing order.")
+                self.run_time_note_var.set("Exact Brute Force checks every layout and firing order.")
             else:
                 self.run_time_note_var.set("Branch-and-Bound searches for the best layout (ignores Run Time).")
         self._show_effective_cleared()
@@ -712,6 +713,11 @@ class ControlsMixin:
             return SOLVER_LIGHT
         return self._normalize_solver(self.L.solver_type)
 
+    def _set_light_on_warped(self):
+        """Warped switches the model to Light, and it stays Light until the user picks another."""
+        if self.L.nylium_type == WARPED:
+            self.L.solver_type = SOLVER_LIGHT
+
     def _show_effective_solver(self):
         """Show the model in use and grey out the ones unavailable for the current nylium."""
         key = self._effective_solver()
@@ -786,7 +792,7 @@ class ControlsMixin:
 
     def select_solver(self, solver_key: str, *, defer_recalc: bool = False):
         """Select Crimson foliage model (light, kirkwood, exact) and refresh outputs/estimate."""
-        # On Warped the model is fixed to Light, and the Crimson choice is kept for later
+        # On Warped the model is fixed to Light
         if self._is_optimising or self.L.nylium_type == WARPED:
             self._show_effective_solver()
             return
@@ -866,6 +872,7 @@ class ControlsMixin:
         else:
             self.L.nylium_type = CRIMSON if nylium_type == CRIMSON else WARPED
             self.nylium_switch.assign(self.L.nylium_type)
+        self._set_light_on_warped()
 
         self._refresh_nylium_labels_and_notice()
         self._refresh_grid_tile_images()

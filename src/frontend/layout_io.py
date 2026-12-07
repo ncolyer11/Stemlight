@@ -1,6 +1,7 @@
 import math
 import numpy as np
 import os
+from dataclasses import replace
 from src.assets.constants import (
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
@@ -44,6 +45,9 @@ class LayoutIOMixin:
         loaded.optimiser_mode = self._normalize_optimiser(getattr(loaded, "optimiser_mode", DEFAULT_OPTIMISER))
         if float(loaded.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD or abs(float(loaded.wb_per_fungus) - 120.0) < 0.5:
             loaded.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+        if loaded.include_cleared is not None:  # older files leave the checkbox as it is
+            self._include_cleared = bool(loaded.include_cleared)
+            loaded.include_cleared = None
         self.L = loaded
         # keep the file's own run time rather than replacing it with a recommendation
         self._rt_recommended = False
@@ -92,6 +96,9 @@ class LayoutIOMixin:
         except Exception as err:
             messagebox.showerror("Import Error", f"Could not parse clipboard YAML:\n{err}", parent=self.host_window)
 
+    def _layout_for_export(self) -> PlayerlessCore:
+        return replace(self.L, include_cleared=bool(self._include_cleared))
+
     def export_layout(self):
         """Export the current layout to YAML."""
         self._on_dimension_edit()
@@ -107,7 +114,7 @@ class LayoutIOMixin:
         if not file_path:
             return
         try:
-            self.L.to_yaml(file_path)
+            self._layout_for_export().to_yaml(file_path)
             self.progress_text_var.set(f"Exported layout to {os.path.basename(file_path)}")
         except Exception as err:
             messagebox.showerror("Export Error", f"Could not save layout:\n{err}", parent=self.host_window)
@@ -117,7 +124,7 @@ class LayoutIOMixin:
         self._on_dimension_edit()
         self._on_cycles_edit()
         try:
-            yaml_str = self.L.to_yaml_str()
+            yaml_str = self._layout_for_export().to_yaml_str()
             self.host_window.clipboard_clear()
             self.host_window.clipboard_append(yaml_str)
             self.host_window.update_idletasks()

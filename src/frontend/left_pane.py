@@ -270,7 +270,7 @@ class LeftPaneMixin:
         self.warped_notice_body_lbl = tk.Label(
             self.warped_notice_frame,
             text=(
-                "Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. "
+                "Warped is optimised with Simulated Annealing or Exact Brute Force using native Warped calculations. "
                 "Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. "
                 "Exact Branch-and-Bound is not available for Warped yet. "
                 "Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts."

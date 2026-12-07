@@ -58,9 +58,14 @@ class PlayerlessCore:
     additional_property: bool # For future use
     solver_type: str = "kirkwood"
     optimiser_mode: str = "bnb"
+    include_cleared: Optional[bool] = None  # "Include cleared in search"; only set in YAML
         
     def to_payload(self) -> dict:
         payload = asdict(self)
+        if self.include_cleared is None:
+            del payload["include_cleared"]
+        else:
+            payload["include_cleared"] = bool(self.include_cleared)
         payload["num_disps"] = int(self.num_disps)
         payload["cycles"] = int(self.cycles)
         payload["nylium_type"] = int(self.nylium_type)

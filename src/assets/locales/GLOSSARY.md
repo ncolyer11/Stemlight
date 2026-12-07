@@ -1,7 +1,7 @@
 ## Owner decisions (all languages)
 
-* Foliage model and optimiser names are never translated: Light, Kirkwood, Exact, Branch-and-Bound, BnB, Simulated Annealing, Annealing, Brute Force. This applies wherever they are named (menus, status lines, tooltips, help text, headlines).
-* In dropdown/menu entries only the name stays English; the bracketed tag is translated ("Kirkwood (Recommended)" -> "Kirkwood (<recommended>)"). The "Brute Force (C·P(B,N))" entries stay exactly as in English, since the bracket is a formula.
+* Foliage model and optimiser names are never translated: Light, Kirkwood, Exact Tracking, Branch-and-Bound, BnB, Simulated Annealing, Annealing, Exact Brute Force. This applies wherever they are named (menus, status lines, tooltips, help text, headlines).
+* In dropdown/menu entries only the name stays English; the bracketed tag is translated ("Kirkwood (Recommended)" -> "Kirkwood (<recommended>)"). The "Exact Brute Force (C·P(B,N))" entries stay exactly as in English, since the bracket is a formula.
 * "exact"/"light" as ordinary adjectives (100% exact, light blue) are translated normally.
 * This supersedes any older row below that gives a translated model or optimiser name.
 

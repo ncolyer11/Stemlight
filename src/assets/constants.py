@@ -20,7 +20,7 @@ DEFAULT_SOLVER = SOLVER_KIRKWOOD
 MAX_EXACT_COMPONENT_M = 14
 SOLVER_DISPLAY_NAMES = {
     SOLVER_KIRKWOOD: "Kirkwood (Recommended)",
-    SOLVER_EXACT: "Exact (2^N, Very Slow)",
+    SOLVER_EXACT: "Exact Tracking (2^N, Very Slow)",
     SOLVER_LIGHT: "Light (Uncorrelated Fast)",
 }
 
@@ -31,10 +31,10 @@ DEFAULT_OPTIMISER = OPTIMISER_BNB
 OPTIMISER_DISPLAY_NAMES = {
     OPTIMISER_BNB: "Exact Branch-and-Bound (Recommended)",
     OPTIMISER_SA: "Simulated Annealing (Versatile)",
-    OPTIMISER_BRUTE: "Brute Force (C·P(B,N))",
+    OPTIMISER_BRUTE: "Exact Brute Force (C·P(B,N))",
 }
 # Shown instead when cleared states are searched too (needs 2+ cycles): C cycles, B blocks, N dispensers
-OPTIMISER_BRUTE_CLEARED_NAME = "Brute Force (C·2^N·P(B,N))"
+OPTIMISER_BRUTE_CLEARED_NAME = "Exact Brute Force (C·2^N·P(B,N))"
 OPTIMISER_BRUTE_TOOLTIP = 'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!'
 OPTIMISER_BRUTE_CLEARED_TOOLTIP = OPTIMISER_BRUTE_TOOLTIP + "\n2^N = each dispenser cleared or not"
 

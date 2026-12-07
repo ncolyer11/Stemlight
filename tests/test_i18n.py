@@ -76,13 +76,13 @@ def test_dropdown_entries_keep_the_name_and_translate_the_tag(code):
         name = entry.split(" (")[0]
         shown = i18n.tr(entry)
         assert re.match(re.escape(name) + r"\s?[(（]", shown), shown
-        if not name.startswith("Brute Force"):  # its bracket is a formula
+        if not name.startswith("Exact Brute Force"):  # its bracket is a formula
             assert shown != entry, entry
 
 
 @pytest.mark.parametrize("mod", [zh, es, de, sv])
 def test_model_and_optimiser_names_are_never_translated(mod):
-    names = re.compile(r"Simulated Annealing|Annealing|Brute Force|Branch-and-Bound|\bBnB\b|Kirkwood"
+    names = re.compile(r"Simulated Annealing|Annealing|Exact Brute Force|Exact Tracking|Brute Force|Branch-and-Bound|\bBnB\b|Kirkwood"
                        r"|\bExact\b|\bLight\b(?! blue)")
     lost = [
         (english, name)

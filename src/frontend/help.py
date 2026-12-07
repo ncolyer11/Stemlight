@@ -45,7 +45,7 @@ class HelpMixin:
             "3. Choose Foliage Model "
             f"({SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD]}, {SOLVER_DISPLAY_NAMES[SOLVER_LIGHT]}, or "
             f"{SOLVER_DISPLAY_NAMES[SOLVER_EXACT]}) and Optimiser Mode "
-            "(Exact Branch-and-Bound, Simulated Annealing, or Brute Force) before clicking Optimise.\n"
+            "(Exact Branch-and-Bound, Simulated Annealing, or Exact Brute Force) before clicking Optimise.\n"
             "4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.",
         )
 

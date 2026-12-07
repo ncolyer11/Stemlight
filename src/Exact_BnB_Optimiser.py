@@ -194,7 +194,7 @@ def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple
         return (
             False,
             "Exact Branch-and-Bound does not support blocked blocks; "
-            "please use Brute Force or Simulated Annealing.",
+            "please use Exact Brute Force or Simulated Annealing.",
         )
     if blocked:
         canon_count = count_blocked_subsets(L.size.length, L.size.width, L.num_disps, L.blocked_blocks)

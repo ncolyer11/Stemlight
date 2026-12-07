@@ -208,7 +208,7 @@ class RightPaneMixin:
         self.solver_combo.grid(row=7, column=1, sticky="ew", pady=self._pad(3))
         self.solver_combo.bind("<<ComboboxSelected>>", self._on_solver_combo_change)
 
-        # Compute-Time Estimate & Evaluations Box
+        # Compute-Time Estimate Box
         est_box = tk.Frame(params_body, bg=colours.bg, highlightbackground=CARD_BORDER, highlightthickness=1, padx=self._pad(8), pady=self._pad(5))
         est_box.grid(row=8, column=0, columnspan=2, sticky="ew", pady=self._pad(4))
         self.est_headline_lbl = tk.Label(
@@ -233,17 +233,6 @@ class RightPaneMixin:
             justify=tk.LEFT,
         )
         self.est_detail_lbl.pack(fill=tk.X)
-        self.evals_status_lbl = tk.Label(
-            est_box,
-            textvariable=self.evals_status_var,
-            bg=colours.bg,
-            fg=MUTED_FG,
-            font=self._scaled_font("Segoe UI", 8),
-            wraplength=int(round(295 * self.ui_scale)),
-            anchor="w",
-            justify=tk.LEFT,
-        )
-        self.evals_status_lbl.pack(fill=tk.X, pady=(self._pad(2), 0))
 
         # Optimiser Mode Dropdown
         tk.Label(
