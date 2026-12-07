@@ -131,7 +131,7 @@ class SlideSwitch(tk.Canvas):
                 self.itemconfig(self.rect, image=self._warped_bg)
             else:
                 self.itemconfig(self.rect, fill=colours.warped)
-            self.coords(self.oval, self._switch_w // 4, self._switch_h // 2)
+            self._move_knob(self._switch_w // 4)
         else:
             self.nylium_type = CRIMSON
             self.state = True
@@ -140,7 +140,16 @@ class SlideSwitch(tk.Canvas):
                 self.itemconfig(self.rect, image=self._crimson_bg)
             else:
                 self.itemconfig(self.rect, fill=colours.crimson)
-            self.coords(self.oval, 3 * self._switch_w // 4, self._switch_h // 2)
+            self._move_knob(3 * self._switch_w // 4)
+
+    def _move_knob(self, knob_x: int):
+        """Centre the knob on knob_x; it is an image, or a plain circle if the texture failed to load."""
+        knob_y = self._switch_h // 2
+        if self.switch_image is not None:
+            self.coords(self.oval, knob_x, knob_y)
+        else:
+            r = max(10, int(round(self._switch_h * 0.36)))
+            self.coords(self.oval, knob_x - r, knob_y - r, knob_x + r, knob_y + r)
 
     def create_squircle(self, width, height, radius, fill):
         try:
