@@ -35,6 +35,7 @@ CARD_HOVER_BG = "#3E3E3D"
 CARD_SUBTITLE_FG = "#C4C4C4"
 FOOTER_FG = "#707070"
 FOOTER_AUTHOR_FG = "#3FC1C9"
+FOOTER_VERSION_FG = "#F59B45"  # shroomlight orange
 FOOTER_HOVER_FG = "#E8E8E8"
 AUTHOR_URL = "https://www.youtube.com/@ncolyer"
 COMING_SOON = "Coming soon!"
@@ -513,7 +514,7 @@ class MainMenuApp:
             (before, FOOTER_FG, None),
             (name, FOOTER_AUTHOR_FG, lambda: helpers.open_url(AUTHOR_URL, self.root)),
             (f"{after}  \u2022  ", FOOTER_FG, None),
-            (version.strip(), FOOTER_FG,
+            (version.strip(), FOOTER_VERSION_FG,
              lambda: releases.open_release_page(version, self.root, helpers.open_url)),
         ):
             label = tk.Label(
