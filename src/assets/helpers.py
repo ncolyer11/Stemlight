@@ -2051,11 +2051,36 @@ def create_dispenser_distribution(size):
     return padded_dist
 
 
+_ui_reload_handler = None
+
+
+def set_ui_reload_handler(handler) -> None:
+    """Register the main window's "rebuild with the new font/language" callback (or None)."""
+    global _ui_reload_handler
+    _ui_reload_handler = handler
+
+
+def request_ui_reload(source=None) -> bool:
+    """Apply a font or language change live. False if the window holding `source` isn't rebuilt."""
+    if _ui_reload_handler is None:
+        return False
+    return bool(_ui_reload_handler(source))
+
+
+def grow_to_fit(window, max_w: int, max_h: int):
+    """New (width, height) if the window's content doesn't fit it (large fonts, long translations)."""
+    window.update_idletasks()
+    cur_w, cur_h = int(window.winfo_width()), int(window.winfo_height())
+    new_w = max(cur_w, min(int(window.winfo_reqwidth()), max_w))
+    new_h = max(cur_h, min(int(window.winfo_reqheight()), max_h))
+    return (new_w, new_h) if (new_w, new_h) != (cur_w, cur_h) else None
+
+
 def add_global_config_menu(toolbar, menu_parent, menu_font):
     """Add a Config cascade (Font Size + Language) to a tool window's menu bar.
 
     Both settings are global preferences shared with the main menu and the Playerless tool.
-    Windows that are already open pick the change up when they are next opened.
+    The main window rebuilds itself to apply a change; separate pop-out windows pick it up when reopened.
     """
     from tkinter import messagebox
 
@@ -2080,6 +2105,8 @@ def add_global_config_menu(toolbar, menu_parent, menu_font):
     def _on_font(preset):
         set_font_size_preset(preset.lower(), persist=True)
         font_var.set(preset)
+        if request_ui_reload(menu_parent):
+            return
         _notify("Font size updated. Reopen this tool (or restart Stemlight) to apply it to open windows.")
 
     for preset in ("Small", "Medium", "Large"):
@@ -2093,6 +2120,8 @@ def add_global_config_menu(toolbar, menu_parent, menu_font):
     def _on_language(code):
         i18n.set_language(code, persist=True)
         lang_var.set(i18n.get_language())
+        if request_ui_reload(menu_parent):
+            return
         try:
             prompt_language_restart(menu_parent)
         except Exception:

@@ -836,3 +836,18 @@ def test_window_is_moved_back_when_the_window_manager_shifts_it_on_resize():
     app.root.geometry.return_value = "800x600+430+310"
     Main_Menu.MainMenuApp._hold_position(app, 4)
     app.root.geometry.assert_called_with("+462+342")
+
+
+def test_font_and_language_changes_are_routed_to_the_main_window():
+    """Tools ask for a live rebuild, and only show a message if nothing can do it."""
+    from src.assets import helpers
+
+    asked = []
+    helpers.set_ui_reload_handler(None)
+    assert helpers.request_ui_reload() is False
+    helpers.set_ui_reload_handler(lambda source: asked.append(source) or True)
+    try:
+        assert helpers.request_ui_reload("menu") is True
+        assert asked == ["menu"]
+    finally:
+        helpers.set_ui_reload_handler(None)

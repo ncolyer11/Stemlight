@@ -449,6 +449,12 @@ def start(root, embedded=False, on_back=None):
         w, h = view["size"]
         child.geometry(f"{min(int(w), max_w)}x{min(int(h), max_h)}")
     swap_window_menu(child, view.get("menu"))
+    try:
+        size_to_fit = helpers.grow_to_fit(child, max_w, max_h)
+        if size_to_fit:
+            child.geometry(f"{size_to_fit[0]}x{size_to_fit[1]}")
+    except Exception:
+        pass
 
     def _on_close():
         try:

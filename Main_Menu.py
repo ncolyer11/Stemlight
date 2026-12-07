@@ -264,6 +264,7 @@ class MainMenuApp:
         self._closing = False
         self._position_hold_id = None
         self._position_target = (0, 0)
+        self._reload_job = None
 
         try:
             sw = int(self.root.winfo_screenwidth())
@@ -288,6 +289,35 @@ class MainMenuApp:
         self.root.minsize(*self.menu_minsize)
         self.root.geometry(self.menu_geometry)
 
+        self._build_menu_bar()
+        swap_window_menu(self.root, self.menu_bar)
+
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.root.bind("<Alt-Left>", self._on_alt_left, add="+")
+        self.root.bind("<FocusIn>", lambda _e: self._sync_config_menu_vars(), add="+")
+        self.root.bind("<Destroy>", self._on_root_destroy, add="+")
+        self._pref_listener = self._on_global_pref_change
+        sub_fn = getattr(helpers, "subscribe_preference_changes", None)
+        if callable(sub_fn):
+            sub_fn(self._pref_listener)
+
+        self._banner_source = load_cropped_banner(resource_path("src/assets/images/sprites/stemlight_banner.png"))
+        self._banner_photo = None
+        self._banner_resize_after_id = None
+        self._last_banner_width = 0
+        self._bg_poll_job = None
+
+        self._configure_ttk_styles()
+
+        self._build_menu_frame(init_w)
+        self.menu_frame.pack(fill=tk.BOTH, expand=True)
+        self._grow_window_to_fit()
+        helpers.set_ui_reload_handler(self._request_ui_reload)
+        self._sync_bg_optimiser_bar()
+        if get_optimiser_manager().has_visible_job():
+            self._start_bg_poll()
+
+    def _build_menu_bar(self):
         # Main menu bar (preserved across embedded view swaps)
         menu_font = _scaled_font("Segoe UI", 10)
         self.menu_bar = _create_menu_bar(self.root)
@@ -340,38 +370,72 @@ class MainMenuApp:
             label="Controls & Navigation",
             command=lambda: show_navigation_help(self.root),
         )
-        swap_window_menu(self.root, self.menu_bar)
 
-        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
-        self.root.bind("<Alt-Left>", self._on_alt_left, add="+")
-        self.root.bind("<FocusIn>", lambda _e: self._sync_config_menu_vars(), add="+")
-        self.root.bind("<Destroy>", self._on_root_destroy, add="+")
-        self._pref_listener = self._on_global_pref_change
-        sub_fn = getattr(helpers, "subscribe_preference_changes", None)
-        if callable(sub_fn):
-            sub_fn(self._pref_listener)
-
-        self._banner_source = load_cropped_banner(resource_path("src/assets/images/sprites/stemlight_banner.png"))
-        self._banner_photo = None
-        self._banner_resize_after_id = None
-        self._last_banner_width = 0
-        self._card_labels: list[tuple[tk.Label, tk.Label]] = []
-        self._bg_poll_job = None
+    def _build_menu_frame(self, width: int):
+        self._card_labels = []
         self._bg_bar_visible = False
         self._bg_bar_added_h = 0
         self.grid_frame = None
-
-        self._configure_ttk_styles()
-
         self.menu_frame = tk.Frame(self.root, bg=colours.bg)
-        self.menu_frame.pack(fill=tk.BOTH, expand=True)
-
-        self._build_banner(self.menu_frame, init_w)
+        self._build_banner(self.menu_frame, width)
         self._build_card_grid(self.menu_frame)
         self._build_bg_optimiser_bar(self.menu_frame)
-        self._sync_bg_optimiser_bar()
-        if get_optimiser_manager().has_visible_job():
-            self._start_bg_poll()
+
+    def _request_ui_reload(self, source=None) -> bool:
+        """Rebuild once Tk is idle (the menu that asked is one of the things being replaced)."""
+        if self._closing:
+            return False
+        if self._reload_job is None:
+            self._reload_job = self.root.after_idle(self.reload_ui)
+        widget = getattr(source, "frame", source)
+        if not isinstance(widget, tk.Misc):
+            return True
+        return str(widget.winfo_toplevel()) == str(self.root)
+
+    def reload_ui(self):
+        """Rebuild the menu, and the open tool if any, so a new font size or language applies."""
+        self._reload_job = None
+        if self._closing:
+            return
+        program = self.active_program
+        menu_geometry = self.menu_geometry
+        if program is not None:
+            self._close_active_tool()
+        elif self._bg_bar_visible:
+            self._adjust_menu_height_for_bg_bar(show=False)
+
+        old_bar, old_frame = self.menu_bar, self.menu_frame
+        width = max(int(self._last_banner_width or 0), self.menu_minsize[0])
+        old_frame.destroy()
+        self._build_menu_bar()
+        swap_window_menu(self.root, self.menu_bar, prev_menu=None)
+        try:
+            getattr(old_bar, "frame", old_bar).destroy()
+        except Exception:
+            pass
+        self._build_menu_frame(width)
+
+        if program is None:
+            set_title_and_icon(self.root, "Main Menu")
+            self.menu_frame.pack(fill=tk.BOTH, expand=True)
+            self._grow_window_to_fit()
+            self._sync_bg_optimiser_bar()
+        else:
+            self.open_embedded(program)
+            self.menu_geometry = menu_geometry
+
+    def _grow_window_to_fit(self):
+        """Enlarge the window (never shrink it) if large fonts or translations would be clipped."""
+        try:
+            x, y = self.root.winfo_x(), self.root.winfo_y()
+            bounds = get_monitor_work_area(self.root, x=x, y=y)
+            mon_w = max(320, bounds[2] - bounds[0])
+            mon_h = max(240, bounds[3] - bounds[1])
+            size = helpers.grow_to_fit(self.root, int(mon_w * 0.92), int(mon_h * 0.90))
+            if size:
+                self._resize_window(size[0], size[1], mon_w, mon_h, x, y, bounds)
+        except Exception:
+            pass
 
     def _build_banner(self, parent, initial_width: int):
         banner_container = tk.Frame(parent, bg=BANNER_BG)
@@ -864,14 +928,12 @@ class MainMenuApp:
         _set_font_size_preset(preset, persist=True)
         self.font_size_var.set(_get_font_size_preset())
         self._refresh_card_fonts()
+        self._request_ui_reload()
 
     def _on_select_language(self, code: str):
         i18n.set_language(code, persist=True)
         self.language_var.set(i18n.get_language())
-        try:
-            helpers.prompt_language_restart(self.root)
-        except Exception:
-            pass
+        self._request_ui_reload()
 
     def _on_toggle_hide_wb_in_outputs(self):
         hide = bool(self.hide_wb_in_outputs_var.get())
@@ -1197,16 +1259,9 @@ class MainMenuApp:
             if size:
                 self._resize_window(size[0], size[1], mon_w, mon_h, x, y, bounds)
 
-            if i18n.get_language() != i18n.DEFAULT_LANGUAGE:
-                # Translated text is often wider than English; grow the window (never shrink it)
-                # so the view's natural size fits instead of being clipped.
-                self.root.update_idletasks()
-                req_w = min(int(self.root.winfo_reqwidth()), max_w)
-                req_h = min(int(self.root.winfo_reqheight()), max_h)
-                cur_w, cur_h = int(self.root.winfo_width()), int(self.root.winfo_height())
-                if req_w > cur_w or req_h > cur_h:
-                    new_w, new_h = max(cur_w, req_w), max(cur_h, req_h)
-                    self._resize_window(new_w, new_h, mon_w, mon_h, x, y, bounds)
+            size_to_fit = helpers.grow_to_fit(self.root, max_w, max_h)
+            if size_to_fit:
+                self._resize_window(size_to_fit[0], size_to_fit[1], mon_w, mon_h, x, y, bounds)
         except Exception:
             pass
 
@@ -1275,11 +1330,8 @@ class MainMenuApp:
         except Exception:
             pass
 
-    def back_to_menu(self):
-        """Return from an embedded tool view back to the Main Menu."""
-        if self.active_view is None:
-            return
-
+    def _close_active_tool(self):
+        """Save the open tool's state, remove it, and put the main menu bar back."""
         if self.active_program is not None:
             get_state = self.active_view.get("get_state")
             if callable(get_state):
@@ -1308,6 +1360,13 @@ class MainMenuApp:
         self.active_tool_menu = None
         self.active_view = None
         self.active_program = None
+
+    def back_to_menu(self):
+        """Return from an embedded tool view back to the Main Menu."""
+        if self.active_view is None:
+            return
+
+        self._close_active_tool()
 
         set_title_and_icon(self.root, "Main Menu")
         self._restore_menu_window_geometry()
@@ -1339,6 +1398,7 @@ class MainMenuApp:
         if self._closing:
             return
         self._closing = True
+        helpers.set_ui_reload_handler(None)
         unsub_fn = getattr(helpers, "unsubscribe_preference_changes", None)
         if callable(unsub_fn):
             unsub_fn(self._pref_listener)
@@ -1358,6 +1418,7 @@ class MainMenuApp:
         if self._closing:
             return
         self._closing = True
+        helpers.set_ui_reload_handler(None)
         unsub_fn = getattr(helpers, "unsubscribe_preference_changes", None)
         if callable(unsub_fn):
             unsub_fn(self._pref_listener)

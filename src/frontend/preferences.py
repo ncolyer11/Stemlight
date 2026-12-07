@@ -79,6 +79,8 @@ class PreferencesMixin:
                     fn("language", _i18n.get_language())
                 except Exception:
                     pass
+        if _helpers_mod.request_ui_reload(self.host_window):
+            return
         try:
             _helpers_mod.prompt_language_restart(self.host_window)
         except Exception:
@@ -105,6 +107,8 @@ class PreferencesMixin:
                     fn("font_size", key)
                 except Exception:
                     pass
+        if _helpers_mod.request_ui_reload(self.host_window):
+            return
         if self not in all_program_instances.values():
             try:
                 self.font_size_var.set(title)
