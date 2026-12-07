@@ -308,9 +308,20 @@ def test_main_menu_footer_shows_author_and_version(monkeypatch):
     monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
     monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
 
+    opened = []
+    monkeypatch.setattr(Main_Menu.helpers, "open_url", lambda url, _parent=None: opened.append(url))
+    made = []
+    fake_tk.Label.side_effect = lambda *_a, **kw: made.append((kw.get("text"), MagicMock())) or made[-1][1]
     Main_Menu.MainMenuApp(fake_tk.Tk())
-    texts = [c.kwargs.get("text") for c in fake_tk.Label.call_args_list]
-    assert f"Created by ncolyer 2023  \u2022  {version.strip()}" in texts
+    footer = "".join(text for text, _ in made if text in
+                     ("Created by ", "ncolyer", " 2023  \u2022  ", version.strip()))
+    assert footer == f"Created by ncolyer 2023  \u2022  {version.strip()}"
+
+    for text, label in made:
+        for call in label.bind.call_args_list:
+            if text in ("ncolyer", version.strip()) and call.args[0] == "<Button-1>":
+                call.args[1](None)
+    assert opened == ["https://www.youtube.com/@ncolyer", "https://github.com/ncolyer11/Stemlight/releases"]
 
 
 def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):

@@ -33,6 +33,10 @@ CARD_DEFAULT_BG = colours.bg_widget
 CARD_HOVER_BG = "#3E3E3D"
 CARD_SUBTITLE_FG = "#C4C4C4"
 FOOTER_FG = "#707070"
+FOOTER_AUTHOR_FG = "#3FC1C9"
+FOOTER_HOVER_FG = "#E8E8E8"
+AUTHOR_URL = "https://www.youtube.com/@ncolyer"
+RELEASES_URL = "https://github.com/ncolyer11/Stemlight/releases"
 COMING_SOON = "Coming soon!"
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
@@ -499,14 +503,32 @@ class MainMenuApp:
             pass
 
     def _build_footer(self, parent):
-        self.footer_label = tk.Label(
-            parent,
-            text=f"{i18n.tr('Created by ncolyer 2023')}  \u2022  {version.strip()}",
-            bg=colours.bg,
-            fg=FOOTER_FG,
-            font=_scaled_font("Segoe UI", 8),
-        )
-        self.footer_label.pack(side=tk.BOTTOM, pady=(0, max(4, int(round(6 * self.ui_scale)))))
+        """"Created by ncolyer 2023  •  v1.0.0", with the name and version as links."""
+        footer = tk.Frame(parent, bg=colours.bg)
+        footer.pack(side=tk.BOTTOM, pady=(0, max(4, int(round(6 * self.ui_scale)))))
+        before, name, after = i18n.tr("Created by ncolyer 2023").partition("ncolyer")
+        self._footer_labels = []
+        for text, colour, url in (
+            (before, FOOTER_FG, None),
+            (name, FOOTER_AUTHOR_FG, AUTHOR_URL),
+            (f"{after}  \u2022  ", FOOTER_FG, None),
+            (version.strip(), FOOTER_FG, RELEASES_URL),
+        ):
+            label = tk.Label(
+                footer, text=text, bg=colours.bg, fg=colour, font=_scaled_font("Segoe UI", 8),
+                bd=0, padx=0, pady=0, highlightthickness=0,
+            )
+            label.pack(side=tk.LEFT)
+            self._footer_labels.append(label)
+            if url:
+                self._make_link(label, url, colour)
+
+    def _make_link(self, label, url: str, colour: str):
+        label.configure(cursor="hand2")
+        label.bind("<Enter>", lambda _e: label.configure(
+            fg=FOOTER_HOVER_FG, font=(*_scaled_font("Segoe UI", 8), "underline")))
+        label.bind("<Leave>", lambda _e: label.configure(fg=colour, font=_scaled_font("Segoe UI", 8)))
+        label.bind("<Button-1>", lambda _e: helpers.open_url(url, self.root))
 
     @staticmethod
     def _card_fonts():
@@ -524,7 +546,8 @@ class MainMenuApp:
             except Exception:
                 pass
         try:
-            self.footer_label.configure(font=_scaled_font("Segoe UI", 8))
+            for label in self._footer_labels:
+                label.configure(font=_scaled_font("Segoe UI", 8))
             self.bg_title_label.configure(font=_scaled_font("Segoe UI Semibold", 10))
             self.bg_detail_label.configure(font=_scaled_font("Segoe UI", 9))
             btn_font = _scaled_font("Segoe UI Semibold", 9)
@@ -991,7 +1014,7 @@ class MainMenuApp:
     def _build_card_grid(self, parent):
         pad = max(8, int(round(12 * self.ui_scale)))
         grid_frame = tk.Frame(parent, bg=colours.bg)
-        grid_frame.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=pad)
+        grid_frame.pack(fill=tk.BOTH, expand=True, padx=pad * 2, pady=(pad, 0))  # footer sits close below
         self.grid_frame = grid_frame
 
         cols = 2

@@ -3,6 +3,8 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import webbrowser
+import shutil
 import sys
 import time
 import itertools
@@ -1480,6 +1482,21 @@ def set_title_and_icon(root, program_name, skip_prg_name=False):
             root.iconbitmap('@' + icon_path)
         except Exception:
             pass  # If that also fails, don't bother setting an icon
+
+def open_url(url: str, parent=None):
+    """Open a web page in the user's browser, showing the address if that isn't possible."""
+    try:
+        # Under WSL there's usually no Linux browser, so hand the address to Windows
+        if sys.platform.startswith("linux") and "microsoft" in os.uname().release.lower() \
+                and shutil.which("explorer.exe"):
+            subprocess.Popen(["explorer.exe", url])
+            return
+        if webbrowser.open(url):
+            return
+    except (OSError, webbrowser.Error):
+        pass
+    from tkinter import messagebox
+    messagebox.showinfo("Link", url, parent=parent)
 
 def open_file(path):
     """Open a file with the default program for the current platform"""
