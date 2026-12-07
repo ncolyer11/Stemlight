@@ -814,3 +814,15 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     p_bad_size = _save(r_bad_size, "wrong_size.litematic")
     with pytest.raises(ValueError, match="Invalid schematic dimensions"):
         helpers.schem_layout_to_rates_data(p_bad_size, 1.0, 1.0)
+
+
+def test_resizing_main_window_does_not_move_it_unless_it_would_leave_the_screen():
+    """winfo_x/y include title-bar offsets, so re-applying them on each resize made the window creep."""
+    import Main_Menu
+
+    app = MagicMock()
+    bounds = (0, 0, 1920, 1080)
+    Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 201, 140, bounds)
+    app.root.geometry.assert_called_with("800x600")
+    Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 1800, 140, bounds)
+    app.root.geometry.assert_called_with("800x600+1104+140")

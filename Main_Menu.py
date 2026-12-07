@@ -1193,7 +1193,7 @@ class MainMenuApp:
 
             size = view.get("size")
             if size:
-                self.root.geometry(clamp_window_geometry(size[0], size[1], mon_w, mon_h, x=x, y=y, bounds=bounds))
+                self._resize_window(size[0], size[1], mon_w, mon_h, x, y, bounds)
 
             if i18n.get_language() != i18n.DEFAULT_LANGUAGE:
                 # Translated text is often wider than English; grow the window (never shrink it)
@@ -1204,9 +1204,21 @@ class MainMenuApp:
                 cur_w, cur_h = int(self.root.winfo_width()), int(self.root.winfo_height())
                 if req_w > cur_w or req_h > cur_h:
                     new_w, new_h = max(cur_w, req_w), max(cur_h, req_h)
-                    self.root.geometry(clamp_window_geometry(new_w, new_h, mon_w, mon_h, x=x, y=y, bounds=bounds))
+                    self._resize_window(new_w, new_h, mon_w, mon_h, x, y, bounds)
         except Exception:
             pass
+
+    def _resize_window(self, width, height, mon_w, mon_h, x, y, bounds):
+        """Resize the window without moving it, unless it has to move to stay on screen.
+
+        winfo_x/y can include the window manager's title bar and border offset, so writing them
+        back on every resize would creep the window down and to the right.
+        """
+        geometry = clamp_window_geometry(width, height, mon_w, mon_h, x=x, y=y, bounds=bounds)
+        size, *position = geometry.split("+")
+        if position == [str(x), str(y)]:
+            geometry = size
+        self.root.geometry(geometry)
 
     def _restore_menu_window_geometry(self):
         """Restore Main Menu window size while staying on its current monitor."""
@@ -1223,11 +1235,9 @@ class MainMenuApp:
                     bounds = get_monitor_work_area(self.root, x=cur_x, y=cur_y)
                     mon_w = max(320, bounds[2] - bounds[0])
                     mon_h = max(240, bounds[3] - bounds[1])
-                    self.root.geometry(
-                        clamp_window_geometry(int(w_str), int(h_str), mon_w, mon_h, x=cur_x, y=cur_y, bounds=bounds)
-                    )
+                    self._resize_window(int(w_str), int(h_str), mon_w, mon_h, cur_x, cur_y, bounds)
                     return
-            self.root.geometry(self.menu_geometry)
+            self.root.geometry(size_part)
         except Exception:
             pass
 
