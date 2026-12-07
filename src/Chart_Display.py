@@ -1,6 +1,5 @@
 """Displays charts on various nether tree farm related statistics and phenomena."""
 
-import ctypes
 import os
 import shutil
 import sys
@@ -11,6 +10,9 @@ from PIL import Image, ImageTk
 from src.assets import colours
 from src.assets import i18n
 from src.assets.helpers import (
+    LINUX_TASKBAR_RESERVE,
+    pick_monitor,
+    x11_monitors,
     ClickMenuBar,
     add_global_config_menu,
     ToolTip,
@@ -52,8 +54,6 @@ ZOOM_STEP = 1.25
 INSPECTOR_WIDTH = 430
 INSPECTOR_MIN_WIDTH = 300
 INSPECTOR_WIDTH_PREF = "chart_inspector_width"
-# Assumed taskbar height on Linux, where the work area can't be asked for
-LINUX_TASKBAR_RESERVE = 48
 
 IMAGE_FILES = {
     "7_different_regions.png": {
@@ -299,59 +299,6 @@ def compute_viewer_size(image_w: int, image_h: int, monitor_w: int, monitor_h: i
     return width, height, min_w, min_h
 
 
-def pick_monitor(monitors, x: int, y: int):
-    """Return the `(x, y, width, height)` monitor containing the point, or the one nearest to it."""
-    def _distance(monitor):
-        mx, my, mw, mh = monitor
-        return max(mx - x, 0, x - (mx + mw - 1)) ** 2 + max(my - y, 0, y - (my + mh - 1)) ** 2
-
-    return min(monitors, key=_distance)
-
-
-def _x11_monitors(widget) -> list[tuple[int, int, int, int]]:
-    """Each monitor's `(x, y, width, height)` from Xinerama; empty if it can't be asked.
-
-    Tk on X11 only reports the size of the whole desktop, which spans every monitor.
-    """
-    if not sys.platform.startswith("linux"):
-        return []
-
-    class _ScreenInfo(ctypes.Structure):
-        _fields_ = [("screen_number", ctypes.c_int)] + [
-            (name, ctypes.c_short) for name in ("x_org", "y_org", "width", "height")
-        ]
-
-    try:
-        xlib = ctypes.CDLL("libX11.so.6")
-        xinerama = ctypes.CDLL("libXinerama.so.1")
-        xlib.XOpenDisplay.argtypes = [ctypes.c_char_p]
-        xlib.XOpenDisplay.restype = ctypes.c_void_p
-        xlib.XCloseDisplay.argtypes = [ctypes.c_void_p]
-        xlib.XFree.argtypes = [ctypes.c_void_p]
-        xinerama.XineramaQueryScreens.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
-        xinerama.XineramaQueryScreens.restype = ctypes.POINTER(_ScreenInfo)
-
-        display = xlib.XOpenDisplay(str(widget.winfo_screen()).encode())
-        if not display:
-            return []
-        try:
-            count = ctypes.c_int(0)
-            screens = xinerama.XineramaQueryScreens(display, ctypes.byref(count))
-            if not screens:
-                return []
-            found = [
-                (s.x_org, s.y_org, s.width, s.height)
-                for s in screens[: count.value]
-                if s.width > 0 and s.height > 0
-            ]
-            xlib.XFree(screens)
-            return found
-        finally:
-            xlib.XCloseDisplay(display)
-    except Exception:
-        return []
-
-
 def _monitor_area(widget):
     """Return `(monitor_w, monitor_h, work_area)` for the monitor showing `widget`'s window."""
     try:
@@ -361,7 +308,7 @@ def _monitor_area(widget):
     except Exception:
         x, y = 0, 0
 
-    monitors = _x11_monitors(widget)
+    monitors = x11_monitors(widget)
     if monitors:
         mx, my, mw, mh = pick_monitor(monitors, x, y)
         return mw, mh, (mx, my, mx + mw, my + mh - LINUX_TASKBAR_RESERVE)
@@ -383,7 +330,7 @@ def _monitor_area(widget):
 
 def _place_window(window, parent, width: int, height: int) -> None:
     """Put a new window next to `parent`, without letting it hang off parent's monitor."""
-    if not _x11_monitors(parent):
+    if not x11_monitors(parent):
         place_window_safely(window, parent=parent)
         return
     left, top, right, bottom = _monitor_area(parent)[2]

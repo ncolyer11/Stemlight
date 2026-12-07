@@ -1270,6 +1270,64 @@ def create_view_header(parent, title, on_back=None, bg="#191919", bar_bg="#1c1c1
     title_lbl.pack(side=tk.LEFT, padx=int(RSF * 6), pady=int(RSF * 6))
     return bar
 
+# Assumed taskbar height on Linux, where the work area can't be asked for
+LINUX_TASKBAR_RESERVE = 48
+
+def pick_monitor(monitors, x: int, y: int):
+    """Return the `(x, y, width, height)` monitor containing the point, or the one nearest to it."""
+    def _distance(monitor):
+        mx, my, mw, mh = monitor
+        return max(mx - x, 0, x - (mx + mw - 1)) ** 2 + max(my - y, 0, y - (my + mh - 1)) ** 2
+
+    return min(monitors, key=_distance)
+
+
+def x11_monitors(widget) -> list[tuple[int, int, int, int]]:
+    """Each monitor's `(x, y, width, height)` from Xinerama; empty if it can't be asked.
+
+    Tk on X11 only reports the size of the whole desktop, which spans every monitor.
+    """
+    if not sys.platform.startswith("linux"):
+        return []
+
+    import ctypes
+
+    class _ScreenInfo(ctypes.Structure):
+        _fields_ = [("screen_number", ctypes.c_int)] + [
+            (name, ctypes.c_short) for name in ("x_org", "y_org", "width", "height")
+        ]
+
+    try:
+        xlib = ctypes.CDLL("libX11.so.6")
+        xinerama = ctypes.CDLL("libXinerama.so.1")
+        xlib.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        xlib.XOpenDisplay.restype = ctypes.c_void_p
+        xlib.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        xlib.XFree.argtypes = [ctypes.c_void_p]
+        xinerama.XineramaQueryScreens.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+        xinerama.XineramaQueryScreens.restype = ctypes.POINTER(_ScreenInfo)
+
+        display = xlib.XOpenDisplay(str(widget.winfo_screen()).encode())
+        if not display:
+            return []
+        try:
+            count = ctypes.c_int(0)
+            screens = xinerama.XineramaQueryScreens(display, ctypes.byref(count))
+            if not screens:
+                return []
+            found = [
+                (s.x_org, s.y_org, s.width, s.height)
+                for s in screens[: count.value]
+                if s.width > 0 and s.height > 0
+            ]
+            xlib.XFree(screens)
+            return found
+        finally:
+            xlib.XCloseDisplay(display)
+    except Exception:
+        return []
+
+
 def get_monitor_work_area(widget=None, x=None, y=None):
     """Return (left, top, right, bottom) work-area bounds for the target monitor."""
     if sys.platform == "win32":
@@ -1326,6 +1384,19 @@ def get_monitor_work_area(widget=None, x=None, y=None):
                     rc = mi.rcWork
                     if rc.right > rc.left and rc.bottom > rc.top:
                         return (int(rc.left), int(rc.top), int(rc.right), int(rc.bottom))
+        except Exception:
+            pass
+
+    # Tk on Linux reports every monitor as one big screen, so ask for the monitors themselves
+    monitors = x11_monitors(widget) if widget is not None else []
+    if monitors:
+        try:
+            if x is None or y is None:
+                top = widget.winfo_toplevel()
+                x = int(top.winfo_rootx()) + int(top.winfo_width()) // 2
+                y = int(top.winfo_rooty()) + int(top.winfo_height()) // 2
+            mx, my, mw, mh = pick_monitor(monitors, int(x), int(y))
+            return (mx, my, mx + mw, my + mh - LINUX_TASKBAR_RESERVE)
         except Exception:
             pass
 

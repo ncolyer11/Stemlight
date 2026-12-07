@@ -434,7 +434,7 @@ def test_photo_window_fits_one_monitor_and_matches_windows(monkeypatch):
     widget.winfo_screenheight.return_value = 1440
 
     # Windows: Tk reports the primary monitor and the work area excludes the taskbar
-    monkeypatch.setattr(Chart_Display, "_x11_monitors", lambda _w: [])
+    monkeypatch.setattr(Chart_Display, "x11_monitors", lambda _w: [])
     monkeypatch.setattr(Chart_Display, "get_monitor_work_area", lambda *_a, **_kw: (0, 0, 2560, 1392))
     windows = Chart_Display.compute_viewer_size(2560, 1440, *Chart_Display._monitor_area(widget))
 
@@ -442,7 +442,7 @@ def test_photo_window_fits_one_monitor_and_matches_windows(monkeypatch):
     widget.winfo_screenwidth.return_value = 6200
     widget.winfo_screenheight.return_value = 1920
     monitors = [(2560, 270, 2560, 1440), (0, 270, 2560, 1440), (5120, 0, 1080, 1920)]
-    monkeypatch.setattr(Chart_Display, "_x11_monitors", lambda _w: monitors)
+    monkeypatch.setattr(Chart_Display, "x11_monitors", lambda _w: monitors)
     linux = Chart_Display.compute_viewer_size(2560, 1440, *Chart_Display._monitor_area(widget))
 
     # 1883x1152 is what Windows already gave a 16:9 chart on a 1440p screen
