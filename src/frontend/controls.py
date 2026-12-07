@@ -1,5 +1,6 @@
 import tkinter as tk
 from src.assets.constants import (
+    OPTIMISER_BNB,
     OPTIMISER_BRUTE_CLEARED_TOOLTIP,
     OPTIMISER_BRUTE_TOOLTIP,
     OPTIMISER_BRUTE_CLEARED_NAME,
@@ -131,6 +132,18 @@ class ControlsMixin:
             self.warped_lbl.config(fg=MUTED_FG)
             self.warped_notice_frame.grid_remove()
 
+    def _search_cleared(self) -> bool:
+        """Whether the search includes cleared states. Not for Branch-and-Bound: its bounds
+        haven't been worked out for cleared dispensers yet."""
+        return bool(self._include_cleared) and self.L.optimiser_mode != OPTIMISER_BNB
+
+    def _show_effective_cleared(self):
+        """Grey out the checkbox under Branch-and-Bound, keeping the user's choice for later."""
+        self.include_cleared_var.set(self._search_cleared())
+        if not self._is_optimising:
+            unavailable = self.L.optimiser_mode == OPTIMISER_BNB
+            self.include_cleared_chk.configure(state=tk.DISABLED if unavailable else tk.NORMAL)
+
     def _update_optimiser_controls_state(self):
         is_sa = self.L.optimiser_mode == OPTIMISER_SA
         if is_sa:
@@ -148,6 +161,7 @@ class ControlsMixin:
                 self.run_time_note_var.set("Brute Force checks every layout and firing order.")
             else:
                 self.run_time_note_var.set("Branch-and-Bound proves optimality automatically (ignores Run Time).")
+        self._show_effective_cleared()
         self._refresh_rt_unit_buttons()
 
     def _rt_problem(self) -> tuple:
@@ -240,7 +254,7 @@ class ControlsMixin:
             optimiser_mode=self.L.optimiser_mode,
             run_time=int(self.L.run_time),
             blocked_blocks=self.L.blocked_blocks,
-            include_cleared=bool(self._include_cleared),
+            include_cleared=self._search_cleared(),
         )
 
         if not solver_info.get("feasible", True):
@@ -428,7 +442,7 @@ class ControlsMixin:
             cycles=self.L.cycles,
             nylium_type=self.L.nylium_type,
             blocked_blocks=self.L.blocked_blocks,
-            include_cleared=bool(self._include_cleared),
+            include_cleared=self._search_cleared(),
             current_bm_per_fungus=current_bm,
         )
         self._bm_band_info = info

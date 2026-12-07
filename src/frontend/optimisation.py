@@ -406,7 +406,7 @@ class OptimisationMixin:
             chosen_mode=chosen_mode,
             eval_nylium=int(eval_nylium),
             nylium_type=int(self.L.nylium_type),
-            include_cleared=bool(self._include_cleared),
+            include_cleared=self._search_cleared(),
             cancel_event=self._cancel_event,
             pause_event=self._pause_event,
             progress_queue=self._progress_queue,

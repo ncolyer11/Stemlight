@@ -870,3 +870,13 @@ def test_brute_force_runs_with_blocked_blocks_without_the_bnb_warning(monkeypatc
         dialogs.askyesno.assert_not_called()
     finally:
         view["cleanup"]()
+
+
+def test_branch_and_bound_never_searches_cleared_states():
+    search = pct_ui.PlayerlessCoreToolsApp._search_cleared
+    app = MagicMock()
+    app._include_cleared = True
+    for mode, expected in (("bnb", False), ("sa", True), ("brute", True)):
+        app.L.optimiser_mode = mode
+        assert search(app) is expected
+    assert app._include_cleared is True  # the choice is kept for the other optimisers
