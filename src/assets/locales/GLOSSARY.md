@@ -24,7 +24,7 @@ Style: informal "tu" imperative in instructions ("Haz clic", "Arrastra"); short 
 | Nether | Nether | kept English (official) |
 | huge fungus | hongo gigante | NOT official (no lang-file entry); generic descriptive wording, flag for review |
 | foliage | follaje | non-game term; descriptive |
-| trunk / hat | tronco / copa | non-official community wording |
+| trunk / hat | tronco / Hat | "Hat" is nether tree farming jargon: never translate it, in any language |
 | blast chamber | cámara de explosión | non-official community wording |
 | layout | diseño | |
 | schematic | esquema | |
@@ -54,7 +54,7 @@ https://zh.minecraft.wiki/w/巨型菌 , https://zh.minecraft.wiki/w/绯红菌柄
 | Dispenser | 发射器 | yes |
 | Bone meal | 骨粉 | yes |
 | Nether sprouts | 下界苗 | yes |
-| Hat (fungus hat) | 菌盖 | NOT verified (generic Chinese word) - reviewer check |
+| Hat (fungus hat) | Hat | nether tree farming jargon: never translate (owner decision) |
 | Vines | 藤蔓 | NOT verified as a game term (generic word) |
 | Foliage | 植被 | community jargon, generic Chinese word |
 | Blast chamber | 爆破室 | community jargon, generic |

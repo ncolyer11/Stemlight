@@ -121,7 +121,7 @@ TRANSLATIONS: dict[str, str] = {
     "Infinite Dispensers": "Dispensadores infinitos",
     "Dispensers": "Dispensadores",
     "Dispenser Fire Period": "Periodo de disparo del dispensador",
-    "Hat Harvesting Period": "Periodo de cosecha de la copa",
+    "Hat Harvesting Period": "Periodo de cosecha del Hat",
     "Trunk Harvesting Period": "Periodo de cosecha del tronco",
     "Trunk Harvesting Top Layer": "Capa superior de cosecha del tronco",
     "Trunk Harvesting Bottom Layer": "Capa inferior de cosecha del tronco",
@@ -148,7 +148,7 @@ TRANSLATIONS: dict[str, str] = {
     "Please enter valid numeric values for all fields.": "Introduce valores numéricos válidos en todos los campos.",
     "Dispenser fire period must be greater than 0.": "El periodo de disparo del dispensador debe ser mayor que 0.",
     "Hat and trunk harvesting periods must be greater than 0.":
-        "Los periodos de cosecha de la copa y del tronco deben ser mayores que 0.",
+        "Los periodos de cosecha del Hat y del tronco deben ser mayores que 0.",
     "Dispensers cannot be negative.": "El número de dispensadores no puede ser negativo.",
     "Encoded Layout .litematic": "Diseño codificado .litematic",
     "Schematic: None": "Esquema: ninguno",
@@ -485,18 +485,18 @@ TRANSLATIONS: dict[str, str] = {
         "Probabilidad de que se elija una cierta altura de tronco cuando crece un hongo",
     "Chance of a certain trunk height being picked after a fungus grows.":
         "Probabilidad de que se elija una cierta altura de tronco cuando crece un hongo.",
-    "Hat Height Chances": "Probabilidades de altura de la copa",
+    "Hat Height Chances": "Probabilidades de altura del Hat",
     "Note the hat height seen in-game is 1 block higher\nthan what's shown in the graph":
-        "Ten en cuenta que la altura de la copa que se ve en el juego\nes 1 bloque mayor que la que muestra el gráfico",
+        "Ten en cuenta que la altura del Hat que se ve en el juego\nes 1 bloque mayor que la que muestra el gráfico",
     "Probability distribution of fungus hat heights. Note that the hat height seen in-game is 1 block higher than what is shown in the graph.":
-        "Distribución de probabilidad de las alturas de la copa del hongo. Ten en cuenta que la altura de la copa que se ve en el juego es 1 bloque mayor que la que muestra el gráfico.",
-    "Trunk-Hat Pair Height Chances": "Probabilidades de pares de alturas tronco-copa",
+        "Distribución de probabilidad de las alturas del Hat del hongo. Ten en cuenta que la altura del Hat que se ve en el juego es 1 bloque mayor que la que muestra el gráfico.",
+    "Trunk-Hat Pair Height Chances": "Probabilidades de pares de alturas tronco-Hat",
     "Chance of growing a fungus with a certain trunk and hat height.\nMultiply the hat height chance by the trunk height\nchance on the right to get the total probability":
-        "Probabilidad de que crezca un hongo con una cierta altura de tronco y de copa.\nMultiplica la probabilidad de la altura de la copa por la\nprobabilidad de la altura del tronco de la derecha\npara obtener la probabilidad total",
+        "Probabilidad de que crezca un hongo con una cierta altura de tronco y de Hat.\nMultiplica la probabilidad de la altura del Hat por la\nprobabilidad de la altura del tronco de la derecha\npara obtener la probabilidad total",
     "Chance of growing a fungus with a certain trunk and hat height. Multiply the hat height chance by the trunk height chance on the right to get the total probability":
-        "Probabilidad de que crezca un hongo con una cierta altura de tronco y de copa. Multiplica la probabilidad de la altura de la copa por la probabilidad de la altura del tronco de la derecha para obtener la probabilidad total",
+        "Probabilidad de que crezca un hongo con una cierta altura de tronco y de Hat. Multiplica la probabilidad de la altura del Hat por la probabilidad de la altura del tronco de la derecha para obtener la probabilidad total",
     "Chance of growing a fungus with a specific trunk and hat height. Multiply the hat height chance by the trunk height chance on the right to get total probability.":
-        "Probabilidad de que crezca un hongo con una altura concreta de tronco y de copa. Multiplica la probabilidad de la altura de la copa por la probabilidad de la altura del tronco de la derecha para obtener la probabilidad total.",
+        "Probabilidad de que crezca un hongo con una altura concreta de tronco y de Hat. Multiplica la probabilidad de la altura del Hat por la probabilidad de la altura del tronco de la derecha para obtener la probabilidad total.",
     "Trunk Efficiency": "Eficiencia del tronco",
     "Percentage of stems harvested per fungi\nas you harvest more layers":
         "Porcentaje de tallos cosechados por hongo\nal cosechar más capas",

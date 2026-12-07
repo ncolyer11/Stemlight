@@ -1,5 +1,7 @@
 """Translation layer: catalogs are well-formed and lookups fall back safely."""
 
+import importlib
+import re
 import pytest
 
 from src.assets import i18n
@@ -53,3 +55,13 @@ def test_main_menu_card_descriptions_are_translated(mod):
 
     for program in Main_Menu.build_programs():
         assert program.description in mod.TRANSLATIONS, program.description
+
+
+@pytest.mark.parametrize("code", ["es", "zh"])
+def test_hat_is_never_translated(code):
+    """'Hat' is nether tree farming jargon and has to survive translation as is."""
+    catalog = importlib.import_module(f"src.assets.locales.{code}")
+    entries = {**catalog.TRANSLATIONS, **getattr(catalog, "TEMPLATES", {})}
+    hat = re.compile(r"(?<![A-Za-z])hats?(?![A-Za-z])", re.IGNORECASE)
+    lost = [en for en, tr in entries.items() if len(hat.findall(tr)) < len(hat.findall(en))]
+    assert not lost
