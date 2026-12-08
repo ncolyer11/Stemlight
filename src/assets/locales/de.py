@@ -757,7 +757,7 @@ TRANSLATIONS.update({
 
 TEMPLATES.update({
     'Simulated Annealing runs timed cooling for {} (recommended: {}).': 'Simulated Annealing kühlt zeitgesteuert über {} ab (empfohlen: {}).',
-    'Stemlight {} is available': 'Stemlight {} ist verfügbar',
+    'Stemlight {} is available!': 'Stemlight {} ist verfügbar!',
 })
 
 TRANSLATIONS.update({
@@ -766,7 +766,7 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'You have {}.': 'Du hast {}.',
+    'You now have {}.': 'Du hast derzeit {}.',
 })
 
 TRANSLATIONS.update({

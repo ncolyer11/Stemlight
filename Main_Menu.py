@@ -549,9 +549,9 @@ class MainMenuApp:
             _close()
 
         tk.Frame(dialog, bg=colours.menu_gradient[1], height=3).pack(fill=tk.X)
-        tk.Label(dialog, text=i18n.tr(f"Stemlight {tag} is available"), bg=colours.bg, fg=colours.fg,
+        tk.Label(dialog, text=i18n.tr(f"Stemlight {tag} is available!"), bg=colours.bg, fg=colours.fg,
                  font=_scaled_font("Segoe UI Semibold", 13)).pack(padx=pad * 2, pady=(pad, 2))
-        tk.Label(dialog, text=i18n.tr(f"You have {version.strip()}."), bg=colours.bg, fg=FOOTER_FG,
+        tk.Label(dialog, text=i18n.tr(f"You now have {version.strip()}."), bg=colours.bg, fg=FOOTER_FG,
                  font=_scaled_font("Segoe UI", 9)).pack(padx=pad * 2)
         buttons = tk.Frame(dialog, bg=colours.bg)
         buttons.pack(pady=pad)

@@ -752,7 +752,7 @@ TRANSLATIONS.update({
 
 TEMPLATES.update({
     'Simulated Annealing runs timed cooling for {} (recommended: {}).': 'Simulated Annealing 按定时降温运行 {}（推荐：{}）。',
-    'Stemlight {} is available': 'Stemlight {} 现已发布',
+    'Stemlight {} is available!': 'Stemlight {} 现已发布！',
 })
 
 TRANSLATIONS.update({
@@ -761,7 +761,7 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'You have {}.': '当前版本为 {}。',
+    'You now have {}.': '你现在的版本是 {}。',
 })
 
 TRANSLATIONS.update({
