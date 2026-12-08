@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from src.assets.constants import CRIMSON, WARPED, UNCLEARED
+from src.assets.helpers import get_foliage_collection_effic
 from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
 from src.Stochastic_Optimisation import (
@@ -89,7 +90,7 @@ def test_time_budget_is_respected():
     assert iterations > 0
 
 
-def test_neighbours_stay_valid_and_move_one_step():
+def test_neighbours_stay_valid_and_make_one_change():
     rng = np.random.default_rng(0)
     for blocked in ([], [(0, 0), (2, 3)]):
         size = Dimensions(4, 5)
@@ -104,15 +105,18 @@ def test_neighbours_stay_valid_and_move_one_step():
     assert len(generate_neighbour([Dispenser(0, 0, 0, UNCLEARED), Dispenser(1, 1, 0, UNCLEARED)],
                                   Dimensions(3, 3), False, [])) == 2
 
-    # On a 1-wide strip a dispenser steps along the strip only, by at most one block
-    for length, width in [(9, 1), (1, 9)]:
-        start = [Dispenser(length // 2, width // 2, 0, UNCLEARED)]
-        seen = {(n.row, n.col) for n in (generate_neighbour(start, Dimensions(length, width), False, [], rng)[0]
-                                         for _ in range(200))}
-        pos = lambda p: p[0] if length > 1 else p[1]
-        off = lambda p: p[1] if length > 1 else p[0]
-        assert {pos(p) for p in seen} == {max(length, width) // 2 + k for k in (-1, 0, 1)}
-        assert {off(p) for p in seen} == {0}
+    # Each step makes one change (so the live view shows a search settling): one dispenser moves, or
+    # two swap places in the firing order. Also on 1-wide strips, where moves stay on the strip
+    for length, width in [(9, 1), (1, 9), (4, 5)]:
+        size = Dimensions(length, width)
+        solution = [Dispenser(r, c, 0, UNCLEARED) for r, c in random_free_cells(size, [], [], 3, rng)]
+        for _ in range(200):
+            neighbour = generate_neighbour(solution, size, False, [], rng)
+            before, after = [(d.row, d.col) for d in solution], [(d.row, d.col) for d in neighbour]
+            changed = sum(a != b for a, b in zip(before, after))
+            assert changed == 1 or (changed == 2 and sorted(before) == sorted(after))
+            assert all(0 <= r < length and 0 <= c < width for r, c in after)
+            solution = neighbour
 
 
 def test_degenerate_and_infeasible_inputs_terminate():
@@ -133,6 +137,17 @@ def test_degenerate_and_infeasible_inputs_terminate():
     sol, energy, iterations = start_optimisation(make_core(1, 1, 1, wb_per_fungus=150), seed=1,
                                                  max_iterations=50, restarts=1)
     assert iterations == 50 and len(sol) == 1 and energy > 0
+
+
+def test_tight_bone_meal_limit_finds_a_layout_within_it():
+    # Only tightly packed layouts use under 30 wart blocks of bone meal per fungus here. The walk
+    # scores layouts over the limit down instead of chasing them, so it finds one within it
+    L = make_core(6, 5, 5, wb_per_fungus=30)
+    solution, energy, _ = start_optimisation(L, seed=0, max_iterations=1000, restarts=1)
+    assert len(solution) == 6 and energy > 0
+    fungi, bm = fast_calc_fung_dist(5, 5, CRIMSON, solution, 1, [],
+                                    compost_effic=get_foliage_collection_effic())
+    assert fungi == pytest.approx(energy) and meets_bm_requirement(L, bm, fungi)
 
 
 def test_acceptance_probability_is_metropolis():

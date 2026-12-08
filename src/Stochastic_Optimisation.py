@@ -27,14 +27,25 @@ from src.assets.data_classes import (
 )
 from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
 
-# TODO Investigate adaptive cooling rates, 
-# and different cooling schedules (balance exploration and exploitation)
-# optimsie generate neighbour function to use problem specific knowledge
-
-ACCEPTANCE_RATE = 0.995
-REJECTION_POINT = 0.1
 NULL_TIME = 0
-MAX_NEIGHBOUR_RETRIES = 20
+
+# Each step makes one change, so a good part of a layout stays put while the rest is tried: swap two
+# dispensers in the firing order, flip one's cleared state (when those are searched), or move one to a
+# free block, usually a block next to it
+SWAP_CHANCE = 0.2
+CLEARED_FLIP_CHANCE = 0.15
+LOCAL_MOVE_CHANCE = 0.8
+
+# The temperature is the typical drop in score of a worse step (a moving average of the real drops),
+# times a factor that falls geometrically from START_TEMP_FACTOR to END_TEMP_FACTOR over the run. So it
+# fits any model, platform, number of dispensers and cycles
+START_TEMP_FACTOR = 1.0
+END_TEMP_FACTOR = 0.02
+DROP_AVERAGE_WEIGHT = 0.01
+
+# A layout over the bone meal limit scores its fungi times (limit / its bone meal per fungus) to this
+# power, so the walk can pass through such layouts but is pulled back under the limit
+BM_PENALTY_EXPONENT = 8
 
 MAX_RESTARTS = 8
 
@@ -330,15 +341,6 @@ def _single_run(
     if L.num_disps > free_cells:
         # Not enough room to place every dispenser on its own free block
         return [], 0, 0
-    temps = calculate_temp_bounds(
-        L,
-        optimise_func,
-        has_cleared,
-        rng,
-        solver_type=solver_type,
-        cancel_event=cancel_event,
-        pause_event=pause_event,
-    )
     cancelled, _ = _wait_if_paused(pause_event, cancel_event)
     if cancelled:
         return [], 0, 0
@@ -356,8 +358,8 @@ def _single_run(
         current_solution=init_sol,
         # An empty list means no layout meeting the wart block efficiency has been found
         best_solution=[],
-        start_temp=temps[0],
-        end_temp=temps[1],
+        start_temp=START_TEMP_FACTOR,
+        end_temp=END_TEMP_FACTOR,
         time_budget=float(L.run_time),
         max_iterations=max_iterations,
         solver_type=solver_type,
@@ -400,8 +402,11 @@ def simulated_annealing(
     """
     Simulated annealing algorithm for discrete optimisation of fungus distribution.
 
-    The temperature falls geometrically from start_temp to end_temp as the run progresses, where
-    progress is the fraction of the time budget used (or of max_iterations if that is set).
+    The walk maximises fungi, with layouts over the bone meal limit scored down (see
+    _over_limit_score); only layouts within the limit can become the best. The temperature is the
+    typical drop in score of a worse step times a factor that falls geometrically from start_temp to
+    end_temp as the run progresses, where progress is the fraction of the time budget used (or of
+    max_iterations if that is set).
     """
     if rng is None:
         rng = np.random.default_rng()
@@ -422,10 +427,17 @@ def simulated_annealing(
         progress_callback(0, init_est_total, float(S.optimal_energy))
 
     last_shown_time, shown_best = start_time, 0.0
-    best_cost = current_cost = math.nan
 
     def _cost(bm: float, fungi: float) -> float:  # bone meal per fungus, as the efficiency limit counts it
         return bm / fungi + AVG_BM_TO_GROW_FUNG if fungi > 1e-12 else math.nan
+
+    def _score(fungi: float, bm: float, within_limit: bool) -> float:
+        return fungi if within_limit else _over_limit_score(L, bm, fungi)
+
+    S.current_energy, current_bm = _call_optimise_func(S.optimise_func, L, S.current_solution, solver_type)
+    current_score = _score(S.current_energy, current_bm, meets_bm_requirement(L, current_bm, S.current_energy))
+    current_cost, best_cost = _cost(current_bm, S.current_energy), math.nan
+    typical_drop = 0.0
     while True:
         cancelled, dt_paused = _wait_if_paused(pause_event, cancel_event)
         paused_time += dt_paused
@@ -440,7 +452,7 @@ def simulated_annealing(
             if elapsed >= S.time_budget:
                 break
             progress = elapsed / S.time_budget
-        temperature = S.start_temp * (S.end_temp / S.start_temp) ** progress if S.start_temp > 1e-12 else 0.0
+        temperature = typical_drop * S.start_temp * (S.end_temp / S.start_temp) ** progress
 
         neighbour_sol = generate_neighbour(
             S.current_solution, L.size, has_cleared, L.blocked_blocks, rng
@@ -450,10 +462,14 @@ def simulated_annealing(
             S.optimise_func, L, neighbour_sol, solver_type
         )
         bm_req = meets_bm_requirement(L, bm_for_prod, neighbour_energy)
-        if neighbour_energy > S.current_energy and bm_req or \
-           rng.random() < acceptance_probability(S.current_energy, neighbour_energy, temperature):
+        neighbour_score = _score(neighbour_energy, bm_for_prod, bm_req)
+        drop = current_score - neighbour_score
+        if drop > 1e-12:
+            typical_drop = drop if typical_drop == 0.0 else typical_drop + DROP_AVERAGE_WEIGHT * (drop - typical_drop)
+        if drop <= 0 or rng.random() < acceptance_probability(current_score, neighbour_score, temperature):
             S.current_solution = neighbour_sol
             S.current_energy = neighbour_energy
+            current_score = neighbour_score
             current_cost = _cost(bm_for_prod, neighbour_energy)
             if bm_req and neighbour_energy > S.optimal_energy:
                 S.best_solution = neighbour_sol
@@ -511,6 +527,15 @@ def meets_bm_requirement(
         return bool((bm_for_prod / fungi) < budget)
     return bool(bm_for_prod < budget)
 
+def _over_limit_score(L: PlayerlessCore, bm_for_prod: float, fungi: float) -> float:
+    """Walk score of a layout over the bone meal limit: its fungi, scaled down the further over it is."""
+    budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+    if fungi <= 1e-12 or budget <= 0:
+        return 0.0
+    if bm_for_prod <= 0:
+        return fungi
+    return fungi * min(1.0, budget * fungi / bm_for_prod) ** BM_PENALTY_EXPONENT
+
 def random_free_cells(
     size: Dimensions,
     blocked_blocks: List[Tuple[int, int]],
@@ -534,142 +559,38 @@ def acceptance_probability(current_energy, neighbour_energy, temperature):
         return 0.0
     return np.exp((neighbour_energy - current_energy) / temperature)
 
-def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStatus, 
+def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStatus,
                        blocked_blocks: List[Tuple[int, int]],
                        rng: Optional[np.random.Generator] = None) -> List[Dispenser]:
-    """Generate a new dispenser permutation by altering 1 to all of their coords slightly"""
+    """Make one change to a layout: swap two dispensers in the firing order, flip one dispenser's
+    cleared state (if has_cleared), or move one dispenser to a free block, usually one next to it."""
     if rng is None:
         rng = np.random.default_rng()
-    rand_s = rng.integers
-    # Rows run along the length and columns along the width, so a dispenser can only step along an
-    # axis that has more than one block in it
-    step_row = 1 if size.length != 1 else 0
-    step_col = 1 if size.width != 1 else 0
-    cleared_state = 1
-    if has_cleared == True:
-        cleared_state = 2
-
-    # Create a copy of the current solution
-    neighbour_solution = solution.copy()
-    # Randomly select coords to change
-    indexes_to_change = rng.permutation(len(solution))
-    positions = [[pos.row, pos.col, NULL_TIME, UNCLEARED] for pos in neighbour_solution]
-    for i in indexes_to_change:
-        # Randomly select a small change in horizontal and vertical coord (-1, 0, or 1)
-        sol_row, sol_col, *_ = positions[i]
-        # Randomly chose between cleared and non-cleared dispenser if there's at least 1 cleared
-        # dispenser in the input field already
-        cleared_val = rand_s(0, cleared_state)
-        new_coords = [
-            max(0, min(size.length - 1, sol_row + rand_s(-step_row, step_row + 1))),
-            max(0, min(size.width - 1, sol_col + rand_s(-step_col, step_col + 1))),
-            NULL_TIME, cleared_val
-        ]
-
-        # Make sure no two coords can be the same
-        else_array = positions[:i] + positions[i+1:]
-        retries = 0
-        while any([new_coords[0], new_coords[1]] == coord[:2] for coord in else_array) or \
-              (new_coords[0], new_coords[1]) in blocked_blocks:
-            retries += 1
-            if retries > MAX_NEIGHBOUR_RETRIES:
-                # The nudging can't find a spot (e.g. a step of 0 or a cramped grid), so just
-                # take a random block that is free
-                free = random_free_cells(
-                    size, blocked_blocks, [tuple(coord[:2]) for coord in else_array], 1, rng
-                )
-                if free:
-                    new_coords = [free[0][0], free[0][1], NULL_TIME, cleared_val]
-                else:
-                    # Nowhere free at all so leave this dispenser where it was
-                    new_coords = [sol_row, sol_col, NULL_TIME, cleared_val]
-                break
-            new_coords = [
-                max(0, min(size.length - 1, new_coords[0] + rand_s(-step_row, step_row + 1))), 
-                max(0, min(size.width - 1, new_coords[1] + rand_s(-step_col, step_col + 1))),
-                NULL_TIME, cleared_val
-            ]
-    
-        # Update the solution with the new coord and its cleared status
-        positions[i] = new_coords.copy()
-        neighbour_solution[i] = new_coords
-    neighbour_solution = [Dispenser(*coords) for coords in neighbour_solution]
-    return neighbour_solution
-
-def calculate_temp_bounds(
-    L: PlayerlessCore,
-    optimise_func: Callable,
-    has_cleared: ClearedStatus,
-    rng: Optional[np.random.Generator] = None,
-    solver_type: str = SOLVER_LIGHT,
-    cancel_event: Any = None,
-    pause_event: Any = None,
-) -> Tuple[float, float, float, float]:
-    """Calculate the starting temperature for the simulated annealing algorithm."""
-    # Find the lowest energy point
-    if rng is None:
-        rng = np.random.default_rng()
-    cancelled, _ = _wait_if_paused(pause_event, cancel_event)
-    if cancelled:
-        return 1.0, 0.1, 0.0, 0.0
-    rand_s = rng.integers
-    lowest_energy = get_lowest_energy(L, optimise_func, solver_type=solver_type)
-
-    # Create a valid set of coords by passing it through generate_neighbour
-    average_solutions = []
-    if solver_type == SOLVER_LIGHT:
-        trials = 300 * L.num_disps if optimise_func == fast_calc_fung_dist else 150 * L.num_disps
-    elif solver_type == "kirkwood":
-        trials = min(300 * L.num_disps, 80)
-    else:
-        trials = min(300 * L.num_disps, 20)
-    for _ in range(trials):
-        cancelled, _ = _wait_if_paused(pause_event, cancel_event)
-        if cancelled:
-            return 1.0, 0.1, float(lowest_energy), float(lowest_energy)
-        coords = [
-            Dispenser(
-                rand_s(0, L.size.length), rand_s(0, L.size.width), NULL_TIME, UNCLEARED
-            ) for _ in range(L.num_disps)
-        ]
-        average_solutions.append(
-            generate_neighbour(coords, L.size, has_cleared, L.blocked_blocks, rng)
-        )
-
-    # Calculate the average energy of the initial solution
-    energies = []
-    for sol in average_solutions:
-        cancelled, _ = _wait_if_paused(pause_event, cancel_event)
-        if cancelled:
-            return 1.0, 0.1, float(lowest_energy), float(lowest_energy)
-        energies.append(_call_optimise_func(optimise_func, L, sol, solver_type)[0])
-    if not energies:
-        return 1.0, 0.1, float(lowest_energy), float(lowest_energy)
-    avg_energy = float(np.mean(energies))
-
-    high_energy_change = max(1e-9, float(avg_energy - lowest_energy))
-    start_temperature = -high_energy_change / np.log(ACCEPTANCE_RATE)
-    end_temperature = -high_energy_change / np.log(REJECTION_POINT)
-    return start_temperature, end_temperature, lowest_energy, avg_energy
-
-
-def get_lowest_energy(
-    L: PlayerlessCore,
-    optimise_func: Callable,
-    solver_type: str = SOLVER_LIGHT,
-) -> float:
-    """
-    Get the lowest energy point of the optimisation space. I.e. the worst dispenser layout possible.
-    """
-    # Worst case energy with a single blocked block is every dispenser on a blocked block, 0:
-    if len(L.blocked_blocks) > 0:
-        return 0
-    # Otherwise just chuck up all the dispensers in the top left corner
-    stacked = [Dispenser(0, 0, NULL_TIME, UNCLEARED) for _ in range(L.num_disps)]
-    try:
-        return _call_optimise_func(optimise_func, L, stacked, solver_type)[0]
-    except ValueError:
-        return _call_optimise_func(optimise_func, L, stacked, "kirkwood")[0]
+    neighbour = [Dispenser(d.row, d.col, NULL_TIME, d.cleared) for d in solution]
+    count = len(neighbour)
+    if count == 0:
+        return neighbour
+    choice = rng.random()
+    if count >= 2 and choice < SWAP_CHANCE:
+        i, j = rng.choice(count, 2, replace=False)
+        neighbour[i], neighbour[j] = neighbour[j], neighbour[i]
+        return neighbour
+    disp = neighbour[rng.integers(count)]
+    if has_cleared and choice < SWAP_CHANCE + CLEARED_FLIP_CHANCE:
+        disp.cleared = UNCLEARED if disp.cleared == CLEARED else CLEARED
+        return neighbour
+    # Rows run along the length and columns along the width
+    taken = set(map(tuple, blocked_blocks)) | {(d.row, d.col) for d in neighbour}
+    spots = []
+    if rng.random() < LOCAL_MOVE_CHANCE:
+        spots = [(disp.row + dr, disp.col + dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)
+                 if 0 <= disp.row + dr < size.length and 0 <= disp.col + dc < size.width
+                 and (disp.row + dr, disp.col + dc) not in taken]
+    if not spots:  # anywhere free (also when nothing next to it is free)
+        spots = [(r, c) for r in range(size.length) for c in range(size.width) if (r, c) not in taken]
+    if spots:
+        disp.row, disp.col = spots[rng.integers(len(spots))]
+    return neighbour
 
 if __name__ == "__main__":
     # Small example (run with: python -m src.Stochastic_Optimisation)
