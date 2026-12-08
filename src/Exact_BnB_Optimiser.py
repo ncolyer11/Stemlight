@@ -45,11 +45,13 @@ NULL_TIME = 0
 
 PARALLEL_WEIGHT = {SOLVER_LIGHT: 1, SOLVER_EXACT: 100}  # any other model is Kirkwood
 KIRKWOOD_WEIGHT = 6
+WARPED_WEIGHT = 100  # Warped is scored a layout at a time
 
 
-def search_processes(solver_type: str, positions: int, num_disps: int) -> int:
+def search_processes(solver_type: str, positions: int, num_disps: int, warped: bool = False) -> int:
     """How many processes Branch-and-Bound uses: more than one only for searches that take a while."""
-    work = positions * min(math.factorial(num_disps), 5040) * PARALLEL_WEIGHT.get(solver_type, KIRKWOOD_WEIGHT)
+    weight = WARPED_WEIGHT if warped else PARALLEL_WEIGHT.get(solver_type, KIRKWOOD_WEIGHT)
+    work = positions * min(math.factorial(num_disps), 5040) * weight
     return min(os.cpu_count() or 1, SLOTS) if work >= PARALLEL_FROM_WORK else 1
 
 
@@ -1903,12 +1905,13 @@ def optimise_bnb(
 
     if workers is None:
         layouts_each = 2 ** m if brute_force and search_cleared else 1
-        workers = 1 if _part else search_processes(solver_type, total_subsets * layouts_each, m)
+        workers = 1 if _part else search_processes(solver_type, total_subsets * layouts_each, m, warped)
     workers = min(workers, max(1, total_subsets))
 
     results = None
     # a long search that would otherwise share this process with the window drawing it
-    move_out = own_process and total_subsets * min(math.factorial(m), 5040) * 6 >= PARALLEL_FROM_WORK
+    move_out = own_process and (total_subsets * min(math.factorial(m), 5040)
+                                * (WARPED_WEIGHT if warped else KIRKWOOD_WEIGHT)) >= PARALLEL_FROM_WORK
     if not done_on_gpu and _part is None and (workers > 1 or move_out):
         if not brute_force and not blocked:
             _in_order()  # sort here, once, for all the processes
