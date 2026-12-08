@@ -800,8 +800,6 @@ TRANSLATIONS.update({
     'Best so far': 'Bisher am besten',
     'Score over time': 'Wertung im Zeitverlauf',
     'Past bests': 'Frühere Bestwerte',
-    'Brighter blocks are more likely to be filled. Teal outlines show where the best layout has its dispensers.': 'Hellere Blöcke werden eher gefüllt. Türkise Umrandungen zeigen, wo das beste Layout seine Werfer hat.',
-    'Teal outlines show where the best layout has its dispensers.': 'Türkise Umrandungen zeigen, wo das beste Layout seine Werfer hat.',
     'Searching': 'Suche läuft',
     'Finished': 'Fertig',
     'Following search': 'Verfolge Suche',
@@ -829,4 +827,10 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Click Cancel again to stop the search (Shift+click Cancel skips this)': 'Zum Stoppen der Suche erneut auf Abbrechen klicken (Umschalt+Klick überspringt dies)',
+})
+
+TRANSLATIONS.update({
+    'Brighter blocks are more likely to be filled.': 'Hellere Blöcke werden eher gefüllt.',
+    'A blue dispenser is a cleared one: its block is emptied between cycles.': 'Ein blauer Werfer ist ein Räum-Werfer: Sein Block wird zwischen den Zyklen geleert.',
+    'Show all searches at once': 'Alle Suchen gleichzeitig anzeigen',
 })

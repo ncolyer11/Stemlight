@@ -895,8 +895,6 @@ TRANSLATIONS.update({
     'Best so far': 'Lo mejor hasta ahora',
     'Score over time': 'Puntuación a lo largo del tiempo',
     'Past bests': 'Mejores anteriores',
-    'Brighter blocks are more likely to be filled. Teal outlines show where the best layout has its dispensers.': 'Los bloques más brillantes tienen más probabilidad de llenarse. Los contornos turquesa muestran dónde pone los dispensadores el mejor diseño.',
-    'Teal outlines show where the best layout has its dispensers.': 'Los contornos turquesa muestran dónde pone los dispensadores el mejor diseño.',
     'Searching': 'Buscando',
     'Finished': 'Terminado',
     'Following search': 'Siguiendo la búsqueda',
@@ -924,4 +922,10 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Click Cancel again to stop the search (Shift+click Cancel skips this)': 'Haz clic en Cancelar otra vez para detener la búsqueda (Mayús+clic en Cancelar lo omite)',
+})
+
+TRANSLATIONS.update({
+    'Brighter blocks are more likely to be filled.': 'Los bloques más brillantes tienen más probabilidad de llenarse.',
+    'A blue dispenser is a cleared one: its block is emptied between cycles.': 'Un dispensador azul está despejado: su bloque se vacía entre ciclos.',
+    'Show all searches at once': 'Mostrar todas las búsquedas a la vez',
 })

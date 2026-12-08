@@ -12,8 +12,11 @@ from src.Fast_Dispenser_Distribution import calc_crimson_grid
 from .constants import BTN_DARK_FG, CANCEL_PROMPT, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
 
 FRAME_MS = 160  # often enough to look alive without taking time from the search
+MINIS_PER_FRAME = 3  # with every search shown, they take turns to be redrawn
+FAST_FRAME_MS = 90  # when the search runs in other processes and only one board needs redrawing
 CHART_EVERY = 4  # the chart is the dearest thing to draw and changes slowly
-GOLD, TEAL = "#FFD24A", "#35E0C4"
+GOLD = "#FFD24A"
+CLEARED_PLATE = "#4E8FD0"  # a cleared dispenser
 WITHIN, OVER = "#4CD08A", "#FF6B4A"  # within the bone meal limit, or over it
 MAX_SAMPLES = 300
 MAX_PAST = 9
@@ -26,29 +29,36 @@ def _blend(low: str, high: str, amount: float) -> str:
 
 
 class _Board:
-    """One platform: blocks shaded by how likely they are to fill, dispensers numbered in firing order."""
+    """One platform: blocks shaded by how likely they are to fill, dispensers numbered in firing order.
 
-    def __init__(self, parent, view, title: str, accent: str):
+    ``compact`` is the small form, with just a name and a score, used to show every search at once.
+    The caller places ``frame``.
+    """
+
+    def __init__(self, parent, view, title: str, accent: str, compact: bool = False):
         self.view = view
-        frame = tk.Frame(parent, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1,
-                         padx=view.pad(10), pady=view.pad(8))
-        frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=view.pad(5))
-        tk.Label(frame, text=title, bg=CARD_BG, fg=accent, font=view.font("Segoe UI Semibold", 11)).pack()
-        self.size = max(10, view.pad(250) // max(view.length, view.width))
-        self.canvas = tk.Canvas(frame, width=view.width * self.size, height=view.length * self.size,
+        self.frame = tk.Frame(parent, bg=CARD_BG, padx=view.pad(2 if compact else 10), pady=view.pad(2 if compact else 8))
+        if not compact:
+            self.frame.configure(highlightbackground=CARD_BORDER, highlightthickness=1)
+        tk.Label(self.frame, text=title, bg=CARD_BG, fg=accent,
+                 font=view.font("Segoe UI", 8) if compact else view.font("Segoe UI Semibold", 11)).pack()
+        self.size = max(4 if compact else 10, view.pad(84 if compact else 250) // max(view.length, view.width))
+        self.canvas = tk.Canvas(self.frame, width=view.width * self.size, height=view.length * self.size,
                                 bg=CARD_BG, highlightthickness=0)
-        self.canvas.pack(pady=view.pad(6))
-        self.score = tk.Label(frame, bg=CARD_BG, fg=colours.fg, font=view.font("Segoe UI Semibold", 15))
+        self.canvas.pack(pady=0 if compact else view.pad(6))
+        self.score = tk.Label(self.frame, bg=CARD_BG, fg=colours.fg,
+                              font=view.font("Segoe UI Semibold", 8 if compact else 15))
         self.score.pack()
-        self.cost = tk.Label(frame, bg=CARD_BG, fg=MUTED_FG, font=view.font("Segoe UI Semibold", 9))
-        if view.bm_limit is not None:
-            self.cost.pack()
-        self.note = tk.Label(frame, bg=CARD_BG, fg=MUTED_FG, font=view.font("Segoe UI", 9),
-                             wraplength=view.pad(270))
-        self.note.pack()
+        if not compact:
+            self.cost = tk.Label(self.frame, bg=CARD_BG, fg=MUTED_FG, font=view.font("Segoe UI Semibold", 9))
+            if view.bm_limit is not None:
+                self.cost.pack()
+            self.note = tk.Label(self.frame, bg=CARD_BG, fg=MUTED_FG, font=view.font("Segoe UI", 9),
+                                 wraplength=view.pad(270))
+            self.note.pack()
 
-        self.blocks, self.plates, self.numbers, self.outlines = [], [], [], []
-        inset, edge = max(1, self.size // 7), max(2, self.size // 18)
+        self.blocks, self.plates, self.numbers = [], [], []
+        inset = max(1, self.size // 7)
         for cell in range(view.length * view.width):
             row, col = divmod(cell, view.width)
             x, y = col * self.size, row * self.size
@@ -58,10 +68,7 @@ class _Board:
                 fill="#8A8A8A", state=tk.HIDDEN))
             self.numbers.append(self.canvas.create_text(
                 x + self.size // 2, y + self.size // 2, fill="#FFFFFF",
-                font=("Segoe UI", -max(8, self.size * 2 // 5), "bold")))
-            self.outlines.append(self.canvas.create_rectangle(
-                x + edge, y + edge, x + self.size - edge - 1, y + self.size - edge - 1,
-                outline=TEAL, width=edge, state=tk.HIDDEN))
+                font=("Segoe UI", -max(7, self.size * 2 // (3 if compact else 5)), "bold")))
         self._drawn = {}  # item -> options, as asking Tk to change nothing still costs time
 
     def _set(self, item, **options):
@@ -69,7 +76,7 @@ class _Board:
             self._drawn[item] = options
             self.canvas.itemconfigure(item, **options)
 
-    def draw(self, order, filled, numbered: bool = True, cleared=(), outline=()):
+    def draw(self, order, filled, numbered: bool = True, cleared=()):
         position = {cell: i for i, cell in enumerate(order)}
         for cell, block in enumerate(self.blocks):
             if cell in self.view.blocked:
@@ -80,9 +87,8 @@ class _Board:
             self._set(block, fill=shade)
             at = position.get(cell)
             self._set(self.plates[cell], state=tk.HIDDEN if at is None else tk.NORMAL,
-                      fill="#5B7C99" if cell in cleared else "#7C7C7C")
+                      fill=CLEARED_PLATE if cell in cleared else "#7C7C7C")
             self._set(self.numbers[cell], text="" if at is None or not numbered else str(at + 1))
-            self._set(self.outlines[cell], state=tk.NORMAL if cell in outline else tk.HIDDEN)
 
 
 class LiveViewWindow:
@@ -121,18 +127,30 @@ class LiveViewWindow:
                 text=f"{i18n.tr('Only layouts costing less bone meal per fungus than this can be the best:')} "
                      f"{self.bm_limit:.2f}",
             ).pack(pady=(0, self.pad(6)))
+        self.show_all_var = tk.BooleanVar(value=bool(app._get_pref("live_view_all_searches", False)))
+        self.show_all_chk = tk.Checkbutton(
+            self.win, text="Show all searches at once", variable=self.show_all_var, command=self._toggle_all,
+            bg=colours.bg, fg=colours.fg, selectcolor=CARD_BG, activebackground=colours.bg,
+            activeforeground=colours.fg, highlightthickness=0, font=self.font("Segoe UI", 9),
+        )  # only packed once there is more than one search
         boards = tk.Frame(self.win, bg=colours.bg)
         boards.pack(fill=tk.X)
-        self.now = _Board(boards, self, "Trying now", colours.menu_gradient[0])
+        self.boards = boards
+        left = tk.Frame(boards, bg=colours.bg)
+        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=self.pad(5))
+        self.now = _Board(left, self, "Trying now", colours.menu_gradient[0])
+        self.now.frame.pack(fill=tk.BOTH, expand=True)
+        self.all_frame = tk.Frame(left, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1,
+                                  padx=self.pad(4), pady=self.pad(4))
+        self.minis = []
         self.best = _Board(boards, self, "Best so far", GOLD)
-        if not self.warped:
-            self._caption("Brighter blocks are more likely to be filled. "
-                          "Teal outlines show where the best layout has its dispensers.")
-        else:
-            self._caption("Teal outlines show where the best layout has its dispensers.")
+        self.best.frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=self.pad(5))
+        key = ["Brighter blocks are more likely to be filled."] if not self.warped else []
+        key.append("A blue dispenser is a cleared one: its block is emptied between cycles.")
+        self._caption(" ".join(i18n.tr(sentence) for sentence in key))
 
         self._heading("Score over time")
-        self.chart_w, self.chart_h = self.pad(590), self.pad(130)
+        self.chart_w, self.chart_h = self.pad(590), self.pad(110)
         self.chart = self._strip(self.chart_w, self.chart_h)
         legend = tk.Frame(self.win, bg=colours.bg)
         legend.pack()
@@ -195,6 +213,38 @@ class LiveViewWindow:
         x = host.winfo_rootx() + (host.winfo_width() - self.win.winfo_reqwidth()) // 2
         y = host.winfo_rooty() + (host.winfo_height() - self.win.winfo_reqheight()) // 2
         self.win.geometry(f"+{max(0, x)}+{max(0, y)}")
+
+    def _toggle_all(self):
+        self.app._save_pref("live_view_all_searches", bool(self.show_all_var.get()))
+        if self.job.status not in ("running", "paused"):
+            self._tick()  # nothing else will redraw once finished
+
+    def _draw_all(self, currents):
+        """Every search side by side."""
+        if len(self.minis) != len(currents):
+            for mini in self.minis:
+                mini.frame.destroy()
+            columns = 3 if len(currents) <= 9 else 4
+            self.minis = []
+            for i in range(len(currents)):
+                mini = _Board(self.all_frame, self, f"{i + 1}", colours.menu_gradient[0], compact=True)
+                mini.frame.grid(row=i // columns, column=i % columns, padx=1, pady=1)
+                self.all_frame.grid_columnconfigure(i % columns, weight=1)
+                self.minis.append(mini)
+            self._said = {key: value for key, value in self._said.items() if key == "buttons"}
+        first = self._frame * MINIS_PER_FRAME
+        due = {(first + i) % len(currents) for i in range(min(MINIS_PER_FRAME, len(currents)))}
+        for i, (mini, (_, cells, score, cost, cleared)) in enumerate(zip(self.minis, currents)):
+            if i not in due:
+                continue
+            skipped = math.isnan(score)
+            filled = None if skipped else self._evaluate(cells, cleared)[0]
+            mini.draw(cells, filled, numbered=not skipped, cleared=cleared)
+            self._say(mini.score, "\u2013" if skipped else f"{score:.4f}")
+            colour = MUTED_FG if skipped else OVER if self._over(cost) else colours.fg
+            if self._said.get((mini, "colour")) != colour:
+                self._said[(mini, "colour")] = colour
+                mini.score.config(fg=colour)
 
     def _caption(self, text: str):
         tk.Label(self.win, text=text, bg=colours.bg, fg=MUTED_FG, font=self.font("Segoe UI", 9),
@@ -267,17 +317,28 @@ class LiveViewWindow:
         if best is not None and not all(cell in cells_ok for cell in best[1]):
             best = None  # caught halfway through being written
 
+        several = len(currents) > 1
+        show_all = several and bool(self.show_all_var.get())
+        if several and not self.show_all_chk.winfo_manager():
+            self.show_all_chk.pack(before=self.boards)
+        if show_all != bool(self.all_frame.winfo_manager()):
+            if show_all:
+                self.now.frame.pack_forget()
+                self.all_frame.pack(fill=tk.BOTH, expand=True)
+            else:
+                self.all_frame.pack_forget()
+                self.now.frame.pack(fill=tk.BOTH, expand=True)
+
         state = "Paused" if paused else "Searching" if running else "Finished"
         parts = [i18n.tr(state)]
         shown = None
         if currents:
             index = int(seconds / 3) % len(currents)  # each search for a few seconds of search time
             shown = currents[index]
-            if len(currents) > 1:
+            if several and not show_all:
                 parts.append(f"{i18n.tr('Following search')} {index + 1} / {len(currents)}")
         self._say(self.status, "  •  ".join(parts))
 
-        best_cells = set(best[1]) if best else set()
         if best is not None:
             self._draw_best(best, seconds)
         else:
@@ -285,12 +346,14 @@ class LiveViewWindow:
             self._say(self.best.score, "–")
             self._say(self.best.note, "Waiting for the first layout...")
 
-        if shown is None:
+        if show_all:
+            self._draw_all(currents)
+        elif shown is None:
             self.now.draw([], None)
             self._say(self.now.score, "–")
             self._say(self.now.note, "Waiting for the first layout...")
         else:
-            self._draw_current(shown, best, best_cells)
+            self._draw_current(shown, best)
         if running and not paused and self._frame % self._sample_every == 0:
             self.samples += [(seconds, score, self._over(cost))
                              for _, _, score, cost, _ in currents if not math.isnan(score)]
@@ -302,7 +365,7 @@ class LiveViewWindow:
         self._frame += 1
 
         if running:
-            self._job_after = self.win.after(FRAME_MS, self._tick)
+            self._job_after = self.win.after(FAST_FRAME_MS if several and not show_all else FRAME_MS, self._tick)
 
     def _over(self, cost: float) -> bool:
         return self.bm_limit is not None and not cost < self.bm_limit
@@ -315,11 +378,11 @@ class LiveViewWindow:
             self._said[(board, "colour")] = colour
             board.cost.config(fg=colour)
 
-    def _draw_current(self, shown, best, best_cells):
+    def _draw_current(self, shown, best):
         _, cells, score, cost, cleared = shown
         skipped = math.isnan(score)
         filled, _ = (None, None) if skipped else self._evaluate(cells, cleared)
-        self.now.draw(cells, filled, numbered=not skipped, cleared=cleared, outline=best_cells)
+        self.now.draw(cells, filled, numbered=not skipped, cleared=cleared)
         self._say_cost(self.now, math.nan if skipped else cost)
         if skipped:
             self._say(self.now.score, "–")

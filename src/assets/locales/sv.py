@@ -1507,8 +1507,6 @@ TRANSLATIONS.update({
     'Best so far': 'Bäst hittills',
     'Score over time': 'Resultat över tid',
     'Past bests': 'Tidigare bästa',
-    'Brighter blocks are more likely to be filled. Teal outlines show where the best layout has its dispensers.': 'Ljusare block fylls mer sannolikt. Turkosa ramar visar var den bästa layouten har sina dispensers.',
-    'Teal outlines show where the best layout has its dispensers.': 'Turkosa ramar visar var den bästa layouten har sina dispensers.',
     'Searching': 'Söker',
     'Finished': 'Klar',
     'Following search': 'Följer sökning',
@@ -1536,4 +1534,10 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Click Cancel again to stop the search (Shift+click Cancel skips this)': 'Klicka på Avbryt igen för att stoppa sökningen (Skift+klick på Avbryt hoppar över detta)',
+})
+
+TRANSLATIONS.update({
+    'Brighter blocks are more likely to be filled.': 'Ljusare block fylls mer sannolikt.',
+    'A blue dispenser is a cleared one: its block is emptied between cycles.': 'En blå dispenser är en röjd: dess block töms mellan cyklerna.',
+    'Show all searches at once': 'Visa alla sökningar samtidigt',
 })

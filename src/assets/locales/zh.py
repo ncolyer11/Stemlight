@@ -795,8 +795,6 @@ TRANSLATIONS.update({
     'Best so far': '目前最佳',
     'Score over time': '得分随时间变化',
     'Past bests': '历次最佳',
-    'Brighter blocks are more likely to be filled. Teal outlines show where the best layout has its dispensers.': '越亮的方块越有可能被填充。青色边框表示最佳布局放置发射器的位置。',
-    'Teal outlines show where the best layout has its dispensers.': '青色边框表示最佳布局放置发射器的位置。',
     'Searching': '搜索中',
     'Finished': '已完成',
     'Following search': '正在跟踪搜索',
@@ -824,4 +822,10 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Click Cancel again to stop the search (Shift+click Cancel skips this)': '再次点击“取消”以停止搜索（Shift+点击“取消”可跳过确认）',
+})
+
+TRANSLATIONS.update({
+    'Brighter blocks are more likely to be filled.': '越亮的方块越有可能被填充。',
+    'A blue dispenser is a cleared one: its block is emptied between cycles.': '蓝色发射器是清除发射器：其方块在各周期之间被清空。',
+    'Show all searches at once': '同时显示所有搜索',
 })

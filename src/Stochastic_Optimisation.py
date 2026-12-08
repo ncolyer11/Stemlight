@@ -422,7 +422,7 @@ def simulated_annealing(
         progress_callback(0, init_est_total, float(S.optimal_energy))
 
     last_shown_time, shown_best = start_time, 0.0
-    best_cost = math.nan
+    best_cost = current_cost = math.nan
 
     def _cost(bm: float, fungi: float) -> float:  # bone meal per fungus, as the efficiency limit counts it
         return bm / fungi + AVG_BM_TO_GROW_FUNG if fungi > 1e-12 else math.nan
@@ -454,6 +454,7 @@ def simulated_annealing(
            rng.random() < acceptance_probability(S.current_energy, neighbour_energy, temperature):
             S.current_solution = neighbour_sol
             S.current_energy = neighbour_energy
+            current_cost = _cost(bm_for_prod, neighbour_energy)
             if bm_req and neighbour_energy > S.optimal_energy:
                 S.best_solution = neighbour_sol
                 S.optimal_energy = neighbour_energy
@@ -461,13 +462,13 @@ def simulated_annealing(
 
         S.iterations += 1
 
-        if live is not None:
+        if live is not None and not math.isnan(current_cost):
             now = time.perf_counter()
             if now - last_shown_time >= 0.03:
                 last_shown_time = now
-                live.current(slot, _cell_indices(neighbour_sol, L.size.width), float(neighbour_energy),
-                             _cost(bm_for_prod, neighbour_energy),
-                             _cell_indices([d for d in neighbour_sol if d.cleared == CLEARED], L.size.width))
+                walk = S.current_solution
+                live.current(slot, _cell_indices(walk, L.size.width), float(S.current_energy), current_cost,
+                             _cell_indices([d for d in walk if d.cleared == CLEARED], L.size.width))
                 if S.best_solution and S.optimal_energy > shown_best:
                     shown_best = S.optimal_energy
                     live.best(slot, _cell_indices(S.best_solution, L.size.width), float(shown_best),
