@@ -108,4 +108,5 @@ _NEAREST = getattr(getattr(Image, "Resampling", Image), "NEAREST", Image.NEAREST
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 LIVE_BUTTON_BG = "#B48CF2"
 CANCEL_CONFIRM_SEC = 5.0  # how long a first click on Cancel waits for the second
+TRACE_MS = 100  # how often the live view's graph notes where the search is
 CANCEL_PROMPT = "Click Cancel again to stop (Shift+click skips this)"

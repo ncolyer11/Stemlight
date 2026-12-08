@@ -67,3 +67,42 @@ class LiveFeed:
                 cells, score, bone_meal, cleared = found
                 best = (score, cells, cleared, bone_meal)
         return currents, best
+
+
+MAX_SAMPLES = 1200
+MAX_PAST = 9
+
+
+class SearchTrace:
+    """The scores a search has been through from its start, for the live view's graph.
+
+    Kept with the job and not the window, so opening the live view late still shows the whole run.
+    """
+
+    def __init__(self, bone_meal_limit: Optional[float], cells: int):
+        self.bone_meal_limit = bone_meal_limit
+        self.cells = cells
+        self.samples = []  # (reading number, seconds, slot, score, over the limit)
+        self.history = []  # (seconds, best score)
+        self.past = []  # (score, cells) of the latest few bests, oldest first
+        self._readings = 0
+        self._every = 1  # readings between dots; grows so the dots always cover the whole run
+
+    def over(self, cost: float) -> bool:
+        return self.bone_meal_limit is not None and not cost < self.bone_meal_limit
+
+    def record(self, feed: LiveFeed, seconds: float, dots: bool = True) -> None:
+        currents, best = feed.read()
+        if best is not None and all(0 <= cell < self.cells for cell in best[1]):
+            if not self.history or best[0] > self.history[-1][1] + 1e-9:
+                self.history.append((seconds, best[0]))
+                self.past = (self.past + [(best[0], best[1])])[-MAX_PAST:]
+        if not dots:
+            return
+        if self._readings % self._every == 0:
+            self.samples += [(self._readings, seconds, slot, score, self.over(cost))
+                             for slot, _, score, cost, _ in currents if not math.isnan(score)]
+            while len(self.samples) > MAX_SAMPLES:  # thin whole readings, so no search is dropped
+                self._every *= 2
+                self.samples = [sample for sample in self.samples if sample[0] % self._every == 0]
+        self._readings += 1

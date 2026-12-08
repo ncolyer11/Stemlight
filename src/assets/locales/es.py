@@ -967,3 +967,14 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimización completada: se encontraron {} diseños óptimos equivalentes (exportados a {}).',
 })
+
+TRANSLATIONS.update({
+    'Auto': 'Auto',
+    'Slow': 'Lento',
+    'Fast': 'Rápido',
+    'Rolling average': 'Media móvil',
+    'Score over time trendline': 'Línea de tendencia de la puntuación',
+    'Roll-through speed': 'Velocidad de rotación',
+    'S-curve fit': 'Ajuste en S',
+    'Log fit': 'Ajuste logarítmico',
+})

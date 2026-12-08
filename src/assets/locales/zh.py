@@ -863,3 +863,14 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': '优化完成：找到 {} 个等效最优布局（已导出到 {}）。',
 })
+
+TRANSLATIONS.update({
+    'Auto': '自动',
+    'Slow': '慢',
+    'Fast': '快',
+    'Rolling average': '滑动平均',
+    'Score over time trendline': '分数随时间的趋势线',
+    'Roll-through speed': '轮播速度',
+    'S-curve fit': 'S 曲线拟合',
+    'Log fit': '对数拟合',
+})

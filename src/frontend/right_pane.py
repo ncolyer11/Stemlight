@@ -239,6 +239,9 @@ class RightPaneMixin:
             justify=tk.LEFT,
         )
         self.est_detail_lbl.pack(fill=tk.X)
+        est_box.bind("<Configure>", lambda e: [
+            label.configure(wraplength=max(1, e.width - 2 * self._pad(8) - 8))
+            for label in (self.est_headline_lbl, self.est_detail_lbl)])
 
         # Optimiser Mode Dropdown
         tk.Label(

@@ -99,6 +99,8 @@ class PreferencesMixin:
         return restore
 
     def _on_select_language(self, code: str):
+        if _i18n.normalise_language(code) == _i18n.get_language():
+            return
         _i18n.set_language(code, persist=True)
         self.language_var.set(_i18n.get_language())
         for inst in list(all_program_instances.values()):
@@ -117,6 +119,8 @@ class PreferencesMixin:
 
     def _on_select_font_size(self, preset: str):
         key = str(preset).strip().lower()
+        if key == _helpers_mod.get_font_size_preset():
+            return
         title = key.capitalize()
         set_fn = getattr(_helpers_mod, "set_font_size_preset", None)
         if callable(set_fn):

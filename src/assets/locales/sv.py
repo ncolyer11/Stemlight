@@ -1575,3 +1575,14 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimeringen är klar: hittade {} likvärdiga optimala layouter (exporterade till {}).',
 })
+
+TRANSLATIONS.update({
+    'Auto': 'Auto',
+    'Slow': 'Långsam',
+    'Fast': 'Snabb',
+    'Rolling average': 'Glidande medelvärde',
+    'Score over time trendline': 'Trendlinje för poäng över tid',
+    'Roll-through speed': 'Växlingshastighet',
+    'S-curve fit': 'S-kurvanpassning',
+    'Log fit': 'Logaritmisk anpassning',
+})

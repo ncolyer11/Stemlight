@@ -2365,6 +2365,8 @@ def add_global_config_menu(toolbar, menu_parent, menu_font):
             pass
 
     def _on_font(preset):
+        if preset.lower() == get_font_size_preset():
+            return
         set_font_size_preset(preset.lower(), persist=True)
         font_var.set(preset)
         if request_ui_reload(menu_parent):
@@ -2380,6 +2382,8 @@ def add_global_config_menu(toolbar, menu_parent, menu_font):
     add_language_cascade(config_menu, language_menu)
 
     def _on_language(code):
+        if i18n.normalise_language(code) == i18n.get_language():
+            return
         i18n.set_language(code, persist=True)
         lang_var.set(i18n.get_language())
         if request_ui_reload(menu_parent):

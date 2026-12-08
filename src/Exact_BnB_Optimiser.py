@@ -1282,7 +1282,7 @@ def _search_in_parallel(
     """Share the positions out between processes, which tell each other the best score found."""
     context = process_context()
     shared_best = context.RawValue("d", best_so_far)
-    counters = context.RawArray("q", 3 * parts)  # per process: positions, pruned, layouts
+    counters = context.RawArray("q", 4 * parts)  # per process: positions, pruned, layouts, of those in finished positions
     stop, hold = context.Event(), context.Event()
 
     def _forward_controls():
@@ -1296,14 +1296,16 @@ def _search_in_parallel(
     def _report():
         if progress_callback is None:
             return
-        checked, estimate = min(total, sum(counters[0::3])), total
+        checked, estimate = min(total, sum(counters[0::4])), total
         if brute_force:  # counts layouts, whose total symmetry makes unknown until the end
-            layouts = sum(counters[2::3])
+            layouts, finished = sum(counters[2::4]), sum(counters[3::4])
             if checked:
-                checked, estimate = layouts, round(layouts * total / checked)
+                estimate = max(layouts, round(finished * total / checked))
             else:
-                estimate = total * math.factorial(L.num_disps)
-        progress_callback(checked, estimate, shared_best.value, sum(counters[1::3]))
+                cleared = include_cleared and L.cycles >= 2
+                estimate = max(layouts, total * math.factorial(L.num_disps) * (2 ** L.num_disps if cleared else 1))
+            checked = layouts
+        progress_callback(checked, estimate, shared_best.value, sum(counters[1::4]))
 
     _forward_controls()
     setup = (L, include_cleared, brute_force, collect, parts, get_foliage_collection_effic(),
@@ -1404,6 +1406,8 @@ def optimise_bnb(
     pruned_count = 0
     checked_subsets = 0
     checked_layouts = 0  # Brute Force only: a layout is a set of positions, firing order and cleared states
+    partial_layouts = 0  # of those, the ones in the position still being searched
+    last_beat = last_cb_time = 0.0
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
 
     def _meets(fungi: float, bm: float) -> bool:
@@ -1434,12 +1438,40 @@ def optimise_bnb(
                     candidate_orders.sort(key=lambda c: c[0], reverse=True)
                     candidate_orders = candidate_orders[:2000]
 
+    def _progress() -> Tuple[int, int]:
+        """(checked, total) for the progress callback: positions for BnB, layouts for Brute Force."""
+        if not brute_force:
+            return checked_subsets, total_subsets
+        if checked_subsets:  # symmetry makes the exact total unknown until the end, so project it
+            finished = checked_layouts - partial_layouts
+            return checked_layouts, max(checked_layouts, round(finished * total_subsets / checked_subsets))
+        return checked_layouts, max(checked_layouts,
+                                    total_subsets * math.factorial(m) * (2 ** m if search_cleared else 1))
+
+    def _beat() -> None:
+        """Show where the search is part way through a position, which can take many seconds."""
+        nonlocal last_beat, last_cb_time
+        now = time.perf_counter()
+        if now - last_beat < 0.1:
+            return
+        last_beat = now
+        if live is not None and shown is not None:
+            live.current(slot, shown[1], shown[0], _cost(shown[0], shown[2]), shown[3])
+        if _part is not None:
+            me, _, shared_best, counters = _part
+            shared_best.value = max(shared_best.value, best_fungi)
+            counters[4 * me + 2] = checked_layouts
+        if progress_callback is not None:
+            progress_callback(*_progress(), best_fungi, pruned_count)
+            last_cb_time = now
+
     def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
         """Return (fungi, raw_bm) for one firing order."""
         nonlocal shown
         fungi, bm = _score(order, cl_t)
         if shown is None or fungi > shown[0]:
             shown = (fungi, order, bm, cl_t)
+        _beat()
         return fungi, bm
 
     def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
@@ -1477,14 +1509,6 @@ def optimise_bnb(
                         _record_cand(f, cand, cl_cur, raw_bm)
                     else:
                         cur[i], cur[j] = cur[j], cur[i]
-
-    def _progress() -> Tuple[int, int]:
-        """(checked, total) for the progress callback: positions for BnB, layouts for Brute Force."""
-        if not brute_force:
-            return checked_subsets, total_subsets
-        if checked_subsets:  # symmetry makes the exact total unknown until the end, so project it
-            return checked_layouts, round(checked_layouts * total_subsets / checked_subsets)
-        return 0, total_subsets * math.factorial(m) * (2 ** m if search_cleared else 1)
 
     last_cb_time = time.perf_counter()
     if progress_callback is not None:
@@ -1602,6 +1626,7 @@ def optimise_bnb(
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                     if shown is None or f > shown[0]:
                         shown = (f, leaf_order, raw_bm, cl_t)
+                    _beat()
                 else:
                     f, raw_bm = _evaluate(leaf_order, cl_t)
                 if _meets(f, raw_bm):
@@ -1671,7 +1696,7 @@ def optimise_bnb(
 
     def _search_subset(sub: Tuple[int, ...]) -> bool:
         """Run BnB over permutations (and cleared masks if enabled) of `sub`."""
-        nonlocal checked_layouts
+        nonlocal checked_layouts, partial_layouts
         sub_set = set(sub)
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
 
@@ -1690,10 +1715,18 @@ def optimise_bnb(
                 break
             c_set = set(cl_t)
             first_choices, _ = _stabilizer_first_choices(sub, c_set)
-            if not _search_fixed_mask(sub, cl_t, first_choices):
-                all_pruned = False
-            if brute_force and not (cancel_event is not None and cancel_event.is_set()):
-                checked_layouts += len(first_choices) * math.factorial(m - 1)
+            # with many dispensers, one first dispenser at a time so there's something to report sooner
+            split = brute_force and m >= 7
+            for firsts in ([[first] for first in first_choices] if split else [first_choices]):
+                if not _search_fixed_mask(sub, cl_t, firsts):
+                    all_pruned = False
+                if cancel_event is not None and cancel_event.is_set():
+                    break
+                if brute_force:
+                    done = len(firsts) * math.factorial(m - 1)
+                    checked_layouts += done
+                    partial_layouts += done
+                _beat()
         return all_pruned
 
     def _record_kept(sub: Tuple[int, ...], positions: np.ndarray) -> None:
@@ -1831,10 +1864,12 @@ def optimise_bnb(
             if _wait_if_paused(pause_event, cancel_event):
                 break
             shown = None
+            partial_layouts = 0
             skipped = _search_subset(sub)
             if skipped:
                 pruned_count += 1
             checked_subsets += 1
+            partial_layouts = 0
             if live is not None:
                 if shown is None:
                     live.current(slot, sub)
@@ -1843,9 +1878,9 @@ def optimise_bnb(
             if _part is not None:
                 # no lock: losing a race only means pruning a little less for a moment
                 shared_best.value = max(shared_best.value, best_fungi)
-                counters[3 * me] = checked_subsets
-                counters[3 * me + 1] = pruned_count
-                counters[3 * me + 2] = checked_layouts
+                counters[4 * me] = checked_subsets
+                counters[4 * me + 1] = pruned_count
+                counters[4 * me + 2] = counters[4 * me + 3] = checked_layouts
 
             if progress_callback is not None:
                 now = time.perf_counter()

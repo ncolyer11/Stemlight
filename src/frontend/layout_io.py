@@ -101,6 +101,11 @@ class LayoutIOMixin:
     def _layout_for_export(self) -> PlayerlessCore:
         return replace(self.L, include_cleared=bool(self._include_cleared))
 
+    def _export_name(self) -> str:
+        """e.g. playerless_core_5x5_6D_2C: size, dispensers, cycles."""
+        L = self.L
+        return f"playerless_core_{L.size.length}x{L.size.width}_{len(L.disp_coords)}D_{L.cycles}C"
+
     def export_layout(self):
         """Export the current layout to YAML."""
         self._on_dimension_edit()
@@ -109,6 +114,7 @@ class LayoutIOMixin:
         file_path = filedialog.asksaveasfilename(
             title="Export Layout",
             initialdir=init_dir,
+            initialfile=f"{self._export_name()}.yaml",
             defaultextension=".yaml",
             filetypes=(("YAML files", "*.yaml"), ("All files", "*.*")),
             parent=self.host_window,
@@ -131,7 +137,7 @@ class LayoutIOMixin:
         file_path = filedialog.asksaveasfilename(
             title="Export Schematic",
             initialdir=get_default_schematics_dir(),
-            initialfile=f"core_{self.L.size.length}x{self.L.size.width}.litematic",
+            initialfile=f"{self._export_name()}.litematic",
             defaultextension=".litematic",
             filetypes=(("Litematica schematics", "*.litematic"), ("All files", "*.*")),
             parent=self.host_window,

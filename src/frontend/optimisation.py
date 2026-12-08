@@ -17,6 +17,7 @@ from src.assets.constants import (
     CRIMSON,
     OPTIMAL_TOL_ANNEAL,
     OPTIMAL_TOL_EXACT,
+    AVG_BM_TO_GROW_FUNG,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
     OPTIMISER_SA,
@@ -44,6 +45,7 @@ from src.Exact_BnB_Optimiser import (
 )
 from src import Gpu_Scoring
 from src.backend import (
+    calculate_fungus_distribution,
     collect_viable_coords,
     filter_unique_d4_layouts,
     output_viable_coords,
@@ -56,9 +58,9 @@ from .constants import (
     DISABLED_FG,
     UNCONSTRAINED_WB_THRESHOLD,
 )
-from src.Live_Feed import LiveFeed
+from src.Live_Feed import LiveFeed, SearchTrace
 from .live_view import LiveViewWindow
-from .constants import CANCEL_CONFIRM_SEC, LIVE_BUTTON_BG
+from .constants import CANCEL_CONFIRM_SEC, LIVE_BUTTON_BG, TRACE_MS
 
 
 class OptimisationMixin:
@@ -474,6 +476,15 @@ class OptimisationMixin:
             "bm_limit": None if float(L_opt.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
             else float(L_opt.wb_per_fungus) / WARTS_PER_BM,
         }
+        # a starting layout over the bone meal limit isn't a fair thing to compare the result with
+        limit = job.view_info["bm_limit"]
+        if limit is not None and job.view_info["start"]:
+            start = calculate_fungus_distribution(replace(L_opt, disp_coords=list(self.L.disp_coords),
+                                                          num_disps=len(self.L.disp_coords)))
+            fungi = float(start.total_des_fungi)
+            if fungi <= 1e-12 or not float(start.bm_for_prod) / fungi + AVG_BM_TO_GROW_FUNG < limit:
+                job.view_info["start"] = []
+        job.trace = SearchTrace(limit, L_opt.size.length * L_opt.size.width)
         self._close_live_view()
         self._active_job = job
         mgr.register_job(job)
@@ -594,9 +605,18 @@ class OptimisationMixin:
         self._worker_thread = threading.Thread(target=_worker, daemon=True)
         job.worker_thread = self._worker_thread
         self._worker_thread.start()
+        self._record_trace(job, self.host_window._root())
         self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
         if bool(self.auto_live_view_var.get()):
             self.show_live_view()
+
+    def _record_trace(self, job, root):
+        """Note where the search is every so often. Runs on the root window, so it outlives this view."""
+        alive = getattr(job.worker_thread, "is_alive", lambda: False)()
+        searching = alive and job.status in ("running", "paused")
+        job.trace.record(job.live_feed, job.active_elapsed_seconds(), dots=searching and not job.is_paused)
+        if searching:
+            root.after(TRACE_MS, self._record_trace, job, root)
 
     def show_live_view(self):
         """Open (or bring forward) the window showing what the running search is looking at."""

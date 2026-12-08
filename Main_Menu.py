@@ -1054,12 +1054,16 @@ class MainMenuApp:
             self.open_embedded(prog)
 
     def _on_select_font_size(self, preset: str):
+        if str(preset).strip().lower() == _get_font_size_preset():
+            return
         _set_font_size_preset(preset, persist=True)
         self.font_size_var.set(_get_font_size_preset())
         self._refresh_card_fonts()
         helpers.request_ui_reload(self.root)
 
     def _on_select_language(self, code: str):
+        if i18n.normalise_language(code) == i18n.get_language():
+            return
         i18n.set_language(code, persist=True)
         self.language_var.set(i18n.get_language())
         helpers.request_ui_reload(self.root)

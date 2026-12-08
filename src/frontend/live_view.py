@@ -5,10 +5,11 @@ import tkinter as tk
 import numpy as np
 
 from src.assets import colours, i18n
-from src.assets.constants import CLEARED, SOLVER_KIRKWOOD, SOLVER_LIGHT, UNCLEARED, WARPED
+from src.assets.constants import CLEARED, OPTIMISER_SA, SOLVER_KIRKWOOD, SOLVER_LIGHT, UNCLEARED, WARPED
 from src.assets.data_classes import Dispenser
 from src.assets.helpers import set_title_and_icon
 from src.Fast_Dispenser_Distribution import calc_crimson_grid
+from src.Live_Feed import MAX_PAST, SearchTrace
 
 from .constants import BTN_DARK_FG, CANCEL_PROMPT, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
 
@@ -19,8 +20,38 @@ CHART_EVERY = 4  # the chart is the dearest thing to draw and changes slowly
 GOLD = "#FFD24A"
 CLEARED_PLATE = "#4E8FD0"  # a cleared dispenser
 WITHIN, OVER = "#4CD08A", "#FF6B4A"  # within the bone meal limit, or over it
-MAX_SAMPLES = 300
-MAX_PAST = 9
+TREND, ROLLING = "#F2F2F2", "#C58CFF"
+ROLL_SECONDS = {"slow": 6.0, "medium": 3.0, "fast": 1.0}  # of search time spent following each search
+
+
+def trend_curve(times, scores, annealing: bool, at):
+    """A least squares trend through the dots, evaluated at ``at``.
+
+    Annealing is fitted with an S-curve: flat while hot, climbing as it cools, then levelling off.
+    The exact searches have no expected shape, so they just get a logarithmic curve.
+    """
+    span = max(float(times.max()), 1e-6)
+    if not annealing:
+        slope, base = np.polyfit(np.log(times + 0.02 * span), scores, 1)
+        return base + slope * np.log(at + 0.02 * span)
+    middles, widths = np.meshgrid(np.linspace(0.0, span, 25), span * np.geomspace(0.01, 0.5, 12))
+    middles, widths = middles.reshape(-1, 1), widths.reshape(-1, 1)
+    shapes = 1.0 / (1.0 + np.exp(-np.clip((times - middles) / widths, -50.0, 50.0)))
+    centred = shapes - shapes.mean(axis=1, keepdims=True)
+    power = np.maximum((centred ** 2).sum(axis=1), 1e-12)
+    heights = centred @ (scores - scores.mean()) / power
+    best = int(np.argmax(heights ** 2 * power))  # the shape that explains the most
+    low = scores.mean() - heights[best] * shapes[best].mean()
+    return low + heights[best] / (1.0 + np.exp(-np.clip((at - middles[best]) / widths[best], -50.0, 50.0)))
+
+
+def rolling_average(times, scores):
+    """(times, scores) averaged over a window of neighbouring dots."""
+    order = np.argsort(times, kind="stable")
+    window = max(5, len(scores) // 12)
+    kernel = np.ones(min(window, len(scores)))
+    weight = np.convolve(np.ones(len(scores)), kernel, mode="same")
+    return times[order], np.convolve(scores[order], kernel, mode="same") / weight
 
 
 def _blend(low: str, high: str, amount: float) -> str:
@@ -50,12 +81,14 @@ class _Board:
         self.score = tk.Label(self.frame, bg=CARD_BG, fg=colours.fg,
                               font=view.font("Segoe UI Semibold", 8 if compact else 15))
         self.score.pack()
+        if compact:
+            self.score.config(width=7)
         if not compact:
             self.cost = tk.Label(self.frame, bg=CARD_BG, fg=MUTED_FG, font=view.font("Segoe UI Semibold", 9))
             if view.bm_limit is not None:
                 self.cost.pack()
             self.note = tk.Label(self.frame, bg=CARD_BG, fg=MUTED_FG, font=view.font("Segoe UI", 9),
-                                 wraplength=view.pad(270))
+                                 wraplength=view.pad(270), height=2)
             self.note.pack()
 
         self.blocks, self.plates, self.numbers = [], [], []
@@ -113,14 +146,18 @@ class LiveViewWindow:
         self.pad, self.font = app._pad, app._scaled_font
         self.bm_limit = info.get("bm_limit")  # most bone meal a fungus may cost, if limited
 
-        self.samples = []  # (seconds, score, over the limit) of layouts seen
-        self.history = []  # (seconds, best score)
-        self.past = []  # (score, cells) of each best so far, oldest first
+        if job.trace is None:
+            job.trace = SearchTrace(self.bm_limit, self.length * self.width)
+        self.trace = job.trace
+        self.annealing = job.chosen_mode == OPTIMISER_SA
+        self.follow = None  # the search being followed, or None to take turns
+        self._boxes = {}  # search (None for taking turns) -> its box
+        self._shown_past = None
+        self._size = (0, 0)
         self._best_filled = None
         self._said = {}
         self._job_after = None
         self._frame = 0
-        self._sample_every = 1  # frames between chart dots; grows so the dots always cover the whole run
 
         self.win = tk.Toplevel(app.host_window)
         set_title_and_icon(self.win, "Live Search", skip_prg_name=True)
@@ -128,6 +165,11 @@ class LiveViewWindow:
         self.win.resizable(False, False)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
+        self._build_menu()
+        self.box_row = tk.Frame(self.win, bg=colours.bg)
+        self.box_row.pack(pady=(0, self.pad(6)))
+        # holds the row's height before the boxes arrive, so nothing below moves when they do
+        tk.Frame(self.box_row, bg=colours.bg, width=0, height=self.pad(30)).pack(side=tk.LEFT)
         self.status = tk.Label(self.win, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI Semibold", 11))
         self.status.pack(pady=(0, self.pad(6)))
         if self.bm_limit is not None:
@@ -136,24 +178,20 @@ class LiveViewWindow:
                 text=f"{i18n.tr('Only layouts costing less bone meal per fungus than this can be the best:')} "
                      f"{self.bm_limit:.2f}",
             ).pack(pady=(0, self.pad(6)))
-        self.show_all_var = tk.BooleanVar(value=bool(app._get_pref("live_view_all_searches", False)))
-        self.show_all_chk = tk.Checkbutton(
-            self.win, text="Show all searches at once", variable=self.show_all_var, command=self._toggle_all,
-            bg=colours.bg, fg=colours.fg, selectcolor=CARD_BG, activebackground=colours.bg,
-            activeforeground=colours.fg, highlightthickness=0, font=self.font("Segoe UI", 9),
-        )  # only packed once there is more than one search
         boards = tk.Frame(self.win, bg=colours.bg)
         boards.pack(fill=tk.X)
         self.boards = boards
         left = tk.Frame(boards, bg=colours.bg)
-        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=self.pad(5))
+        left.grid(row=0, column=0, sticky="nsew", padx=self.pad(5))
         self.now = _Board(left, self, "Trying now", colours.menu_gradient[0])
         self.now.frame.pack(fill=tk.BOTH, expand=True)
         self.all_frame = tk.Frame(left, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1,
                                   padx=self.pad(4), pady=self.pad(4))
         self.minis = []
         self.best = _Board(boards, self, "Best so far", GOLD)
-        self.best.frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=self.pad(5))
+        self.best.frame.grid(row=0, column=1, sticky="nsew", padx=self.pad(5))
+        for column in (0, 1):  # two equal halves whatever is written in them
+            boards.grid_columnconfigure(column, weight=1, uniform="board", minsize=self.pad(300))
         key = ["Brighter blocks are more likely to be filled."] if not self.warped else []
         key.append("A blue dispenser is a cleared one: its block is emptied between cycles.")
         self._caption(" ".join(i18n.tr(sentence) for sentence in key))
@@ -169,11 +207,18 @@ class LiveViewWindow:
         else:
             keys = [(tried, "\u25aa", "Tried, within the limit"), (OVER, "\u25aa", "Tried, over the limit")]
         keys.append((GOLD, "\u2501", "Best so far"))
+        self.legend, self._trend_keys = legend, []
         for colour, mark, text in keys:
             tk.Label(legend, text=mark, bg=colours.bg, fg=colour,
                      font=self.font("Segoe UI", 11)).pack(side=tk.LEFT, padx=(self.pad(10), 2))
             tk.Label(legend, text=text, bg=colours.bg, fg=MUTED_FG,
                      font=self.font("Segoe UI", 9)).pack(side=tk.LEFT)
+        for var, colour, text in ((self.trend_var, TREND, "S-curve fit" if self.annealing else "Log fit"),
+                                  (self.rolling_var, ROLLING, "Rolling average")):
+            self._trend_keys.append((var, (
+                tk.Label(legend, text="\u2501", bg=colours.bg, fg=colour, font=self.font("Segoe UI", 11)),
+                tk.Label(legend, text=text, bg=colours.bg, fg=MUTED_FG, font=self.font("Segoe UI", 9)))))
+        self._sync_legend()
         self._heading("Past bests")
         self.past_strip = self._strip(self.chart_w, self.pad(84))
 
@@ -189,7 +234,99 @@ class LiveViewWindow:
         self.start_score = self._score_of(info["start"])
         self._tick()
         self._fit_screen()
-        self._centre_on(app.host_window)
+        self._place_beside(app.host_window, app.left_pane)
+        self._hold_size()
+
+    def _build_menu(self):
+        pref = self.app._get_pref
+        self.show_all_var = tk.BooleanVar(self.win, bool(pref("live_view_all_searches", False)))
+        self.trend_var = tk.BooleanVar(self.win, bool(pref("live_view_trendline", False)))
+        self.rolling_var = tk.BooleanVar(self.win, bool(pref("live_view_rolling_average", False)))
+        speed = pref("live_view_roll_speed", "medium")
+        self.speed_var = tk.StringVar(self.win, speed if speed in ROLL_SECONDS else "medium")
+
+        font = self.font("Segoe UI", 9)
+        bar = tk.Menu(self.win, font=font)
+        file_menu = tk.Menu(bar, tearoff=0, font=font)
+        file_menu.add_command(label="Exit", command=self.close)  # closes this window; the search carries on
+        bar.add_cascade(label="File", menu=file_menu)
+        view_menu = tk.Menu(bar, tearoff=0, font=font)
+        for label, var, key in (("Show all searches at once", self.show_all_var, "live_view_all_searches"),
+                                ("Score over time trendline", self.trend_var, "live_view_trendline"),
+                                ("Rolling average", self.rolling_var, "live_view_rolling_average")):
+            view_menu.add_checkbutton(label=label, variable=var,
+                                      command=lambda v=var, k=key: self._set_view(k, bool(v.get())))
+        speed_menu = tk.Menu(view_menu, tearoff=0, font=font)
+        for value in ROLL_SECONDS:
+            speed_menu.add_radiobutton(label=value.capitalize(), variable=self.speed_var, value=value,
+                                       command=lambda: self._set_view("live_view_roll_speed", self.speed_var.get()))
+        view_menu.add_cascade(label="Roll-through speed", menu=speed_menu)
+        bar.add_cascade(label="View", menu=view_menu)
+        self.menu_bar, self.view_menu = bar, view_menu
+        self.win.config(menu=bar)
+
+    def _set_view(self, key: str, value):
+        self.app._save_pref(key, value)
+        self._sync_legend()
+        self._redraw()
+
+    def _redraw(self):
+        """Show a change of view at once, including after the search has finished."""
+        if self._job_after is not None:
+            self.win.after_cancel(self._job_after)
+            self._job_after = None
+        self._frame = 0  # so the chart is redrawn too
+        self._tick()
+
+    def _sync_legend(self):
+        for var, labels in getattr(self, "_trend_keys", []):
+            for label, padding in zip(labels, ((self.pad(10), 2), 0)):
+                if var.get() and not label.winfo_manager():
+                    label.pack(side=tk.LEFT, padx=padding)
+                elif not var.get():
+                    label.pack_forget()
+
+    def _pick(self, slot):
+        """Follow one search, or take turns between them when ``slot`` is None."""
+        self.follow = slot
+        if self.show_all_var.get():
+            self.show_all_var.set(False)
+            self.app._save_pref("live_view_all_searches", False)
+        self._redraw()
+
+    def _sync_boxes(self, slots, shown, show_all: bool):
+        """A box for each search and one for taking turns; filled in means picked, outlined means on show."""
+        if len(slots) < 2:
+            return
+        if list(self._boxes) != [*slots, None]:
+            for box in self._boxes.values():
+                box.destroy()
+            self._boxes = {}
+            for number, slot in enumerate([*slots, None], start=1):
+                box = tk.Label(self.box_row, text="Auto" if slot is None else str(number), cursor="hand2",
+                               width=5 if slot is None else 3, pady=self.pad(2), highlightthickness=2,
+                               font=self.font("Segoe UI Semibold", 9))
+                box.pack(side=tk.LEFT, padx=self.pad(3))
+                box.bind("<Button-1>", lambda _event, s=slot: self._pick(s))
+                self._boxes[slot] = box
+        for slot, box in self._boxes.items():
+            picked = not show_all and slot == self.follow
+            on_show = not show_all and slot == shown
+            look = (picked, on_show)
+            if self._said.get((box, "look")) != look:
+                self._said[(box, "look")] = look
+                outline = colours.menu_gradient[0] if picked or on_show else CARD_BORDER
+                box.config(bg=colours.menu_gradient[0] if picked else CARD_BG,
+                           fg=BTN_DARK_FG if picked else colours.fg,
+                           highlightbackground=outline, highlightcolor=outline)
+
+    def _hold_size(self):
+        """Only ever let the window grow, so it doesn't jitter as the text in it changes."""
+        self.win.update_idletasks()
+        size = (max(self._size[0], self.win.winfo_reqwidth()), max(self._size[1], self.win.winfo_reqheight()))
+        if size != self._size:
+            self._size = size
+            self.win.geometry(f"{size[0]}x{size[1]}")
 
     def _button(self, parent, text: str, command, colour: str):
         def _clicked():
@@ -219,7 +356,8 @@ class LiveViewWindow:
         self.pause_button.config(text="Resume" if running and self.job.is_paused else "Pause")
 
     def _usable_height(self) -> int:
-        return int(self.win.winfo_screenheight() * 0.91)  # leave room for the title bar and task bar
+        # leave room for the title bar, menu bar and task bar
+        return int(self.win.winfo_screenheight() * 0.91) - self.pad(20)
 
     def _fit_screen(self):
         """Shrink the two boards if the window would otherwise be too tall for the screen."""
@@ -230,17 +368,16 @@ class LiveViewWindow:
         for board in (self.now, self.best):
             board.resize(max(self.pad(120) // max(self.length, self.width), board.size - -(-excess // self.length)))
 
-    def _centre_on(self, host):
+    def _place_beside(self, host, left_pane):
+        """Start where the left pane ends, so the progress bar in it stays in view."""
         self.win.update_idletasks()
-        x = host.winfo_rootx() + (host.winfo_width() - self.win.winfo_reqwidth()) // 2
-        y = host.winfo_rooty() + (host.winfo_height() - self.win.winfo_reqheight()) // 2
-        y = min(y, self._usable_height() - self.win.winfo_reqheight())
+        width, height = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
+        x = left_pane.winfo_rootx() + left_pane.winfo_width()
+        # but not off the side: of the screen, or of the app if that's on a screen further right
+        x = min(x, max(self.win.winfo_screenwidth(), host.winfo_rootx() + host.winfo_width()) - width)
+        y = host.winfo_rooty() + (host.winfo_height() - height) // 2
+        y = min(y, self._usable_height() - height)
         self.win.geometry(f"+{max(0, x)}+{max(0, y)}")
-
-    def _toggle_all(self):
-        self.app._save_pref("live_view_all_searches", bool(self.show_all_var.get()))
-        if self.job.status not in ("running", "paused"):
-            self._tick()  # nothing else will redraw once finished
 
     def _draw_all(self, currents):
         """Every search side by side."""
@@ -254,7 +391,8 @@ class LiveViewWindow:
                 mini.frame.grid(row=i // columns, column=i % columns, padx=1, pady=1)
                 self.all_frame.grid_columnconfigure(i % columns, weight=1)
                 self.minis.append(mini)
-            self._said = {key: value for key, value in self._said.items() if key == "buttons"}
+            self._said = {key: value for key, value in self._said.items()
+                          if key == "buttons" or isinstance(key, tuple)}
         first = self._frame * MINIS_PER_FRAME
         due = {(first + i) % len(currents) for i in range(min(MINIS_PER_FRAME, len(currents)))}
         for i, (mini, (_, cells, score, cost, cleared)) in enumerate(zip(self.minis, currents)):
@@ -342,8 +480,6 @@ class LiveViewWindow:
 
         several = len(currents) > 1
         show_all = several and bool(self.show_all_var.get())
-        if several and not self.show_all_chk.winfo_manager():
-            self.show_all_chk.pack(before=self.boards)
         if show_all != bool(self.all_frame.winfo_manager()):
             if show_all:
                 self.now.frame.pack_forget()
@@ -355,15 +491,24 @@ class LiveViewWindow:
         state = "Paused" if paused else "Searching" if running else "Finished"
         parts = [i18n.tr(state)]
         shown = None
+        slots = [current[0] for current in currents]
         if currents:
-            index = int(seconds / 3) % len(currents)  # each search for a few seconds of search time
+            if self.follow in slots:
+                index = slots.index(self.follow)
+            else:  # a few seconds of search time each
+                index = int(seconds / ROLL_SECONDS[self.speed_var.get()]) % len(currents)
             shown = currents[index]
             if several and not show_all:
                 parts.append(f"{i18n.tr('Following search')} {index + 1} / {len(currents)}")
         self._say(self.status, "  •  ".join(parts))
+        self._sync_boxes(slots, None if shown is None else shown[0], show_all)
 
+        self.trace.record(self.feed, seconds, dots=False)  # so the graph has the best shown above it
+        if self._shown_past != self.trace.past:
+            self._shown_past = list(self.trace.past)
+            self._draw_past()
         if best is not None:
-            self._draw_best(best, seconds)
+            self._draw_best(best)
         else:
             self.best.draw([], None)
             self._say(self.best.score, "–")
@@ -377,21 +522,17 @@ class LiveViewWindow:
             self._say(self.now.note, "Waiting for the first layout...")
         else:
             self._draw_current(shown, best)
-        if running and not paused and self._frame % self._sample_every == 0:
-            self.samples += [(seconds, score, self._over(cost))
-                             for _, _, score, cost, _ in currents if not math.isnan(score)]
-            if len(self.samples) > MAX_SAMPLES:  # thin the old dots out and add new ones less often
-                self.samples = self.samples[::2]
-                self._sample_every *= 2
         if self._frame % CHART_EVERY == 0 or not running:
-            self._draw_chart(seconds, best)
+            self._draw_chart(seconds)
         self._frame += 1
+        if self._size != (0, 0):
+            self._hold_size()
 
         if running:
             self._job_after = self.win.after(FAST_FRAME_MS if several and not show_all else FRAME_MS, self._tick)
 
     def _over(self, cost: float) -> bool:
-        return self.bm_limit is not None and not cost < self.bm_limit
+        return self.trace.over(cost)
 
     def _say_cost(self, board, cost: float):
         text = "" if math.isnan(cost) else f"{i18n.tr('Bone meal per fungus:')} {cost:.2f}"
@@ -421,7 +562,7 @@ class LiveViewWindow:
         else:
             self._say(self.now.note, f"{best[0] - score:.5f} {i18n.tr('behind the best')}")
 
-    def _draw_best(self, best, seconds):
+    def _draw_best(self, best):
         score, cells, cleared, cost = best
         self._say_cost(self.best, cost)
         if self._best_filled != (cells, cleared):
@@ -433,22 +574,22 @@ class LiveViewWindow:
             gain = 100.0 * (score / self.start_score - 1.0)
             note = f"{gain:+.2f}% {i18n.tr('compared with your starting layout')}"
         self._say(self.best.note, note)
-        if not self.history or score > self.history[-1][1] + 1e-9:
-            self.history.append((seconds, score))
-            self.past = (self.past + [(score, cells)])[-MAX_PAST:]
-            self._draw_past()
 
-    def _draw_chart(self, seconds, best):
-        chart = self.chart
+    def _draw_chart(self, seconds):
+        """Every dot since the search began (from 0 s on the left), the picked search's standing out."""
+        chart, history = self.chart, self.trace.history
         chart.delete("all")
-        if not self.history:
+        everyone = self.trace.samples
+        samples = [s for s in everyone if self.follow is None or s[2] == self.follow]  # what the lines follow
+        if not history and not everyone:
             return
         left, right, top, bottom = self.pad(54), self.chart_w - self.pad(10), self.pad(12), self.chart_h - self.pad(16)
-        scores = sorted(score for _, score, _ in self.samples) or [self.history[0][1]]
-        high = max(self.history[-1][1], scores[-1])
-        low = min(scores[len(scores) // 10], self.history[0][1], self.start_score or high)
-        low, high = low - (high - low) * 0.08 - 1e-6, high + (high - low) * 0.08 + 1e-6
-        span = max(seconds, self.history[-1][0], 1e-6)
+        scores = [s[3] for s in everyone] + [score for _, score in history]
+        if self.start_score:
+            scores.append(self.start_score)
+        low, high = min(scores), max(scores)
+        low, high = low - (high - low) * 0.05 - 1e-6, high + (high - low) * 0.08 + 1e-6
+        span = max(seconds, history[-1][0] if history else 0.0, 1e-6)
 
         def x(t):
             return left + (right - left) * t / span
@@ -460,31 +601,51 @@ class LiveViewWindow:
         for value in (low, (low + high) / 2, high):
             chart.create_line(left, y(value), right, y(value), fill="#333333")
             chart.create_text(left - 4, y(value), text=f"{value:.3f}", anchor="e", fill=MUTED_FG, font=small)
-        chart.create_text(right, self.chart_h - self.pad(6), text=f"{span:.0f} s", anchor="e", fill=MUTED_FG,
-                          font=small)
+        for at, anchor, text in ((left, "w", "0 s"), (right, "e", f"{span:.0f} s")):
+            chart.create_text(at, self.chart_h - self.pad(6), text=text, anchor=anchor, fill=MUTED_FG, font=small)
         if self.start_score:
             chart.create_line(left, y(self.start_score), right, y(self.start_score), fill=MUTED_FG, dash=(3, 3))
             chart.create_text(left + 4, y(self.start_score) - 2, text=i18n.tr("your starting layout"), anchor="sw",
                               fill=MUTED_FG, font=small)
-        for t, score, over in self.samples:
-            chart.create_rectangle(x(t), y(score), x(t) + 2, y(score) + 2, width=0,
-                                   fill=OVER if over else colours.menu_gradient[1])
+        inside, outside = colours.menu_gradient[1], OVER
+        if self.follow is not None:  # the others go dim and underneath
+            dim = (_blend(CARD_BG, inside, 0.45), _blend(CARD_BG, outside, 0.45))
+            for _, t, slot, score, over in everyone:
+                if slot != self.follow:
+                    chart.create_rectangle(x(t), y(score), x(t) + 2, y(score) + 2, width=0, fill=dim[over])
+        size = 2 if self.follow is None else 3
+        for _, t, _, score, over in samples:
+            chart.create_rectangle(x(t), y(score), x(t) + size, y(score) + size, width=0,
+                                   fill=outside if over else inside)
         points = []
-        for t, score in self.history:
+        for t, score in history:
             if points:
                 points += [x(t), points[-1]]
             points += [x(t), y(score)]
-        points += [x(seconds), points[-1]]
-        chart.create_line(*points, fill=GOLD, width=2)
+        if points:
+            points += [x(seconds), points[-1]]
+            chart.create_line(*points, fill=GOLD, width=2)
+        if len(samples) < 8:
+            return
+        times = np.array([s[1] for s in samples])
+        values = np.array([s[3] for s in samples])
+        lines = []
+        if self.rolling_var.get():
+            lines.append((ROLLING, *rolling_average(times, values)))
+        if self.trend_var.get() and times.max() > times.min():
+            at = np.linspace(times.min(), times.max(), 80)
+            lines.append((TREND, at, trend_curve(times, values, self.annealing, at)))
+        for colour, at, curve in lines:
+            chart.create_line(*[v for t, value in zip(at, curve) for v in (x(t), y(value))], fill=colour, width=2)
 
     def _draw_past(self):
         strip = self.past_strip
         strip.delete("all")
         slot = self.chart_w // MAX_PAST
         size = max(2, min(slot - self.pad(8), self.pad(58)) // max(self.length, self.width))
-        for i, (score, cells) in enumerate(self.past):
+        for i, (score, cells) in enumerate(self.trace.past):
             x0, y0 = i * slot + (slot - size * self.width) // 2, self.pad(6)
-            latest = i == len(self.past) - 1
+            latest = i == len(self.trace.past) - 1
             for cell in range(self.length * self.width):
                 row, col = divmod(cell, self.width)
                 colour = (GOLD if latest else "#B8B8B8") if cell in cells else self.nylium_colour

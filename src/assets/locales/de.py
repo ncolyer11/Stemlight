@@ -868,3 +868,14 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts gefunden (exportiert nach {}).',
 })
+
+TRANSLATIONS.update({
+    'Auto': 'Auto',
+    'Slow': 'Langsam',
+    'Fast': 'Schnell',
+    'Rolling average': 'Gleitender Durchschnitt',
+    'Score over time trendline': 'Trendlinie des Punktestands',
+    'Roll-through speed': 'Wechselgeschwindigkeit',
+    'S-curve fit': 'S-Kurven-Anpassung',
+    'Log fit': 'Logarithmische Anpassung',
+})

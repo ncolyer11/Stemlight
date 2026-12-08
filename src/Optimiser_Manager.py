@@ -60,6 +60,7 @@ class BackgroundOptimisationJob:
     brute_force: bool = False  # Exact Brute Force runs through the Branch-and-Bound pipeline
     live_feed: Any = None  # what the search is looking at, for the live view
     view_info: Optional[dict] = None
+    trace: Any = None  # the scores gone through so far, for the live view's graph
     device: str = ""  # "GPU: <name>" or "CPU", only set by the research version
     gpu_notice: str = ""  # why an eligible search isn't on the GPU, shown for its first few seconds
     gpu_notice_until: Optional[float] = None
