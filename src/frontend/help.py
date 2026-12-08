@@ -64,6 +64,8 @@ class HelpMixin:
         self._show_help(
             "Advanced Features",
             "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\n"
+            "A cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi "
+            "(40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\n"
             "Right-click any tile to inspect block and dispenser stats.\n\n"
             "Click the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\n"
             "Shift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\n"

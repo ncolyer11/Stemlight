@@ -207,7 +207,7 @@ class LiveViewWindow:
         for column in (0, 1):  # two equal halves whatever is written in them
             boards.grid_columnconfigure(column, weight=1, uniform="board", minsize=self.pad(300))
         key = ["Brighter blocks are more likely to be filled."]
-        key.append("A blue dispenser is a cleared one: its block is emptied between cycles.")
+        key.append("A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).")
         self.key_caption = self._caption(" ".join(i18n.tr(sentence) for sentence in key))
 
         self.chart_heading = self._heading("Score over time")

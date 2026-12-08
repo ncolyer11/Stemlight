@@ -11,6 +11,7 @@ from src.assets.constants import CLEARED, UNCLEARED
 from .constants import *  # noqa: F401,F403  (public constants)
 from .constants import (
     _BNB_FAMILY,
+    CLEARED_SUMMARY,
     _CLEARING_NOTE,
     _INFO_MESSAGE,
     _LANCZOS,

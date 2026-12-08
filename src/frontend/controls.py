@@ -34,6 +34,7 @@ from src.backend import (
     recommended_anneal_seconds,
 )
 from .constants import (
+    CLEARED_SUMMARY,
     _OPTIMISER_KEY_ORDER,
     _SOLVER_KEY_ORDER,
     BM_SLIDER_MAX,
@@ -187,9 +188,10 @@ class ControlsMixin:
         tooltip = getattr(self, "cleared_tooltip", None)
         if tooltip is not None:
             reasons = self._cleared_reasons()
+            lines = [_i18n.tr("Unavailable because:")] + ["\u2022 " + _i18n.tr(r) for r in reasons]
             tooltip.tooltip_text = "\n".join(
-                [_i18n.tr("Unavailable because:")] + ["\u2022 " + _i18n.tr(r) for r in reasons]
-            ) if reasons else ""
+                (lines + [""] if reasons else []) + [_i18n.tr(CLEARED_SUMMARY)]
+            )
         if not self._is_optimising:
             self.include_cleared_chk.configure(state=tk.DISABLED if self._cleared_unavailable() else tk.NORMAL)
 

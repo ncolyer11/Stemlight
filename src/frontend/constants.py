@@ -91,14 +91,20 @@ _INFO_MESSAGE = (
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium "
     "to maximise fungus production while satisfying a bone meal efficiency threshold."
 )
+CLEARED_SUMMARY = (
+    "Cleared dispensers on Crimson:\n"
+    "Inside the platform: pure production. Nothing grows on it and it never jams.\n"
+    "On the edge: a growth dispenser beside it (40% per cycle). A grown stem jams it for the rest of the harvest."
+)
 _CLEARING_NOTE = (
-    "Known limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before "
-    "the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. "
-    "A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage "
-    "from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with "
-    "cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the "
-    "final cycle, whereas in reality it is cleared directly after each growth attempt and still counts "
-    "towards the composted foliage pool."
+    "Cleared dispensers (Crimson nylium)\n\n"
+    "Inside the platform (not touching its outer border): pure production. There is no room for a growth "
+    "dispenser, so fungi on it do not grow, all its foliage is composted and it never jams.\n\n"
+    "On the edge (the outer border): a growth dispenser beside it is assumed, with a 40% growth chance each "
+    "cycle. If a fungus grows there before the last cycle, the downward piston can't push the stem into the "
+    "dispenser underneath, so that dispenser stays jammed for the rest of the harvest.\n\n"
+    "Not modelled yet: wart blocks from grown fungi can fill nearby air gaps and block later foliage, and "
+    "blocked blocks beside a cleared dispenser are ignored. Warped nylium doesn't use these rules yet."
 )
 # Dropdown labels are shown translated; accept both English and translated text when mapping back.
 _SOLVER_LABEL_TO_KEY.update({_i18n.tr(SOLVER_DISPLAY_NAMES[k]): k for k in _SOLVER_KEY_ORDER})
