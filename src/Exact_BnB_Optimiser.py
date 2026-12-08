@@ -1263,22 +1263,24 @@ def _init_search_worker(*setup: Any) -> None:
 
 def _search_part(part: int):
     """One process's share of a search."""
-    L, include_cleared, collect, parts, effic, shared_best, counters, cancel_event, pause_event, live = _worker_setup
+    (L, include_cleared, brute_force, collect, parts, effic, shared_best, counters,
+     cancel_event, pause_event, live) = _worker_setup
     helpers._foliage_collection_effic = effic
     return optimise_bnb(
         L, cancel_event=cancel_event, pause_event=pause_event, include_cleared=include_cleared,
-        candidate_out=[] if collect else None, live=live, workers=1,
+        candidate_out=[] if collect else None, brute_force=brute_force, live=live, workers=1,
         _part=(part, parts, shared_best, counters),
     )
 
 
 def _search_in_parallel(
-    L, include_cleared, collect, parts, best_so_far, total, progress_callback, cancel_event, pause_event, live,
+    L, include_cleared, brute_force, collect, parts, best_so_far, total, progress_callback, cancel_event,
+    pause_event, live,
 ) -> list:
     """Share the positions out between processes, which tell each other the best score found."""
     context = process_context()
     shared_best = context.RawValue("d", best_so_far)
-    counters = context.RawArray("q", 2 * parts)
+    counters = context.RawArray("q", 3 * parts)  # per process: positions, pruned, layouts
     stop, hold = context.Event(), context.Event()
 
     def _forward_controls():
@@ -1290,11 +1292,19 @@ def _search_in_parallel(
             hold.clear()
 
     def _report():
-        if progress_callback is not None:
-            progress_callback(min(total, sum(counters[0::2])), total, shared_best.value, sum(counters[1::2]))
+        if progress_callback is None:
+            return
+        checked, estimate = min(total, sum(counters[0::3])), total
+        if brute_force:  # counts layouts, whose total symmetry makes unknown until the end
+            layouts = sum(counters[2::3])
+            if checked:
+                checked, estimate = layouts, round(layouts * total / checked)
+            else:
+                estimate = total * math.factorial(L.num_disps)
+        progress_callback(checked, estimate, shared_best.value, sum(counters[1::3]))
 
     _forward_controls()
-    setup = (L, include_cleared, collect, parts, get_foliage_collection_effic(),
+    setup = (L, include_cleared, brute_force, collect, parts, get_foliage_collection_effic(),
              shared_best, counters, stop, hold, live)
     with ProcessPoolExecutor(max_workers=parts, mp_context=context,
                              initializer=_init_search_worker, initargs=setup) as pool:
@@ -1321,6 +1331,7 @@ def optimise_bnb(
     brute_force: bool = False,
     live: Optional[LiveFeed] = None,
     workers: Optional[int] = None,
+    own_process: bool = False,
     _part: Optional[tuple] = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """Find the optimal Crimson dispenser layout via Branch-and-Bound.
@@ -1340,6 +1351,8 @@ def optimise_bnb(
     When ``candidate_out`` is provided, populates it with distinct near-optimal
     candidate dispenser layouts visited during search (within 0.1% of best).
     Large Branch-and-Bound searches are split over ``workers`` processes (by default one per core).
+    ``own_process`` also moves a long single-process search out of this one, so that a window
+    drawing in this process doesn't take time from it.
     ``live`` is kept up to date with what's being looked at. ``_part`` is used by those processes.
     Returns ``(best_dispensers, best_fungi, checked)``: positions checked, or layouts with ``brute_force``.
     """
@@ -1679,10 +1692,14 @@ def optimise_bnb(
         workers = 1 if brute_force or _part else search_processes(solver_type, total_subsets, m)
 
     results = None
-    if workers > 1 and _part is None and not brute_force:
+    if brute_force:
+        workers = 1
+    # a long search that would otherwise share this process with the window drawing it
+    move_out = own_process and total_subsets * min(math.factorial(m), 5040) * 6 >= PARALLEL_FROM_WORK
+    if _part is None and (workers > 1 or move_out):
         try:
             results = _search_in_parallel(
-                L, include_cleared, collect_cands, workers, best_fungi, total_subsets,
+                L, include_cleared, brute_force, collect_cands, workers, best_fungi, total_subsets,
                 progress_callback, cancel_event, pause_event, live,
             )
         except Exception as err:
@@ -1690,7 +1707,8 @@ def optimise_bnb(
             print(f"Parallel search unavailable ({type(err).__name__}), searching in one process")
 
     if results is not None:
-        for order, score, cleared, checked, pruned, cands in results:
+        for order, score, cleared, checked, pruned, cands, layouts in results:
+            checked_layouts += layouts
             checked_subsets += checked
             pruned_count += pruned
             candidate_orders.extend(cands)
@@ -1725,8 +1743,9 @@ def optimise_bnb(
             if _part is not None:
                 # no lock: losing a race only means pruning a little less for a moment
                 shared_best.value = max(shared_best.value, best_fungi)
-                counters[2 * me] = checked_subsets
-                counters[2 * me + 1] = pruned_count
+                counters[3 * me] = checked_subsets
+                counters[3 * me + 1] = pruned_count
+                counters[3 * me + 2] = checked_layouts
 
             if progress_callback is not None:
                 now = time.perf_counter()
@@ -1735,7 +1754,8 @@ def optimise_bnb(
                     last_cb_time = now
 
     if _part is not None:
-        return best_order, own_best, best_cleared, checked_subsets, pruned_count, candidate_orders
+        return (best_order, own_best, best_cleared, checked_subsets, pruned_count, candidate_orders,
+                checked_layouts)
 
     if candidate_out is not None and best_order is not None:
         tol_floor = best_fungi * 0.999 - 1e-12

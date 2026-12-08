@@ -488,6 +488,7 @@ class OptimisationMixin:
                         candidate_out=solver_candidates,
                         brute_force=brute_force,
                         live=job.live_feed,
+                        own_process=True,
                     )
                 else:
                     best_coords, best_val, count = self._call_with_supported_kwargs(
