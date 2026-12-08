@@ -1,6 +1,7 @@
 """Unit and headless UI tests for the redesigned Chart Viewer."""
 
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -314,6 +315,7 @@ def test_headless_open_image_viewer_controls_and_cleanup(monkeypatch, tmp_path):
     assert len(ctrl["open_popups"]) == 0
 
 
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="pathlib cannot pretend to be POSIX on Windows")
 def test_preferences_load_get_save_and_error_resilience(monkeypatch, tmp_path):
     # POSIX path resolution and fallback when ~/.config is not a directory
     monkeypatch.setattr(helpers.os, "name", "posix")
