@@ -47,9 +47,13 @@ def stat_sign_lines(L: PlayerlessCore) -> List[List[str]]:
     stems, shrooms, warts = np.sum(compute_custom_heatmap_grids(
         L.size.length, L.size.width, np.sum(data.disp_des_fungi_grids, axis=(0, 1)))[:3], axis=(1, 2, 3))
     per_fungus = data.bm_for_prod / fungi if fungi > 1e-12 else 0.0
+    def _six(value: float) -> str:  # 6 significant figures
+        return f"{value:#.6g}"
+
     return [
-        [f"Cycles: {L.cycles}", f"Fungi: {fungi:.2f}", f"BM/fungus: {per_fungus:.2f}", ""],
-        [f"Warts: {warts * L.blast_chamber_effic:.1f}", f"Stems: {stems:.1f}", f"Shrooms: {shrooms:.1f}", ""],
+        # "BM/fung", as "BM/fungus" and 6 figures are too wide for a sign
+        [f"Cycles: {L.cycles}", f"Fungi: {_six(fungi)}", f"BM/fung: {_six(per_fungus)}", ""],
+        [f"Warts: {_six(warts * L.blast_chamber_effic)}", f"Stems: {_six(stems)}", f"Shrooms: {_six(shrooms)}", ""],
     ]
 
 
