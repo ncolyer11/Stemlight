@@ -1,6 +1,7 @@
 """
 Simulated annealing algorithm for optimising the distribution of dispensers on a nylium platform.
 """
+import math
 import multiprocessing
 import os
 import queue
@@ -421,6 +422,10 @@ def simulated_annealing(
         progress_callback(0, init_est_total, float(S.optimal_energy))
 
     last_shown_time, shown_best = start_time, 0.0
+    best_cost = math.nan
+
+    def _cost(bm: float, fungi: float) -> float:  # bone meal per fungus, as the efficiency limit counts it
+        return bm / fungi + AVG_BM_TO_GROW_FUNG if fungi > 1e-12 else math.nan
     while True:
         cancelled, dt_paused = _wait_if_paused(pause_event, cancel_event)
         paused_time += dt_paused
@@ -452,6 +457,7 @@ def simulated_annealing(
             if bm_req and neighbour_energy > S.optimal_energy:
                 S.best_solution = neighbour_sol
                 S.optimal_energy = neighbour_energy
+                best_cost = _cost(bm_for_prod, neighbour_energy)
 
         S.iterations += 1
 
@@ -459,11 +465,14 @@ def simulated_annealing(
             now = time.perf_counter()
             if now - last_shown_time >= 0.03:
                 last_shown_time = now
-                live.current(slot, _cell_indices(neighbour_sol, L.size.width), float(neighbour_energy))
+                live.current(slot, _cell_indices(neighbour_sol, L.size.width), float(neighbour_energy),
+                             _cost(bm_for_prod, neighbour_energy),
+                             _cell_indices([d for d in neighbour_sol if d.cleared == CLEARED], L.size.width))
                 if S.best_solution and S.optimal_energy > shown_best:
                     shown_best = S.optimal_energy
                     live.best(slot, _cell_indices(S.best_solution, L.size.width), float(shown_best),
-                              _cell_indices([d for d in S.best_solution if d.cleared == CLEARED], L.size.width))
+                              _cell_indices([d for d in S.best_solution if d.cleared == CLEARED], L.size.width),
+                              best_cost)
 
         if progress_callback is not None:
             now = time.perf_counter()

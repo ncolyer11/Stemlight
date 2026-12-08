@@ -907,3 +907,17 @@ TRANSLATIONS.update({
     'compared with your starting layout': 'respecto a tu diseño inicial',
     'your starting layout': 'tu diseño inicial',
 })
+
+TRANSLATIONS.update({
+    'Only layouts costing less bone meal per fungus than this can be the best:': 'Solo pueden ser el mejor los diseños cuyo coste de polvo de hueso por hongo sea menor que:',
+    'Bone meal per fungus:': 'Polvo de hueso por hongo:',
+    'More fungi than the best, but over the bone meal limit': 'Más hongos que el mejor, pero supera el límite de polvo de hueso',
+    "Over the bone meal limit, so it doesn't count": 'Supera el límite de polvo de hueso, así que no cuenta',
+})
+
+TRANSLATIONS.update({
+    'Open Live View When Optimising': 'Abrir la vista en vivo al optimizar',
+    'Dots: layouts being tried': 'Puntos: diseños que se prueban',
+    'Tried, within the limit': 'Probado, dentro del límite',
+    'Tried, over the limit': 'Probado, por encima del límite',
+})

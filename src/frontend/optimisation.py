@@ -13,6 +13,7 @@ from src.assets.constants import (
     SOLVER_LIGHT,
     UNCLEARED,
     CLEARED,
+    WARTS_PER_BM,
     CRIMSON,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
@@ -448,6 +449,8 @@ class OptimisationMixin:
             "length": L_opt.size.length, "width": L_opt.size.width, "nylium": int(L_opt.nylium_type),
             "cycles": int(L_opt.cycles), "solver": eff_solver, "blocked": list(L_opt.blocked_blocks),
             "start": [(d.row, d.col, d.cleared == CLEARED) for d in self.L.disp_coords],
+            "bm_limit": None if float(L_opt.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
+            else float(L_opt.wb_per_fungus) / WARTS_PER_BM,
         }
         self._close_live_view()
         self._active_job = job
@@ -540,7 +543,8 @@ class OptimisationMixin:
                                     if isinstance(collected, tuple) and len(collected) >= 1 and isinstance(collected[0], list)
                                     else collected
                                 )
-                                unique_layouts = filter_fn(metrics_list, L_viable.size)
+                                unique_layouts = self._call_with_supported_kwargs(
+                                    filter_fn, metrics_list, L_viable.size, blocked=L_viable.blocked_blocks)
                         except Exception:
                             unique_layouts = None
                     if not unique_layouts:
@@ -553,6 +557,8 @@ class OptimisationMixin:
         job.worker_thread = self._worker_thread
         self._worker_thread.start()
         self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
+        if bool(self.auto_live_view_var.get()):
+            self.show_live_view()
 
     def show_live_view(self):
         """Open (or bring forward) the window showing what the running search is looking at."""

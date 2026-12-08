@@ -132,6 +132,12 @@ class MenuMixin:
             variable=self.hide_wb_in_outputs_var,
             command=self._toggle_hide_wb_in_outputs_pref,
         )
+        config_menu.add_separator()
+        config_menu.add_checkbutton(
+            label="Open Live View When Optimising",
+            variable=self.auto_live_view_var,
+            command=lambda: self._save_pref("auto_live_view", bool(self.auto_live_view_var.get())),
+        )
 
         view_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
         toolbar.add_cascade(label="View", menu=view_menu)

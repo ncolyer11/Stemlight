@@ -1,6 +1,5 @@
 """A window showing what the running optimiser is looking at, next to the best it has found."""
 import math
-import time
 import tkinter as tk
 
 import numpy as np
@@ -10,12 +9,13 @@ from src.assets.constants import CLEARED, SOLVER_KIRKWOOD, SOLVER_LIGHT, UNCLEAR
 from src.assets.data_classes import Dispenser
 from src.Fast_Dispenser_Distribution import calc_crimson_grid
 
-from .constants import CARD_BG, CARD_BORDER, MUTED_FG
+from .constants import BTN_DARK_FG, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
 
 FRAME_MS = 160  # often enough to look alive without taking time from the search
 CHART_EVERY = 4  # the chart is the dearest thing to draw and changes slowly
 GOLD, TEAL = "#FFD24A", "#35E0C4"
-MAX_SAMPLES = 250
+WITHIN, OVER = "#4CD08A", "#FF6B4A"  # within the bone meal limit, or over it
+MAX_SAMPLES = 300
 MAX_PAST = 9
 
 
@@ -40,6 +40,9 @@ class _Board:
         self.canvas.pack(pady=view.pad(6))
         self.score = tk.Label(frame, bg=CARD_BG, fg=colours.fg, font=view.font("Segoe UI Semibold", 15))
         self.score.pack()
+        self.cost = tk.Label(frame, bg=CARD_BG, fg=MUTED_FG, font=view.font("Segoe UI Semibold", 9))
+        if view.bm_limit is not None:
+            self.cost.pack()
         self.note = tk.Label(frame, bg=CARD_BG, fg=MUTED_FG, font=view.font("Segoe UI", 9),
                              wraplength=view.pad(270))
         self.note.pack()
@@ -93,15 +96,16 @@ class LiveViewWindow:
         self.warped = info["nylium"] == WARPED
         self.nylium_colour = "#0E3B39" if self.warped else "#3C1013"
         self.pad, self.font = app._pad, app._scaled_font
+        self.bm_limit = info.get("bm_limit")  # most bone meal a fungus may cost, if limited
 
-        self.samples = []  # (seconds, score) of layouts seen
+        self.samples = []  # (seconds, score, over the limit) of layouts seen
         self.history = []  # (seconds, best score)
         self.past = []  # (score, cells) of each best so far, oldest first
         self._best_filled = None
         self._said = {}
         self._job_after = None
         self._frame = 0
-        self._frame = 0
+        self._sample_every = 1  # frames between chart dots; grows so the dots always cover the whole run
 
         self.win = tk.Toplevel(app.host_window)
         self.win.title(i18n.tr("Live Search"))
@@ -111,6 +115,12 @@ class LiveViewWindow:
 
         self.status = tk.Label(self.win, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI Semibold", 11))
         self.status.pack(pady=(0, self.pad(6)))
+        if self.bm_limit is not None:
+            tk.Label(
+                self.win, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI", 10), wraplength=self.pad(590),
+                text=f"{i18n.tr('Only layouts costing less bone meal per fungus than this can be the best:')} "
+                     f"{self.bm_limit:.2f}",
+            ).pack(pady=(0, self.pad(6)))
         boards = tk.Frame(self.win, bg=colours.bg)
         boards.pack(fill=tk.X)
         self.now = _Board(boards, self, "Trying now", colours.menu_gradient[0])
@@ -124,11 +134,62 @@ class LiveViewWindow:
         self._heading("Score over time")
         self.chart_w, self.chart_h = self.pad(590), self.pad(130)
         self.chart = self._strip(self.chart_w, self.chart_h)
+        legend = tk.Frame(self.win, bg=colours.bg)
+        legend.pack()
+        tried = colours.menu_gradient[1]
+        if self.bm_limit is None:
+            keys = [(tried, "\u25aa", "Dots: layouts being tried")]
+        else:
+            keys = [(tried, "\u25aa", "Tried, within the limit"), (OVER, "\u25aa", "Tried, over the limit")]
+        keys.append((GOLD, "\u2501", "Best so far"))
+        for colour, mark, text in keys:
+            tk.Label(legend, text=mark, bg=colours.bg, fg=colour,
+                     font=self.font("Segoe UI", 11)).pack(side=tk.LEFT, padx=(self.pad(10), 2))
+            tk.Label(legend, text=text, bg=colours.bg, fg=MUTED_FG,
+                     font=self.font("Segoe UI", 9)).pack(side=tk.LEFT)
         self._heading("Past bests")
         self.past_strip = self._strip(self.chart_w, self.pad(84))
 
+        buttons = tk.Frame(self.win, bg=colours.bg)
+        buttons.pack(pady=(self.pad(8), 0))
+        self.pause_button = self._button(buttons, "Pause", app.toggle_pause_optimisation, "#4DA6FF")
+        self.cancel_button = self._button(buttons, "Cancel", app.cancel_optimisation, colours.dark_orange)
+
         self.start_score = self._score_of(info["start"])
         self._tick()
+        self._centre_on(app.host_window)
+
+    def _button(self, parent, text: str, command, colour: str):
+        def _clicked():
+            command()
+            self._sync_buttons()
+
+        button = tk.Button(parent, text=text, command=_clicked, bg=colour, fg=BTN_DARK_FG,
+                           activebackground=colour, activeforeground=BTN_DARK_FG, disabledforeground=DISABLED_FG,
+                           relief=tk.RAISED, bd=2, highlightthickness=0, font=self.font("Segoe UI Semibold", 10),
+                           padx=self.pad(16), pady=self.pad(4), cursor="hand2")
+        button.pack(side=tk.LEFT, padx=self.pad(5))
+        button.colour = colour
+        return button
+
+    def _sync_buttons(self):
+        """Match the buttons to the search, which may be paused or cancelled from the main window."""
+        running = self.job.status in ("running", "paused") and not self.job.cancelling
+        state = (running, self.job.is_paused)
+        if self._said.get("buttons") == state:
+            return
+        self._said["buttons"] = state
+        for button in (self.pause_button, self.cancel_button):
+            button.config(state=tk.NORMAL if running else tk.DISABLED,
+                          bg=button.colour if running else colours.bg_widget,
+                          cursor="hand2" if running else "arrow")
+        self.pause_button.config(text="Resume" if running and self.job.is_paused else "Pause")
+
+    def _centre_on(self, host):
+        self.win.update_idletasks()
+        x = host.winfo_rootx() + (host.winfo_width() - self.win.winfo_reqwidth()) // 2
+        y = host.winfo_rooty() + (host.winfo_height() - self.win.winfo_reqheight()) // 2
+        self.win.geometry(f"+{max(0, x)}+{max(0, y)}")
 
     def _caption(self, text: str):
         tk.Label(self.win, text=text, bg=colours.bg, fg=MUTED_FG, font=self.font("Segoe UI", 9),
@@ -193,6 +254,7 @@ class LiveViewWindow:
             return
         running = self.job.status in ("running", "paused")
         paused = self.job.status == "paused" or self.job.is_paused
+        self._sync_buttons()
         currents, best = self.feed.read()
         seconds = self.job.active_elapsed_seconds()
         cells_ok = range(self.length * self.width)
@@ -204,7 +266,7 @@ class LiveViewWindow:
         parts = [i18n.tr(state)]
         shown = None
         if currents:
-            index = int(time.monotonic() / 3) % len(currents)  # follow each search for a few seconds
+            index = int(seconds / 3) % len(currents)  # each search for a few seconds of search time
             shown = currents[index]
             if len(currents) > 1:
                 parts.append(f"{i18n.tr('Following search')} {index + 1} / {len(currents)}")
@@ -224,9 +286,12 @@ class LiveViewWindow:
             self._say(self.now.note, "Waiting for the first layout...")
         else:
             self._draw_current(shown, best, best_cells)
-        if running and not paused:
-            self.samples += [(seconds, score) for _, _, score in currents if not math.isnan(score)]
-            del self.samples[:-MAX_SAMPLES]
+        if running and not paused and self._frame % self._sample_every == 0:
+            self.samples += [(seconds, score, self._over(cost))
+                             for _, _, score, cost, _ in currents if not math.isnan(score)]
+            if len(self.samples) > MAX_SAMPLES:  # thin the old dots out and add new ones less often
+                self.samples = self.samples[::2]
+                self._sample_every *= 2
         if self._frame % CHART_EVERY == 0 or not running:
             self._draw_chart(seconds, best)
         self._frame += 1
@@ -234,23 +299,40 @@ class LiveViewWindow:
         if running:
             self._job_after = self.win.after(FRAME_MS, self._tick)
 
+    def _over(self, cost: float) -> bool:
+        return self.bm_limit is not None and not cost < self.bm_limit
+
+    def _say_cost(self, board, cost: float):
+        text = "" if math.isnan(cost) else f"{i18n.tr('Bone meal per fungus:')} {cost:.2f}"
+        self._say(board.cost, text)
+        colour = MUTED_FG if math.isnan(cost) else OVER if self._over(cost) else WITHIN
+        if self._said.get((board, "colour")) != colour:
+            self._said[(board, "colour")] = colour
+            board.cost.config(fg=colour)
+
     def _draw_current(self, shown, best, best_cells):
-        _, cells, score = shown
+        _, cells, score, cost, cleared = shown
         skipped = math.isnan(score)
-        filled, _ = (None, None) if skipped else self._evaluate(cells)
-        self.now.draw(cells, filled, numbered=not skipped, outline=best_cells)
+        filled, _ = (None, None) if skipped else self._evaluate(cells, cleared)
+        self.now.draw(cells, filled, numbered=not skipped, cleared=cleared, outline=best_cells)
+        self._say_cost(self.now, math.nan if skipped else cost)
         if skipped:
             self._say(self.now.score, "–")
             self._say(self.now.note, "Skipped: these positions can't beat the best")
             return
         self._say(self.now.score, f"{score:.5f}")
-        if best is None or score >= best[0] - 5e-6:
+        if self._over(cost):
+            more = best is not None and score > best[0] + 5e-6
+            self._say(self.now.note, "More fungi than the best, but over the bone meal limit" if more
+                      else "Over the bone meal limit, so it doesn't count")
+        elif best is None or score >= best[0] - 5e-6:
             self._say(self.now.note, "Matches the best")
         else:
             self._say(self.now.note, f"{best[0] - score:.5f} {i18n.tr('behind the best')}")
 
     def _draw_best(self, best, seconds):
-        score, cells, cleared = best
+        score, cells, cleared, cost = best
+        self._say_cost(self.best, cost)
         if self._best_filled != (cells, cleared):
             self._best_filled = (cells, cleared)
             self.best.draw(cells, self._evaluate(cells, cleared)[0], cleared=cleared)
@@ -271,8 +353,8 @@ class LiveViewWindow:
         if not self.history:
             return
         left, right, top, bottom = self.pad(54), self.chart_w - self.pad(10), self.pad(12), self.chart_h - self.pad(16)
-        scores = sorted(score for _, score in self.samples) or [self.history[0][1]]
-        high = self.history[-1][1]
+        scores = sorted(score for _, score, _ in self.samples) or [self.history[0][1]]
+        high = max(self.history[-1][1], scores[-1])
         low = min(scores[len(scores) // 10], self.history[0][1], self.start_score or high)
         low, high = low - (high - low) * 0.08 - 1e-6, high + (high - low) * 0.08 + 1e-6
         span = max(seconds, self.history[-1][0], 1e-6)
@@ -293,8 +375,9 @@ class LiveViewWindow:
             chart.create_line(left, y(self.start_score), right, y(self.start_score), fill=MUTED_FG, dash=(3, 3))
             chart.create_text(left + 4, y(self.start_score) - 2, text=i18n.tr("your starting layout"), anchor="sw",
                               fill=MUTED_FG, font=small)
-        for t, score in self.samples:
-            chart.create_rectangle(x(t), y(score), x(t) + 2, y(score) + 2, width=0, fill=colours.menu_gradient[1])
+        for t, score, over in self.samples:
+            chart.create_rectangle(x(t), y(score), x(t) + 2, y(score) + 2, width=0,
+                                   fill=OVER if over else colours.menu_gradient[1])
         points = []
         for t, score in self.history:
             if points:

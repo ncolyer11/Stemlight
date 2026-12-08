@@ -807,3 +807,17 @@ TRANSLATIONS.update({
     'compared with your starting layout': '相对于你的初始布局',
     'your starting layout': '你的初始布局',
 })
+
+TRANSLATIONS.update({
+    'Only layouts costing less bone meal per fungus than this can be the best:': '只有每株菌的骨粉消耗低于此值的布局才能成为最佳：',
+    'Bone meal per fungus:': '每株菌的骨粉消耗：',
+    'More fungi than the best, but over the bone meal limit': '菌产量高于最佳，但超出骨粉限制',
+    "Over the bone meal limit, so it doesn't count": '超出骨粉限制，因此不计入',
+})
+
+TRANSLATIONS.update({
+    'Open Live View When Optimising': '优化时自动打开实时视图',
+    'Dots: layouts being tried': '点：正在尝试的布局',
+    'Tried, within the limit': '已尝试，限制内',
+    'Tried, over the limit': '已尝试，超出限制',
+})

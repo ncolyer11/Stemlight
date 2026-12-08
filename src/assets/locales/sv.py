@@ -1519,3 +1519,17 @@ TRANSLATIONS.update({
     'compared with your starting layout': 'jämfört med din startlayout',
     'your starting layout': 'din startlayout',
 })
+
+TRANSLATIONS.update({
+    'Only layouts costing less bone meal per fungus than this can be the best:': 'Bara layouter som kostar mindre benmjöl per svamp än detta kan bli bäst:',
+    'Bone meal per fungus:': 'Benmjöl per svamp:',
+    'More fungi than the best, but over the bone meal limit': 'Fler svampar än den bästa, men över benmjölsgränsen',
+    "Over the bone meal limit, so it doesn't count": 'Över benmjölsgränsen, så den räknas inte',
+})
+
+TRANSLATIONS.update({
+    'Open Live View When Optimising': 'Öppna livevyn vid optimering',
+    'Dots: layouts being tried': 'Punkter: layouter som testas',
+    'Tried, within the limit': 'Testad, inom gränsen',
+    'Tried, over the limit': 'Testad, över gränsen',
+})

@@ -22,37 +22,48 @@ class LiveFeed:
     def __init__(self, num_disps: int, width: int):
         self.num_disps = int(num_disps)
         self.width = int(width)
-        # per slot: current (score, count, cells), then best (score, count, cells, cleared flags)
-        self._stride = 4 + 3 * self.num_disps
+        # per slot: current then best, each (score, count, bone meal, cells, cleared flags)
+        self._half = 3 + 2 * self.num_disps
+        self._stride = 2 * self._half
         self._data = process_context().RawArray("d", SLOTS * self._stride)
 
-    def current(self, slot: int, order: Sequence[int], score: float = math.nan) -> None:
-        """``score`` is NaN for a set of positions that was skipped without being scored."""
-        base = (slot % SLOTS) * self._stride
-        self._data[base + 2: base + 2 + len(order)] = [float(cell) for cell in order]
-        self._data[base: base + 2] = [float(score), float(len(order))]
+    def current(self, slot: int, order: Sequence[int], score: float = math.nan,
+                bone_meal: float = math.nan, cleared: Sequence[int] = ()) -> None:
+        """``score`` is NaN for a set of positions that was skipped without being scored.
 
-    def best(self, slot: int, order: Sequence[int], score: float, cleared: Sequence[int] = ()) -> None:
-        base = (slot % SLOTS) * self._stride + 2 + self.num_disps
-        flags = [1.0 if cell in cleared else 0.0 for cell in order]
-        self._data[base + 2: base + 2 + len(order)] = [float(cell) for cell in order]
-        self._data[base + 2 + self.num_disps: base + 2 + self.num_disps + len(order)] = flags
-        self._data[base: base + 2] = [float(score), float(len(order))]
+        ``bone_meal`` is what each fungus costs, which is what the efficiency limit applies to.
+        """
+        self._write((slot % SLOTS) * self._stride, order, score, bone_meal, cleared)
+
+    def best(self, slot: int, order: Sequence[int], score: float, cleared: Sequence[int] = (),
+             bone_meal: float = math.nan) -> None:
+        self._write((slot % SLOTS) * self._stride + self._half, order, score, bone_meal, cleared)
+
+    def _write(self, base: int, order, score: float, bone_meal: float, cleared) -> None:
+        cells, flags = base + 3, base + 3 + self.num_disps
+        self._data[cells: cells + len(order)] = [float(cell) for cell in order]
+        self._data[flags: flags + len(order)] = [1.0 if cell in cleared else 0.0 for cell in order]
+        self._data[base: base + 3] = [float(score), float(len(order)), float(bone_meal)]
+
+    def _read(self, base: int) -> Optional[tuple]:
+        """(cells, score, bone meal, cleared cells), or None if nothing has been written."""
+        row = self._data[base: base + self._half]
+        count = int(row[1])
+        if not 0 < count <= self.num_disps:
+            return None
+        cells = [int(v) for v in row[3: 3 + count]]
+        flags = row[3 + self.num_disps: 3 + self.num_disps + count]
+        return cells, row[0], row[2], [cell for cell, flag in zip(cells, flags) if flag]
 
     def read(self) -> Tuple[List[tuple], Optional[tuple]]:
-        """([(slot, cells, score), ...], (score, cells, cleared cells) or None)."""
+        """([(slot, cells, score, bone meal, cleared), ...], (score, cells, cleared, bone meal) or None)."""
         currents, best = [], None
-        m = self.num_disps
         for slot in range(SLOTS):
-            base = slot * self._stride
-            row = self._data[base: base + self._stride]
-            count = int(row[1])
-            if 0 < count <= m:
-                currents.append((slot, [int(v) for v in row[2: 2 + count]], row[0]))
-            at = 2 + m
-            count = int(row[at + 1])
-            if 0 < count <= m and (best is None or row[at] > best[0]):
-                cells = [int(v) for v in row[at + 2: at + 2 + count]]
-                flags = row[at + 2 + m: at + 2 + m + count]
-                best = (row[at], cells, [cell for cell, flag in zip(cells, flags) if flag])
+            current = self._read(slot * self._stride)
+            if current is not None:
+                currents.append((slot, *current))
+            found = self._read(slot * self._stride + self._half)
+            if found is not None and (best is None or found[1] > best[0]):
+                cells, score, bone_meal, cleared = found
+                best = (score, cells, cleared, bone_meal)
         return currents, best

@@ -1379,7 +1379,7 @@ def optimise_bnb(
     best_order: Optional[Tuple[int, ...]] = None
     best_cleared: Tuple[int, ...] = ()
     own_best = 0.0  # best_fungi can come from another process; this is what best_order scores
-    shown: Optional[Tuple[float, tuple]] = None  # best order tried for the current positions
+    shown: Optional[tuple] = None  # (fungi, order, bone meal, cleared) of the best order tried here
     pruned_count = 0
     checked_subsets = 0
     checked_layouts = 0  # Brute Force only: a layout is a set of positions, firing order and cleared states
@@ -1388,14 +1388,22 @@ def optimise_bnb(
     def _meets(fungi: float, bm: float) -> bool:
         return meets_bm_requirement(L, bm, fungi) if warped else _meets_bm(L, fungi, bm)
 
-    def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...]) -> None:
+    def _cost(fungi: float, bm: float) -> float:
+        """Bone meal per fungus, as the efficiency limit counts it."""
+        if fungi <= 1e-12:
+            return math.nan
+        if not warped:  # Warped scores are already net of composting
+            bm -= (get_foliage_collection_effic() * 8.0 * fungi) / FOLIAGE_PER_BM
+        return bm / fungi + AVG_BM_TO_GROW_FUNG
+
+    def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...], bm: float) -> None:
         nonlocal best_fungi, best_order, best_cleared, candidate_orders, own_best
         if f_val > best_fungi:
             best_fungi = own_best = f_val
             best_order = ord_t
             best_cleared = cl_t
             if live is not None:
-                live.best(slot, ord_t, f_val, cl_t)
+                live.best(slot, ord_t, f_val, cl_t, _cost(f_val, bm))
         if collect_cands and f_val >= best_fungi * 0.999 - 1e-12:
             candidate_orders.append((f_val, ord_t, cl_t))
             if len(candidate_orders) > 4000:
@@ -1410,7 +1418,7 @@ def optimise_bnb(
         nonlocal shown
         fungi, bm = _score(order, cl_t)
         if shown is None or fungi > shown[0]:
-            shown = (fungi, order)
+            shown = (fungi, order, bm, cl_t)
         return fungi, bm
 
     def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
@@ -1435,7 +1443,7 @@ def optimise_bnb(
             for cl_t in warm_clears:
                 f, raw_bm = _evaluate(sub, cl_t)
                 if _meets(f, raw_bm):
-                    _record_cand(f, sub, cl_t)
+                    _record_cand(f, sub, cl_t, raw_bm)
         if best_order is not None and m >= 3 and not _wait_if_paused(pause_event, cancel_event):
             cur = list(best_order)
             cl_cur = best_cleared
@@ -1445,7 +1453,7 @@ def optimise_bnb(
                     cand = tuple(cur)
                     f, raw_bm = _evaluate(cand, cl_cur)
                     if _meets(f, raw_bm) and f > best_fungi:
-                        _record_cand(f, cand, cl_cur)
+                        _record_cand(f, cand, cl_cur, raw_bm)
                     else:
                         cur[i], cur[j] = cur[j], cur[i]
 
@@ -1522,11 +1530,11 @@ def optimise_bnb(
                 return False
             top = int(np.argmax(fungi))
             if shown is None or fungi[top] > shown[0]:
-                shown = (float(fungi[top]), tuple(orders[top].tolist()))
+                shown = (float(fungi[top]), tuple(orders[top].tolist()), float(raw_bm[top]), cl_t)
             allowed = _meets_bm_many(L, fungi, raw_bm)
             if allowed.any():
                 top = int(np.argmax(np.where(allowed, fungi, -np.inf)))
-                _record_cand(float(fungi[top]), tuple(orders[top].tolist()), cl_t)
+                _record_cand(float(fungi[top]), tuple(orders[top].tolist()), cl_t, float(raw_bm[top]))
             return False
 
         if full_eval:
@@ -1541,7 +1549,7 @@ def optimise_bnb(
                     order = (sub[first],) + rest
                     f, raw_bm = _evaluate(order, cl_t)
                     if _meets(f, raw_bm):
-                        _record_cand(f, order, cl_t)
+                        _record_cand(f, order, cl_t, raw_bm)
             return False
 
         fresh = engine.fresh_box(m)
@@ -1549,7 +1557,7 @@ def optimise_bnb(
         if m == 1:
             f, raw_bm = _evaluate(sub, cl_t)
             if _meets(f, raw_bm):
-                _record_cand(f, sub, cl_t)
+                _record_cand(f, sub, cl_t, raw_bm)
             return False
 
         threshold = best_fungi
@@ -1572,11 +1580,11 @@ def optimise_bnb(
                 if cycles == 1 and st.is_exact:
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                     if shown is None or f > shown[0]:
-                        shown = (f, leaf_order)
+                        shown = (f, leaf_order, raw_bm, cl_t)
                 else:
                     f, raw_bm = _evaluate(leaf_order, cl_t)
                 if _meets(f, raw_bm):
-                    _record_cand(f, leaf_order, cl_t)
+                    _record_cand(f, leaf_order, cl_t, raw_bm)
                 return
 
             if not brute_force and h > 0 and m - h > 2:
@@ -1713,7 +1721,7 @@ def optimise_bnb(
                 if shown is None:
                     live.current(slot, sub)
                 else:
-                    live.current(slot, shown[1], shown[0])
+                    live.current(slot, shown[1], shown[0], _cost(shown[0], shown[2]), shown[3])
             if _part is not None:
                 # no lock: losing a race only means pruning a little less for a moment
                 shared_best.value = max(shared_best.value, best_fungi)

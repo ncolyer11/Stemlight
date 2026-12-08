@@ -177,6 +177,7 @@ class PlayerlessCoreToolsApp(
             value=not bool(self._get_pref("hide_warped_notice", False))
         )
         self.hide_wb_in_outputs_var = tk.BooleanVar(value=not bool(self._show_wb_in_outputs))
+        self.auto_live_view_var = tk.BooleanVar(value=bool(self._get_pref("auto_live_view", False)))
         self.include_cleared_var = tk.BooleanVar(value=bool(self._include_cleared))
         self.grid_zoom_var = tk.StringVar(value=f"{int(round(self._grid_zoom * 100))}%")
 

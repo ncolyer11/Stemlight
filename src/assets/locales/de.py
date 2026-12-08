@@ -812,3 +812,17 @@ TRANSLATIONS.update({
     'compared with your starting layout': 'gegenüber deinem Ausgangslayout',
     'your starting layout': 'dein Ausgangslayout',
 })
+
+TRANSLATIONS.update({
+    'Only layouts costing less bone meal per fungus than this can be the best:': 'Am besten sein können nur Layouts, die weniger Knochenmehl pro Pilz brauchen als:',
+    'Bone meal per fungus:': 'Knochenmehl pro Pilz:',
+    'More fungi than the best, but over the bone meal limit': 'Mehr Pilze als das beste, aber über dem Knochenmehl-Limit',
+    "Over the bone meal limit, so it doesn't count": 'Über dem Knochenmehl-Limit, zählt also nicht',
+})
+
+TRANSLATIONS.update({
+    'Open Live View When Optimising': 'Live-Ansicht beim Optimieren öffnen',
+    'Dots: layouts being tried': 'Punkte: geprüfte Layouts',
+    'Tried, within the limit': 'Geprüft, innerhalb des Limits',
+    'Tried, over the limit': 'Geprüft, über dem Limit',
+})
