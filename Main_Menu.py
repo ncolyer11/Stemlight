@@ -362,15 +362,6 @@ class MainMenuApp:
                 value=code,
                 command=lambda c=code: self._on_select_language(c),
             )
-        config_menu.add_separator()
-        self.hide_wb_in_outputs_var = tk.BooleanVar(
-            value=bool(helpers.get_preference("hide_wb_in_outputs", False))
-        )
-        config_menu.add_checkbutton(
-            label="Hide Wart Blocks in Output",
-            variable=self.hide_wb_in_outputs_var,
-            command=self._on_toggle_hide_wb_in_outputs,
-        )
         self._config_menu = config_menu
 
         help_menu = tk.Menu(self.menu_bar, tearoff=0, font=menu_font)
@@ -1067,19 +1058,10 @@ class MainMenuApp:
         self.language_var.set(i18n.get_language())
         helpers.request_ui_reload(self.root)
 
-    def _on_toggle_hide_wb_in_outputs(self):
-        hide = bool(self.hide_wb_in_outputs_var.get())
-        helpers.save_preference("hide_wb_in_outputs", hide)
-
     def _on_global_pref_change(self, key: str, value):
         if self._closing:
             return
-        if key == "hide_wb_in_outputs":
-            try:
-                self.hide_wb_in_outputs_var.set(bool(value))
-            except Exception:
-                pass
-        elif key == "language":
+        if key == "language":
             try:
                 self.language_var.set(i18n.normalise_language(value))
             except Exception:
@@ -1104,9 +1086,6 @@ class MainMenuApp:
                 if preset in FONT_SIZE_PRESETS:
                     _set_font_size_preset(preset, persist=False)
             self.font_size_var.set(_get_font_size_preset())
-            self.hide_wb_in_outputs_var.set(
-                bool(helpers.get_preference("hide_wb_in_outputs", False))
-            )
         except Exception:
             pass
 
