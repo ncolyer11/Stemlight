@@ -242,7 +242,7 @@ def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch)
     app = view["app"]
     try:
         app.L.cycles = 3
-        app.L.solver_type = SOLVER_LIGHT  # the only model that handles cleared dispensers
+        app.L.solver_type = SOLVER_LIGHT  # any model handles cleared dispensers
         app.add_dispenser(2, 2, cleared=True)
 
         # Zeroed disp_foliage_grids at (2, 2) would overcount as 3.0 without disp_bm_used
@@ -838,13 +838,13 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app._cleared_unavailable = lambda: cls._cleared_unavailable(app)
     for nylium, mode, solver, cycles, optimiser, reasons in (
         (CRIMSON, "bnb", "light", 2, "bnb", 1),
-        (CRIMSON, "bnb", "exact", 1, "bnb", 3),
-        (CRIMSON, "brute", "kirkwood", 2, "brute", 1),
-        (CRIMSON, "brute", "exact", 2, "brute", 1),
+        (CRIMSON, "bnb", "exact", 1, "bnb", 2),
+        (CRIMSON, "brute", "kirkwood", 2, "brute", 0),
+        (CRIMSON, "brute", "exact", 2, "brute", 0),
         (CRIMSON, "brute", "light", 1, "brute", 1),
         (CRIMSON, "brute", "light", 2, "brute", 0),
         (CRIMSON, "sa", "light", 2, "sa", 0),
-        (CRIMSON, "sa", "kirkwood", 2, "sa", 1),
+        (CRIMSON, "sa", "kirkwood", 2, "sa", 0),
         (WARPED, "bnb", "light", 2, "sa", 0),
     ):
         app.L.nylium_type, app.L.optimiser_mode, app.L.cycles = nylium, mode, cycles
@@ -863,10 +863,10 @@ def test_which_layouts_each_foliage_model_can_calculate():
         (SOLVER_LIGHT, cleared, blocked, True),
         (SOLVER_KIRKWOOD, plain, [], True),
         (SOLVER_KIRKWOOD, plain, blocked, False),
-        (SOLVER_KIRKWOOD, cleared, [], False),
+        (SOLVER_KIRKWOOD, cleared, [], True),
         (SOLVER_EXACT, plain, blocked, False),
         (SOLVER_EXACT, plain, [], True),
-        (SOLVER_EXACT, cleared, [], False),
+        (SOLVER_EXACT, cleared, [], True),
     ):
         assert (unsupported_model_reason(5, 5, CRIMSON, solver, disps, blocks) == "") is supported
         assert unsupported_model_reason(5, 5, WARPED, solver, disps, blocks) == ""

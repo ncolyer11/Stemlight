@@ -13,8 +13,6 @@ from src.assets.constants import (
     OPTIMISER_DISPLAY_NAMES,
     OPTIMISER_SA,
     SOLVER_DISPLAY_NAMES,
-    SOLVER_KIRKWOOD,
-    SOLVER_EXACT,
     SOLVER_LIGHT,
     UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
@@ -175,11 +173,6 @@ class ControlsMixin:
             reasons.append("Cycles must be 2 or more.")
         if self._effective_optimiser() == OPTIMISER_BNB:
             reasons.append("Exact Branch-and-Bound does not support cleared dispensers yet.")
-        solver = self._effective_solver()
-        if solver == SOLVER_KIRKWOOD:
-            reasons.append("The Kirkwood foliage model does not support cleared dispensers yet.")
-        elif solver == SOLVER_EXACT:
-            reasons.append("The Exact Tracking foliage model does not support cleared dispensers yet.")
         return reasons
 
     def _cleared_unavailable(self) -> bool:

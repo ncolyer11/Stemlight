@@ -7,6 +7,7 @@ from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRIMSON,
+    MAX_EXACT_STATE_BITS,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
     NETHER_FOLIAGE_SEL_CACHE,
@@ -34,6 +35,7 @@ from src.Fast_Dispenser_Distribution import (
     _collect_active_cells,
     _extract_disp_specs,
     _partition_connected_components,
+    cleared_growth_chance,
 )
 from src.Batch_Orders import score_all_orders
 from src.Exact_BnB_Optimiser import (
@@ -90,35 +92,34 @@ BLOCKED_ADVICE_NOT_LIGHT = (
     "Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch "
     "Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light."
 )
-MODEL_NO_BLOCKED_OR_CLEARED = {
-    SOLVER_KIRKWOOD: "Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.",
-    SOLVER_EXACT: "Exact Tracking does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.",
-}
 MODEL_NO_BLOCKED = {
     SOLVER_KIRKWOOD: "Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.",
     SOLVER_EXACT: "Exact Tracking does not support blocked blocks yet; switch Foliage Model to Light.",
 }
-MODEL_NO_CLEARED = {
-    SOLVER_KIRKWOOD: "Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.",
-    SOLVER_EXACT: "Exact Tracking does not support cleared dispensers yet; switch Foliage Model to Light.",
-}
+EXACT_TOO_MANY_JAMMING = (
+    "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; "
+    "switch Foliage Model to Kirkwood."
+)
 
 
 def unsupported_model_reason(length, width, nylium_type, solver_type, disp_coords, blocked_blocks) -> str:
     """Why the foliage model can't calculate this layout, or "" if it can.
 
-    Blocked blocks and cleared dispensers are only worked out for Light.
-    Warped always uses its own Light maths.
+    Blocked blocks are only worked out for Light. Warped always uses its own Light maths.
     """
     if nylium_type == WARPED or solver_type == SOLVER_LIGHT:
         return ""
-    cleared = any(getattr(d, "cleared", UNCLEARED) == CLEARED for d in (disp_coords or ()))
-    blocked = bool(_on_grid(blocked_blocks, length, width))
-    if blocked and cleared:
-        return MODEL_NO_BLOCKED_OR_CLEARED[solver_type]
+    blocked = _on_grid(blocked_blocks, length, width)
     if blocked:
         return MODEL_NO_BLOCKED[solver_type]
-    return MODEL_NO_CLEARED[solver_type] if cleared else ""
+    if solver_type == SOLVER_EXACT and disp_coords:
+        specs = _extract_disp_specs(disp_coords)
+        for component in _partition_connected_components(length, width, specs, blocked)[0]:
+            jamming = sum(1 for i in component
+                          if specs[i][2] and cleared_growth_chance(specs[i][0], specs[i][1], length, width) > 0)
+            if jamming and len(component) + jamming > MAX_EXACT_STATE_BITS:
+                return EXACT_TOO_MANY_JAMMING
+    return ""
 
 
 def _on_grid(blocked_blocks, length: int, width: int) -> set:
