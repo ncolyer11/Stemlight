@@ -2,7 +2,7 @@
 
 Axes match the heatmaps: length runs along X (east) and width along Z (south), so north is -Z.
 From the bottom up: [hanging signs, only if needed], dispensers and their signs, platform and stat
-signs, blocked blocks (on netherite), then clearing pistons above a block of air.
+signs, blocked blocks (on netherrack), then clearing pistons above a block of air.
 """
 from dataclasses import replace
 from typing import List
@@ -106,7 +106,7 @@ def save_core_schematic(L: PlayerlessCore, path: str) -> None:
     for row in range(L.size.length):
         for col in range(L.size.width):
             if (row, col) in blocked:
-                region[row, platform_y, col + north] = BlockState("minecraft:netherite_block")
+                region[row, platform_y, col + north] = BlockState("minecraft:netherrack")
                 region[row, blocked_y, col + north] = BlockState("minecraft:black_concrete")
             else:
                 region[row, platform_y, col + north] = nylium
