@@ -116,20 +116,34 @@ def test_compute_rates():
     assert r1["stem_eff"] == pytest.approx(1.0 / const.AVG_STEMS)
     assert _rates(trunk_start=0) == pytest.approx(r1)  # layer 0 is clamped to layer 1
 
+    # a stem blocks replanting until the trunk is harvested, so 1 dispenser gets 1 - 0.6^firings trees per harvest
+    for trunk_period, stems in ((2, 7200), (4, 7200), (6, 6240), (8, 5760)):
+        assert _rates(dispensers=1, trunk_period=trunk_period)["stem_rates"] == pytest.approx(stems)
+
     inf_rates = _rates(dispensers=0, hat_period=8, trunk_period=8, trunk_height=5, infinite_dispensers=True)
     expected_stems_5 = sum(const.CUML_TRUNK_DIST[0:5])
-    assert inf_rates["fungus"] == pytest.approx(const.TICKS_PER_HR / 4.0)
-    assert inf_rates["stem_rates"] == pytest.approx(const.TICKS_PER_HR / 4.0 * expected_stems_5)
+    assert inf_rates["fungus"] == pytest.approx(const.TICKS_PER_HR / 8.0)
+    assert inf_rates["stem_rates"] == pytest.approx(const.TICKS_PER_HR / 8.0 * expected_stems_5)
     assert inf_rates["stem_eff"] == pytest.approx(expected_stems_5 / const.AVG_STEMS)
 
-    # a layer-2 dispenser costs the second trunk layer once per trunk cycle
+    # a layer-2 dispenser costs the second trunk layer once per tree
     no_l2 = _rates(trunk_period=8, trunk_height=5)
     with_l2 = _rates(trunk_period=8, trunk_height=5, layer2_dispenser=True)
-    assert no_l2["stem_rates"] - with_l2["stem_rates"] == pytest.approx(
-        (no_l2["fungus"] / 2) * const.CUML_TRUNK_DIST[1])
+    assert no_l2["stem_rates"] - with_l2["stem_rates"] == pytest.approx(no_l2["fungus"] * const.CUML_TRUNK_DIST[1])
+
+    # A full layout matches harvesting every trunk layer and is 100% at any periods. A hat block stays until
+    # harvested, so later trees can't fill it again, and hat harvests between trunk harvests split a tree's chances
+    from src.assets import helpers
+    full_path = helpers.resource_path("src/assets/full_vrm0_layout.litematic")
+    all_layers = _rates(dispensers=1, trunk_period=8, trunk_height=26)["stem_rates"]
+    for hat_period, shrooms, warts in ((8, 11703.8870784, 363025.3356288), (16, 11631.620868335, 339777.13477696),
+                                       (6, 11692.595483077, 359392.80424570)):
+        full = _rates(dispensers=1, trunk_period=8, hat_period=hat_period, schematic_path=full_path)
+        assert (full["stem_rates"], full["shroom_rates"], full["wart_rates"]) == pytest.approx((all_layers, shrooms, warts))
+        assert (full["stem_eff"], full["shroom_eff"], full["wart_eff"]) == pytest.approx((1.0, 1.0, 1.0))
 
     for bad in ({"dispenser_period": 0}, {"dispenser_period": -4}, {"hat_period": 0}, {"trunk_period": -1},
-                {"dispensers": -1}):
+                {"dispensers": -1}, {"hat_period": 997, "trunk_period": 1009}):
         with pytest.raises(ValueError):
             _rates(**bad)
 
@@ -653,7 +667,7 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
 
     # 1. Existing 7x27x7 full_vrm0_layout.litematic stays valid
     full_path = helpers.resource_path("src/assets/full_vrm0_layout.litematic")
-    rates_27 = helpers.schem_layout_to_rates_data(full_path, 1.0, 1.0)
+    rates_27 = helpers.schem_layout_to_rates_data(full_path)
     eff_27 = helpers.schem_layout_to_efficiency_and_vrms(full_path)
     assert rates_27[0] > 0.0 and eff_27.vrm0s > 0
 
@@ -669,8 +683,8 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     r28[3, 2, 3] = BlockState("minecraft:red_concrete")
     p28 = _save(r28, "valid_7x28x7.litematic")
 
-    assert helpers.schem_layout_to_rates_data(p28, 1.0, 1.0) == pytest.approx(
-        helpers.schem_layout_to_rates_data(p27, 1.0, 1.0)
+    assert helpers.schem_layout_to_rates_data(p28) == pytest.approx(
+        helpers.schem_layout_to_rates_data(p27)
     )
     assert helpers.schem_layout_to_efficiency_and_vrms(p28).avg_stems == pytest.approx(
         helpers.schem_layout_to_efficiency_and_vrms(p27).avg_stems
@@ -681,7 +695,7 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     r28_no_nylium[3, 1, 3] = BlockState("minecraft:red_concrete")
     p_no_ny = _save(r28_no_nylium, "missing_nylium.litematic")
     with pytest.raises(ValueError, match="missing Crimson or Warped Nylium"):
-        helpers.schem_layout_to_rates_data(p_no_ny, 1.0, 1.0)
+        helpers.schem_layout_to_rates_data(p_no_ny)
     with pytest.raises(ValueError, match="missing Crimson or Warped Nylium"):
         helpers.schem_layout_to_efficiency_and_vrms(p_no_ny)
 
@@ -691,7 +705,7 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     r27_bad_nylium[3, 1, 3] = BlockState("minecraft:red_concrete")
     p_bad_ny = _save(r27_bad_nylium, "misaligned_nylium.litematic")
     with pytest.raises(ValueError, match="unexpected Nylium"):
-        helpers.schem_layout_to_rates_data(p_bad_ny, 1.0, 1.0)
+        helpers.schem_layout_to_rates_data(p_bad_ny)
 
     # 5. Missing encoded concrete (e.g. netherrack / air only) -> ValueError
     r28_no_conc = Region(0, 0, 0, 7, 28, 7)
@@ -706,7 +720,7 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     r_bad_size[2, 0, 2] = BlockState("minecraft:red_concrete")
     p_bad_size = _save(r_bad_size, "wrong_size.litematic")
     with pytest.raises(ValueError, match="Invalid schematic dimensions"):
-        helpers.schem_layout_to_rates_data(p_bad_size, 1.0, 1.0)
+        helpers.schem_layout_to_rates_data(p_bad_size)
 
 
 def test_ui_scaling_brings_windows_and_linux_together():

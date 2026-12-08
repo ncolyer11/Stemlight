@@ -8,6 +8,7 @@ import shutil
 import sys
 import time
 import itertools
+from collections import Counter
 import re
 
 import xlsxwriter
@@ -19,8 +20,8 @@ from litemapy import Schematic
 
 from src.assets import heatmap_loader
 from src.assets.constants import (
-    AVG_SHROOMS, AVG_STEMS, AVG_TOP_WART, AVG_WARTS, BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD,
-    NT_MAX_WD, RSF, FOLIAGE_COLLECTION_EFFIC
+    AVG_SHROOMS, AVG_STEMS, AVG_WARTS, BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD,
+    NT_MAX_WD, RSF, FOLIAGE_COLLECTION_EFFIC, TICKS_PER_HR
 )
 from src.assets.version import version
 from src.assets.data_classes import PlayerfulCoreOutput, Dimensions
@@ -1994,27 +1995,52 @@ def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"w
         print(f"Error occurred whilst exporting heatmaps: {e}")
         return e
 
-def comp_probability(success_chance, attempts):
-    """
-    Calculate the probability of an event not happening after a given number of attempts."""
-    return 1 - (1 - success_chance) ** attempts
+TRUNK_COL = NT_MAX_RAD * (NT_MAX_WD + 1)  # X = Z = 3, as col = X + NT_MAX_WD * Z
+VRM_SHEETS = {"minecraft:red_concrete": WARTS_SHEET_IDX, "minecraft:blue_concrete": WARTS_SHEET_IDX + 1,
+              "minecraft:cyan_concrete": WARTS_SHEET_IDX + 2, "minecraft:light_blue_concrete": WARTS_SHEET_IDX + 3}
 
-def _exact_stem_chance(row: int, col: int) -> float:
-    """Stem chances are whole 120ths (see TRUNK_DIST) but the heatmap stores them rounded to 5 places."""
-    return round(float(get_cell_value(STEMS_SHEET_IDX, row, col)) * 120) / 120
 
-def stems_and_shrooms(average_stems, average_shroomlights, 
-                        row2, col2, hat_cycles2, trunk_cycles2):
+def _chance_maps():
+    """Each heatmap sheet as an array. Stem chances are whole 120ths (see TRUNK_DIST) but stored rounded to 5 places."""
+    maps = np.array(heatmap_loader.heatmap_array, dtype=float)
+    maps[STEMS_SHEET_IDX] = np.round(maps[STEMS_SHEET_IDX] * 120) / 120
+    return maps
+
+
+def hourly_drop_maps(growth_chance, disp_period, trunk_period, hat_period):
+    """Long run hourly output of one fungus spot, for periods in whole game ticks.
+
+    `growth_chance` is the chance that one firing grows the fungus into a tree.
+
+    Assumptions:
+    - all three clocks start together
+    - on a shared tick, harvesting happens before the dispensers fire
+    - at most one tree grows between two trunk harvests, as its layer 1 stem occupies the nylium
+    - the trunk harvest clears the centre column (stems and the wart on top); the hat harvest clears
+      every other position, which holds one block however many trees try to fill it before then
+
+    Returns (trees per hour, drops per hour harvested from each position), the latter an array shaped
+    like the heatmaps: [sheet, row, col].
     """
-    Computes the instantaneous value of the average stems and shroomlights of the layout
-    """
-    average_stems += comp_probability(
-        _exact_stem_chance(row2, col2), trunk_cycles2) / trunk_cycles2
-    
-    average_shroomlights += comp_probability(
-        get_cell_value(1, row2, col2), hat_cycles2) / hat_cycles2 # 1: shroomlight heatmap
-    
-    return average_stems, average_shroomlights
+    cycle = math.lcm(disp_period, trunk_period, hat_period)
+    tree_chances = {}  # per hat interval with a firing: {trunk window: chance}
+    window = no_tree_yet = None
+    for fire in range(0, cycle, disp_period):
+        if fire // trunk_period != window:
+            window, no_tree_yet = fire // trunk_period, 1.0
+        by_window = tree_chances.setdefault(fire // hat_period, {})
+        by_window[window] = by_window.get(window, 0.0) + no_tree_yet * growth_chance
+        no_tree_yet *= 1.0 - growth_chance
+    # the clocks repeat every `cycle`, so one cycle gives the long run rates
+    per_hr = TICKS_PER_HR / cycle
+    trees = per_hr * math.fsum(c for by_window in tree_chances.values() for c in by_window.values())
+    chances = _chance_maps()
+    # a hat position is empty at harvest only if every trunk window's tree missed it. Windows with the same
+    # chance are raised to a power and equal intervals done once, as an interval can span thousands of windows
+    intervals = Counter(frozenset(Counter(by_window.values()).items()) for by_window in tree_chances.values())
+    hat = per_hr * sum(count * (1 - np.prod([(1 - chances * c) ** k for c, k in window_chances], axis=0))
+                       for window_chances, count in intervals.items())
+    return trees, np.where(np.arange(chances.shape[-1]) == TRUNK_COL, trees * chances, hat)
 
 NYLIUM_BLOCKS = {"minecraft:crimson_nylium", "minecraft:warped_nylium"}
 
@@ -2097,54 +2123,25 @@ def _validate_and_load_encoding_grid(path: str) -> list[tuple[int, int, int, int
     return encoded_blocks
 
 
-def schem_layout_to_rates_data(path, hat_cycles, trunk_cycles):
-    """A helper function that takes an input of a 7x27x7 or 7x28x7 (XYZ) schematic in the .litematic format, representing the blocks a
-    given nether tree farm layout harvests per cycle, and decodes the 3D data inside that file to compare it to
-    pre-calculated heatmaps in a .xlsx file to work out the average stems, shroomlights and wart blocks harvested per cycle
-    for that nether tree farm layout"""
-    start_time = time.time()
-    if path == '':
+def schem_layout_to_rates_data(path, drop_maps=None, layer2_dispenser=False):
+    """Decode a 7x27x7 or 7x28x7 (XYZ) encoded layout .litematic and total its stems, shroomlights and wart
+    blocks from `drop_maps` (see hourly_drop_maps; per tree if omitted), then each as a share of harvesting
+    every position (warts against VRM 0, so VRM layouts can exceed 100%). A layer 2 dispenser takes the
+    place of the stem above the fungus."""
+    if not path:
         return 0, 0, 0, 0, 0, 0
-
-    encoded_blocks = _validate_and_load_encoding_grid(path)
-    avg_shroomlights, avg_wart_blocks, avg_stems = 0, 0, 0
-    for X, _Y, Z, row, col, blockid in encoded_blocks:
-        if blockid == "minecraft:red_concrete":
-            vrm = 0
-        elif blockid == "minecraft:blue_concrete":
-            vrm = 1
-        elif blockid == "minecraft:cyan_concrete":
-            vrm = 2
-        elif blockid == "minecraft:light_blue_concrete":
-            vrm = 3
-        else:
+    maps = _chance_maps() if drop_maps is None else drop_maps
+    totals = ([], [], [])
+    for _X, Y, _Z, row, col, blockid in _validate_and_load_encoding_grid(path):
+        if layer2_dispenser and col == TRUNK_COL and Y == 1:
             continue
-
-        # Calculating stems and shroomlight values
-        avg_stems, avg_shroomlights = stems_and_shrooms(
-            avg_stems, avg_shroomlights, row, col, hat_cycles, trunk_cycles)
-        # Calculating wart block values
-        if X == 0 and Z == 0:
-            avg_wart_blocks += comp_probability(
-                get_cell_value(vrm + 2, row, col), trunk_cycles) / trunk_cycles
-        else:
-            avg_wart_blocks += comp_probability(
-                get_cell_value(vrm + 2, row, col), hat_cycles) / hat_cycles
-
-    # Finding the efficiencies of the layout factoring in the varying cycles
-    stem_E = (avg_stems / AVG_STEMS) / trunk_cycles
-    # Compare against the heatmaps' own totals: they're rounded, so AVG_SHROOMS and AVG_WARTS would put a
-    # full layout slightly over or under 100%
-    max_shrooms = math.fsum(heatmap_loader.heatmap_array[SHROOMS_SHEET_IDX].flat)
-    max_warts = math.fsum(heatmap_loader.heatmap_array[WARTS_SHEET_IDX].flat)
-    shroomlight_E = (avg_shroomlights / max_shrooms) / hat_cycles
-    wart_block_E = ((avg_wart_blocks / max_warts ** 2) * 
-                    ((max_warts - AVG_TOP_WART) / hat_cycles + 
-                    AVG_TOP_WART / trunk_cycles))
-
-    print("Elapsed time:", time.time() - start_time, "seconds")
-
-    return avg_stems, avg_shroomlights, avg_wart_blocks, stem_E, shroomlight_E, wart_block_E
+        for total, sheet in zip(totals, (STEMS_SHEET_IDX, SHROOMS_SHEET_IDX, VRM_SHEETS[blockid])):
+            total.append(maps[sheet, row, col])
+    sums = [math.fsum(total) for total in totals]
+    # Against the heatmaps' own totals: they're rounded, so AVG_SHROOMS and AVG_WARTS would put a full layout
+    # slightly over or under 100%
+    fulls = [math.fsum(maps[sheet].flat) for sheet in (STEMS_SHEET_IDX, SHROOMS_SHEET_IDX, WARTS_SHEET_IDX)]
+    return (*sums, *(part / full if full else 0.0 for part, full in zip(sums, fulls)))
 
 def get_cell_value(sheet_name: int, row_number: int, column_number: int) -> float:
     """

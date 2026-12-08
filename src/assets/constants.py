@@ -86,7 +86,6 @@ BM_FOR_CRMS_FUNG = (TICKS_PER_HR / DSPNR_CLDWN - 11423) / 14608
 AVG_STEMS = 221 / 24
 AVG_SHROOMS = 2.03192455026454
 AVG_WARTS = 63.0252319962964
-AVG_TOP_WART = 0.97951
 BLOCK_TYPES = ["Stems", "Shroomlights", "Wart Blocks (VRM 0)"]
 FOLIAGE_COLLECTION_EFFIC = 0.825 # Takes into account avg effic and des fungi aren't accounted for
 

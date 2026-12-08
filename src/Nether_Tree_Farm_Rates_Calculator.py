@@ -1,5 +1,6 @@
 """A program that calculates the rates of a nether tree farm \nfrom basic info or an encoded ntf layout schematic file"""
 
+import math
 import os
 import sys
 import tkinter as tk
@@ -252,6 +253,13 @@ def _attach_win32_drop_hook(widget, on_drop_paths, is_alive_fn):
         return lambda: None
 
 
+MAX_FIRINGS = 2 * 10**5  # dispenser firings before the clocks line up again, to keep the calculation quick
+
+
+class InvalidInput(ValueError):
+    """A farm setting is out of range, as opposed to a bad schematic."""
+
+
 def compute_rates(
     dispensers: float,
     dispenser_period: float,
@@ -263,70 +271,41 @@ def compute_rates(
     infinite_dispensers,
     schematic_path: str = "",
 ) -> dict[str, float]:
-    """Compute hourly rates and efficiencies for a nether tree farm configuration.
+    """Compute hourly rates and efficiencies for a nether tree farm configuration (periods in whole ticks).
 
-    Raises ValueError on invalid numeric bounds (such as period <= 0).
+    Raises InvalidInput on out-of-range settings and ValueError on a bad schematic.
     """
     if dispenser_period <= 0:
-        raise ValueError("Dispenser fire period must be greater than 0.")
+        raise InvalidInput("Dispenser fire period must be greater than 0.")
     if hat_period <= 0 or trunk_period <= 0:
-        raise ValueError("Hat and trunk harvesting periods must be greater than 0.")
+        raise InvalidInput("Hat and trunk harvesting periods must be greater than 0.")
     if dispensers < 0:
-        raise ValueError("Dispensers cannot be negative.")
+        raise InvalidInput("Dispensers cannot be negative.")
+    periods = int(dispenser_period), int(trunk_period), int(hat_period)
+    if math.lcm(*periods) // periods[0] > MAX_FIRINGS:
+        raise InvalidInput("These periods take too long to line up to calculate. Try periods with a common factor.")
 
     has_layer2_dispenser = _as_bool(layer2_dispenser)
-    is_infinite = _as_bool(infinite_dispensers)
-
-    trunk_cycles = max(1.0, trunk_period / dispenser_period)
-    hat_cycles = max(1.0, hat_period / dispenser_period)
-
-    if is_infinite:
+    if _as_bool(infinite_dispensers):
         growth_chance = 1.0
     else:
         growth_chance = 1.0 - (1.0 - const.FUNG_GROWTH_CHANCE) ** dispensers
 
-    fungus = growth_chance * const.TICKS_PER_HR / dispenser_period
-    bm_used = (1.0 / const.FUNG_GROWTH_CHANCE + const.BM_FOR_CRMS_FUNG) * fungus
+    fungus, drop_maps = helpers.hourly_drop_maps(growth_chance, *periods)
+    bm_used = (const.AVG_BM_TO_GROW_FUNG + const.BM_FOR_CRMS_FUNG) * fungus
 
     if schematic_path:
-        (
-            stems_per_cycle,
-            shrooms_per_cycle,
-            warts_per_cycle,
-            stem_eff,
-            shroom_eff,
-            wart_eff,
-        ) = schem_layout_to_rates_data(schematic_path, hat_cycles, trunk_cycles)
+        stem_rates, shroom_rates, wart_rates, stem_eff, shroom_eff, wart_eff = schem_layout_to_rates_data(
+            schematic_path, drop_maps, has_layer2_dispenser)
     else:
-        shrooms_per_cycle = 0.0
-        warts_per_cycle = 0.0
-        shroom_eff = 0.0
-        wart_eff = 0.0
-
+        shroom_rates = wart_rates = shroom_eff = wart_eff = 0.0
         first = max(1, min(int(trunk_start), MAX_TRUNK_LAYER))
         second = max(1, min(int(trunk_height), MAX_TRUNK_LAYER))
-        stems_per_cycle = 0.0
-        for layer in range(min(first, second) - 1, max(first, second)):
-            if has_layer2_dispenser and layer == 1:
-                continue
-            stems_per_cycle += const.CUML_TRUNK_DIST[layer]
-
-        if is_infinite or dispensers > 0:
-            stem_eff = stems_per_cycle / const.AVG_STEMS
-        else:
-            stem_eff = 0.0
-
-    if is_infinite:
-        stem_rates = fungus * stems_per_cycle
-        shroom_rates = fungus * shrooms_per_cycle
-        wart_rates = fungus * warts_per_cycle
-    else:
-        stem_rates = (fungus / trunk_cycles) * stems_per_cycle
-        shroom_rates = (fungus / hat_cycles) * shrooms_per_cycle
-        wart_rates = (fungus / hat_cycles) * warts_per_cycle
-
-    if schematic_path and has_layer2_dispenser and stem_rates > fungus:
-        stem_rates -= fungus
+        stems_per_tree = math.fsum(
+            const.CUML_TRUNK_DIST[layer] for layer in range(min(first, second) - 1, max(first, second))
+            if not (has_layer2_dispenser and layer == 1))
+        stem_rates = fungus * stems_per_tree
+        stem_eff = stems_per_tree / const.AVG_STEMS if fungus else 0.0
 
     bm_produced = wart_rates / const.WARTS_PER_BM
     bm_required = bm_used - bm_produced
@@ -846,22 +825,30 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         except Exception:
             pass
 
+    def _whole(var):
+        """The entry as an int, raising ValueError unless it is a whole number."""
+        value = float(var.get().strip())
+        if not value.is_integer():  # also rejects nan and inf
+            raise ValueError(value)
+        return int(value)
+
     def _run_calculate(silent_error=False):
+        """Returns False only when the schematic could not be used, so a newly picked one is reverted."""
         try:
-            dispensers = float(dispenser_val.get().strip())
-            disp_period = float(dispenser_period_val.get().strip())
-            hat_period = float(hat_period_val.get().strip())
-            trunk_period = float(trunk_period_val.get().strip())
+            dispensers = _whole(dispenser_val)
+            disp_period = _whole(dispenser_period_val)
+            hat_period = _whole(hat_period_val)
+            trunk_period = _whole(trunk_period_val)
             trunk_height = int(trunk_height_val.get().strip())
             trunk_start = int(trunk_start_val.get().strip())
         except (ValueError, TypeError, AttributeError):
             if not silent_error:
                 messagebox.showwarning(
                     "Invalid Input",
-                    "Please enter valid numeric values for all fields.",
+                    "Please enter whole numbers for all fields.",
                     parent=host_window,
                 )
-            return False
+            return True
 
         try:
             rates = compute_rates(
@@ -875,6 +862,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 infinite_dispensers=bool(infinite_dispenser_val.get()),
                 schematic_path=schematic_path_val.get(),
             )
+        except InvalidInput as exc:
+            if not silent_error:
+                messagebox.showerror("Invalid Input", str(exc), parent=host_window)
+            return True
         except ValueError as exc:
             if not silent_error:
                 messagebox.showerror("Invalid Schematic", str(exc), parent=host_window)

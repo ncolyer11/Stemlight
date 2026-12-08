@@ -89,7 +89,7 @@ def test_full_layout_is_exactly_100_percent(monkeypatch, tmp_path):
 
     # The Rates Calculator decodes the same file to exactly 100% too
     stems, _, _, stem_e, shroom_e, wart_e = helpers.schem_layout_to_rates_data(
-        helpers.resource_path(FULL_LAYOUT), 1.0, 1.0)
+        helpers.resource_path(FULL_LAYOUT))
     assert stems == pytest.approx(const.AVG_STEMS, abs=1e-12)
     assert (stem_e, shroom_e, wart_e) == pytest.approx((1.0, 1.0, 1.0), abs=1e-12)
 

@@ -1629,12 +1629,6 @@
   ]
  },
  {
-  "en": "Please enter valid numeric values for all fields.",
-  "where": [
-   "src/Nether_Tree_Farm_Rates_Calculator.py:856"
-  ]
- },
- {
   "en": "Please enter whole numbers between 1 and {} for layer bounds.",
   "where": [
    "src/Trunk_Distribution_Calculator.py:315"
@@ -1644,6 +1638,12 @@
   "en": "Please enter whole numbers between 1 and {}.",
   "where": [
    "src/Trunk_Distribution_Calculator.py:313"
+  ]
+ },
+ {
+  "en": "Please enter whole numbers for all fields.",
+  "where": [
+   "src/Nether_Tree_Farm_Rates_Calculator.py:845"
   ]
  },
  {

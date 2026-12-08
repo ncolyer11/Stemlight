@@ -259,14 +259,16 @@ TRANSLATIONS: dict[str, str] = {
         'Ogiltig inmatning',
     'Invalid Schematic':
         'Ogiltig Schematic',
-    'Please enter valid numeric values for all fields.':
-        'Ange giltiga talvärden i alla fält.',
+    'Please enter whole numbers for all fields.':
+        'Ange heltal i alla fält.',
     'Dispenser fire period must be greater than 0.':
         'Automaternas avfyrningsperiod måste vara större än 0.',
     'Hat and trunk harvesting periods must be greater than 0.':
         'Skördeperioderna för Hat och stam måste vara större än 0.',
     'Dispensers cannot be negative.':
         'Antalet automater kan inte vara negativt.',
+    'These periods take too long to line up to calculate. Try periods with a common factor.':
+        'Perioderna tar för lång tid på sig att sammanfalla för att kunna beräknas. Prova perioder med en gemensam faktor.',
     'Encoded Layout .litematic':
         'Kodad .litematic-layout',
     'Schematic: None':

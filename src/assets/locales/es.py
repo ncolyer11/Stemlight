@@ -151,11 +151,12 @@ TRANSLATIONS: dict[str, str] = {
     "Invalid File": "Archivo no válido",
     "Invalid Input": "Entrada no válida",
     "Invalid Schematic": "Esquema no válido",
-    "Please enter valid numeric values for all fields.": "Introduce valores numéricos válidos en todos los campos.",
+    "Please enter whole numbers for all fields.": "Introduce números enteros en todos los campos.",
     "Dispenser fire period must be greater than 0.": "El periodo de disparo del dispensador debe ser mayor que 0.",
     "Hat and trunk harvesting periods must be greater than 0.":
         "Los periodos de cosecha del Hat y del tronco deben ser mayores que 0.",
     "Dispensers cannot be negative.": "El número de dispensadores no puede ser negativo.",
+    "These periods take too long to line up to calculate. Try periods with a common factor.": "Estos periodos tardan demasiado en coincidir como para calcularlos. Prueba con periodos que tengan un factor común.",
     "Encoded Layout .litematic": "Diseño codificado .litematic",
     "Schematic: None": "Esquema: ninguno",
     "Schematic: None (drop or click .litematic)": "Esquema: ninguno (suelta o haz clic en un .litematic)",
