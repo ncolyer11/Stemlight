@@ -659,8 +659,8 @@ def test_bnb_bounds_sound_for_tiny_denominators_and_exact_bm_filter(monkeypatch)
 
 def test_pause_and_resume_bnb_and_sa():
     # BnB: pausing really stops progress, and resuming still reaches the brute-force optimum
-    core_bnb = _make_core(3, 4, 3, cycles=1, solver_type=SOLVER_KIRKWOOD)
-    expected_f = _brute_force_canonical_kirkwood(4, 3, 3, 1)
+    core_bnb = _make_core(3, 4, 3, cycles=8, solver_type=SOLVER_KIRKWOOD)  # long enough to be paused midway
+    expected_f = _brute_force_canonical_kirkwood(4, 3, 3, 8)
     pause_ev = threading.Event()
     paused_at, seen_while_paused, box = [], [], {}
 

@@ -1,4 +1,5 @@
 import math
+import time
 import numpy as np
 from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
@@ -33,7 +34,13 @@ from src.Fast_Dispenser_Distribution import (
     _extract_disp_specs,
     _partition_connected_components,
 )
-from src.Exact_BnB_Optimiser import count_blocked_subsets, count_canonical_subsets
+from src.Batch_Orders import score_all_orders
+from src.Exact_BnB_Optimiser import (
+    _KirkwoodGridEngine,
+    count_blocked_subsets,
+    count_canonical_subsets,
+    search_processes,
+)
 from functools import lru_cache
 from .constants import NULL_TIME
 from .foliage import calculate_fungus_distribution
@@ -234,6 +241,32 @@ def estimate_solver_compute_info(
     }
 
 
+# milliseconds to score every Kirkwood firing order of one set of positions on the machine
+# these were measured on: {dispensers: (1 cycle, 2 cycles)}
+KIRKWOOD_BATCH_MS = {2: (0.26, 0.81), 3: (0.68, 2.0), 4: (1.35, 4.1), 5: (2.45, 8.5), 6: (6.5, 29.0), 7: (30.0, 262.0)}
+
+
+@lru_cache(maxsize=1)
+def _machine_slowness() -> float:
+    """How long this machine takes next to the one ``KIRKWOOD_BATCH_MS`` was measured on."""
+    engine = _KirkwoodGridEngine(5, 5)
+    times = []
+    for _ in range(5):
+        start = time.perf_counter()
+        score_all_orders(engine, (0, 7, 12, 18, 24), 1)
+        times.append(time.perf_counter() - start)
+    return min(4.0, max(0.25, min(times) * 1000.0 / KIRKWOOD_BATCH_MS[5][0]))
+
+
+def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, include_cleared: bool) -> float:
+    one, two = KIRKWOOD_BATCH_MS[num_disps]
+    # with one cycle, orders that fall behind are dropped part way
+    per_position = one * 0.75 if cycles == 1 else two * (cycles / 2.0) ** 1.2
+    if include_cleared and cycles >= 2:
+        per_position *= 0.7 * 2 ** num_disps
+    return positions * per_position * _machine_slowness() / 1000.0
+
+
 def estimate_optimiser_compute_info(
     length: int,
     width: int,
@@ -357,6 +390,12 @@ def estimate_optimiser_compute_info(
         eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
         est_sec = gen_cost + 3.0 * evals * eval_cost
 
+    if solver_type == SOLVER_KIRKWOOD and not blocked and int(num_disps) in KIRKWOOD_BATCH_MS \
+            and not (is_brute and nylium_type == WARPED):
+        # Brute Force scores every order, so it gets no benefit from dropping the ones behind
+        est_sec = gen_cost + _kirkwood_search_seconds(
+            subset_count, int(num_disps), c_eff, include_cleared) * (1.35 if is_brute else 1.0)
+
     if blocked or (is_brute and nylium_type == WARPED):
         # every layout is scored with the full model, as for a single output calculation
         evals = subset_count * math.factorial(int(num_disps))
@@ -380,6 +419,10 @@ def estimate_optimiser_compute_info(
         if is_brute and include_cleared and c_eff >= 2:
             evals *= 2 ** int(num_disps)
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
+
+    processes = 1 if is_brute else search_processes(solver_type, subset_count, int(num_disps))
+    if processes > 1:
+        est_sec = 1.0 + est_sec / (0.7 * processes)  # starting them, then not quite one core's worth each
 
     formatted = _format_eval_duration(est_sec)
     display_fmt = formatted if formatted.startswith(("~", "<", "≥")) else f"~{formatted}"

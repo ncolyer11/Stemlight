@@ -7,12 +7,17 @@ bounds) to arbitrary rectangular (L, W) unblocked uncleared platforms.
 
 import itertools
 import math
+import os
 import time
+from concurrent.futures import ProcessPoolExecutor
 from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
+from src.assets import helpers
 from src.assets.helpers import get_foliage_collection_effic
+from src.Batch_Orders import MAX_BATCH_DISPENSERS, score_all_orders
+from src.Live_Feed import SLOTS, LiveFeed, process_context
 from src.assets.constants import (
     WARPED,
     SOLVER_KIRKWOOD,
@@ -30,7 +35,19 @@ from src.Fast_Dispenser_Distribution import calc_crimson_grid, warped_calc_fung_
 from src.Stochastic_Optimisation import meets_bm_requirement
 
 MAX_BNB_SUBSETS = 250000
+PARALLEL_CHUNK = 16  # positions handed to a process at a time
+PARALLEL_FROM_WORK = 2_000_000  # roughly positions x firing orders x how dear the model is
 NULL_TIME = 0
+
+
+PARALLEL_WEIGHT = {SOLVER_LIGHT: 1, SOLVER_EXACT: 100}  # any other model is Kirkwood
+KIRKWOOD_WEIGHT = 6
+
+
+def search_processes(solver_type: str, positions: int, num_disps: int) -> int:
+    """How many processes Branch-and-Bound uses: more than one only for searches that take a while."""
+    work = positions * min(math.factorial(num_disps), 5040) * PARALLEL_WEIGHT.get(solver_type, KIRKWOOD_WEIGHT)
+    return min(os.cpu_count() or 1, SLOTS) if work >= PARALLEL_FROM_WORK else 1
 
 
 def _build_symmetry_maps(length: int, width: int) -> List[List[int]]:
@@ -1210,6 +1227,74 @@ def _independent_upper_bound(
     return float(np.sum(1.0 - empty)) / 9.0
 
 
+def _meets_bm_many(L: PlayerlessCore, fungi: np.ndarray, raw_bm: np.ndarray) -> np.ndarray:
+    """``_meets_bm`` for arrays of results."""
+    grew = fungi > 1e-12
+    if float(L.wb_per_fungus) >= 10_000.0:
+        return grew
+    net = raw_bm - (get_foliage_collection_effic() * 8.0 * fungi) / FOLIAGE_PER_BM
+    budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+    return grew & (net / np.where(grew, fungi, 1.0) < budget)
+
+
+_worker_setup: Optional[tuple] = None  # set in each worker process
+
+
+def _init_search_worker(*setup: Any) -> None:
+    global _worker_setup
+    _worker_setup = setup
+
+
+def _search_part(part: int):
+    """One process's share of a search."""
+    L, include_cleared, collect, parts, effic, shared_best, counters, cancel_event, pause_event, live = _worker_setup
+    helpers._foliage_collection_effic = effic
+    return optimise_bnb(
+        L, cancel_event=cancel_event, pause_event=pause_event, include_cleared=include_cleared,
+        candidate_out=[] if collect else None, live=live, workers=1,
+        _part=(part, parts, shared_best, counters),
+    )
+
+
+def _search_in_parallel(
+    L, include_cleared, collect, parts, best_so_far, total, progress_callback, cancel_event, pause_event, live,
+) -> list:
+    """Share the positions out between processes, which tell each other the best score found."""
+    context = process_context()
+    shared_best = context.RawValue("d", best_so_far)
+    counters = context.RawArray("q", 2 * parts)
+    stop, hold = context.Event(), context.Event()
+
+    def _forward_controls():
+        if cancel_event is not None and cancel_event.is_set():
+            stop.set()
+        if pause_event is not None and pause_event.is_set():
+            hold.set()
+        else:
+            hold.clear()
+
+    def _report():
+        if progress_callback is not None:
+            progress_callback(min(total, sum(counters[0::2])), total, shared_best.value, sum(counters[1::2]))
+
+    _forward_controls()
+    setup = (L, include_cleared, collect, parts, get_foliage_collection_effic(),
+             shared_best, counters, stop, hold, live)
+    with ProcessPoolExecutor(max_workers=parts, mp_context=context,
+                             initializer=_init_search_worker, initargs=setup) as pool:
+        try:
+            futures = [pool.submit(_search_part, part) for part in range(parts)]
+            while not all(future.done() for future in futures):
+                _forward_controls()
+                _report()
+                time.sleep(0.05)
+            results = [future.result() for future in futures]
+            _report()
+            return results
+        finally:
+            stop.set()
+
+
 def optimise_bnb(
     L: PlayerlessCore,
     progress_callback: Optional[Callable[[int, int, float, int], None]] = None,
@@ -1218,6 +1303,9 @@ def optimise_bnb(
     include_cleared: bool = False,
     candidate_out: Optional[List[List[Dispenser]]] = None,
     brute_force: bool = False,
+    live: Optional[LiveFeed] = None,
+    workers: Optional[int] = None,
+    _part: Optional[tuple] = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """Find the optimal Crimson dispenser layout via Branch-and-Bound.
 
@@ -1235,6 +1323,8 @@ def optimise_bnb(
     uncleared states per dispenser cleanly alongside positions and firing orders.
     When ``candidate_out`` is provided, populates it with distinct near-optimal
     candidate dispenser layouts visited during search (within 0.1% of best).
+    Large Branch-and-Bound searches are split over ``workers`` processes (by default one per core).
+    ``live`` is kept up to date with what's being looked at. ``_part`` is used by those processes.
     Returns ``(best_dispensers, best_fungi, checked)``: positions checked, or layouts with ``brute_force``.
     """
     if L.num_disps == 0:
@@ -1264,10 +1354,16 @@ def optimise_bnb(
     full_solver = solver_type if solver_type in (SOLVER_LIGHT, SOLVER_EXACT) else SOLVER_KIRKWOOD
     search_cleared = bool(include_cleared) and cycles >= 2
     collect_cands = candidate_out is not None
+    # Kirkwood is dear enough per order that scoring a set's orders all at once beats pruning them one by one.
+    # Light's bounds are cheap and tight, so only Brute Force (which prunes nothing) gains there
+    score_in_batches = not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
+    slot = _part[0] if _part else 0
 
     best_fungi = 0.0
     best_order: Optional[Tuple[int, ...]] = None
     best_cleared: Tuple[int, ...] = ()
+    own_best = 0.0  # best_fungi can come from another process; this is what best_order scores
+    shown: Optional[Tuple[float, tuple]] = None  # best order tried for the current positions
     pruned_count = 0
     checked_subsets = 0
     checked_layouts = 0  # Brute Force only: a layout is a set of positions, firing order and cleared states
@@ -1277,11 +1373,13 @@ def optimise_bnb(
         return meets_bm_requirement(L, bm, fungi) if warped else _meets_bm(L, fungi, bm)
 
     def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...]) -> None:
-        nonlocal best_fungi, best_order, best_cleared, candidate_orders
+        nonlocal best_fungi, best_order, best_cleared, candidate_orders, own_best
         if f_val > best_fungi:
-            best_fungi = f_val
+            best_fungi = own_best = f_val
             best_order = ord_t
             best_cleared = cl_t
+            if live is not None:
+                live.best(slot, ord_t, f_val, cl_t)
         if collect_cands and f_val >= best_fungi * 0.999 - 1e-12:
             candidate_orders.append((f_val, ord_t, cl_t))
             if len(candidate_orders) > 4000:
@@ -1293,6 +1391,13 @@ def optimise_bnb(
 
     def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
         """Return (fungi, raw_bm) for one firing order."""
+        nonlocal shown
+        fungi, bm = _score(order, cl_t)
+        if shown is None or fungi > shown[0]:
+            shown = (fungi, order)
+        return fungi, bm
+
+    def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
         if not full_eval:
             return engine.eval_order(order, m, cycles, cleared_cells=cl_t)
         disps = _to_dispensers(order, width, set(cl_t))
@@ -1305,7 +1410,7 @@ def optimise_bnb(
         return float(np.sum(fg)) / 9.0, raw_bm
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
-    if total_subsets > 1 and not blocked:
+    if total_subsets > 1 and not blocked and _part is None:
         warm_list = _warm_start_subsets(length, width, m, smap)
         for sub in warm_list:
             if _wait_if_paused(pause_event, cancel_event):
@@ -1384,6 +1489,30 @@ def optimise_bnb(
         first_choices: List[int],
     ) -> bool:
         """Search all permutations of `sub` for a fixed cleared cell set `cl_t`."""
+        nonlocal shown
+        if score_in_batches:
+            if not brute_force:
+                bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, cleared_cells=cl_t)
+                if bound < best_fungi - 1e-12:
+                    return True
+            if _wait_if_paused(pause_event, cancel_event):
+                return False
+            # layouts within 0.1% of the best are kept as candidates
+            floor = 0.0 if brute_force else best_fungi * (0.999 if collect_cands else 1.0)
+            orders, fungi, raw_bm = score_all_orders(
+                engine, sub, cycles, cl_t, first_choices=first_choices, beat=floor
+            )
+            if not fungi.size:
+                return False
+            top = int(np.argmax(fungi))
+            if shown is None or fungi[top] > shown[0]:
+                shown = (float(fungi[top]), tuple(orders[top].tolist()))
+            allowed = _meets_bm_many(L, fungi, raw_bm)
+            if allowed.any():
+                top = int(np.argmax(np.where(allowed, fungi, -np.inf)))
+                _record_cand(float(fungi[top]), tuple(orders[top].tolist()), cl_t)
+            return False
+
         if full_eval:
             if not brute_force:
                 if _independent_upper_bound(engine, sub, cycles, cl_t) < best_fungi - 1e-12:
@@ -1423,8 +1552,11 @@ def optimise_bnb(
 
             if h >= m - 1:
                 leaf_order = tuple(cur_order)
+                nonlocal shown
                 if cycles == 1 and st.is_exact:
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
+                    if shown is None or f > shown[0]:
+                        shown = (f, leaf_order)
                 else:
                     f, raw_bm = _evaluate(leaf_order, cl_t)
                 if _meets(f, raw_bm):
@@ -1519,22 +1651,65 @@ def optimise_bnb(
                 checked_layouts += len(first_choices) * math.factorial(m - 1)
         return all_pruned
 
-    if blocked:
-        subsets = iter_blocked_subsets(length, width, m, L.blocked_blocks)
-    else:
-        subsets = iter_canonical_subsets(length, width, m)
-    for sub in subsets:
-        if _wait_if_paused(pause_event, cancel_event):
-            break
-        if _search_subset(sub):
-            pruned_count += 1
-        checked_subsets += 1
+    if workers is None:
+        workers = 1 if brute_force or _part else search_processes(solver_type, total_subsets, m)
 
-        if progress_callback is not None:
-            now = time.perf_counter()
-            if now - last_cb_time >= 0.05 or checked_subsets == total_subsets:
-                progress_callback(*_progress(), best_fungi, pruned_count)
-                last_cb_time = now
+    results = None
+    if workers > 1 and _part is None and not brute_force:
+        try:
+            results = _search_in_parallel(
+                L, include_cleared, collect_cands, workers, best_fungi, total_subsets,
+                progress_callback, cancel_event, pause_event, live,
+            )
+        except Exception as err:
+            # couldn't start (or lost) the processes, so search here instead
+            print(f"Parallel search unavailable ({type(err).__name__}), searching in one process")
+
+    if results is not None:
+        for order, score, cleared, checked, pruned, cands in results:
+            checked_subsets += checked
+            pruned_count += pruned
+            candidate_orders.extend(cands)
+            if order is not None and (best_order is None or score > own_best):
+                best_order, best_cleared, own_best = order, cleared, score
+        best_fungi = max(own_best, 0.0)
+    else:
+        if blocked:
+            subsets = iter_blocked_subsets(length, width, m, L.blocked_blocks)
+        else:
+            subsets = iter_canonical_subsets(length, width, m)
+        for index, sub in enumerate(subsets):
+            if _part is not None:
+                me, parts, shared_best, counters = _part
+                if (index // PARALLEL_CHUNK) % parts != me:
+                    continue
+                best_fungi = max(best_fungi, shared_best.value)
+            if _wait_if_paused(pause_event, cancel_event):
+                break
+            shown = None
+            skipped = _search_subset(sub)
+            if skipped:
+                pruned_count += 1
+            checked_subsets += 1
+            if live is not None:
+                if shown is None:
+                    live.current(slot, sub)
+                else:
+                    live.current(slot, shown[1], shown[0])
+            if _part is not None:
+                # no lock: losing a race only means pruning a little less for a moment
+                shared_best.value = max(shared_best.value, best_fungi)
+                counters[2 * me] = checked_subsets
+                counters[2 * me + 1] = pruned_count
+
+            if progress_callback is not None:
+                now = time.perf_counter()
+                if now - last_cb_time >= 0.05 or checked_subsets == total_subsets:
+                    progress_callback(*_progress(), best_fungi, pruned_count)
+                    last_cb_time = now
+
+    if _part is not None:
+        return best_order, own_best, best_cleared, checked_subsets, pruned_count, candidate_orders
 
     if candidate_out is not None and best_order is not None:
         tol_floor = best_fungi * 0.999 - 1e-12
