@@ -419,8 +419,10 @@ class LeftPaneMixin:
         self.cancel_prompt = tk.Label(
             action_card, text=CANCEL_PROMPT, bg=CARD_BG, fg="#FF9D5C", anchor="w", justify=tk.LEFT,
             font=self._scaled_font("Segoe UI Semibold", 9), padx=self._pad(10),
-            wraplength=int(round(440 * self.ui_scale)),
         )
+        # one line, wrapping only if the card really is too narrow for it
+        self.cancel_prompt.bind("<Configure>", lambda e: e.widget.configure(
+            wraplength=max(1, e.width - 2 * self._pad(10))))
 
         prog_box = tk.Frame(action_card, bg=CARD_BG, padx=self._pad(10), pady=self._pad(6))
         prog_box.pack(fill=tk.X)

@@ -1,6 +1,7 @@
 import sys
 import os
 from PIL import Image
+from src.assets.helpers import get_font_scale_factor
 from src.assets.constants import (
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
@@ -49,7 +50,13 @@ NATIVE_TILE_PX = 54
 DEFAULT_TILE_PX = 62
 MIN_TILE_PX = 28
 # Linux fonts run wider than Segoe UI, so the right pane needs a little more room there
-RIGHT_PANE_BASE_W = 415 if sys.platform.startswith("win") else 457
+RIGHT_PANE_BASE_W = 450 if sys.platform.startswith("win") else 457
+
+
+def right_pane_width(ui_scale: float) -> int:
+    """Windows' larger text sizes need the pane widened with them to keep the dropdowns readable."""
+    grow = max(1.0, get_font_scale_factor() / 1.25) if sys.platform.startswith("win") else 1.0
+    return int(round(RIGHT_PANE_BASE_W * ui_scale * grow))
 WB_THRESHOLD_MIN = 20.0
 BM_SLIDER_MIN = 2.5
 BM_SLIDER_MAX = 10.0
@@ -101,4 +108,4 @@ _NEAREST = getattr(getattr(Image, "Resampling", Image), "NEAREST", Image.NEAREST
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 LIVE_BUTTON_BG = "#B48CF2"
 CANCEL_CONFIRM_SEC = 5.0  # how long a first click on Cancel waits for the second
-CANCEL_PROMPT = "Click Cancel again to stop the search (Shift+click Cancel skips this)"
+CANCEL_PROMPT = "Click Cancel again to stop (Shift+click skips this)"

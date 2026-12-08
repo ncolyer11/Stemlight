@@ -921,7 +921,7 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Click Cancel again to stop the search (Shift+click Cancel skips this)': 'Haz clic en Cancelar otra vez para detener la búsqueda (Mayús+clic en Cancelar lo omite)',
+    'Click Cancel again to stop (Shift+click skips this)': 'Pulsa Cancelar otra vez para detener (Mayús+clic lo omite)',
 })
 
 TRANSLATIONS.update({

@@ -1533,7 +1533,7 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Click Cancel again to stop the search (Shift+click Cancel skips this)': 'Klicka på Avbryt igen för att stoppa sökningen (Skift+klick på Avbryt hoppar över detta)',
+    'Click Cancel again to stop (Shift+click skips this)': 'Klicka på Avbryt igen för att stoppa (Skift+klick hoppar över)',
 })
 
 TRANSLATIONS.update({

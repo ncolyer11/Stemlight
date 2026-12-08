@@ -252,7 +252,7 @@ class PreferencesMixin:
         default = FOLIAGE_COLLECTION_EFFIC * 100
         dialog = tk.Toplevel(self.host_window)
         dialog.withdraw()
-        dialog.title("Foliage Collected")
+        _helpers_mod.set_title_and_icon(dialog, "Foliage Collected", skip_prg_name=True)
         dialog.configure(bg="#1c1c1c")
         dialog.resizable(False, False)
         tk.Label(

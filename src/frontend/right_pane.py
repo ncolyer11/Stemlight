@@ -1,3 +1,4 @@
+import sys
 import tkinter as tk
 from src.assets.constants import (
     OPTIMISER_DISPLAY_NAMES,
@@ -19,7 +20,7 @@ from src.assets import (
 )
 from tkinter import ttk
 from .constants import (
-    RIGHT_PANE_BASE_W,
+    right_pane_width,
     BM_SLIDER_MAX,
     BM_SLIDER_MIN,
     BM_SLIDER_STEP,
@@ -39,7 +40,7 @@ from .selectable import add_copy_menu, selectable_label
 
 class RightPaneMixin:
     def _build_right_pane(self):
-        right_w = int(round(RIGHT_PANE_BASE_W * self.ui_scale))
+        right_w = right_pane_width(self.ui_scale)
         self.right_outer = tk.Frame(self.workspace, bg=colours.bg, width=right_w)
         self.right_outer.configure(width=right_w)
         self.right_outer.grid(row=0, column=1, sticky="nsew")
@@ -208,6 +209,8 @@ class RightPaneMixin:
             style="Stemlight.TCombobox",
             postcommand=self._style_solver_dropdown,
         )
+        if sys.platform == "win32":  # the default dropdown text is much smaller than the rest there
+            self.solver_combo.configure(font=self._scaled_font("Segoe UI", 9))
         self.solver_combo.grid(row=7, column=1, sticky="ew", pady=self._pad(3))
         self.solver_combo.bind("<<ComboboxSelected>>", self._on_solver_combo_change)
 
@@ -254,6 +257,8 @@ class RightPaneMixin:
             state="readonly",
             style="Stemlight.TCombobox",
         )
+        if sys.platform == "win32":  # the default dropdown text is much smaller than the rest there
+            self.optimiser_combo.configure(font=self._scaled_font("Segoe UI", 9))
         self.optimiser_combo.grid(row=9, column=1, sticky="ew", pady=self._pad(3))
         self.optimiser_combo.bind("<<ComboboxSelected>>", self._on_optimiser_combo_change)
         self.optimiser_tooltip = ToolTip(self.optimiser_combo, "")

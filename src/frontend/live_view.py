@@ -7,6 +7,7 @@ import numpy as np
 from src.assets import colours, i18n
 from src.assets.constants import CLEARED, SOLVER_KIRKWOOD, SOLVER_LIGHT, UNCLEARED, WARPED
 from src.assets.data_classes import Dispenser
+from src.assets.helpers import set_title_and_icon
 from src.Fast_Dispenser_Distribution import calc_crimson_grid
 
 from .constants import BTN_DARK_FG, CANCEL_PROMPT, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
@@ -71,6 +72,14 @@ class _Board:
                 font=("Segoe UI", -max(7, self.size * 2 // (3 if compact else 5)), "bold")))
         self._drawn = {}  # item -> options, as asking Tk to change nothing still costs time
 
+    def resize(self, size: int):
+        factor = size / self.size
+        self.size = size
+        self.canvas.configure(width=self.view.width * size, height=self.view.length * size)
+        self.canvas.scale("all", 0, 0, factor, factor)
+        for number in self.numbers:
+            self.canvas.itemconfigure(number, font=("Segoe UI", -max(8, size * 2 // 5), "bold"))
+
     def _set(self, item, **options):
         if self._drawn.get(item) != options:
             self._drawn[item] = options
@@ -114,7 +123,7 @@ class LiveViewWindow:
         self._sample_every = 1  # frames between chart dots; grows so the dots always cover the whole run
 
         self.win = tk.Toplevel(app.host_window)
-        self.win.title(i18n.tr("Live Search"))
+        set_title_and_icon(self.win, "Live Search", skip_prg_name=True)
         self.win.configure(bg=colours.bg, padx=self.pad(8), pady=self.pad(8))
         self.win.resizable(False, False)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
@@ -173,12 +182,13 @@ class LiveViewWindow:
         self.pause_button = self._button(buttons, "Pause", app.toggle_pause_optimisation, "#4DA6FF")
         self.cancel_button = self._button(buttons, "Cancel", app.request_cancel, colours.dark_orange)
         self.cancel_button.bind("<Shift-Button-1>", app.cancel_now, add="+")
-        self.cancel_prompt = tk.Label(self.win, bg=colours.bg, fg="#FF9D5C", wraplength=self.pad(590),
+        self.cancel_prompt = tk.Label(self.win, bg=colours.bg, fg="#FF9D5C", wraplength=self.pad(690),
                                       font=self.font("Segoe UI Semibold", 9))
         self.cancel_prompt.pack()
 
         self.start_score = self._score_of(info["start"])
         self._tick()
+        self._fit_screen()
         self._centre_on(app.host_window)
 
     def _button(self, parent, text: str, command, colour: str):
@@ -208,10 +218,23 @@ class LiveViewWindow:
                           cursor="hand2" if running else "arrow")
         self.pause_button.config(text="Resume" if running and self.job.is_paused else "Pause")
 
+    def _usable_height(self) -> int:
+        return int(self.win.winfo_screenheight() * 0.91)  # leave room for the title bar and task bar
+
+    def _fit_screen(self):
+        """Shrink the two boards if the window would otherwise be too tall for the screen."""
+        self.win.update_idletasks()
+        excess = self.win.winfo_reqheight() - self._usable_height()
+        if excess <= 0:
+            return
+        for board in (self.now, self.best):
+            board.resize(max(self.pad(120) // max(self.length, self.width), board.size - -(-excess // self.length)))
+
     def _centre_on(self, host):
         self.win.update_idletasks()
         x = host.winfo_rootx() + (host.winfo_width() - self.win.winfo_reqwidth()) // 2
         y = host.winfo_rooty() + (host.winfo_height() - self.win.winfo_reqheight()) // 2
+        y = min(y, self._usable_height() - self.win.winfo_reqheight())
         self.win.geometry(f"+{max(0, x)}+{max(0, y)}")
 
     def _toggle_all(self):

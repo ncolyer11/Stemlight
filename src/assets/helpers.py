@@ -267,7 +267,7 @@ def save_preference(key: str, value) -> dict:
 
 _IS_WINDOWS = os.name == "nt" or sys.platform.startswith("win")
 _LINUX_FONT_SIZE_PRESETS = {"small": 0.85, "medium": 1.0, "large": 1.18}
-_WINDOWS_FONT_SIZE_PRESETS = {"small": 0.85, "medium": 1.0, "large": 1.18}
+_WINDOWS_FONT_SIZE_PRESETS = {"small": 1.06, "medium": 1.25, "large": 1.48}
 
 
 def font_size_presets_for_platform(is_windows: bool | None = None) -> dict[str, float]:

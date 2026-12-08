@@ -826,7 +826,7 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Click Cancel again to stop the search (Shift+click Cancel skips this)': 'Zum Stoppen der Suche erneut auf Abbrechen klicken (Umschalt+Klick überspringt dies)',
+    'Click Cancel again to stop (Shift+click skips this)': 'Erneut Abbrechen klicken zum Stoppen (Umschalt+Klick: sofort)',
 })
 
 TRANSLATIONS.update({

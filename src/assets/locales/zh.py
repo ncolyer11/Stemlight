@@ -821,7 +821,7 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Click Cancel again to stop the search (Shift+click Cancel skips this)': '再次点击“取消”以停止搜索（Shift+点击“取消”可跳过确认）',
+    'Click Cancel again to stop (Shift+click skips this)': '再次点击“取消”即可停止（Shift+点击可跳过）',
 })
 
 TRANSLATIONS.update({
