@@ -75,12 +75,44 @@ class GalleryMixin:
         return [i + 1 for i in range(m)]
 
     @staticmethod
+    def _arrows_overlap(a, b, tile_px: int) -> bool:
+        """Whether two arrows, each ((x1, y1), (x2, y2)), run over one another for part of their length."""
+        (ax, ay), (bx, by) = a
+        length = math.hypot(bx - ax, by - ay)
+        ux, uy = (bx - ax) / length, (by - ay) / length
+        # b's ends as (distance along a, distance off a's line)
+        (t1, d1), (t2, d2) = (((x - ax) * ux + (y - ay) * uy, (y - ay) * ux - (x - ax) * uy) for x, y in b)
+        lo, hi = max(0.0, min(t1, t2)), min(length, max(t1, t2))
+        if hi - lo < 0.5 * tile_px:
+            return False  # apart, end to end, or crossing
+        off_line = (d1 + (d2 - d1) * (t - t1) / (t2 - t1) for t in (lo, hi))
+        return all(abs(d) < 0.12 * tile_px for d in off_line)
+
+    @classmethod
+    def _arrow_bows(cls, lines, tile_px: int) -> List[int]:
+        """How far to bow each arrow so none hides another: 0 is straight, then 1, -1, 2, -2, ...
+
+        The longest of a set that overlap stays straight and the rest curve to alternate sides.
+        """
+        bows = [0] * len(lines)
+        placed: List[int] = []
+        for i in sorted(range(len(lines)), key=lambda i: -math.dist(*lines[i])):
+            taken = {bows[j] for j in placed if cls._arrows_overlap(lines[j], lines[i], tile_px)}
+            while bows[i] in taken:
+                bows[i] = -bows[i] if bows[i] > 0 else 1 - bows[i]
+            placed.append(i)
+        return bows
+
+    @classmethod
     def _compute_arrow_segments(
+        cls,
         placements: List[Tuple[int, int, int]],
         tile_px: int,
         fixed_k: Optional[int] = None,
-    ) -> List[Tuple[float, float, float, float, float, float, float, float, float, float, bool]]:
-        """Compute firing-order arrow segments ``(..., is_unordered_tail)`` in board pixels."""
+    ) -> List[tuple]:
+        """Compute firing-order arrows in board pixels, as
+        ``(sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py, is_unordered_tail, shaft_points)``.
+        """
         m = len(placements)
         if m < 2:
             return []
@@ -102,28 +134,37 @@ class GalleryMixin:
         trim_start = float(tile_px) * 0.22
         trim_end = float(tile_px) * 0.26
         head_len = max(5.0, float(tile_px) * 0.21)
-        for src_i, dst_i, is_unordered in edges:
-            r1, c1, _ = placements[src_i]
-            r2, c2, _ = placements[dst_i]
-            x1 = (c1 + 0.5) * tile_px
-            y1 = (r1 + 0.5) * tile_px
-            x2 = (c2 + 0.5) * tile_px
-            y2 = (r2 + 0.5) * tile_px
-            dx, dy = x2 - x1, y2 - y1
-            dist = math.hypot(dx, dy)
-            if dist < 4.0:
-                continue
-            ux, uy = dx / dist, dy / dist
+        centres = [((c + 0.5) * tile_px, (r + 0.5) * tile_px) for r, c, _ in placements]
+        edges = [e for e in edges if math.dist(centres[e[0]], centres[e[1]]) >= 4.0]
+        lines = [(centres[i], centres[j]) for i, j, _ in edges]
+        for ((x1, y1), (x2, y2)), (_, _, is_unordered), bow in zip(lines, edges, cls._arrow_bows(lines, tile_px)):
+            dist = math.hypot(x2 - x1, y2 - y1)
+            # the control point of a curve: off to one side of the middle (on the line itself if straight).
+            # "To one side" is judged the same way for both directions along a line
+            side = 1.0 if (x2 - x1, y2 - y1) > (0, 0) else -1.0
+            nx, ny = -(y2 - y1) / dist * side, (x2 - x1) / dist * side
+            reach = bow * 0.7 * tile_px
+            cx, cy = (x1 + x2) / 2 + nx * reach, (y1 + y2) / 2 + ny * reach
+            in_ux, in_uy = (cx - x1) / math.hypot(cx - x1, cy - y1), (cy - y1) / math.hypot(cx - x1, cy - y1)
+            ux, uy = (x2 - cx) / math.hypot(x2 - cx, y2 - cy), (y2 - cy) / math.hypot(x2 - cx, y2 - cy)
             px, py = -uy, ux
             s_off = min(trim_start, dist * 0.25)
             e_off = min(trim_end, dist * 0.28)
-            sx, sy = x1 + ux * s_off, y1 + uy * s_off
+            sx, sy = x1 + in_ux * s_off, y1 + in_uy * s_off
             tip_x, tip_y = x2 - ux * e_off, y2 - uy * e_off
             if math.hypot(tip_x - sx, tip_y - sy) < 4.0:
                 sx, sy, tip_x, tip_y = x1, y1, x2, y2
             base_x = tip_x - ux * head_len
             base_y = tip_y - uy * head_len
-            segs.append((sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py, is_unordered))
+            if bow:
+                shaft = [
+                    ((1 - t) ** 2 * sx + 2 * t * (1 - t) * cx + t * t * base_x,
+                     (1 - t) ** 2 * sy + 2 * t * (1 - t) * cy + t * t * base_y)
+                    for t in (step / 16 for step in range(17))
+                ]
+            else:
+                shaft = [(sx, sy), (base_x, base_y)]
+            segs.append((sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py, is_unordered, shaft))
         return segs
 
     @staticmethod
@@ -197,8 +238,11 @@ class GalleryMixin:
             x0, y0, x1, y1, *_ = cls._measure_order_badge(order_num, tile_px, corner=corner, compact=compact)
             gx0, gy0, gx1, gy1 = tile_x + x0, tile_y + y0, tile_x + x1, tile_y + y1
             best_clear = float("inf")
-            for sx, sy, tip_x, tip_y, base_x, base_y, _ux, _uy, _px, _py, *_rest in arrow_segs:
-                d_shaft = cls._dist_box_to_segment(gx0, gy0, gx1, gy1, sx, sy, tip_x, tip_y) - outline_half
+            for _sx, _sy, tip_x, tip_y, base_x, base_y, *_rest, shaft in arrow_segs:
+                path = [*shaft, (tip_x, tip_y)]
+                d_shaft = min(
+                    cls._dist_box_to_segment(gx0, gy0, gx1, gy1, *start, *end) for start, end in zip(path, path[1:])
+                ) - outline_half
                 d_head = cls._dist_box_to_segment(gx0, gy0, gx1, gy1, base_x, base_y, tip_x, tip_y) - (head_half_w + 1.2)
                 best_clear = min(best_clear, d_shaft, d_head)
             scores[corner] = best_clear
@@ -227,9 +271,9 @@ class GalleryMixin:
         outline_w = shaft_w + 2
         head_half_w = max(2.6, float(tile_px) * 0.11)
 
-        for sx, sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py, is_unordered in segs:
+        for _sx, _sy, tip_x, tip_y, base_x, base_y, ux, uy, px, py, is_unordered, shaft in segs:
             arrow_fill = (86, 186, 98, 245) if is_unordered else (255, 214, 70, 245)
-            draw.line([(sx, sy), (base_x, base_y)], fill=(15, 15, 18, 220), width=outline_w)
+            draw.line(shaft, fill=(15, 15, 18, 220), width=outline_w, joint="curve")
             head_outer = [
                 (tip_x + ux * 1.2, tip_y + uy * 1.2),
                 (base_x - ux * 0.9 + px * (head_half_w + 1.1), base_y - uy * 0.9 + py * (head_half_w + 1.1)),
@@ -237,7 +281,7 @@ class GalleryMixin:
             ]
             draw.polygon(head_outer, fill=(15, 15, 18, 220))
 
-            draw.line([(sx, sy), (base_x, base_y)], fill=arrow_fill, width=shaft_w)
+            draw.line(shaft, fill=arrow_fill, width=shaft_w, joint="curve")
             head_inner = [
                 (tip_x, tip_y),
                 (base_x + px * head_half_w, base_y + py * head_half_w),
