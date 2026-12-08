@@ -821,3 +821,7 @@ TRANSLATIONS.update({
     'Tried, within the limit': '已尝试，限制内',
     'Tried, over the limit': '已尝试，超出限制',
 })
+
+TRANSLATIONS.update({
+    'Click Cancel again to stop the search (Shift+click Cancel skips this)': '再次点击“取消”以停止搜索（Shift+点击“取消”可跳过确认）',
+})

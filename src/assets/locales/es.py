@@ -921,3 +921,7 @@ TRANSLATIONS.update({
     'Tried, within the limit': 'Probado, dentro del límite',
     'Tried, over the limit': 'Probado, por encima del límite',
 })
+
+TRANSLATIONS.update({
+    'Click Cancel again to stop the search (Shift+click Cancel skips this)': 'Haz clic en Cancelar otra vez para detener la búsqueda (Mayús+clic en Cancelar lo omite)',
+})

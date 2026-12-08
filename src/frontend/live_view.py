@@ -9,7 +9,7 @@ from src.assets.constants import CLEARED, SOLVER_KIRKWOOD, SOLVER_LIGHT, UNCLEAR
 from src.assets.data_classes import Dispenser
 from src.Fast_Dispenser_Distribution import calc_crimson_grid
 
-from .constants import BTN_DARK_FG, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
+from .constants import BTN_DARK_FG, CANCEL_PROMPT, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
 
 FRAME_MS = 160  # often enough to look alive without taking time from the search
 CHART_EVERY = 4  # the chart is the dearest thing to draw and changes slowly
@@ -153,7 +153,11 @@ class LiveViewWindow:
         buttons = tk.Frame(self.win, bg=colours.bg)
         buttons.pack(pady=(self.pad(8), 0))
         self.pause_button = self._button(buttons, "Pause", app.toggle_pause_optimisation, "#4DA6FF")
-        self.cancel_button = self._button(buttons, "Cancel", app.cancel_optimisation, colours.dark_orange)
+        self.cancel_button = self._button(buttons, "Cancel", app.request_cancel, colours.dark_orange)
+        self.cancel_button.bind("<Shift-Button-1>", app.cancel_now, add="+")
+        self.cancel_prompt = tk.Label(self.win, bg=colours.bg, fg="#FF9D5C", wraplength=self.pad(590),
+                                      font=self.font("Segoe UI Semibold", 9))
+        self.cancel_prompt.pack()
 
         self.start_score = self._score_of(info["start"])
         self._tick()
@@ -175,6 +179,7 @@ class LiveViewWindow:
     def _sync_buttons(self):
         """Match the buttons to the search, which may be paused or cancelled from the main window."""
         running = self.job.status in ("running", "paused") and not self.job.cancelling
+        self._say(self.cancel_prompt, CANCEL_PROMPT if running and self.app.cancel_armed() else "")
         state = (running, self.job.is_paused)
         if self._said.get("buttons") == state:
             return

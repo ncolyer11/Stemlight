@@ -1533,3 +1533,7 @@ TRANSLATIONS.update({
     'Tried, within the limit': 'Testad, inom gränsen',
     'Tried, over the limit': 'Testad, över gränsen',
 })
+
+TRANSLATIONS.update({
+    'Click Cancel again to stop the search (Shift+click Cancel skips this)': 'Klicka på Avbryt igen för att stoppa sökningen (Skift+klick på Avbryt hoppar över detta)',
+})

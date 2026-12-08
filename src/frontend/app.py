@@ -132,6 +132,8 @@ class PlayerlessCoreToolsApp(
         self._active_job: Optional[BackgroundOptimisationJob] = None
         self._heatmap_preview_win: Optional[tk.Toplevel] = None
         self._live_view = None
+        self._cancel_armed_until = 0.0
+        self._cancel_disarm_job = None
         self._optimal_gallery_win: Optional[tk.Toplevel] = None
         self._last_optimal_snapshot: Optional[dict] = None
 

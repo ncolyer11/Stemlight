@@ -51,8 +51,8 @@ class LayoutIOMixin:
             self._include_cleared = bool(loaded.include_cleared)
             loaded.include_cleared = None
         self.L = loaded
-        # keep the file's own run time rather than replacing it with a recommendation
-        self._rt_manual = False
+        # the file's run time is a choice someone made, so recommendations no longer replace it
+        self._rt_manual = True
         self._rt_signature = None
         self.D.selected_block = ()
         self._sync_controls_from_layout()

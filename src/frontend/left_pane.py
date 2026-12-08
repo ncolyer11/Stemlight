@@ -19,6 +19,7 @@ from .constants import (
     SLIDER_MAX_CYCLES,
 )
 from .widgets import SlideSwitch
+from .constants import CANCEL_PROMPT
 
 
 class LeftPaneMixin:
@@ -339,7 +340,7 @@ class LeftPaneMixin:
         self.cancel_button = tk.Button(
             btn_row,
             text="Cancel",
-            command=self.cancel_optimisation,
+            command=self.request_cancel,
             bg=colours.bg_widget,
             fg=DISABLED_FG,
             activebackground=colours.dark_orange,
@@ -354,6 +355,7 @@ class LeftPaneMixin:
             cursor="arrow",
         )
         self.cancel_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
+        self.cancel_button.bind("<Shift-Button-1>", self.cancel_now, add="+")
 
         self.live_view_button = tk.Button(
             btn_row,
@@ -412,6 +414,13 @@ class LeftPaneMixin:
             cursor="hand2",
         )
         self.heatmap_button.pack(side=tk.LEFT)
+
+        # packed under the buttons only while Cancel is waiting for its second click
+        self.cancel_prompt = tk.Label(
+            action_card, text=CANCEL_PROMPT, bg=CARD_BG, fg="#FF9D5C", anchor="w", justify=tk.LEFT,
+            font=self._scaled_font("Segoe UI Semibold", 9), padx=self._pad(10),
+            wraplength=int(round(440 * self.ui_scale)),
+        )
 
         prog_box = tk.Frame(action_card, bg=CARD_BG, padx=self._pad(10), pady=self._pad(6))
         prog_box.pack(fill=tk.X)

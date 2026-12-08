@@ -100,3 +100,5 @@ _OPTIMISER_LABEL_TO_KEY.update({_i18n.tr(OPTIMISER_DISPLAY_NAMES[k]): k for k in
 _NEAREST = getattr(getattr(Image, "Resampling", Image), "NEAREST", Image.NEAREST)
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 LIVE_BUTTON_BG = "#B48CF2"
+CANCEL_CONFIRM_SEC = 5.0  # how long a first click on Cancel waits for the second
+CANCEL_PROMPT = "Click Cancel again to stop the search (Shift+click Cancel skips this)"

@@ -119,6 +119,7 @@ class UIBuildMixin:
         # Quick file actions on the right of the header bar
         for attr_name, text, cmd in [
             ("reset_all_btn", "Reset All", lambda: self.reset_all()),
+            ("export_schematic_btn", "Export Schematic", self.export_schematic),
             ("export_yaml_btn", "Export YAML", self.export_layout),
             ("import_yaml_btn", "Import YAML", self.import_layout),
         ]:

@@ -54,7 +54,7 @@ from .constants import (
 )
 from src.Live_Feed import LiveFeed
 from .live_view import LiveViewWindow
-from .constants import LIVE_BUTTON_BG
+from .constants import CANCEL_CONFIRM_SEC, LIVE_BUTTON_BG
 
 
 class OptimisationMixin:
@@ -98,6 +98,8 @@ class OptimisationMixin:
 
     def _set_running_ui_state(self, running: bool):
         self._is_optimising = running
+        if not running:
+            self._disarm_cancel()
         try:
             self.live_view_button.configure(
                 state=tk.NORMAL if running else tk.DISABLED, cursor="hand2" if running else "arrow",
@@ -668,6 +670,42 @@ class OptimisationMixin:
                 self.progress_text_var.set(text)
             else:
                 self.progress_text_var.set("Paused \u2022 Optimisation paused...")
+
+    def request_cancel(self):
+        """The Cancel buttons: the first click asks, a second one soon after cancels."""
+        if not self._is_optimising:
+            return
+        if self.cancel_armed():
+            self._disarm_cancel()
+            self.cancel_optimisation()
+            return
+        self._disarm_cancel()
+        self._cancel_armed_until = time.monotonic() + CANCEL_CONFIRM_SEC
+        self.cancel_prompt.pack(fill=tk.X, after=self.cancel_button.master)
+        self._cancel_disarm_job = self.host_window.after(int(CANCEL_CONFIRM_SEC * 1000), self._disarm_cancel)
+
+    def cancel_now(self, _event=None):
+        """Shift+click on a Cancel button."""
+        if self._is_optimising:
+            self._disarm_cancel()
+            self.cancel_optimisation()
+        return "break"  # so the click doesn't also count as an ordinary one
+
+    def cancel_armed(self) -> bool:
+        return time.monotonic() < self._cancel_armed_until
+
+    def _disarm_cancel(self):
+        self._cancel_armed_until = 0.0
+        if self._cancel_disarm_job is not None:
+            try:
+                self.host_window.after_cancel(self._cancel_disarm_job)
+            except Exception:
+                pass
+            self._cancel_disarm_job = None
+        try:
+            self.cancel_prompt.pack_forget()
+        except Exception:
+            pass
 
     def cancel_optimisation(self):
         """Request early cancellation of a running optimisation."""

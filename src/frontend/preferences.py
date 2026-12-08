@@ -1,4 +1,5 @@
 import src.assets.helpers as _helpers_mod
+from src.assets import colours
 from src.assets import i18n as _i18n
 from src.assets.helpers import all_program_instances
 from src.assets.constants import FOLIAGE_COLLECTION_EFFIC
@@ -286,13 +287,14 @@ class PreferencesMixin:
 
         buttons = tk.Frame(dialog, bg="#1c1c1c")
         buttons.pack(padx=14, pady=(8, 14))
-        for text, command in (
-            ("OK", _accept),
-            ("Cancel", dialog.destroy),
-            (f"Reset to {default:g}%", lambda: value_var.set(f"{default:g}")),
+        for text, command, colour in (
+            ("OK", _accept, colours.aqua_green),
+            ("Cancel", dialog.destroy, colours.dark_orange),
+            (f"Reset to {default:g}%", lambda: value_var.set(f"{default:g}"), "#4DA6FF"),
         ):
             tk.Button(
-                buttons, text=text, command=command, bg="#C9C9C9", fg="#111111",
+                buttons, text=text, command=command, bg=colour, fg="#111111",
+                activebackground=colour, activeforeground="#111111",
                 font=self._scaled_font("Segoe UI Semibold", 10), padx=10, pady=3, cursor="hand2",
             ).pack(side=tk.LEFT, padx=5)
         dialog.bind("<Return>", _accept, add="+")
