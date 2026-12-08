@@ -112,6 +112,8 @@ class PlayerlessCoreToolsApp(
         self._paused_total_sec: float = 0.0
         self._pause_started_at: Optional[float] = None
         self._active_run_time: int = int(self.L.run_time)
+        self._rt_manual = False  # set once the user picks a run time of their own
+        self._rt_slider_value: Optional[int] = None
         self._active_opt_mode: str = self.L.optimiser_mode
         self._active_brute_force = False
         self._last_progress_item: Optional[tuple] = None

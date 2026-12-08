@@ -247,6 +247,23 @@ def test_release_link_goes_to_this_versions_release_only_if_it_exists(monkeypatc
     assert releases.release_page_url(" v9.9.9") == releases.RELEASES_URL
 
 
+def test_update_check_offers_only_newer_full_releases(monkeypatch):
+    import io
+    import json
+    from src.assets import releases
+
+    def _published(*tags):
+        body = json.dumps([{"tag_name": tag, "prerelease": False, "draft": False} for tag in tags]).encode()
+        monkeypatch.setattr(releases.urllib.request, "urlopen", lambda *_a, **_k: io.BytesIO(body))
+
+    _published("v1.1.12-beta", "v1.0.0", "v0.3.2-alpha")  # betas aren't flagged as such on GitHub
+    assert releases.newer_release(" v1.0.0") is None
+    _published("v1.9.0", "v1.10.0", "v2.0.0-beta")
+    assert releases.newer_release(" v1.0.0") == "v1.10.0"
+    monkeypatch.setattr(releases.urllib.request, "urlopen", MagicMock(side_effect=OSError("offline")))
+    assert releases.newer_release(" v1.0.0") is None
+
+
 def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):
     fake_tk = _fake_tk_module()
     monkeypatch.setattr(Main_Menu, "tk", fake_tk)

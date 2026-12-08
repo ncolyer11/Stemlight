@@ -268,6 +268,7 @@ class MainMenuApp:
         self._position_hold_id = None
         self._position_target = (0, 0)
         self._reload_job = None
+        self._update_tag = None  # a newer release, once the check has found one
 
         try:
             sw = int(self.root.winfo_screenwidth())
@@ -382,6 +383,7 @@ class MainMenuApp:
         self.menu_frame = tk.Frame(self.root, bg=colours.bg)
         self._build_banner(self.menu_frame, width)
         self._build_footer(self.menu_frame)  # packed before the grid so it is never squeezed out
+        self._build_update_notice()
         self._build_card_grid(self.menu_frame)
         self._build_bg_optimiser_bar(self.menu_frame)
 
@@ -508,9 +510,52 @@ class MainMenuApp:
         except Exception:
             pass
 
+    def check_for_update(self):
+        """Ask GitHub in the background whether a newer full release is out."""
+        releases.check_for_update(version, self.root, self._on_update_found)
+
+    def _on_update_found(self, tag: str):
+        if self._closing:
+            return
+        self._update_tag = tag
+        self._build_update_notice()
+        if self.active_view is None:
+            self._grow_window_to_fit()
+
+    def _build_update_notice(self):
+        """A one line "new version" prompt above the footer, with a download link and a close button."""
+        self._update_notice = None
+        if not self._update_tag:
+            return
+        tag = self._update_tag
+        notice = tk.Frame(self.menu_frame, bg=colours.bg_widget)
+        # straight after the footer in packing order: above it, and never squeezed out by the grid
+        notice.pack(side=tk.BOTTOM, after=self._footer, pady=(0, max(3, int(round(4 * self.ui_scale)))))
+        self._update_notice = notice
+
+        def _dismiss():
+            self._update_tag = None
+            notice.destroy()
+
+        for text, colour, on_click in (
+            (i18n.tr(f"Stemlight {tag} is available"), colours.fg, None),
+            (i18n.tr("Download"), FOOTER_VERSION_FG,
+             lambda: helpers.open_url(releases.tag_page_url(tag), self.root)),
+            ("\u2715", FOOTER_FG, _dismiss),
+        ):
+            label = tk.Label(notice, text=text, bg=colours.bg_widget, fg=colour, font=_scaled_font("Segoe UI", 9),
+                             padx=max(5, int(round(7 * self.ui_scale))), pady=2)
+            label.pack(side=tk.LEFT)
+            if on_click:
+                label.configure(cursor="hand2")
+                label.bind("<Enter>", lambda _e, w=label: w.configure(fg=FOOTER_HOVER_FG))
+                label.bind("<Leave>", lambda _e, w=label, c=colour: w.configure(fg=c))
+                label.bind("<Button-1>", lambda _e, run=on_click: run())
+
     def _build_footer(self, parent):
         """"Created by ncolyer 2023  •  v1.0.0", with the name and version as links."""
         footer = tk.Frame(parent, bg=colours.bg)
+        self._footer = footer
         footer.pack(side=tk.BOTTOM, pady=(0, max(4, int(round(6 * self.ui_scale)))))
         before, name, after = i18n.tr("Created by ncolyer 2023").partition("ncolyer")
         self._footer_labels = []
@@ -1544,7 +1589,7 @@ class MainMenuApp:
 
 def main():
     root = tk.Tk()
-    MainMenuApp(root)
+    MainMenuApp(root).check_for_update()  # only for the real app, so nothing else touches the network
     root.mainloop()
 
 

@@ -750,3 +750,12 @@ TEMPLATES.update({
     'Exported schematic to {}': 'Schematic nach {} exportiert',
     'Could not save schematic:\n{}': 'Schematic konnte nicht gespeichert werden:\n{}',
 })
+
+TRANSLATIONS.update({
+    'Download': 'Herunterladen',
+})
+
+TEMPLATES.update({
+    'Simulated Annealing runs timed cooling for {} (recommended: {}).': 'Simulated Annealing kühlt zeitgesteuert über {} ab (empfohlen: {}).',
+    'Stemlight {} is available': 'Stemlight {} ist verfügbar',
+})

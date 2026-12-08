@@ -87,7 +87,7 @@ class ControlsMixin:
 
             rt_val, rt_unit = decompose_run_time(int(self.L.run_time))
             self._rt_unit = rt_unit
-            self.run_time_slider.set(rt_val)
+            self._set_rt_slider(rt_val)
             self.run_time_label_var.set(
                 f"{rt_val} {rt_unit}" if rt_val * _RT_UNIT_SECONDS[rt_unit] == int(self.L.run_time) else f"{int(self.L.run_time)} s"
             )
@@ -209,7 +209,14 @@ class ControlsMixin:
                 self.run_time_slider.configure(state=tk.NORMAL)
             self.rt_title_lbl.config(fg=colours.fg)
             self.rt_readout_lbl.config(bg=colours.bg_widget, fg=colours.fg)
-            tag = " (recommended)" if getattr(self, "_rt_recommended", False) is True else ""
+            suggested = self._suggested_run_time()
+            if suggested is None:
+                tag = ""
+            elif suggested == int(self.L.run_time):
+                tag = " (recommended)"
+            else:
+                value, unit = decompose_run_time(suggested)
+                tag = f" (recommended: {value} {unit})"
             self.run_time_note_var.set(f"Simulated Annealing runs timed cooling for {self.run_time_label_var.get()}{tag}.")
         else:
             self.run_time_slider.configure(state=tk.DISABLED)
@@ -233,8 +240,26 @@ class ControlsMixin:
             bool(self._include_cleared),
         )
 
+    def _suggested_run_time(self) -> Optional[int]:
+        """The recommended annealing run time in seconds, or None with no dispensers placed."""
+        if not self.L.num_disps:
+            return None
+        return recommended_anneal_seconds(
+            self.L.num_disps, self.L.size.length * self.L.size.width - len(self.L.blocked_blocks),
+            self.L.cycles, self.L.nylium_type == WARPED, bool(self._include_cleared),
+        )
+
+    def _set_rt_slider(self, value: int):
+        """Move the run time slider without it counting as the user choosing a time."""
+        self._rt_slider_value = value
+        # a disabled Tk scale ignores set(), so enable it for the moment
+        state = str(self.run_time_slider.cget("state"))
+        self.run_time_slider.configure(state=tk.NORMAL)
+        self.run_time_slider.set(value)
+        self.run_time_slider.configure(state=state)
+
     def _recommend_run_time(self):
-        """Set the recommended run time whenever the problem being optimised changes."""
+        """Follow the recommended run time as the problem changes, until the user picks their own."""
         previous = getattr(self, "_rt_signature", None)
         if not isinstance(previous, tuple) or self._is_optimising:
             return  # still being built (a restored run time is kept), or mid-run
@@ -242,23 +267,12 @@ class ControlsMixin:
         if problem == previous:
             return
         self._rt_signature = problem
-        num_disps, length, width, cycles, nylium_type, include_cleared = problem
-        if num_disps == 0:
-            self._rt_recommended = False
-        else:
-            seconds = recommended_anneal_seconds(
-                num_disps, length * width - len(self.L.blocked_blocks), cycles,
-                nylium_type == WARPED, include_cleared,
-            )
-            self._rt_recommended = True
+        seconds = self._suggested_run_time()
+        if seconds is not None and not self._rt_manual:
             self.L.run_time = seconds
             value, self._rt_unit = decompose_run_time(seconds)
             self.run_time_label_var.set(f"{value} {self._rt_unit}")
-            # a disabled Tk scale ignores set(), so enable it for the moment
-            state = str(self.run_time_slider.cget("state"))
-            self.run_time_slider.configure(state=tk.NORMAL)
-            self.run_time_slider.set(value)
-            self.run_time_slider.configure(state=state)
+            self._set_rt_slider(value)
         self._update_optimiser_controls_state()
 
     def _optimiser_label(self, key: str) -> str:
@@ -771,9 +785,10 @@ class ControlsMixin:
             val = max(1, min(MAX_RT_SLIDER, int(round(float(val_str)))))
         except Exception:
             return
-        if val * _RT_UNIT_SECONDS[self._rt_unit] == self.L.run_time:
+        if val == self._rt_slider_value:
             return  # the slider reporting a value set by the program, not a change by the user
-        self._rt_recommended = False
+        self._rt_slider_value = val
+        self._rt_manual = True
         self.L.run_time = val * _RT_UNIT_SECONDS[self._rt_unit]
         self.run_time_label_var.set(f"{val} {self._rt_unit}")
         self._update_optimiser_controls_state()
@@ -787,7 +802,7 @@ class ControlsMixin:
         except Exception:
             val = 1
         if val * _RT_UNIT_SECONDS[unit] != self.L.run_time:
-            self._rt_recommended = False
+            self._rt_manual = True
         self.L.run_time = val * _RT_UNIT_SECONDS[unit]
         self.run_time_label_var.set(f"{val} {unit}")
         self._update_optimiser_controls_state()
@@ -843,16 +858,11 @@ class ControlsMixin:
         if self._is_optimising:
             return
         sec = max(1, int(seconds))
-        self._rt_recommended = False
+        self._rt_manual = True
         self.L.run_time = sec
         rt_val, rt_unit = decompose_run_time(sec)
         self._rt_unit = rt_unit
-        prev_sync = self._syncing_controls
-        self._syncing_controls = True
-        try:
-            self.run_time_slider.set(rt_val)
-        finally:
-            self._syncing_controls = prev_sync
+        self._set_rt_slider(rt_val)
         if rt_val * _RT_UNIT_SECONDS[rt_unit] == sec:
             self.run_time_label_var.set(f"{rt_val} {rt_unit}")
         else:

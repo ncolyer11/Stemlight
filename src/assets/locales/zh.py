@@ -745,3 +745,12 @@ TEMPLATES.update({
     'Exported schematic to {}': '已将 Schematic 导出到 {}',
     'Could not save schematic:\n{}': '无法保存 Schematic：\n{}',
 })
+
+TRANSLATIONS.update({
+    'Download': '下载',
+})
+
+TEMPLATES.update({
+    'Simulated Annealing runs timed cooling for {} (recommended: {}).': 'Simulated Annealing 按定时降温运行 {}（推荐：{}）。',
+    'Stemlight {} is available': 'Stemlight {} 现已发布',
+})

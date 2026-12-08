@@ -1464,3 +1464,12 @@ TEMPLATES.update({
     'Exported schematic to {}': 'Exporterade Schematic till {}',
     'Could not save schematic:\n{}': 'Kunde inte spara Schematic:\n{}',
 })
+
+TRANSLATIONS.update({
+    'Download': 'Ladda ner',
+})
+
+TEMPLATES.update({
+    'Simulated Annealing runs timed cooling for {} (recommended: {}).': 'Simulated Annealing kör tidsstyrd avkylning i {} (rekommenderat: {}).',
+    'Stemlight {} is available': 'Stemlight {} finns att hämta',
+})

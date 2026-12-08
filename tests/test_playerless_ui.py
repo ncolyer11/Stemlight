@@ -895,3 +895,22 @@ def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
     assert region[0, 1, 0].id == "minecraft:crimson_wall_sign"
     assert region[0, 0, 2].id == "minecraft:crimson_hanging_sign"
     assert len(region.tile_entities) == 2
+
+
+def test_a_run_time_the_user_picked_is_kept_and_the_recommendation_shown(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    view = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.select_optimiser_mode("sa")
+        app.add_dispenser(1, 1)
+        app.recalculate_all()
+        assert app.run_time_note_var.get().endswith("(recommended).")
+        app._on_rt_slider_change("40")  # the user dragging the slider
+        app.add_dispenser(3, 3)
+        app.recalculate_all()
+        assert app.L.run_time == 40
+        assert "(recommended: " in app.run_time_note_var.get()
+    finally:
+        view["cleanup"]()
+
