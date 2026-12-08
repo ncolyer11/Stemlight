@@ -6,6 +6,7 @@ from src.assets.constants import (
     UNCLEARED,
 )
 from src.assets.data_classes import Dispenser
+from src.assets.helpers import popup_bounds
 from src.assets import colours
 from .constants import (
     BTN_DARK_FG,
@@ -179,17 +180,16 @@ class GridInteractionMixin:
             popup.update_idletasks()
             pw = popup.winfo_reqwidth()
             ph = popup.winfo_reqheight()
-            sw = popup.winfo_screenwidth()
-            sh = popup.winfo_screenheight()
+            left, top, right, bottom = popup_bounds(popup, x_root, y_root)
             cur_r, cur_c = divmod(cur_idx, num_cols)
             if isinstance(pw, (int, float)) and isinstance(ph, (int, float)) and pw > 0 and ph > 0:
                 cell_w = pw / max(1, num_cols)
                 cell_h = ph / max(1, num_rows)
                 pos_x = int(round(x_root - (cur_c + 0.5) * cell_w))
                 pos_y = int(round(y_root - (cur_r + 0.5) * cell_h))
-                if isinstance(sw, (int, float)) and isinstance(sh, (int, float)) and sw > 0 and sh > 0:
-                    pos_x = max(4, min(int(sw) - int(pw) - 4, pos_x))
-                    pos_y = max(4, min(int(sh) - int(ph) - 4, pos_y))
+                if right > left and bottom > top:
+                    pos_x = max(left + 4, min(right - int(pw) - 4, pos_x))
+                    pos_y = max(top + 4, min(bottom - int(ph) - 4, pos_y))
                 popup.geometry(f"+{pos_x}+{pos_y}")
             popup.deiconify()
             popup.lift()

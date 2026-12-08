@@ -137,13 +137,12 @@ class ToolTip:
 
             tip_w = max(1, int(tw.winfo_reqwidth()))
             tip_h = max(1, int(tw.winfo_reqheight()))
-            sw = int(tw.winfo_screenwidth())
-            sh = int(tw.winfo_screenheight())
-            pos_x = max(0, min(int(x) + 14, max(0, sw - tip_w - 8)))
-            pos_y = max(0, min(int(y) + 14, max(0, sh - tip_h - 8)))
+            left, top, right, bottom = popup_bounds(tw, x, y)
+            pos_x = max(left, min(int(x) + 14, max(left, right - tip_w - 8)))
+            pos_y = max(top, min(int(y) + 14, max(top, bottom - tip_h - 8)))
             if str(self.widget.winfo_class()) == "TCombobox":
                 # above the box, clear of where its list drops down
-                pos_y = max(0, int(self.widget.winfo_rooty()) - tip_h - 4)
+                pos_y = max(top, int(self.widget.winfo_rooty()) - tip_h - 4)
             tw.wm_geometry(f"+{pos_x}+{pos_y}")
             tw.deiconify()
             tw.lift()
@@ -1459,6 +1458,17 @@ def get_monitor_work_area(widget=None, x=None, y=None):
     return (0, 0, sw, sh)
 
 
+def popup_bounds(widget, x, y):
+    """(left, top, right, bottom) to keep a popup at (x, y) inside.
+
+    On Windows Tk's screen is only the primary monitor, and monitors left of or above it have
+    negative coordinates, so ask for the monitor the point is on.
+    """
+    if sys.platform == "win32":
+        return get_monitor_work_area(widget, x=int(x), y=int(y))
+    return 0, 0, int(widget.winfo_screenwidth()), int(widget.winfo_screenheight())
+
+
 def place_window_safely(window, parent=None, offset_x=24, offset_y=24):
     """Position a child Toplevel window without placing it off-screen or over the taskbar."""
     try:
@@ -1619,6 +1629,7 @@ def _center_dialog_over_parent(dialog, width, height, parent=None):
     w = min(int(width), max(200, sw - 16))
     h = min(int(height), max(150, sh - 48))
 
+    left, top, right, bottom = 0, 0, sw, sh
     use_parent = False
     if parent is not None:
         try:
@@ -1638,6 +1649,7 @@ def _center_dialog_over_parent(dialog, width, height, parent=None):
                     x = int(px) + (int(pw) - w) // 2
                     y = int(py) + (int(ph) - h) // 2
                     use_parent = True
+                    left, top, right, bottom = popup_bounds(dialog, int(px) + int(pw) // 2, int(py) + int(ph) // 2)
         except Exception:
             use_parent = False
 
@@ -1645,8 +1657,8 @@ def _center_dialog_over_parent(dialog, width, height, parent=None):
         x = (sw // 2) - (w // 2)
         y = (sh // 2) - (h // 2)
 
-    x = max(0, min(x, max(0, sw - w - 16)))
-    y = max(0, min(y, max(0, sh - h - 48)))
+    x = max(left, min(x, max(left, right - w - 16)))
+    y = max(top, min(y, max(top, bottom - h - 48)))
     dialog.geometry(f"{w}x{h}+{x}+{y}")
 
 
