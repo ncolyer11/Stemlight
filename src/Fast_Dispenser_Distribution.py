@@ -85,6 +85,11 @@ def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, re
         return foliage_grid, bm_for_prod, disp_bm_used
     return foliage_grid, bm_for_prod
 
+def warped_foliage_chances(length, width, disp_coords, cycles, blocked_blocks):
+    """Chance each block of a Warped platform ends up with foliage on it."""
+    return _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks)[0]
+
+
 def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks):
     """Foliage, desired fungi, sprouts and twisting vines distributions, and bone meal used for
     warped nylium"""

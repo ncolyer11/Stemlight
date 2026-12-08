@@ -1,14 +1,18 @@
 """A window showing what the running optimiser is looking at, next to the best it has found."""
 import math
+import re
+import sys
 import tkinter as tk
 
 import numpy as np
 
 from src.assets import colours, i18n
-from src.assets.constants import CLEARED, OPTIMISER_SA, SOLVER_KIRKWOOD, SOLVER_LIGHT, UNCLEARED, WARPED
+from src.assets.constants import (CLEARED, OPTIMISER_DISPLAY_NAMES, OPTIMISER_SA, SOLVER_DISPLAY_NAMES,
+                                  SOLVER_KIRKWOOD, SOLVER_LIGHT, UNCLEARED, WARPED)
 from src.assets.data_classes import Dispenser
-from src.assets.helpers import set_title_and_icon
-from src.Fast_Dispenser_Distribution import calc_crimson_grid
+from src.assets.helpers import (ClickMenuBar, get_monitor_work_area, popup_bounds, set_title_and_icon,
+                                swap_window_menu)
+from src.Fast_Dispenser_Distribution import calc_crimson_grid, warped_foliage_chances
 from src.Live_Feed import SearchTrace
 
 from .constants import BTN_DARK_FG, CANCEL_PROMPT, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
@@ -143,7 +147,7 @@ class LiveViewWindow:
         self.blocked = {row * self.width + col for row, col in info["blocked"]
                         if 0 <= row < self.length and 0 <= col < self.width}
         self.warped = info["nylium"] == WARPED
-        self.nylium_colour = "#0E3B39" if self.warped else "#3C1013"
+        self.nylium_colour = "#3C1013"  # the same ramp up to yellow on both nyliums
         self.pad, self.font = app._pad, app._scaled_font
         self.bm_limit = info.get("bm_limit")  # most bone meal a fungus may cost, if limited
 
@@ -162,7 +166,7 @@ class LiveViewWindow:
 
         self.win = tk.Toplevel(app.host_window)
         set_title_and_icon(self.win, "Live Search", skip_prg_name=True)
-        self.win.configure(bg=colours.bg, padx=self.pad(8), pady=self.pad(8))
+        self.win.configure(bg=colours.bg)
         self.win.resizable(False, False)
         # note which of this and the app was last used, so a popup can leave that one just beneath it
         app._live_view_in_front = False
@@ -172,19 +176,21 @@ class LiveViewWindow:
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
         self._build_menu()
-        self.box_row = tk.Frame(self.win, bg=colours.bg)
+        self.body = tk.Frame(self.win, bg=colours.bg, padx=self.pad(8), pady=self.pad(8))
+        self.body.pack(fill=tk.BOTH, expand=True)
+        self.box_row = tk.Frame(self.body, bg=colours.bg)
         self.box_row.pack(pady=(0, self.pad(6)))
         # holds the row's height before the boxes arrive, so nothing below moves when they do
         tk.Frame(self.box_row, bg=colours.bg, width=0, height=self.pad(30)).pack(side=tk.LEFT)
-        self.status = tk.Label(self.win, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI Semibold", 11))
+        self.status = tk.Label(self.body, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI Semibold", 11))
         self.status.pack(pady=(0, self.pad(6)))
         if self.bm_limit is not None:
             tk.Label(
-                self.win, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI", 10), wraplength=self.pad(590),
+                self.body, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI", 10), wraplength=self.pad(590),
                 text=f"{i18n.tr('Only layouts costing less bone meal per fungus than this can be the best:')} "
                      f"{self.bm_limit:.2f}",
             ).pack(pady=(0, self.pad(6)))
-        boards = tk.Frame(self.win, bg=colours.bg)
+        boards = tk.Frame(self.body, bg=colours.bg)
         boards.pack(fill=tk.X)
         self.boards = boards
         left = tk.Frame(boards, bg=colours.bg)
@@ -198,14 +204,14 @@ class LiveViewWindow:
         self.best.frame.grid(row=0, column=1, sticky="nsew", padx=self.pad(5))
         for column in (0, 1):  # two equal halves whatever is written in them
             boards.grid_columnconfigure(column, weight=1, uniform="board", minsize=self.pad(300))
-        key = ["Brighter blocks are more likely to be filled."] if not self.warped else []
+        key = ["Brighter blocks are more likely to be filled."]
         key.append("A blue dispenser is a cleared one: its block is emptied between cycles.")
-        self._caption(" ".join(i18n.tr(sentence) for sentence in key))
+        self.key_caption = self._caption(" ".join(i18n.tr(sentence) for sentence in key))
 
-        self._heading("Score over time")
+        self.chart_heading = self._heading("Score over time")
         self.chart_w, self.chart_h = self.pad(590), self.pad(110)
         self.chart = self._strip(self.chart_w, self.chart_h)
-        legend = tk.Frame(self.win, bg=colours.bg)
+        legend = tk.Frame(self.body, bg=colours.bg)
         legend.pack()
         tried = colours.menu_gradient[1]
         if self.bm_limit is None:
@@ -225,41 +231,55 @@ class LiveViewWindow:
                 tk.Label(legend, text="\u2501", bg=colours.bg, fg=colour, font=self.font("Segoe UI", 11)),
                 tk.Label(legend, text=text, bg=colours.bg, fg=MUTED_FG, font=self.font("Segoe UI", 9)))))
         self._sync_legend()
-        self._heading("Past bests")
+        self.ball_box = tk.Frame(self.body, bg=colours.bg)
+        tk.Label(self.ball_box, text="Ball on a hill (lower is better)", bg=colours.bg, fg=colours.fg,
+                 font=self.font("Segoe UI Semibold", 10)).pack(anchor="w", padx=self.pad(5), pady=(self.pad(8), 2))
+        self.ball_h = self.pad(96)
+        self.ball = tk.Canvas(self.ball_box, width=self.chart_w, height=self.ball_h, bg=CARD_BG,
+                              highlightbackground=CARD_BORDER, highlightthickness=1)
+        self.ball.pack()
+        self.past_heading = self._heading("Past bests")
+        if self.ball_var.get():
+            self.ball_box.pack(fill=tk.X, before=self.past_heading)
         self.past_strip = self._strip(self.chart_w, self.pad(84))
-        self.past_bar = tk.Scrollbar(self.win, orient="horizontal", command=self.past_strip.xview)
+        self.past_bar = tk.Scrollbar(self.body, orient="horizontal", command=self.past_strip.xview)
         self.past_strip.configure(xscrollcommand=self.past_bar.set)
         self.past_bar.pack(fill=tk.X, padx=self.pad(5))
 
-        buttons = tk.Frame(self.win, bg=colours.bg)
+        buttons = tk.Frame(self.body, bg=colours.bg)
         buttons.pack(pady=(self.pad(8), 0))
         self.pause_button = self._button(buttons, "Pause", app.toggle_pause_optimisation, "#4DA6FF")
         self.cancel_button = self._button(buttons, "Cancel", app.request_cancel, colours.dark_orange)
         self.cancel_button.bind("<Shift-Button-1>", app.cancel_now, add="+")
-        self.cancel_prompt = tk.Label(self.win, bg=colours.bg, fg="#FF9D5C", wraplength=self.pad(690),
+        self.cancel_prompt = tk.Label(self.body, bg=colours.bg, fg="#FF9D5C", wraplength=self.pad(690),
                                       font=self.font("Segoe UI Semibold", 9))
         self.cancel_prompt.pack()
 
         self.start_score = self._score_of(info["start"])
         self._tick()
+        self._full_size = (self.now.size, self.best.size)
         self._fit_screen()
+        self._redraw()  # at the heights that fit
         self._place_beside(app.host_window, app.left_pane)
         self._hold_size()
+        self._keep_on_screen()
 
     def _build_menu(self):
         pref = self.app._get_pref
         self.show_all_var = tk.BooleanVar(self.win, bool(pref("live_view_all_searches", False)))
         self.trend_var = tk.BooleanVar(self.win, bool(pref("live_view_trendline", False)))
         self.rolling_var = tk.BooleanVar(self.win, bool(pref("live_view_rolling_average", False)))
+        self.ball_var = tk.BooleanVar(self.win, self.annealing and bool(pref("live_view_ball", False)))
         speed = pref("live_view_roll_speed", "medium")
         self.speed_var = tk.StringVar(self.win, speed if speed in ROLL_SECONDS else "medium")
 
         font = self.font("Segoe UI", 9)
-        bar = tk.Menu(self.win, font=font)
-        file_menu = tk.Menu(bar, tearoff=0, font=font)
+        # the same dark bar the other windows have
+        bar = ClickMenuBar(self.win, bg=CARD_BG, fg=colours.fg, active_bg=colours.bg_widget)
+        file_menu = tk.Menu(self.win, tearoff=0, font=font)
         file_menu.add_command(label="Exit", command=self.close)  # closes this window; the search carries on
         bar.add_cascade(label="File", menu=file_menu)
-        view_menu = tk.Menu(bar, tearoff=0, font=font)
+        view_menu = tk.Menu(self.win, tearoff=0, font=font)
         for label, var, key in (("Show all searches at once", self.show_all_var, "live_view_all_searches"),
                                 ("Score over time trendline", self.trend_var, "live_view_trendline"),
                                 ("Rolling average", self.rolling_var, "live_view_rolling_average")):
@@ -270,14 +290,56 @@ class LiveViewWindow:
             speed_menu.add_radiobutton(label=value.capitalize(), variable=self.speed_var, value=value,
                                        command=lambda: self._set_view("live_view_roll_speed", self.speed_var.get()))
         view_menu.add_cascade(label="Roll-through speed", menu=speed_menu)
+        view_menu.add_checkbutton(label="Ball on a hill", variable=self.ball_var, command=self._toggle_ball,
+                                  state=tk.NORMAL if self.annealing else tk.DISABLED)
         bar.add_cascade(label="View", menu=view_menu)
         self.menu_bar, self.view_menu = bar, view_menu
-        self.win.config(menu=bar)
+        swap_window_menu(self.win, bar)
 
     def _set_view(self, key: str, value):
         self.app._save_pref(key, value)
         self._sync_legend()
         self._redraw()
+
+    def _toggle_ball(self):
+        self.app._save_pref("live_view_ball", bool(self.ball_var.get()))
+        if self.ball_var.get():
+            self.ball_box.pack(fill=tk.X, before=self.past_heading)
+        else:
+            self.ball_box.pack_forget()
+        self._size = (0, 0)  # let the window take its new height
+        self._fit_screen()
+        self._redraw()
+        self.win.geometry("")
+        self._hold_size()
+        self._keep_on_screen()
+
+    def _draw_ball(self, slot):
+        """One search's walk as a hill it has drawn behind itself, hot on the left and cold on the right."""
+        canvas, trail = self.ball, self.feed.trail(slot)
+        canvas.delete("all")
+        small = self.font("Segoe UI", 8)
+        left, right, top, bottom = self.pad(10), self.chart_w - self.pad(10), self.pad(18), self.ball_h - self.pad(16)
+        for at, anchor, text in ((left, "w", "Hot"), (right, "e", "Cold")):
+            canvas.create_text(at, self.ball_h - self.pad(6), text=i18n.tr(text), anchor=anchor, fill=MUTED_FG,
+                               font=small)
+        if not trail:
+            return
+        scores = [score for _, score in trail]
+        low, high = min(scores), max(scores)
+        spread = max(high - low, 1e-9)
+        points = []
+        for fraction, score in trail:  # more fungi sits lower
+            points += [left + (right - left) * fraction, top + (bottom - top) * (score - low) / spread]
+        if len(points) >= 4:
+            ground = self.ball_h
+            canvas.create_polygon(points[0], ground - self.pad(14), *points, points[-2], ground - self.pad(14),
+                                  fill="#22323C", outline="")
+            canvas.create_line(*points, fill=colours.menu_gradient[0])
+        canvas.create_line(left, bottom, right, bottom, fill=GOLD, dash=(3, 3))  # the best it has been
+        x, y, r = points[-2], points[-1], self.pad(5)
+        canvas.create_oval(x - r, y - 2 * r, x + r, y, fill=GOLD, outline="#FFF2B0")
+        canvas.create_text(right, self.pad(8), text=f"{scores[-1]:.5f}", anchor="e", fill=colours.fg, font=small)
 
     def _redraw(self):
         """Show a change of view at once, including after the search has finished."""
@@ -366,17 +428,41 @@ class LiveViewWindow:
         self.pause_button.config(text="Resume" if running and self.job.is_paused else "Pause")
 
     def _usable_height(self) -> int:
+        if sys.platform == "win32":  # the monitor the app is on, which needn't be the main one
+            host = self.app.host_window
+            _, top, _, bottom = get_monitor_work_area(host, x=host.winfo_rootx() + host.winfo_width() // 2,
+                                                      y=host.winfo_rooty() + host.winfo_height() // 2)
+            return bottom - top - self.pad(40)  # the title bar
         # leave room for the title bar, menu bar and task bar
         return int(self.win.winfo_screenheight() * 0.91) - self.pad(20)
 
-    def _fit_screen(self):
-        """Shrink the two boards if the window would otherwise be too tall for the screen."""
+    def _excess_height(self) -> int:
         self.win.update_idletasks()
-        excess = self.win.winfo_reqheight() - self._usable_height()
+        return self.win.winfo_reqheight() - self._usable_height()
+
+    def _fit_screen(self):
+        """Make the window short enough for the screen: smaller boards first, then shorter graphs,
+        then without the line explaining the colours."""
+        for board, size in zip((self.now, self.best), self._full_size):
+            board.resize(size)
+        self.chart_h, self.ball_h = self.pad(110), self.pad(96)
+        self.chart.configure(height=self.chart_h)
+        self.ball.configure(height=self.ball_h)
+        if not self.key_caption.winfo_manager():
+            self.key_caption.pack(pady=(self.pad(4), 0), before=self.chart_heading)
+        excess = self._excess_height()
         if excess <= 0:
             return
         for board in (self.now, self.best):
             board.resize(max(self.pad(120) // max(self.length, self.width), board.size - -(-excess // self.length)))
+        for canvas, name, least in ((self.chart, "chart_h", 70), (self.ball, "ball_h", 60)):
+            excess = self._excess_height()
+            if excess <= 0:
+                return
+            setattr(self, name, max(self.pad(least), getattr(self, name) - excess))
+            canvas.configure(height=getattr(self, name))
+        if self._excess_height() > 0:
+            self.key_caption.pack_forget()
 
     def _place_beside(self, host, left_pane):
         """Start where the left pane ends, so the progress bar in it stays in view."""
@@ -384,10 +470,28 @@ class LiveViewWindow:
         width, height = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
         x = left_pane.winfo_rootx() + left_pane.winfo_width()
         # but not off the side: of the screen, or of the app if that's on a screen further right
-        x = min(x, max(self.win.winfo_screenwidth(), host.winfo_rootx() + host.winfo_width()) - width)
+        left, top, right, bottom = popup_bounds(self.win, host.winfo_rootx() + host.winfo_width() // 2,
+                                                host.winfo_rooty() + host.winfo_height() // 2)
+        if sys.platform != "win32":  # where the bounds are of one screen, the app may be on one further right
+            right = max(right, host.winfo_rootx() + host.winfo_width())
+        x = min(x, right - width)
         y = host.winfo_rooty() + (host.winfo_height() - height) // 2
-        y = min(y, self._usable_height() - height)
-        self.win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        y = min(y, min(bottom, top + self._usable_height()) - height)
+        self.win.geometry(f"+{max(left, x)}+{max(top, y)}")
+
+    def _keep_on_screen(self):
+        """Move the window up if its bottom has ended up below the screen or behind the task bar."""
+        self.win.update_idletasks()
+        place = re.match(r"\d+x\d+\+(-?\d+)\+(-?\d+)", self.win.geometry())
+        if place is None:
+            return
+        x, y = int(place.group(1)), int(place.group(2))
+        top_of_inside = self.win.winfo_rooty()
+        _, top, _, bottom = get_monitor_work_area(self.win, x=self.win.winfo_rootx() + self._size[0] // 2,
+                                                  y=top_of_inside + self.pad(40))
+        excess = top_of_inside + self._size[1] + self.pad(10) - bottom
+        if excess > 0:
+            self.win.geometry(f"+{x}+{max(top, y - excess)}")
 
     def _draw_all(self, currents):
         """Every search side by side."""
@@ -418,15 +522,18 @@ class LiveViewWindow:
                 mini.score.config(fg=colour)
 
     def _caption(self, text: str):
-        tk.Label(self.win, text=text, bg=colours.bg, fg=MUTED_FG, font=self.font("Segoe UI", 9),
-                 wraplength=self.pad(590)).pack(pady=(self.pad(4), 0))
+        label = tk.Label(self.body, text=text, bg=colours.bg, fg=MUTED_FG, font=self.font("Segoe UI", 9),
+                         wraplength=self.pad(590))
+        label.pack(pady=(self.pad(4), 0))
+        return label
 
     def _heading(self, text: str):
-        tk.Label(self.win, text=text, bg=colours.bg, fg=colours.fg,
-                 font=self.font("Segoe UI Semibold", 10)).pack(anchor="w", padx=self.pad(5), pady=(self.pad(8), 2))
+        label = tk.Label(self.body, text=text, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI Semibold", 10))
+        label.pack(anchor="w", padx=self.pad(5), pady=(self.pad(8), 2))
+        return label
 
     def _strip(self, width: int, height: int):
-        canvas = tk.Canvas(self.win, width=width, height=height, bg=CARD_BG,
+        canvas = tk.Canvas(self.body, width=width, height=height, bg=CARD_BG,
                            highlightbackground=CARD_BORDER, highlightthickness=1)
         canvas.pack()
         return canvas
@@ -449,14 +556,17 @@ class LiveViewWindow:
 
     # -- scoring -----------------------------------------------------------------------------
     def _evaluate(self, cells, cleared=()):
-        """(chance each block gets filled, fungi), or (None, None) where there's no quick way (Warped)."""
-        if self.warped or not cells:
+        """(chance each block gets filled, fungi). Warped has no fungi figure here, only the shading."""
+        if not cells:
             return None, None
         disps = [Dispenser(c // self.width, c % self.width, 0, CLEARED if c in cleared else UNCLEARED)
                  for c in cells]
         # Exact is too slow to recompute every frame, so its blocks are shaded using Kirkwood
         solver = SOLVER_LIGHT if self.solver == SOLVER_LIGHT or self.blocked else SOLVER_KIRKWOOD
         blocked = [(c // self.width, c % self.width) for c in self.blocked]
+        if self.warped:
+            grid = warped_foliage_chances(self.length, self.width, disps, self.cycles, blocked)
+            return np.asarray(grid, dtype=float).reshape(-1), None
         grid, _ = calc_crimson_grid(self.length, self.width, disps, self.cycles, blocked, solver_type=solver)
         grid = np.asarray(grid, dtype=float).reshape(-1)
         return grid, float(grid.sum()) / 9.0
@@ -498,8 +608,8 @@ class LiveViewWindow:
                 self.all_frame.pack_forget()
                 self.now.frame.pack(fill=tk.BOTH, expand=True)
 
-        state = "Paused" if paused else "Searching" if running else "Finished"
-        parts = [i18n.tr(state)]
+        state = ("Paused: {} optimiser ({})" if paused else
+                 "Searching with {} optimiser ({})" if running else "Finished: {} optimiser ({})")
         shown = None
         slots = [current[0] for current in currents]
         if currents:
@@ -508,9 +618,9 @@ class LiveViewWindow:
             else:  # a few seconds of search time each
                 index = int(seconds / ROLL_SECONDS[self.speed_var.get()]) % len(currents)
             shown = currents[index]
-            if several and not show_all:
-                parts.append(f"{i18n.tr('Following search')} {index + 1} / {len(currents)}")
-        self._say(self.status, "  •  ".join(parts))
+        # the names without their bracketed tags
+        names = (OPTIMISER_DISPLAY_NAMES[self.job.chosen_mode], SOLVER_DISPLAY_NAMES[self.solver])
+        self._say(self.status, i18n.tr(state.format(*(name.split(" (")[0] for name in names))))
         self._sync_boxes(slots, None if shown is None else shown[0], show_all)
 
         self.trace.record(self.feed, seconds, dots=False)  # so the graph has the best shown above it
@@ -531,6 +641,8 @@ class LiveViewWindow:
             self._say(self.now.note, "Waiting for the first layout...")
         else:
             self._draw_current(shown, best)
+        if self.ball_var.get() and shown is not None:
+            self._draw_ball(self.follow if self.follow in slots else shown[0])
         if self._frame % CHART_EVERY == 0 or not running:
             self._draw_chart(seconds)
         self._frame += 1
@@ -634,6 +746,10 @@ class LiveViewWindow:
         if points:
             points += [x(seconds), points[-1]]
             chart.create_line(*points, fill=GOLD, width=2)
+        r = max(2, self.pad(3))
+        for t, score in history:  # a small cross at each step, as a tiny one can't be seen in the line
+            for dx in (-r, r):
+                chart.create_line(x(t) - dx, y(score) - r, x(t) + dx, y(score) + r, fill="#FFF2B0", tags="step")
         if len(samples) < 8:
             return
         times = np.array([s[1] for s in samples])

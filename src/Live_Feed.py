@@ -8,6 +8,7 @@ import multiprocessing
 from typing import List, Optional, Sequence, Tuple
 
 SLOTS = 32  # one per search running side by side
+TRAIL = 400  # points kept along each search's walk, spread over its run
 
 
 def process_context():
@@ -26,6 +27,18 @@ class LiveFeed:
         self._half = 3 + 2 * self.num_disps
         self._stride = 2 * self._half
         self._data = process_context().RawArray("d", SLOTS * self._stride)
+        self._trail = process_context().RawArray("d", SLOTS * TRAIL)
+        self._trail[:] = [math.nan] * (SLOTS * TRAIL)
+
+    def walk(self, slot: int, progress: float, score: float) -> None:
+        """Note an annealing search's score ``progress`` (0 to 1) of the way through its run."""
+        self._trail[(slot % SLOTS) * TRAIL + min(TRAIL - 1, int(progress * TRAIL))] = score
+
+    def trail(self, slot: int) -> List[Tuple[float, float]]:
+        """(fraction of the run, score) along one search's walk so far."""
+        base = (slot % SLOTS) * TRAIL
+        return [((i + 0.5) / TRAIL, score) for i, score in enumerate(self._trail[base: base + TRAIL])
+                if not math.isnan(score)]
 
     def current(self, slot: int, order: Sequence[int], score: float = math.nan,
                 bone_meal: float = math.nan, cleared: Sequence[int] = ()) -> None:

@@ -478,6 +478,8 @@ def simulated_annealing(
                 best_cost = _cost(bm_for_prod, neighbour_energy)
 
         S.iterations += 1
+        if live is not None:
+            live.walk(slot, progress, float(current_score))
 
         if live is not None and not math.isnan(current_cost):
             now = time.perf_counter()
