@@ -763,3 +763,8 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'You have {}.': '当前版本为 {}。',
 })
+
+TRANSLATIONS.update({
+    'Update Now': '立即更新',
+    'Skip this version': '跳过此版本',
+})

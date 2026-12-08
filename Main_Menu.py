@@ -269,6 +269,7 @@ class MainMenuApp:
         self._position_target = (0, 0)
         self._reload_job = None
         self.update_dialog = None
+        self._update_tag = None  # a newer release, once the check has found one
 
         try:
             sw = int(self.root.winfo_screenwidth())
@@ -328,7 +329,11 @@ class MainMenuApp:
 
         file_menu = tk.Menu(self.menu_bar, tearoff=0, font=menu_font)
         self.menu_bar.add_cascade(label="File", menu=file_menu)
+        file_menu.add_command(label="Update Now", command=self._download_update)
+        file_menu.add_separator()
         file_menu.add_command(label="Exit", command=self.on_close)
+        self._file_menu = file_menu
+        self._sync_update_menu()
 
         config_menu = tk.Menu(
             self.menu_bar,
@@ -513,10 +518,25 @@ class MainMenuApp:
         """Ask GitHub in the background whether a newer full release is out."""
         releases.check_for_update(version, self.root, self._on_update_found)
 
+    def _sync_update_menu(self):
+        """File > Update Now is greyed out until there is a newer release."""
+        self._file_menu.entryconfigure(0, state=tk.NORMAL if self._update_tag else tk.DISABLED)
+
+    def _download_update(self):
+        if self._update_tag:
+            helpers.open_url(releases.tag_page_url(self._update_tag), self.root)
+
     def _on_update_found(self, tag: str):
-        """Pop up the new version prompt, which has to be answered before carrying on."""
-        if self._closing or self.update_dialog is not None:
+        """Offer a newer release, popping up a prompt unless the user chose to skip that version."""
+        if self._closing:
             return
+        self._update_tag = tag
+        self._sync_update_menu()
+        if self.update_dialog is None and helpers.get_preference("skipped_update") != tag:
+            self._show_update_dialog(tag)
+
+    def _show_update_dialog(self, tag: str):
+        """The new version prompt, which has to be answered before carrying on."""
         dialog = tk.Toplevel(self.root, bg=colours.bg)
         dialog.withdraw()
         set_title_and_icon(dialog, i18n.tr("Update available"), skip_prg_name=True)
@@ -530,7 +550,11 @@ class MainMenuApp:
 
         def _download():
             _close()
-            helpers.open_url(releases.tag_page_url(tag), self.root)
+            self._download_update()
+
+        def _skip():
+            helpers.save_preference("skipped_update", tag)
+            _close()
 
         tk.Frame(dialog, bg=FOOTER_VERSION_FG, height=3).pack(fill=tk.X)
         tk.Label(dialog, text=i18n.tr(f"Stemlight {tag} is available"), bg=colours.bg, fg=colours.fg,
@@ -542,6 +566,7 @@ class MainMenuApp:
         for text, bg, fg, command in (
             ("Download", FOOTER_VERSION_FG, "#111111", _download),
             ("Not now", colours.bg_widget, colours.fg, _close),
+            ("Skip this version", colours.bg_widget, colours.fg, _skip),
         ):
             tk.Button(buttons, text=i18n.tr(text), command=command, bg=bg, fg=fg, activebackground=bg,
                       activeforeground=fg, font=_scaled_font("Segoe UI Semibold", 10), bd=2,

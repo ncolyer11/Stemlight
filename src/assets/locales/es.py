@@ -862,3 +862,8 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'You have {}.': 'Tienes la {}.',
 })
+
+TRANSLATIONS.update({
+    'Update Now': 'Actualizar ahora',
+    'Skip this version': 'Omitir esta versión',
+})

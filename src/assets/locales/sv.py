@@ -1482,3 +1482,8 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'You have {}.': 'Du har {}.',
 })
+
+TRANSLATIONS.update({
+    'Update Now': 'Uppdatera nu',
+    'Skip this version': 'Hoppa över versionen',
+})
