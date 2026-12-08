@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ./build.sh          the normal app
-# ./build.sh --gpu    the research version, which can also search on an NVIDIA GPU
+# ./build.sh --gpu    the Research Edition, which can also search on an NVIDIA GPU
 GPU=0
 if [ "$1" = "--gpu" ]; then
     GPU=1
@@ -10,30 +10,27 @@ elif [ -n "$1" ]; then
     exit 1
 fi
 
-# Check if conda is available
-if ! command -v conda &> /dev/null; then
-    echo "Conda is not installed or not in the PATH. Please install Conda and try again."
+# Built with the project's Poetry environment, which uses the system Python and its Tk (conda's Tk
+# draws bitmap fonts). STEMLIGHT_PYTHON picks another one.
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+PYTHON="${STEMLIGHT_PYTHON:-}"
+if [ -z "$PYTHON" ]; then
+    # without any active environment, which Poetry would otherwise use instead of its own
+    ENV_PATH="$(env -u CONDA_PREFIX -u CONDA_DEFAULT_ENV -u VIRTUAL_ENV poetry env info --path 2>/dev/null)"
+    PYTHON="$ENV_PATH/bin/python"
+fi
+if [ ! -x "$PYTHON" ] || ! "$PYTHON" -c "import PyInstaller" 2>/dev/null; then
+    echo "Can't find a Poetry environment with PyInstaller. Run:"
+    echo "    poetry install    (or: poetry run pip install pyinstaller)"
     exit 1
 fi
-
-# Activate the conda environment
-eval "$(conda shell.bash hook)"
-conda activate stemlight
-
-# Check if the environment activation was successful
-if [ $? -ne 0 ]; then
-    echo "Failed to activate the Conda environment 'stemlight'. Please ensure it exists and try again."
-    exit 1
-fi
-
-# Optional: extract version if needed
-# version=$(python3 -c "from src.assets.version import version; print(version)")
+"$PYTHON" packaging/check_linux_fonts.py || exit 1
 
 if [ "$GPU" -eq 1 ]; then
     # Never installs anything itself
-    if ! python -c "import cupy, nvidia.cuda_nvrtc, nvidia.cuda_runtime"; then
-        echo "The GPU build needs CuPy. In the 'stemlight' environment run:"
-        echo "    pip install -r packaging/requirements-gpu.txt"
+    if ! "$PYTHON" -c "import cupy, nvidia.cuda_nvrtc, nvidia.cuda_runtime"; then
+        echo "The GPU build needs CuPy. Run:"
+        echo "    poetry run pip install -r packaging/requirements-gpu.txt"
         exit 1
     fi
     NAME="Stemlight Research GPU for Linux"
@@ -63,12 +60,13 @@ else
 fi
 
 # Run PyInstaller
-pyinstaller \
+"$PYTHON" -m PyInstaller \
 --noconfirm \
 --add-data "src/assets:src/assets" \
 --icon="src/assets/icon.ico" \
 --name "$NAME" \
 --windowed \
+--hidden-import PIL._tkinter_finder \
 "${EXTRA[@]}" \
 stemlight.py
 
