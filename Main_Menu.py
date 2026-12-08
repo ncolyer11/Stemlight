@@ -39,6 +39,7 @@ FOOTER_VERSION_FG = "#E0852F"  # shroomlight orange
 FOOTER_HOVER_FG = "#E8E8E8"
 AUTHOR_URL = "https://www.youtube.com/@ncolyer"
 COMING_SOON = "Coming soon!"
+COMING_SOON_TM = "Coming soon\u2122!"
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 FONT_SIZE_PRESETS = ("Small", "Medium", "Large")
@@ -152,7 +153,7 @@ def build_programs():
             colours.crimson,
         ),
         Program(6, None, "Dual Core Tools", COMING_SOON, colours.menu_gradient[1]),
-        Program(5, None, "Ncore VUNTF Tools", COMING_SOON, colours.dark_blue_grey),
+        Program(5, None, "Ncore VUNTF Tools", COMING_SOON_TM, colours.dark_blue_grey),
         Program(
             4,
             Nether_Tree_Farm_Layout_Efficiency_Calculator,
@@ -1259,7 +1260,7 @@ class MainMenuApp:
         self._start_bg_poll()
 
     def _show_coming_soon(self, program: Program):
-        messagebox.showinfo(program.label, COMING_SOON, parent=self.root)
+        messagebox.showinfo(program.label, program.subtitle, parent=self.root)
 
     def _restore_menu_from_failed_mount(self):
         """Clean up a half-mounted tool frame and restore the Main Menu."""

@@ -768,3 +768,7 @@ TRANSLATIONS.update({
     'Update Now': '立即更新',
     'Skip this version': '跳过此版本',
 })
+
+TRANSLATIONS.update({
+    'Coming soon™!': '敬请期待™！',
+})

@@ -1487,3 +1487,7 @@ TRANSLATIONS.update({
     'Update Now': 'Uppdatera nu',
     'Skip this version': 'Hoppa över versionen',
 })
+
+TRANSLATIONS.update({
+    'Coming soon™!': 'Kommer snart™!',
+})

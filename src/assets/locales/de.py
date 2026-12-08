@@ -773,3 +773,7 @@ TRANSLATIONS.update({
     'Update Now': 'Jetzt aktualisieren',
     'Skip this version': 'Diese Version überspringen',
 })
+
+TRANSLATIONS.update({
+    'Coming soon™!': 'Demnächst™!',
+})
