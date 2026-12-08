@@ -435,7 +435,7 @@ def estimate_optimiser_compute_info(
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
     gpu = Gpu_Scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known
-    on_gpu = gpu is not None and gpu.available and Gpu_Scoring.gpu_eligible(
+    on_gpu = gpu is not None and gpu.available and Gpu_Scoring.gpu_wanted() and Gpu_Scoring.gpu_eligible(
         solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count
     )
     layouts_each = 2 ** int(num_disps) if is_brute and include_cleared and c_eff >= 2 else 1

@@ -49,6 +49,17 @@ def _switched_off() -> Optional[GpuStatus]:
     return None
 
 
+def gpu_preferred() -> bool:
+    """The "Use NVIDIA GPU" setting, which only matters in the research version."""
+    from src.assets.helpers import get_preference  # not at the top: helpers imports modules that import this one
+
+    return bool(get_preference("use_gpu", True))
+
+
+def gpu_wanted() -> bool:
+    return RESEARCH and gpu_preferred()
+
+
 def gpu_status() -> GpuStatus:
     """Look for a usable GPU, once. Slow the first time (importing CuPy, compiling). Never raises."""
     global _status

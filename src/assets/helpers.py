@@ -1582,7 +1582,7 @@ def outputs_dir(*parts):
 def set_title_and_icon(root, program_name, skip_prg_name=False):
     """Set the title and icon of the tkinter window"""
     from src import Gpu_Scoring  # not at the top: it imports modules that import this one
-    research = f" {i18n.tr('Research')}" if getattr(Gpu_Scoring, "RESEARCH", False) else ""
+    research = f" {i18n.tr('Research Edition')}" if getattr(Gpu_Scoring, "RESEARCH", False) else ""
     version_string = f"Stemlight{version}{research}: "
     root.title(f"{'' if skip_prg_name else version_string}"
                f"{i18n.tr(program_name)}")
@@ -2348,6 +2348,31 @@ def grow_to_fit(window, max_w: int, max_h: int):
     new_w = max(cur_w, min(int(window.winfo_reqwidth()), max_w))
     new_h = max(cur_h, min(int(window.winfo_reqheight()), max_h))
     return (new_w, new_h) if (new_w, new_h) != (cur_w, cur_h) else None
+
+
+def add_gpu_setting(menu, on_change=None):
+    """The "Use NVIDIA GPU" tick box for a Config menu, greyed out outside the research version.
+
+    Returns a function that brings the tick up to date, for the menu's postcommand.
+    """
+    from src import Gpu_Scoring  # not at the top: it imports modules that import this one
+
+    research = bool(Gpu_Scoring.RESEARCH)
+    try:
+        var = tk.BooleanVar(value=research and Gpu_Scoring.gpu_preferred())
+    except Exception:  # headless / stubbed toolkits: the setting is optional chrome
+        return lambda: None
+
+    def _changed():
+        save_preference("use_gpu", bool(var.get()))
+        if on_change is not None:
+            on_change()
+
+    menu.add_checkbutton(
+        label="Use NVIDIA GPU" if research else "Use NVIDIA GPU (needs the Research Edition)",
+        variable=var, command=_changed, state=tk.NORMAL if research else tk.DISABLED,
+    )
+    return lambda: var.set(research and Gpu_Scoring.gpu_preferred())
 
 
 def add_global_config_menu(toolbar, menu_parent, menu_font):

@@ -343,6 +343,9 @@ class PreferencesMixin:
                 self._refresh_live_fonts()
 
     def _sync_config_menu_from_disk(self):
+        sync_gpu = getattr(self, "_sync_gpu_setting", None)
+        if sync_gpu is not None:
+            sync_gpu()
         self._sync_hide_wb_pref_from_disk(refresh_ui=False)
         disk_font = self._get_pref("font_size", None)
         if disk_font is not None:

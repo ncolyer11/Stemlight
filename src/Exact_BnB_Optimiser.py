@@ -1887,7 +1887,7 @@ def optimise_bnb(
 
     gpu_wanted = use_gpu
     if gpu_wanted is None:
-        gpu_wanted = Gpu_Scoring.RESEARCH and Gpu_Scoring.gpu_eligible(
+        gpu_wanted = Gpu_Scoring.gpu_wanted() and Gpu_Scoring.gpu_eligible(
             solver_type, L.nylium_type, brute_force, m, cycles, bool(blocked), include_cleared, total_subsets
         )
     done_on_gpu = False

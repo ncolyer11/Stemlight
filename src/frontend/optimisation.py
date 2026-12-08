@@ -319,7 +319,7 @@ class OptimisationMixin:
     @staticmethod
     def _gpu_would_take(L_opt: PlayerlessCore, brute_force: bool, include_cleared: bool) -> bool:
         """Whether this is the research version and a search its GPU would be asked to do."""
-        if not getattr(Gpu_Scoring, "RESEARCH", False):
+        if not Gpu_Scoring.gpu_wanted():
             return False
         length, width = L_opt.size.length, L_opt.size.width
         return Gpu_Scoring.gpu_eligible(

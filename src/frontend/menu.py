@@ -85,6 +85,7 @@ class MenuMixin:
                 value=code,
                 command=lambda c=code: self._on_select_language(c),
             )
+        self._sync_gpu_setting = _helpers_mod.add_gpu_setting(config_menu, on_change=self._on_gpu_setting)
 
         config_menu.add_separator()
         solver_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
@@ -152,11 +153,15 @@ class MenuMixin:
         help_menu.add_command(label="What's this Tool For?", command=self.show_info_message)
         help_menu.add_command(label="How to Use this Tool", command=self.show_use_message)
         help_menu.add_command(label="Advanced Features", command=self.show_advanced_features)
+        help_menu.add_command(label="What Does the GPU Do?", command=self.show_gpu_help)
 
         self._file_menu = file_menu
         self._view_menu = view_menu
         self._config_menu = config_menu
         return toolbar
+
+    def _on_gpu_setting(self):
+        self.update_compute_estimate()
 
     def _handle_file_exit(self):
         if self.embedded:

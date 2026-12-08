@@ -874,3 +874,16 @@ TRANSLATIONS.update({
     'S-curve fit': 'S 曲线拟合',
     'Log fit': '对数拟合',
 })
+
+TRANSLATIONS.update({
+    'Use NVIDIA GPU':
+        '使用 NVIDIA GPU',
+    'Research Edition':
+        '研究版',
+    'Use NVIDIA GPU (needs the Research Edition)':
+        '使用 NVIDIA GPU（需要研究版）',
+    'What Does the GPU Do?':
+        'GPU 有什么用？',
+    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Exact Branch-and-Bound or Exact Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 7 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
+        '优化功能会寻找能长出最多菌的发射器位置和发射顺序。即使是很小的平台也有数百万种可能的布局，每一种都需要单独计算。\n\n通常由处理器（CPU）用少数几个核心来完成。显卡（GPU）拥有成千上万个小核心，可以同时对许多布局做同样的计算，因此研究版可以把这部分工作交给它。\n\nGPU 会用快速但略有舍入的数值，一次性为一大批发射器位置的所有发射顺序打分。然后 CPU 以完整精度重新计算最好的少数几个，所以结果与不使用 GPU 时相同，只是大型搜索会更快得到。\n\n它用于以下大型搜索：Exact Branch-and-Bound 或 Exact Brute Force、绯红菌岩、Kirkwood 植被模型、2 到 7 个发射器、没有屏蔽方块且不搜索清理型发射器。其余情况（包括 Simulated Annealing）照常在 CPU 上运行。\n\n你需要 NVIDIA 显卡和研究版，并可在 设置 -> 使用 NVIDIA GPU 中开启或关闭。如果 GPU 无法使用，进度行会显示几秒原因，搜索继续在 CPU 上进行。',
+})

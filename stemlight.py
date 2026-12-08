@@ -1,5 +1,6 @@
 import inspect
 import multiprocessing
+import os
 import sys
 import threading
 import time
@@ -7,6 +8,11 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from PIL import Image, ImageTk
+
+# "python stemlight.py --research" runs the Research Edition from source. Set before anything under src
+# reads it, and inherited by the search processes. A built app is one edition or the other already.
+if "--research" in sys.argv[1:] and not getattr(sys, "frozen", False):
+    os.environ["STEMLIGHT_RESEARCH"] = "1"
 
 from src.assets import colours, helpers, i18n
 from src.assets import releases
@@ -365,6 +371,7 @@ class MainMenuApp:
                 value=code,
                 command=lambda c=code: self._on_select_language(c),
             )
+        self._sync_gpu_setting = helpers.add_gpu_setting(config_menu)
         self._config_menu = config_menu
 
         help_menu = tk.Menu(self.menu_bar, tearoff=0, font=menu_font)
@@ -595,7 +602,7 @@ class MainMenuApp:
         before, name, after = i18n.tr("Created by ncolyer 2023").partition("ncolyer")
         shown_version = version.strip()
         if getattr(Gpu_Scoring, "RESEARCH", False):
-            shown_version += f" {i18n.tr('Research')}"
+            shown_version += f" {i18n.tr('Research Edition')}"
         self._footer_labels = []
         self._footer_links = []
         for text, colour, on_click in (
@@ -1089,6 +1096,7 @@ class MainMenuApp:
     def _sync_config_menu_vars(self):
         if self._closing:
             return
+        self._sync_gpu_setting()
         try:
             disk_font = helpers.get_preference("font_size", None)
             if disk_font is not None:

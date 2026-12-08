@@ -978,3 +978,16 @@ TRANSLATIONS.update({
     'S-curve fit': 'Ajuste en S',
     'Log fit': 'Ajuste logarítmico',
 })
+
+TRANSLATIONS.update({
+    'Use NVIDIA GPU':
+        'Usar GPU NVIDIA',
+    'Research Edition':
+        'Edición de investigación',
+    'Use NVIDIA GPU (needs the Research Edition)':
+        'Usar GPU NVIDIA (requiere la Edición de investigación)',
+    'What Does the GPU Do?':
+        '¿Para qué sirve la GPU?',
+    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Exact Branch-and-Bound or Exact Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 7 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
+        'Optimizar busca las posiciones y el orden de disparo de los dispensadores que hacen crecer más hongos. Incluso una plataforma pequeña tiene millones de diseños posibles, y cada uno hay que calcularlo por separado.\n\nNormalmente lo hace el procesador (CPU) con unos pocos núcleos. Una tarjeta gráfica (GPU) tiene miles de núcleos pequeños que pueden hacer el mismo cálculo en muchos diseños a la vez, así que la Edición de investigación puede encargarle esa parte del trabajo.\n\nLa GPU puntúa a la vez todos los órdenes de disparo de un gran lote de posiciones, con números rápidos y algo redondeados. Después la CPU vuelve a calcular los pocos mejores con precisión completa, así que obtienes la misma respuesta que sin la GPU, solo que antes en búsquedas grandes.\n\nSe usa en búsquedas grandes con Exact Branch-and-Bound o Exact Brute Force, en nylium carmesí, con el modelo de follaje Kirkwood, de 2 a 7 dispensadores, sin bloques bloqueados y sin buscar dispensadores despejados. Todo lo demás se ejecuta en la CPU como siempre, incluido Simulated Annealing.\n\nNecesitas una tarjeta gráfica NVIDIA y la Edición de investigación, y puedes activarla o desactivarla en Configuración -> Usar GPU NVIDIA. Si la GPU no se puede usar, la línea de progreso explica el motivo durante unos segundos y la búsqueda continúa con la CPU.',
+})
