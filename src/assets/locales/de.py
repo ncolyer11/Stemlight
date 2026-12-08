@@ -306,7 +306,6 @@ TRANSLATIONS: dict[str, str] = {
     'Starting optimisation...': 'Optimierung startet...',
     'Resuming optimisation...': 'Optimierung wird fortgesetzt...',
     'Cancelling optimisation...': 'Optimierung wird abgebrochen...',
-    'Annealing complete — checking for other optimal layout versions...': 'Annealing fertig — weitere optimale Layout-Versionen werden gesucht...',
     ' (Crimson objective used; Warped metrics shown)': ' (Karmesin als Zielfunktion; Wirr-Werte angezeigt)',
     'Cancelled before a feasible layout was found.': 'Abgebrochen, bevor ein zulässiges Layout gefunden wurde.',
     'No feasible layout found for the current wart block efficiency target.': 'Kein zulässiges Layout für die aktuelle Warzenblock-Effizienzvorgabe gefunden.',
@@ -595,8 +594,6 @@ TEMPLATES: dict[str, str] = {
     'Pos {} ({})': 'Pos. {} ({})',
     '#{} (Pos {})': '#{} (Pos. {})',
     'Optimisation error: {}': 'Optimierungsfehler: {}',
-    'Finished generating layout versions: {} unique optimal {} found.': 'Layout-Versionen fertig erzeugt, eindeutig und optimal: {} {}.',
-    'Generating optimal layout versions ({}%): {} checked • {} unique {} found': 'Optimale Layout-Versionen werden erzeugt ({} %): {} geprüft • eindeutig: {} {}',
     '~{}h {}m left': 'noch ~{} h {} min',
     '~{}m {}s left': 'noch ~{} min {} s',
     '~{}s left': 'noch ~{} s',
@@ -654,10 +651,6 @@ TEMPLATES: dict[str, str] = {
     '~{} days': '~{} Tage',
     'Crimson Fungi at ({}, {})': 'Karmesinpilze bei ({}, {})',
     'Warped Fungi at ({}, {})': 'Wirrpilze bei ({}, {})',
-    'Finished generating layout versions: {} unique optimal version found.': 'Layout-Versionen fertig erzeugt: {} eindeutige optimale Version gefunden.',
-    'Generating optimal layout versions ({}%): {} checked • {} unique version found': 'Optimale Layout-Versionen werden erzeugt ({} %): {} geprüft • {} eindeutige Version gefunden',
-    'Finished generating layout versions: {} unique optimal versions found.': 'Layout-Versionen fertig erzeugt: {} eindeutige optimale Versionen gefunden.',
-    'Generating optimal layout versions ({}%): {} checked • {} unique versions found': 'Optimale Layout-Versionen werden erzeugt ({} %): {} geprüft • {} eindeutige Versionen gefunden',
     'Feasible ({} canonical subset).': 'Machbar ({} kanonische Teilmenge).',
     'Feasible ({} canonical subsets).': 'Machbar ({} kanonische Teilmengen).',
     'Cancelled after {} positions — applied best found ({})': 'Nach {} Positionen abgebrochen — bestes Ergebnis übernommen ({})',
@@ -776,4 +769,21 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Coming soon™!': 'Demnächst™!',
+})
+
+TRANSLATIONS.update({
+    'Annealing complete — checking for other optimal layouts...': 'Annealing fertig — weitere optimale Layouts werden gesucht...',
+})
+
+TEMPLATES.update({
+    'Search finished: {} unique optimal layout found.': 'Suche beendet: {} eindeutiges optimales Layout gefunden.',
+    'Search finished: {} unique optimal layouts found.': 'Suche beendet: {} eindeutige optimale Layouts gefunden.',
+    'Searching for other optimal layouts ({}%): {} checked • {} unique layout found': 'Weitere optimale Layouts werden gesucht ({} %): {} geprüft • {} eindeutiges Layout gefunden',
+    'Searching for other optimal layouts ({}%): {} checked • {} unique layouts found': 'Weitere optimale Layouts werden gesucht ({} %): {} geprüft • {} eindeutige Layouts gefunden',
+})
+
+TRANSLATIONS.update({
+    's': 's',
+    'min': 'min',
+    'hr': 'Std.',
 })

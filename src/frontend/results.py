@@ -1,6 +1,5 @@
 import numpy as np
 from src.assets.constants import (
-    CLEARED,
     WARPED,
     WARTS_PER_BM,
 )
@@ -66,6 +65,13 @@ class ResultsMixin:
             self._clear_block_stats()
         return dist_data
 
+    def _fmt_bm(self, bone_meal: float) -> str:
+        """A bone meal amount, followed by its worth in wart blocks unless that's hidden."""
+        text = self._fmt_num(bone_meal)
+        if not self._show_wb_in_outputs:
+            return text
+        return f"{text} ({self._fmt_num(bone_meal * WARTS_PER_BM)})"
+
     def calculate(self, dist_data: Optional[PlayerlessCoreOutput] = None):
         """Update persistent Output rows without recreating widgets."""
         if self._unsupported_model_reason():
@@ -100,21 +106,14 @@ class ResultsMixin:
                 text="Bone Meal (Wart Blocks):" if show_wb else "Bone Meal:"
             )
 
-        def _fmt_bm_row(bm_val: float) -> str:
-            bm_text = self._fmt_num(bm_val)
-            if not show_wb:
-                return bm_text
-            wb_text = self._fmt_num(bm_val * WARTS_PER_BM)
-            return f"{bm_text} ({wb_text})"
-
         vals = [
             self._fmt_num(total_des_fungi),
-            _fmt_bm_row(bm_per_fung),
-            _fmt_bm_row(bm_for_prod),
-            _fmt_bm_row(bm_for_grow),
+            self._fmt_bm(bm_per_fung),
+            self._fmt_bm(bm_for_prod),
+            self._fmt_bm(bm_for_grow),
             self._fmt_num(total_foliage),
             self._fmt_num(total_wart_blocks),
-            _fmt_bm_row(net_bm),
+            self._fmt_bm(net_bm),
         ]
         for idx, row_pair in enumerate(self._output_rows):
             if row_pair is None:
@@ -207,10 +206,8 @@ class ResultsMixin:
             bm_per_fungus = (bone_meal_used / fungi_produced) if fungi_produced > 1e-12 else 0.0
             rows_data.extend([
                 (f"{fungi_word} Fungi Produced", self._fmt_num(fungi_produced)),
-                ("Bone Meal Used", self._fmt_num(bone_meal_used)),
-                ("Bone Meal per Fungi", self._fmt_num(bm_per_fungus)),
-                ("Position", f"{disp_idx + 1}"),
-                ("Cleared", "Yes" if self.L.disp_coords[disp_idx].cleared == CLEARED else "No"),
+                ("Bone Meal Used", self._fmt_bm(bone_meal_used)),
+                ("Bone Meal per Fungi", self._fmt_bm(bm_per_fungus)),
             ])
 
         self.block_hint_lbl.grid_remove()

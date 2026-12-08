@@ -259,8 +259,7 @@ def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch)
         )
         app.display_block_info(2, 2, dist_data=populated)
         stats = {lbl.cget("text"): val.cget("text") for lbl, val in app._block_rows}
-        assert stats["Bone Meal Used"] == app._fmt_num(1.375)
-        assert stats["Cleared"] == "Yes"
+        assert stats["Bone Meal Used"] == app._fmt_bm(1.375)  # with its worth in wart blocks
 
         # Toggle selection off, then test fallback when disp_bm_used is None
         app.display_block_info(2, 2)
@@ -276,7 +275,7 @@ def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch)
         )
         app.display_block_info(2, 2, dist_data=fallback)
         fallback_stats = {lbl.cget("text"): val.cget("text") for lbl, val in app._block_rows}
-        assert fallback_stats["Bone Meal Used"] == app._fmt_num(3.0)
+        assert fallback_stats["Bone Meal Used"] == app._fmt_bm(3.0)
     finally:
         view["cleanup"]()
 

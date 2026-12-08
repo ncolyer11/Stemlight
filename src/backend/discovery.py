@@ -169,13 +169,18 @@ def collect_viable_coords(
     *,
     cancel_event=None,
     progress_callback=None,
+    time_budget_sec: Optional[float] = None,
 ) -> Tuple[List[Tuple[float, float, list]], float, float]:
     """Evaluate all reflections, rotations, and firing-order permutations of ``optimal_coords``.
 
     Returns ``(metrics, optimal_value, worst_value)`` where ``metrics`` is sorted descending
     by desired fungi and contains ``(total_des_fungi, bm_for_prod, coords)`` entries within
     0.1% of ``optimal_value`` that meet the bone meal requirement.
+
+    With a ``time_budget_sec`` it stops there, having tried the firing orders of ``optimal_coords``
+    as given before those of its rotations and reflections (which score the same).
     """
+    started = time.perf_counter()
     org_disp_coords = L.disp_coords
     worst_value = float(optimal_value)
     coords_list_metrics: List[Tuple[float, float, list]] = []
@@ -188,6 +193,8 @@ def collect_viable_coords(
     try:
         for idx, coords in enumerate(transforms, start=1):
             if cancel_event is not None and cancel_event.is_set():
+                break
+            if time_budget_sec is not None and idx > 1 and time.perf_counter() - started >= time_budget_sec:
                 break
             L.disp_coords = [
                 Dispenser(pos[0], pos[1], NULL_TIME, pos[2]) for pos in coords
@@ -224,6 +231,7 @@ def discover_optimal_layouts(
     max_unique_geoms: int = 300,
     max_evals: int = 3500,
     time_budget_sec: float = 0.75,
+    total_budget_sec: float = 3.5,
     cancel_event=None,
     progress_callback=None,
 ) -> Tuple[List[Tuple[float, float, list]], List[Tuple[float, float, list]]]:
@@ -235,6 +243,10 @@ def discover_optimal_layouts(
     Returns ``(all_metrics, unique_prioritized)`` with distinct spatial geometries ordered first.
     """
     base_checked = [0]
+    deadline = time.perf_counter() + total_budget_sec
+
+    def _out_of_time() -> bool:
+        return time.perf_counter() >= deadline or (cancel_event is not None and cancel_event.is_set())
 
     def _on_base_prog(done_i: int, total_i: int, found_i: int):
         base_checked[0] = done_i
@@ -243,7 +255,8 @@ def discover_optimal_layouts(
             progress_callback(pct, done_i, total_i + max_evals, found_i)
 
     base_metrics, _, _ = collect_viable_coords(
-        L, optimal_coords, optimal_value, cancel_event=cancel_event, progress_callback=_on_base_prog
+        L, optimal_coords, optimal_value, cancel_event=cancel_event, progress_callback=_on_base_prog,
+        time_budget_sec=0.4 * total_budget_sec,
     )
     base_unique = filter_unique_d4_layouts(base_metrics, L.size)
     if not optimal_coords or optimal_value <= 1e-12:
@@ -418,7 +431,7 @@ def discover_optimal_layouts(
     seen_simplified_keys: set = set()
     pos_groups: dict = {}
     for entry in [*distinct_geoms, *base_unique]:
-        if len(unique_prioritized) >= max(500, len(distinct_geoms)):
+        if len(unique_prioritized) >= max(500, len(distinct_geoms)) or (unique_prioritized and _out_of_time()):
             break
         pts = _normalize_placements(entry[2])
         k_fixed = _get_fixed_k(pts)
@@ -437,6 +450,8 @@ def discover_optimal_layouts(
     all_metrics: List[Tuple[float, float, list]] = []
     seen_raw_simple: set = set()
     for entry in [*distinct_geoms, *base_metrics]:
+        if all_metrics and _out_of_time():
+            break
         pts = _normalize_placements(entry[2])
         k_fixed = _get_fixed_k(pts)
         raw_skey = (k_fixed, tuple(pts[:k_fixed]), tuple(sorted(pts[k_fixed:])))

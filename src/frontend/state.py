@@ -26,6 +26,9 @@ from .constants import (
 )
 
 
+from src.assets import i18n as _i18n
+
+
 class StateMixin:
     def _apply_saved_state(self, saved_state: Optional[dict]):
         """Restore layout parameters and UI preferences from a saved state dict."""
@@ -150,7 +153,7 @@ class StateMixin:
             "_grid_zoom": float(self._grid_zoom),
             "include_cleared": bool(self._include_cleared),
             "last_optimal_snapshot": self._last_optimal_snapshot,
-            "status_message": self.progress_text_var.get(),
+            "status_message": _i18n.english_of(self.progress_text_var),
         }
 
     @staticmethod

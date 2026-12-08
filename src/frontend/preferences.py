@@ -219,6 +219,8 @@ class PreferencesMixin:
         if refresh_ui and changed and not self._cleaned_up:
             try:
                 self.calculate(self._last_dist_data)
+                if self.D.selected_block:
+                    self.display_block_info(dist_data=self._last_dist_data)
             except Exception:
                 pass
 

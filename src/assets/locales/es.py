@@ -376,8 +376,6 @@ TRANSLATIONS: dict[str, str] = {
     "Starting optimisation...": "Iniciando optimización...",
     "Resuming optimisation...": "Reanudando optimización...",
     "Cancelling optimisation...": "Cancelando optimización...",
-    "Annealing complete — checking for other optimal layout versions...":
-        "Annealing completado — buscando otras versiones óptimas del diseño...",
     " (Crimson objective used; Warped metrics shown)": " (se usó el objetivo de carmesí; se muestran métricas de distorsionado)",
     "Cancelled before a feasible layout was found.": "Cancelado antes de encontrar un diseño viable.",
     "No feasible layout found for the current wart block efficiency target.":
@@ -666,10 +664,6 @@ TEMPLATES: dict[str, str] = {
 
     # ------------------------------------------------------------------ Optimiser manager
     "Optimisation error: {}": "Error de optimización: {}",
-    "Finished generating layout versions: {} unique optimal {} found.":
-        "Generación de versiones del diseño finalizada. Únicas y óptimas: {} {}.",
-    "Generating optimal layout versions ({}%): {} checked • {} unique {} found":
-        "Generando versiones óptimas del diseño ({} %): {} comprobadas • únicas encontradas: {} {}",
     "~{}h {}m left": "~{} h {} min restantes",
     "~{}m {}s left": "~{} min {} s restantes",
     "~{}s left": "~{} s restantes",
@@ -870,4 +864,21 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Coming soon™!': '¡Próximamente™!',
+})
+
+TRANSLATIONS.update({
+    'Annealing complete — checking for other optimal layouts...': 'Annealing completado: buscando otros diseños óptimos...',
+})
+
+TEMPLATES.update({
+    'Search finished: {} unique optimal layout found.': 'Búsqueda terminada: {} diseño óptimo único encontrado.',
+    'Search finished: {} unique optimal layouts found.': 'Búsqueda terminada: {} diseños óptimos únicos encontrados.',
+    'Searching for other optimal layouts ({}%): {} checked • {} unique layout found': 'Buscando otros diseños óptimos ({}%): {} comprobados • {} diseño único encontrado',
+    'Searching for other optimal layouts ({}%): {} checked • {} unique layouts found': 'Buscando otros diseños óptimos ({}%): {} comprobados • {} diseños únicos encontrados',
+})
+
+TRANSLATIONS.update({
+    's': 's',
+    'min': 'min',
+    'hr': 'h',
 })

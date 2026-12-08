@@ -208,7 +208,7 @@
   ]
  },
  {
-  "en": "Annealing complete — checking for other optimal layout versions...",
+  "en": "Annealing complete — checking for other optimal layouts...",
   "where": [
    "src/Optimiser_Manager.py:280",
    "src/Playerless_Core_Tools_Frontend.py:4324"
@@ -940,7 +940,7 @@
   ]
  },
  {
-  "en": "Finished generating layout versions: {} unique optimal {} found.",
+  "en": "Search finished: {} unique optimal {} found.",
   "where": [
    "src/Optimiser_Manager.py:151"
   ]
@@ -1051,7 +1051,7 @@
   ]
  },
  {
-  "en": "Generating optimal layout versions ({}%): {} checked • {} unique {} found",
+  "en": "Searching for other optimal layouts ({}%): {} checked • {} unique {} found",
   "where": [
    "src/Optimiser_Manager.py:100"
   ]

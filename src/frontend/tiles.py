@@ -192,7 +192,7 @@ class TilesMixin:
         card = tk.Frame(parent, bg=CARD_BG, highlightbackground=CARD_BORDER, highlightthickness=1)
         header = tk.Frame(card, bg=accent)
         header.pack(fill=tk.X)
-        tk.Label(
+        title_lbl = tk.Label(
             header,
             text=title,
             bg=accent,
@@ -201,10 +201,36 @@ class TilesMixin:
             anchor="w",
             padx=self._pad(10),
             pady=self._pad(5),
-        ).pack(side=tk.LEFT, fill=tk.X, expand=True)
+        )
+        title_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        arrow = tk.Label(header, bg=accent, fg=colours.fg, font=self._scaled_font("Segoe UI", 10), padx=self._pad(10))
+        arrow.pack(side=tk.RIGHT)
         body = tk.Frame(card, bg=CARD_BG, padx=self._pad(10), pady=self._pad(8))
-        body.pack(fill=tk.BOTH, expand=True)
+        self._make_collapsible(title, (header, title_lbl, arrow), arrow, body)
         return card, body
+
+    def _make_collapsible(self, key: str, clickable, arrow, body):
+        """Clicking a card's header folds it away or opens it again; which are folded is remembered."""
+        def _show(collapsed: bool):
+            arrow.config(text="\u25b8" if collapsed else "\u25be")
+            if collapsed:
+                body.pack_forget()
+            else:
+                body.pack(fill=tk.BOTH, expand=True)
+
+        def _toggle(_event=None):
+            folded = set(self._get_pref("collapsed_cards", None) or [])
+            folded ^= {key}
+            self._save_pref("collapsed_cards", sorted(folded))
+            _show(key in folded)
+            self.right_canvas.update_idletasks()
+            if self.right_pane.winfo_reqheight() <= self.right_canvas.winfo_height():
+                self.right_canvas.yview_moveto(0)  # nothing left to scroll to
+
+        for widget in clickable:
+            widget.configure(cursor="hand2")
+            widget.bind("<Button-1>", _toggle)
+        _show(key in (self._get_pref("collapsed_cards", None) or []))
 
     def _build_and_place_card(self, parent, title: str, row: int):
         card, body = self._build_card(parent, title)

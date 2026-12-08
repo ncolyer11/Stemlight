@@ -74,7 +74,6 @@ TRANSLATIONS: dict[str, str] = {
     'All other foliage generated at this position (excluding desired fungi).': '此位置产生的所有其他 Foliage（不含目标菌）。',
     'Analysing...': '分析中...',
     'Annealing Run Time': 'Annealing 运行时间',
-    'Annealing complete — checking for other optimal layout versions...': 'Annealing 完成——正在检查其他最优布局版本...',
     'Average bone meal required to grow the generated desired fungi into huge fungi.': '将生成的目标菌催熟为 Huge Fungus 所需的平均骨粉量。',
     'Average number of shroomlights generated at each vertical Y-layer.': '每个垂直 Y 层平均生成的菌光体数量。',
     'Average number of wart blocks generated at each vertical Y-layer.': '每个垂直 Y 层平均生成的疣块数量。',
@@ -408,7 +407,7 @@ TRANSLATIONS: dict[str, str] = {
     'Invalid 7x28x7 schematic: missing Crimson or Warped Nylium at center base position (3, 0, 3).': '无效的 7x28x7 Schematic：底部中央位置 (3, 0, 3) 缺少绯红菌岩或诡异菌岩。',
     'Invalid schematic: unexpected Nylium inside the 7x27x7 concrete encoding volume (check bottom Y alignment).': '无效的 Schematic：7x27x7 混凝土编码区域内出现意外的菌岩（请检查底部 Y 对齐）。',
     'Clipboard does not contain a valid YAML layout.': '剪贴板中不包含有效的 YAML 布局。',
-    '~0s left': '剩余 ~0s',
+    '~0s left': '剩余 ~0秒',
     'estimating...': '估算中...',
     'Paused • ': '已暂停 • ',
     'Cancelled before a feasible layout was found.': '在找到可行布局之前已取消。',
@@ -502,10 +501,8 @@ TEMPLATES: dict[str, str] = {
     'Expected Total: {} / run': '预期总计：{} / 次运行',
     'Exported layout to {}': '已将布局导出到 {}',
     'Feasible ({} canonical {}).': '可行（{} 个规范{}）。',
-    'Finished generating layout versions: {} unique optimal {} found.': '布局版本生成完毕：找到 {} 个唯一最优{}。',
     'Foliage at ({}, {})': '({}, {}) 处的 Foliage',
     'Generated: {}  ({} @ {}% Blast Eff.)': '已生成：{}  ({} @ {}% Blast Chamber 效率)',
-    'Generating optimal layout versions ({}%): {} checked • {} unique {} found': '正在生成最优布局版本（{}%）：已检查 {} 个 • 已找到 {} 个唯一{}',
     'Heatmap preview saved to:\n{}': '热力图预览已保存到：\n{}',
     'Heatmaps successfully exported to:\n{}': '热力图已成功导出到：\n{}',
     'Imported layout: {}': '已导入布局：{}',
@@ -535,8 +532,8 @@ TEMPLATES: dict[str, str] = {
     '{}Starting Exact Branch-and-Bound...': '{}正在启动 Exact Branch-and-Bound...',
     '{}Starting Simulated Annealing ({})...': '{}正在启动 Simulated Annealing（{}）...',
     '{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter': '{}x{} {} 平台  •  {} {}  •  {} {}  •  按位置分组  •  无标号/共用编号及绿色箭头 = 发射顺序无关',
-    '~{}h {}m left': '剩余 ~{}h {}m',
-    '~{}m {}s left': '剩余 ~{}m {}s',
+    '~{}h {}m left': '剩余 ~{}时 {}分',
+    '~{}m {}s left': '剩余 ~{}分 {}秒',
     'Background Optimisation Cancelled — {}': '后台优化已取消——{}',
     'Background Optimisation Error — {}': '后台优化出错——{}',
     'Chart Viewer — {}': '图表查看器——{}',
@@ -555,7 +552,7 @@ TEMPLATES: dict[str, str] = {
     'Heatmap data calculated and output to excel file in {} seconds': '热力图数据已计算并输出到 Excel 文件，用时 {} 秒',
     'Error occurred whilst exporting heatmaps: {}': '导出热力图时出错：{}',
     'Invalid schematic dimensions {}x{}x{} (X x Y x Z): expected {}x{}x{} (above nylium) or {}x{}x{} (including center nylium at base).': '无效的 Schematic 尺寸 {}x{}x{}（X x Y x Z）：应为 {}x{}x{}（菌岩上方）或 {}x{}x{}（包含底部中央菌岩）。',
-    '~{}s left': '剩余 ~{}s',
+    '~{}s left': '剩余 ~{}秒',
     'Optimised in {} s over {} iterations ({} restarts)': '已优化：{} s，共 {} 次迭代（{} 次重启）',
     'Native Warped ({})': '原生诡异（{}）',
     'Light ({})': 'Light（{}）',
@@ -570,10 +567,6 @@ TEMPLATES: dict[str, str] = {
     'Pos {} ({})\n{}': '位置 {} ({})\n{}',
     'Pos {} ({})': '位置 {} ({})',
     '#{} (Pos {})': '#{}（位置 {}）',
-    'Finished generating layout versions: {} unique optimal version found.': '布局版本生成完毕：找到 {} 个唯一最优版本。',
-    'Generating optimal layout versions ({}%): {} checked • {} unique version found': '正在生成最优布局版本（{}%）：已检查 {} 个 • 已找到 {} 个唯一版本',
-    'Finished generating layout versions: {} unique optimal versions found.': '布局版本生成完毕：找到 {} 个唯一最优版本。',
-    'Generating optimal layout versions ({}%): {} checked • {} unique versions found': '正在生成最优布局版本（{}%）：已检查 {} 个 • 已找到 {} 个唯一版本',
     'Feasible ({} canonical subset).': '可行（{} 个规范子集）。',
     'Feasible ({} canonical subsets).': '可行（{} 个规范子集）。',
     'Cancelled after {} positions — applied best found ({})': '已检查 {} 个位置后取消——已应用找到的最佳结果（{}）',
@@ -771,4 +764,21 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Coming soon™!': '敬请期待™！',
+})
+
+TRANSLATIONS.update({
+    'Annealing complete — checking for other optimal layouts...': 'Annealing 完成——正在查找其他最优布局...',
+})
+
+TEMPLATES.update({
+    'Search finished: {} unique optimal layout found.': '查找完毕：找到 {} 个唯一最优布局。',
+    'Search finished: {} unique optimal layouts found.': '查找完毕：找到 {} 个唯一最优布局。',
+    'Searching for other optimal layouts ({}%): {} checked • {} unique layout found': '正在查找其他最优布局（{}%）：已检查 {} 个 • 已找到 {} 个唯一布局',
+    'Searching for other optimal layouts ({}%): {} checked • {} unique layouts found': '正在查找其他最优布局（{}%）：已检查 {} 个 • 已找到 {} 个唯一布局',
+})
+
+TRANSLATIONS.update({
+    's': '秒',
+    'min': '分',
+    'hr': '时',
 })

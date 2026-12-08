@@ -90,6 +90,19 @@ def init_from_preferences() -> str:
         return _language
 
 
+# A time on its own, such as "5 s", "~1.5 min" or "2m 30s"
+_TIME_PART = r"(\d+(?:\.\d+)?)( ?)(ms|s|min|hr|h|m)"
+_TIME = re.compile(rf"~?{_TIME_PART}(?: {_TIME_PART})*")
+
+
+def _tr_time(text: str, exact: dict):
+    """`text` with its unit shorthands translated, or None if it isn't just a time."""
+    if not _TIME.fullmatch(text):
+        return None
+    same_as = {"h": "hr", "m": "min"}
+    return re.sub(_TIME_PART, lambda m: m[1] + m[2] + exact.get(same_as.get(m[3], m[3]), m[3]), text)
+
+
 def tr(text):
     """Translate *text* into the active language; returns it unchanged if no translation exists."""
     if not isinstance(text, str) or not text or _language == DEFAULT_LANGUAGE:
@@ -107,13 +120,17 @@ def tr(text):
             trail = text[len(text.rstrip()):]
             out = lead + exact[stripped] + trail
     if out is None:
+        out = _tr_time(text, exact)
+    if out is None:
         for rx, tra in templates:
             m = rx.match(text)
             if m:
                 try:
                     out = tra.replace("{}", "\0").replace("\0", "{}")
                     for g in m.groups():
-                        out = out.replace("{}", g, 1)
+                        # times inside a longer line ("2s", "~3s left") are translated too
+                        part = tr(g) if g.startswith("~") else (_tr_time(g, exact) or g)
+                        out = out.replace("{}", part, 1)
                 except Exception:
                     out = None
                 break
@@ -127,6 +144,12 @@ def tr(text):
 _TEXT_OPTION_KEYS = {"-text", "-label", "-title"}
 _DISPLAY_WIDGETS = {"label", "message", "button", "ttk::label", "ttk::button"}
 _display_vars: set = set()
+
+
+def english_of(var) -> str:
+    """What a StringVar was set to before it was translated for display."""
+    text = getattr(var, "_english", None)
+    return text if isinstance(text, str) else var.get()
 
 
 def install_tk_hooks() -> None:
@@ -165,6 +188,7 @@ def install_tk_hooks() -> None:
             cur = var.get()
             new = tr(cur)
             if new != cur:
+                var._english = cur
                 orig_var_set(var, new)
         except Exception:
             pass
@@ -172,6 +196,7 @@ def install_tk_hooks() -> None:
     orig_var_set = tk.StringVar.set
 
     def var_set(self, value):
+        self._english = value
         if isinstance(value, str) and _language != DEFAULT_LANGUAGE and str(self) in _display_vars:
             value = tr(value)
         return orig_var_set(self, value)

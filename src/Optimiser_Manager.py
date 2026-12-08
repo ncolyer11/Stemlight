@@ -98,9 +98,9 @@ class BackgroundOptimisationJob:
     def format_alt_progress_status(item: tuple) -> Tuple[float, str]:
         _, checked, _total, found, pct = item
         pct_val = min(100.0, max(0.0, float(pct)))
-        ver_word = "version" if int(found) == 1 else "versions"
+        ver_word = "layout" if int(found) == 1 else "layouts"
         text = (
-            f"Generating optimal layout versions ({pct_val:.0f}%): "
+            f"Searching for other optimal layouts ({pct_val:.0f}%): "
             f"{int(checked):,} checked \u2022 {int(found):,} unique {ver_word} found"
         )
         return pct_val, text
@@ -142,10 +142,10 @@ class BackgroundOptimisationJob:
             self.last_text = f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}"
             if mode != OPTIMISER_BNB:
                 n_u = len(unique_layouts) if unique_layouts is not None else (int(alt_count) if alt_count is not None else 1)
-                ver_word = "version" if n_u == 1 else "versions"
+                ver_word = "layout" if n_u == 1 else "layouts"
                 self.alt_active = True
                 self.alt_pct = 100.0
-                self.alt_text = f"Finished generating layout versions: {n_u:,} unique optimal {ver_word} found."
+                self.alt_text = f"Search finished: {n_u:,} unique optimal {ver_word} found."
         return self.last_pct, self.last_text
 
 
@@ -273,7 +273,7 @@ class OptimiserManager:
             job.alt_pct = alt_pct
             job.alt_text = alt_text
             job.last_pct = 100.0
-            job.last_text = "Annealing complete — checking for other optimal layout versions..."
+            job.last_text = "Annealing complete — checking for other optimal layouts..."
 
         if done_payload is not None and finalize_done:
             job.finalize_status_from_done(done_payload)

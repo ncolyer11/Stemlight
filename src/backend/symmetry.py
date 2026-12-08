@@ -9,11 +9,11 @@ from src.assets.constants import UNCLEARED
 
 
 def remove_duplicates(nested_list):
-    """Remove duplicate sublists from a list of sublists of coordinates"""
+    """Remove duplicate sublists from a list of sublists of coordinates, keeping their order"""
     # Convert each sublist of coordinates to a tuple of tuples
-    unique_set = {tuple(map(tuple, sublist)) for sublist in nested_list}
+    unique = dict.fromkeys(tuple(map(tuple, sublist)) for sublist in nested_list)
     # Convert back to a list of lists
-    unique_list = [list(map(list, sublist)) for sublist in unique_set]
+    unique_list = [list(map(list, sublist)) for sublist in unique]
     return unique_list
 
 

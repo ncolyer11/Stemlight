@@ -423,7 +423,7 @@ class RightPaneMixin:
         self.block_hint_lbl.grid(row=0, column=0, columnspan=2, sticky="ew")
 
         self._block_rows: List[Tuple[tk.Label, tk.Label]] = []
-        for idx in range(7):
+        for idx in range(5):
             lbl = tk.Label(blk_body, text="", bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI", 9), anchor="w")
             val = tk.Label(blk_body, text="", bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
             lbl.grid(row=idx + 1, column=0, sticky="w", pady=self._pad(1))

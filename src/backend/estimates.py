@@ -615,6 +615,8 @@ def recommended_anneal_seconds(num_disps: int, free_cells: int, cycles: int, war
     num_disps = max(1, min(int(num_disps), max(1, int(free_cells))))
     moves = 30 * num_disps * max(1, int(free_cells)) * (2 if include_cleared else 1)
     seconds = moves * (0.00015 + 0.000035 * num_disps * max(1, int(cycles))) * (2 if warped else 1)
+    # small boards need longer than that to settle, more so the more pairs of dispensers can interact
+    seconds = max(seconds, min(60.0, num_disps * (num_disps - 1) / 4))
     if seconds < 59.5:
         return max(1, round(seconds))
     if seconds < 3570:

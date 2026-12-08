@@ -264,8 +264,8 @@ class ControlsMixin:
         if not isinstance(previous, tuple) or self._is_optimising:
             return  # still being built (a restored run time is kept), or mid-run
         problem = self._rt_problem()
-        if problem == previous:
-            return
+        if problem == previous or self._effective_optimiser() != OPTIMISER_SA:
+            return  # with another optimiser picked, the run time is left alone until annealing is
         self._rt_signature = problem
         seconds = self._suggested_run_time()
         if seconds is not None and not self._rt_manual:

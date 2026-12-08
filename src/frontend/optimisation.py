@@ -514,7 +514,7 @@ class OptimisationMixin:
                             collect_fn = getattr(_backend_mod, "collect_viable_coords", None) or collect_viable_coords
                             filter_fn = getattr(_backend_mod, "filter_unique_d4_layouts", None) or filter_unique_d4_layouts
                             if callable(collect_fn) and callable(filter_fn):
-                                collected = collect_fn(L_viable, best_coords, best_val)
+                                collected = collect_fn(L_viable, best_coords, best_val, time_budget_sec=2.0)
                                 metrics_list = (
                                     collected[0]
                                     if isinstance(collected, tuple) and len(collected) >= 1 and isinstance(collected[0], list)
@@ -692,7 +692,7 @@ class OptimisationMixin:
         if latest_alt is not None:
             alt_pct, alt_text = BackgroundOptimisationJob.format_alt_progress_status(latest_alt)
             self.progress_pct_var.set(100.0)
-            self.progress_text_var.set("Annealing complete — checking for other optimal layout versions...")
+            self.progress_text_var.set("Annealing complete — checking for other optimal layouts...")
             self._show_alt_progress(alt_pct, alt_text)
         elif latest_progress is not None:
             pct, text = self._format_progress_status(latest_progress)
@@ -764,10 +764,10 @@ class OptimisationMixin:
             )
             if mode == OPTIMISER_SA:
                 n_u = len(unique_layouts) if unique_layouts is not None else (int(alt_count) if alt_count is not None else 1)
-                ver_word = "version" if n_u == 1 else "versions"
+                ver_word = "layout" if n_u == 1 else "layouts"
                 self._show_alt_progress(
                     100.0,
-                    f"Finished generating layout versions: {n_u:,} unique optimal {ver_word} found.",
+                    f"Search finished: {n_u:,} unique optimal {ver_word} found.",
                 )
             else:
                 self._hide_alt_progress()

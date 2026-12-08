@@ -607,8 +607,6 @@ TRANSLATIONS: dict[str, str] = {
         'Återupptar optimering...',
     'Cancelling optimisation...':
         'Avbryter optimering...',
-    'Annealing complete — checking for other optimal layout versions...':
-        'Annealing är klar — söker efter andra versioner av optimala layouter...',
     ' (Crimson objective used; Warped metrics shown)':
         ' (karmosin används som mål; värden för förvrängd nycel visas)',
     'Cancelled before a feasible layout was found.':
@@ -1182,10 +1180,6 @@ TEMPLATES: dict[str, str] = {
         '#{} (pos. {})',
     'Optimisation error: {}':
         'Optimeringsfel: {}',
-    'Finished generating layout versions: {} unique optimal {} found.':
-        'Layoutversionerna har genererats: {} unika optimala {} hittades.',
-    'Generating optimal layout versions ({}%): {} checked • {} unique {} found':
-        'Genererar versioner av optimala layouter ({} %): {} kontrollerade • {} unika {} hittade',
     '~{}h {}m left':
         '~{} h {} min kvar',
     '~{}m {}s left':
@@ -1300,14 +1294,6 @@ TEMPLATES: dict[str, str] = {
         'Karmosinsvampar vid ({}, {})',
     'Warped Fungi at ({}, {})':
         'Förvrängda svampar vid ({}, {})',
-    'Finished generating layout versions: {} unique optimal version found.':
-        'Layoutversionerna har genererats: {} unik optimal version hittades.',
-    'Generating optimal layout versions ({}%): {} checked • {} unique version found':
-        'Genererar versioner av optimala layouter ({} %): {} kontrollerade • {} unik version hittad',
-    'Finished generating layout versions: {} unique optimal versions found.':
-        'Layoutversionerna har genererats: {} unika optimala versioner hittades.',
-    'Generating optimal layout versions ({}%): {} checked • {} unique versions found':
-        'Genererar versioner av optimala layouter ({} %): {} kontrollerade • {} unika versioner hittade',
     'Feasible ({} canonical subset).':
         'Genomförbart ({} kanonisk delmängd).',
     'Feasible ({} canonical subsets).':
@@ -1490,4 +1476,21 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Coming soon™!': 'Kommer snart™!',
+})
+
+TRANSLATIONS.update({
+    'Annealing complete — checking for other optimal layouts...': 'Annealing är klar — söker efter andra optimala layouter...',
+})
+
+TEMPLATES.update({
+    'Search finished: {} unique optimal layout found.': 'Sökningen är klar: {} unik optimal layout hittades.',
+    'Search finished: {} unique optimal layouts found.': 'Sökningen är klar: {} unika optimala layouter hittades.',
+    'Searching for other optimal layouts ({}%): {} checked • {} unique layout found': 'Söker efter andra optimala layouter ({} %): {} kontrollerade • {} unik layout hittad',
+    'Searching for other optimal layouts ({}%): {} checked • {} unique layouts found': 'Söker efter andra optimala layouter ({} %): {} kontrollerade • {} unika layouter hittade',
+})
+
+TRANSLATIONS.update({
+    's': 's',
+    'min': 'min',
+    'hr': 'tim',
 })
