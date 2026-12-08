@@ -889,11 +889,15 @@ def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
 
     assert region[0, 1, 1].id == region[0, 1, 2].id == "minecraft:dispenser"
     assert region[0, 2, 1].id == "minecraft:crimson_nylium"
-    assert region[2, 2, 3].id == "minecraft:black_concrete"
-    assert region[0, 3, 2].id == "minecraft:piston" and region[0, 3, 2]["facing"] == "down"
-    assert region[0, 1, 0].id == "minecraft:crimson_wall_sign"
-    assert region[0, 0, 2].id == "minecraft:crimson_hanging_sign"
-    assert len(region.tile_entities) == 2
+    assert (region[2, 2, 3].id, region[2, 3, 3].id) == ("minecraft:netherite_block", "minecraft:black_concrete")
+    assert region[0, 3, 2].id == "minecraft:air"  # the cleared dispenser's piston is a block further up
+    assert region[0, 4, 2].id == "minecraft:piston" and region[0, 4, 2]["facing"] == "down"
+    assert region[1, 2, 0].id == region[0, 2, 0].id == "minecraft:dark_oak_wall_sign"  # the stats
+    assert region[0, 1, 0].id == "minecraft:dark_oak_wall_sign"
+    assert region[0, 0, 2].id == "minecraft:dark_oak_hanging_sign"
+    assert len(region.tile_entities) == 6  # per dispenser its bone meal and number, then two stat signs
+    stacks = [t.data["Items"] for t in region.tile_entities if "Items" in t.data]
+    assert [[int(i["Count"]) for i in items] for items in stacks] == [[64] * 9] * 2
 
 
 def test_a_run_time_the_user_picked_is_kept_and_the_recommendation_shown(monkeypatch):
