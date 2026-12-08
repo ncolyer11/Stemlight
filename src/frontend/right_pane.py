@@ -34,6 +34,9 @@ from .constants import (
 )
 
 
+from .selectable import add_copy_menu, selectable_label
+
+
 class RightPaneMixin:
     def _build_right_pane(self):
         right_w = int(round(RIGHT_PANE_BASE_W * self.ui_scale))
@@ -382,14 +385,19 @@ class RightPaneMixin:
         for idx, grid_row, name, is_bold in grouped_output_specs:
             lbl_font = self._scaled_font("Segoe UI Semibold", 9) if is_bold else self._scaled_font("Segoe UI", 9)
             top_pad = self._pad(5) if is_bold else self._pad(1)
-            lbl = tk.Label(out_body, text=name, bg=CARD_BG, fg=colours.fg, font=lbl_font, anchor="w")
-            val = tk.Label(out_body, text="0.00", bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
+            lbl = selectable_label(out_body, name, bg=CARD_BG, fg=colours.fg, font=lbl_font)
+            val = selectable_label(out_body, "0.00", bg=CARD_BG, fg=colours.fg,
+                                   font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
             lbl.grid(row=grid_row, column=0, sticky="w", pady=top_pad)
             val.grid(row=grid_row, column=1, sticky="e", pady=top_pad, padx=(self._pad(10), 0))
             self.D.output_label[idx] = lbl
             self.D.output_value[idx] = val
             self._output_rows[idx] = (lbl, val)
 
+        add_copy_menu(
+            [w for pair in self._output_rows for w in pair],
+            lambda: [self._output_rows[idx] for idx, *_ in grouped_output_specs],
+        )
         self._bm_tooltip = ToolTip(self.D.output_label[2], self._bm_tooltip_text())
         ToolTip(
             self.D.output_label[3],
@@ -424,13 +432,18 @@ class RightPaneMixin:
 
         self._block_rows: List[Tuple[tk.Label, tk.Label]] = []
         for idx in range(5):
-            lbl = tk.Label(blk_body, text="", bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI", 9), anchor="w")
-            val = tk.Label(blk_body, text="", bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
+            lbl = selectable_label(blk_body, bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI", 9))
+            val = selectable_label(blk_body, bg=CARD_BG, fg=colours.fg,
+                                   font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
             lbl.grid(row=idx + 1, column=0, sticky="w", pady=self._pad(1))
             val.grid(row=idx + 1, column=1, sticky="e", pady=self._pad(1), padx=(self._pad(10), 0))
             lbl.grid_remove()
             val.grid_remove()
             self._block_rows.append((lbl, val))
+        add_copy_menu(
+            [w for pair in self._block_rows for w in pair],
+            lambda: [pair for pair in self._block_rows if pair[0].cget("text") and pair[0].winfo_ismapped()],
+        )
         ToolTip(
             self._block_rows[1][0],
             "All other foliage generated at this position (excluding desired fungi).",

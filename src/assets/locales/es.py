@@ -882,3 +882,8 @@ TRANSLATIONS.update({
     'min': 'min',
     'hr': 'h',
 })
+
+TRANSLATIONS.update({
+    'Copy': 'Copiar',
+    'Copy All': 'Copiar todo',
+})

@@ -782,3 +782,8 @@ TRANSLATIONS.update({
     'min': '分',
     'hr': '时',
 })
+
+TRANSLATIONS.update({
+    'Copy': '复制',
+    'Copy All': '全部复制',
+})
