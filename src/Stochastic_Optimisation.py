@@ -336,7 +336,7 @@ def _single_run(
 ) -> Tuple[List[Dispenser], float, int]:
     """One complete annealing run with its own random generator and its own time budget."""
     rng = np.random.default_rng(seed)
-    has_cleared = bool(include_cleared) or (CLEARED in [d.cleared for d in L.disp_coords])
+    has_cleared = bool(include_cleared)
     optimise_func = fast_calc_fung_dist
     free_cells = L.size.length * L.size.width - len(set(map(tuple, L.blocked_blocks)))
     if L.num_disps > free_cells:

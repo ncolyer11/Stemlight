@@ -237,7 +237,9 @@ class ControlsMixin:
             self.L.size.width,
             self.L.cycles,
             self.L.nylium_type,
-            bool(self._include_cleared),
+            self._search_cleared(),
+            self._effective_solver(),
+            len(self.L.blocked_blocks),
         )
 
     def _suggested_run_time(self) -> Optional[int]:
@@ -246,7 +248,8 @@ class ControlsMixin:
             return None
         return recommended_anneal_seconds(
             self.L.num_disps, self.L.size.length * self.L.size.width - len(self.L.blocked_blocks),
-            self.L.cycles, self.L.nylium_type == WARPED, bool(self._include_cleared),
+            self.L.cycles, self.L.nylium_type == WARPED, self._search_cleared(),
+            self._effective_solver(),
         )
 
     def _set_rt_slider(self, value: int):

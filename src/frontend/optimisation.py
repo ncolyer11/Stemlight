@@ -410,9 +410,8 @@ class OptimisationMixin:
                 eval_nylium = self.L.nylium_type
                 L_opt = replace(L_opt, nylium_type=eval_nylium, optimiser_mode=OPTIMISER_SA)
 
-        # Annealing searches cleared states if any dispenser on the grid is cleared
-        cleared_maths = eff_solver == SOLVER_LIGHT or self.L.nylium_type == WARPED
-        if chosen_mode == OPTIMISER_SA and (mode != OPTIMISER_SA or not cleared_maths):
+        # Cleared states are only searched when the box is ticked, whatever is on the grid
+        if not self._search_cleared():
             for dispenser in L_opt.disp_coords:
                 dispenser.cleared = UNCLEARED
 

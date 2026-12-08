@@ -796,7 +796,8 @@ def test_recommended_run_time_and_estimate_cap():
     assert 1 <= small < big
     assert big >= 60 and big % 60 == 0
     assert rec(14, 81, 3, False, True) > rec(14, 81, 3, False, False)
-    assert rec(8, 49, 2, True, False) > rec(8, 49, 2, False, False)
+    # dearer foliage models get longer
+    assert rec(8, 49, 2, False, False, "light") < rec(8, 49, 2, False, False, "kirkwood") < rec(8, 49, 2, False, False, "exact")
     assert rec(400, 400, 5, True, True) % 3600 == 0
 
     # time estimates stop counting at 50 hours

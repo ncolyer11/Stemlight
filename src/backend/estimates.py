@@ -670,18 +670,27 @@ def estimate_bm_efficiency_window(
     }
 
 
+# a step in one of several searches sharing the machine, next to a single calculation on its own
+ANNEAL_STEP_FACTOR = {SOLVER_LIGHT: 1.5, SOLVER_KIRKWOOD: 2.0, SOLVER_EXACT: 2.0}
+
+
 def recommended_anneal_seconds(num_disps: int, free_cells: int, cycles: int, warped: bool,
-                               include_cleared: bool) -> int:
+                               include_cleared: bool, solver_type: str = DEFAULT_SOLVER) -> int:
     """Suggested Simulated Annealing run time, rounded to a whole second, minute or hour.
 
     A rule of thumb: about 30 moves per dispenser per free cell (twice that when cleared states
-    are searched too), at a per-evaluation cost measured on a 6 core machine.
+    are searched too), times what one move costs with this foliage model on a 6 core machine.
     """
-    num_disps = max(1, min(int(num_disps), max(1, int(free_cells))))
-    moves = 30 * num_disps * max(1, int(free_cells)) * (2 if include_cleared else 1)
-    seconds = moves * (0.00015 + 0.000035 * num_disps * max(1, int(cycles))) * (2 if warped else 1)
-    # small boards need longer than that to settle, more so the more pairs of dispensers can interact
-    seconds = max(seconds, min(60.0, num_disps * (num_disps - 1) / 4))
+    free_cells = max(1, int(free_cells))
+    num_disps = max(1, min(int(num_disps), free_cells))
+    # small boards need extra moves to settle, more so the more pairs of dispensers can interact
+    moves = max(30 * num_disps * free_cells, 150 * num_disps * (num_disps - 1)) * (2 if include_cleared else 1)
+    single = estimate_solver_compute_info(
+        1, free_cells, num_disps, max(1, int(cycles)),
+        nylium_type=WARPED if warped else CRIMSON, solver_type=solver_type,
+    )["estimated_seconds"]
+    factor = 1.3 if warped else ANNEAL_STEP_FACTOR.get(solver_type, 2.0)
+    seconds = moves * (3e-5 + factor * min(single, 1e6))
     if seconds < 59.5:
         return max(1, round(seconds))
     if seconds < 3570:
