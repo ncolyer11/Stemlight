@@ -135,66 +135,13 @@ def start_optimisation(
     start_time = time.perf_counter()
 
     results = None
-    if restarts > 1 and pause_event is None:
-        if progress_callback is None and cancel_event is None:
-            jobs = [(L_eval, seed + i, max_iterations, eff_solver, include_cleared) for i in range(restarts)]
-            try:
-                with ProcessPoolExecutor(max_workers=restarts) as pool:
-                    results = list(pool.map(_run_job, jobs))
-            except Exception as err:
-                # Couldn't start (or lost) the worker processes, so just run them one after another
-                print(f"Parallel restarts unavailable ({type(err).__name__}), running serially")
-                results = None
-        else:
-            try:
-                with multiprocessing.Manager() as manager:
-                    prog_q = manager.Queue()
-                    mp_cancel = manager.Event()
-                    worker_checked = [0] * restarts
-                    worker_est = [
-                        max_iterations if max_iterations is not None else max(1, int(L_eval.run_time / 5e-4))
-                    ] * restarts
-                    worker_best = [0.0] * restarts
-
-                    with ProcessPoolExecutor(max_workers=restarts) as pool:
-                        futures = [
-                            pool.submit(
-                                _run_job_with_progress,
-                                (i, L_eval, seed + i, max_iterations, eff_solver, prog_q, mp_cancel, include_cleared),
-                            )
-                            for i in range(restarts)
-                        ]
-                        while any(not f.done() for f in futures):
-                            if cancel_event is not None and cancel_event.is_set():
-                                mp_cancel.set()
-                            updated = False
-                            while True:
-                                try:
-                                    wid, chk, est, best_e = prog_q.get_nowait()
-                                    worker_checked[wid] = chk
-                                    worker_est[wid] = max(chk, est)
-                                    worker_best[wid] = max(worker_best[wid], best_e)
-                                    updated = True
-                                except queue.Empty:
-                                    break
-                            if updated and progress_callback is not None:
-                                tot_chk = sum(worker_checked)
-                                tot_est = max(tot_chk, sum(worker_est))
-                                progress_callback(tot_chk, tot_est, max(worker_best))
-                            time.sleep(0.05)
-
-                        while True:
-                            try:
-                                wid, chk, est, best_e = prog_q.get_nowait()
-                                worker_checked[wid] = chk
-                                worker_est[wid] = max(chk, est)
-                                worker_best[wid] = max(worker_best[wid], best_e)
-                            except queue.Empty:
-                                break
-                        results = [f.result() for f in futures]
-            except Exception as err:
-                print(f"Parallel progress unavailable ({type(err).__name__}), running serially")
-                results = None
+    if restarts > 1:
+        jobs = [(i, L_eval, seed + i, max_iterations, eff_solver, include_cleared) for i in range(restarts)]
+        try:
+            results = _run_side_by_side(jobs, progress_callback, cancel_event, pause_event)
+        except Exception as err:
+            # Couldn't start (or lost) the worker processes, so just run them one after another
+            print(f"Parallel restarts unavailable ({type(err).__name__}), running serially")
 
     if results is None:
         if restarts == 1:
@@ -273,35 +220,86 @@ def start_optimisation(
     return best_solution, best_energy, total_iterations
 
 
+# Set in each worker process: (progress queue, cancel event, pause event)
+_worker_channels: Optional[tuple] = None
+
+
+def _init_worker(*channels: Any) -> None:
+    global _worker_channels
+    _worker_channels = channels
+
+
 def _run_job(job: Tuple[Any, ...]) -> Tuple[List[Dispenser], float, int]:
     """Picklable worker so each restart can run in its own process."""
-    L, seed, max_iterations, solver_type = job[:4]
-    inc_cleared = bool(job[4]) if len(job) > 4 else False
-    return _single_run(L, seed, max_iterations, solver_type=solver_type, include_cleared=inc_cleared)
+    worker_id, L, seed, max_iterations, solver_type, include_cleared = job
+    progress_queue, cancel_event, pause_event = _worker_channels
 
-
-def _run_job_with_progress(
-    job: Tuple[Any, ...]
-) -> Tuple[List[Dispenser], float, int]:
-    """Picklable worker that pushes periodic progress updates to a queue."""
-    worker_id, L, seed, max_iterations, solver_type, prog_q, mp_cancel = job[:7]
-    inc_cleared = bool(job[7]) if len(job) > 7 else False
-
-    def _cb(chk: int, est: int, best_e: float) -> None:
-        try:
-            prog_q.put_nowait((worker_id, chk, est, best_e))
-        except Exception:
-            pass
+    def _report(checked: int, estimate: int, best: float) -> None:
+        progress_queue.put((worker_id, checked, estimate, best))
 
     return _single_run(
         L,
         seed,
         max_iterations,
         solver_type=solver_type,
-        progress_callback=_cb,
-        cancel_event=mp_cancel,
-        include_cleared=inc_cleared,
+        progress_callback=_report,
+        cancel_event=cancel_event,
+        pause_event=pause_event,
+        include_cleared=include_cleared,
     )
+
+
+def _run_side_by_side(
+    jobs: List[tuple],
+    progress_callback: Optional[Callable[[int, int, float], None]],
+    cancel_event: Any,
+    pause_event: Any,
+) -> List[Tuple[List[Dispenser], float, int]]:
+    """Run each job in its own process, passing cancel and pause on to them and their progress back."""
+    # Never plain fork: the app calls this from a thread of a multithreaded Tk process
+    methods = multiprocessing.get_all_start_methods()
+    context = multiprocessing.get_context("forkserver" if "forkserver" in methods else "spawn")
+    # Shared memory events, as every iteration checks them
+    progress_queue, stop, hold = context.Queue(), context.Event(), context.Event()
+    checked = [0] * len(jobs)
+    estimates = [0] * len(jobs)
+    best = [0.0] * len(jobs)
+
+    def _forward_controls():
+        if cancel_event is not None and cancel_event.is_set():
+            stop.set()
+        if pause_event is not None and pause_event.is_set():
+            hold.set()
+        else:
+            hold.clear()
+
+    def _forward_progress():
+        updated = False
+        while True:
+            try:
+                worker_id, done, estimate, value = progress_queue.get_nowait()
+            except queue.Empty:
+                break
+            checked[worker_id] = done
+            estimates[worker_id] = max(done, estimate)
+            best[worker_id] = max(best[worker_id], value)
+            updated = True
+        if updated and progress_callback is not None:
+            progress_callback(sum(checked), max(sum(checked), sum(estimates)), max(best))
+
+    _forward_controls()
+    with ProcessPoolExecutor(max_workers=len(jobs), mp_context=context,
+                             initializer=_init_worker, initargs=(progress_queue, stop, hold)) as pool:
+        try:
+            futures = [pool.submit(_run_job, job) for job in jobs]
+            while any(not future.done() for future in futures):
+                _forward_controls()
+                _forward_progress()
+                time.sleep(0.05)
+            _forward_progress()
+            return [future.result() for future in futures]
+        finally:
+            stop.set()  # if anything went wrong, don't sit out the rest of the run time
 
 
 def _single_run(
