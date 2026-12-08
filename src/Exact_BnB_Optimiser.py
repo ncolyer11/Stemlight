@@ -142,6 +142,22 @@ def iter_canonical_subsets(length: int, width: int, m: int) -> Iterator[Tuple[in
     yield from gen(0, 0)
 
 
+def _most_spread_first(engine: "_GridEngineBase", length: int, width: int, m: int, cycles: int):
+    """The canonical position sets, those whose dispensers can reach the most of the platform first.
+
+    Good layouts are spread out, so the best score rises early and more can be pruned after it.
+    """
+    subsets = np.array(list(iter_canonical_subsets(length, width, m)), dtype=np.int32)
+    if not len(subsets):
+        return iter(())
+    reach = np.concatenate([
+        (1.0 - np.prod(1.0 - engine.s_cell[chunk], axis=1) ** cycles).sum(axis=1)
+        for chunk in np.array_split(subsets, len(subsets) // 20000 + 1)
+    ])
+    order = np.argsort(-reach.round(9), kind="stable")  # ties stay in grid order
+    return (tuple(row) for row in subsets[order].tolist())
+
+
 def _blocked_indices(length: int, width: int, blocked_blocks) -> set[int]:
     return {
         int(r) * width + int(c)
@@ -1676,8 +1692,10 @@ def optimise_bnb(
     else:
         if blocked:
             subsets = iter_blocked_subsets(length, width, m, L.blocked_blocks)
-        else:
+        elif brute_force:  # prunes nothing, so any order will do
             subsets = iter_canonical_subsets(length, width, m)
+        else:
+            subsets = _most_spread_first(engine, length, width, m, cycles)
         for index, sub in enumerate(subsets):
             if _part is not None:
                 me, parts, shared_best, counters = _part
