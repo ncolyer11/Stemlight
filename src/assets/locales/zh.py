@@ -829,3 +829,13 @@ TRANSLATIONS.update({
     'A blue dispenser is a cleared one: its block is emptied between cycles.': '蓝色发射器是清除发射器：其方块在各周期之间被清空。',
     'Show all searches at once': '同时显示所有搜索',
 })
+
+TRANSLATIONS.update({
+    'No VRM': '无 VRM',
+    'Not harvested': '不采集',
+    'Each layer seen from above (X to the right, Z downwards), counted up from just above the nylium. The outlined centre is the trunk. Scroll, click or use the arrow keys to change layer.': '每层的俯视图（X 向右，Z 向下），从菌岩正上方起向上计数。带框的中心是菌柄。滚动滚轮、点击或使用方向键切换层。',
+})
+
+TEMPLATES.update({
+    'Layer {} of {}': '第 {} 层（共 {} 层）',
+})

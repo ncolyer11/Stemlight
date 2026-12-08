@@ -929,3 +929,17 @@ TRANSLATIONS.update({
     'A blue dispenser is a cleared one: its block is emptied between cycles.': 'Un dispensador azul está despejado: su bloque se vacía entre ciclos.',
     'Show all searches at once': 'Mostrar todas las búsquedas a la vez',
 })
+
+TRANSLATIONS.update({
+    'No VRM': 'Sin VRM',
+    'Not harvested': 'No se recoge',
+    'Each layer seen from above (X to the right, Z downwards), counted up from just above the nylium. The outlined centre is the trunk. Scroll, click or use the arrow keys to change layer.': 'Cada capa vista desde arriba (X hacia la derecha, Z hacia abajo), contando hacia arriba desde justo encima del nylium. El centro recuadrado es el tronco. Usa la rueda, haz clic o usa las flechas para cambiar de capa.',
+})
+
+TEMPLATES.update({
+    'Layer {} of {}': 'Capa {} de {}',
+})
+
+TRANSLATIONS.update({
+    'Each layer seen from above (X to the right, Z downwards), counted up from just above the nylium. The outlined centre is the trunk. Scroll, click or use the arrow keys to change layer.': 'Cada capa vista desde arriba (X hacia la derecha, Z hacia abajo), contando hacia arriba desde justo encima del necelio. El centro recuadrado es el tronco. Usa la rueda, haz clic o usa las flechas para cambiar de capa.',
+})

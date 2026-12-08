@@ -8,6 +8,7 @@ from tkinter import filedialog, messagebox
 from urllib.parse import unquote, urlparse
 
 from src.assets import colours as col, constants as const, helpers
+from src.Encoded_Layout_Preview import LayerPreview, load_layers
 from src.assets.helpers import (
     ToolTip,
     create_view_header,
@@ -722,9 +723,39 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             )
             clear_btn.configure(state=tk.DISABLED)
 
+    preview = [None]  # made when there's first something to show
+
+    def _refresh_preview():
+        """Show the loaded schematic under the buttons, or nothing without one."""
+        path = schematic_path_val.get()
+        layers = load_layers(path)
+        if not layers:
+            if preview[0] is not None:
+                preview[0].grid_remove()
+            return
+        if preview[0] is None:
+            preview[0] = LayerPreview(inputs_card, ui_scale=ui_scale, font=hint_font)
+            inputs_card.grid_rowconfigure(11, weight=1)
+            inputs_card.grid_columnconfigure(3, weight=1)  # so it spans the whole card, unlike the form
+        preview[0].grid(row=11, column=0, columnspan=4, sticky="nsew", pady=(pad, 0))
+        preview[0].show(path, layers)
+
+    def _use_schematic(path):
+        """Load `path`, going back to the previous schematic if it can't be used."""
+        prev_path = schematic_path_val.get()
+        schematic_path_val.set(path)
+        _update_schematic_pill()
+        usable = _run_calculate(silent_error=False)
+        if not usable:
+            schematic_path_val.set(prev_path)
+            _update_schematic_pill()
+        _refresh_preview()
+        return usable
+
     def _clear_schematic():
         schematic_path_val.set("")
         _update_schematic_pill()
+        _refresh_preview()
         _run_calculate(silent_error=True)
 
     clear_btn = tk.Button(
@@ -758,14 +789,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             host_window.lift()
         except Exception:
             pass
-        if not file_path:
-            return
-        prev_path = schematic_path_val.get()
-        schematic_path_val.set(file_path)
-        _update_schematic_pill()
-        if not _run_calculate(silent_error=False):
-            schematic_path_val.set(prev_path)
-            _update_schematic_pill()
+        if file_path:
+            _use_schematic(file_path)
 
     def _accept_dropped_schematic_paths(paths):
         cleaned = _parse_dropped_paths(paths)
@@ -779,14 +804,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 parent=host_window,
             )
             return False
-        prev_path = schematic_path_val.get()
-        schematic_path_val.set(chosen)
-        _update_schematic_pill()
-        if not _run_calculate(silent_error=False):
-            schematic_path_val.set(prev_path)
-            _update_schematic_pill()
-            return False
-        return True
+        return _use_schematic(chosen)
 
     def _on_pill_enter(_event=None):
         try:
@@ -920,7 +938,8 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         pady=max(5, pad // 2),
         font=button_font,
         cursor="hand2",
-        command=lambda: _run_calculate(silent_error=False),
+        # the file may have been saved again since it was picked, so redraw it too
+        command=lambda: (_run_calculate(silent_error=False), _refresh_preview()),
     )
     calculate_btn.grid(row=0, column=1, padx=(pad // 2, 0), sticky="ew")
 
@@ -961,6 +980,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     ).grid(row=len(output_specs) + 1, column=0, columnspan=2, pady=(pad, 0), sticky="e")
 
     _update_schematic_pill()
+    _refresh_preview()
     if isinstance(saved_state, dict) and isinstance(saved_state.get("last_rates"), dict):
         last_rates[0] = dict(saved_state["last_rates"])
         _render_rates()

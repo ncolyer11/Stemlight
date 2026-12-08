@@ -834,3 +834,13 @@ TRANSLATIONS.update({
     'A blue dispenser is a cleared one: its block is emptied between cycles.': 'Ein blauer Werfer ist ein Räum-Werfer: Sein Block wird zwischen den Zyklen geleert.',
     'Show all searches at once': 'Alle Suchen gleichzeitig anzeigen',
 })
+
+TRANSLATIONS.update({
+    'No VRM': 'Kein VRM',
+    'Not harvested': 'Nicht geerntet',
+    'Each layer seen from above (X to the right, Z downwards), counted up from just above the nylium. The outlined centre is the trunk. Scroll, click or use the arrow keys to change layer.': 'Jede Ebene von oben gesehen (X nach rechts, Z nach unten), gezählt ab direkt über dem Nezel nach oben. Die umrahmte Mitte ist der Stamm. Ebene wechseln: scrollen, klicken oder Pfeiltasten.',
+})
+
+TEMPLATES.update({
+    'Layer {} of {}': 'Ebene {} von {}',
+})

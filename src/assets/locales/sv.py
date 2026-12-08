@@ -1541,3 +1541,13 @@ TRANSLATIONS.update({
     'A blue dispenser is a cleared one: its block is emptied between cycles.': 'En blå dispenser är en röjd: dess block töms mellan cyklerna.',
     'Show all searches at once': 'Visa alla sökningar samtidigt',
 })
+
+TRANSLATIONS.update({
+    'No VRM': 'Ingen VRM',
+    'Not harvested': 'Skördas inte',
+    'Each layer seen from above (X to the right, Z downwards), counted up from just above the nylium. The outlined centre is the trunk. Scroll, click or use the arrow keys to change layer.': 'Varje lager sett ovanifrån (X åt höger, Z nedåt), räknat uppåt från precis ovanför nyceln. Den inramade mitten är stammen. Byt lager genom att rulla, klicka eller använda piltangenterna.',
+})
+
+TEMPLATES.update({
+    'Layer {} of {}': 'Lager {} av {}',
+})

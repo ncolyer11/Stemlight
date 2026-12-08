@@ -8,6 +8,7 @@ from litemapy import BlockState, Region, Schematic
 from src import Nether_Tree_Farm_Layout_Efficiency_Calculator as decoder
 from src.assets import constants as const
 from src.assets import heatmap_loader, helpers
+from src.Encoded_Layout_Preview import load_layers
 
 RED = "minecraft:red_concrete"
 VRM_BLOCKS = [RED, "minecraft:blue_concrete", "minecraft:cyan_concrete", "minecraft:light_blue_concrete"]
@@ -148,3 +149,16 @@ def test_only_wart_blocks_can_beat_a_full_layout_using_vrm(monkeypatch):
     out = _decode(monkeypatch, [_encoded(p, "minecraft:blue_concrete") for p in VOLUME])
     assert (out.stems_effic, out.shrooms_effic) == (1.0, 1.0)
     assert out.wb_per_fungus == pytest.approx(1.5703113, rel=1e-6)
+
+
+def test_layout_preview_layers_count_up_from_the_nylium(tmp_path):
+    region = Region(0, 0, 0, 7, 28, 7)
+    region[3, 0, 3] = BlockState("minecraft:crimson_nylium")
+    region[2, 6, 5] = BlockState(RED)
+    path = str(tmp_path / "layout.litematic")
+    region.as_schematic().save(path)
+
+    layers = load_layers(path)
+    assert len(layers) == const.NT_MAX_HT
+    assert {i: layer for i, layer in enumerate(layers) if layer} == {5: {(2, 5): RED}}
+    assert load_layers("") == load_layers(str(tmp_path / "missing.litematic")) == []
