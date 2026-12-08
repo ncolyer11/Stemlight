@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['Main_Menu.py'],
+    ['stemlight.py'],
     pathex=[],
     binaries=[],
     datas=[('src/assets', 'src/assets')],

@@ -73,11 +73,11 @@ def test_jargon_model_and_optimiser_names_are_never_translated():
 
 
 def test_menu_cards_dropdowns_and_tooltips_are_translated():
-    import Main_Menu
+    import stemlight
     from src.assets import constants
 
     for code, mod in CATALOGUES.items():
-        for program in Main_Menu.build_programs():
+        for program in stemlight.build_programs():
             assert program.description in mod.TRANSLATIONS, (code, program.description)
         i18n.set_language(code)
         for text in (constants.OPTIMISER_BRUTE_TOOLTIP, constants.OPTIMISER_BRUTE_CLEARED_TOOLTIP):

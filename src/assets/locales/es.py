@@ -100,7 +100,7 @@ TRANSLATIONS: dict[str, str] = {
     "Cancelled": "Cancelada",
     "Made by ncolyer": "Hecho por ncolyer",
 
-    # Tool-card descriptions (module docstrings, whitespace-normalised by Main_Menu._clean_docstring)
+    # Tool-card descriptions (module docstrings, whitespace-normalised by stemlight._clean_docstring)
     "A program that calculates the rates of a nether tree farm from basic info or an encoded ntf layout schematic file":
         "Un programa que calcula las tasas de una granja de árboles del Nether a partir de datos básicos o de un archivo de esquema con un diseño NTF codificado",
     "Displays charts on various nether tree farm related statistics and phenomena.":

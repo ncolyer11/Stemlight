@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = [ROOT / "Main_Menu.py", *sorted((ROOT / "src").glob("*.py")), *sorted((ROOT / "src/frontend").rglob("*.py")), *sorted((ROOT / "src/backend").rglob("*.py")), ROOT / "src/assets/helpers.py",
+FILES = [ROOT / "stemlight.py", *sorted((ROOT / "src").glob("*.py")), *sorted((ROOT / "src/frontend").rglob("*.py")), *sorted((ROOT / "src/backend").rglob("*.py")), ROOT / "src/assets/helpers.py",
          ROOT / "src/assets/data_classes.py", ROOT / "src/assets/constants.py"]
 UI_KW = {"text", "label", "title", "message", "tooltip_text", "header", "headline", "detail",
          "subtitle", "description", "prompt", "placeholder", "caption"}

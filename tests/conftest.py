@@ -54,6 +54,6 @@ def _decode_each_chart_once(monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_side_button_polling(monkeypatch):
     """Windows polls the mouse on a timer, which a fake Tk running timers at once would recurse on."""
-    import Main_Menu
+    import stemlight
 
-    monkeypatch.setattr(Main_Menu.MainMenuApp, "_poll_side_buttons", lambda _self: None)
+    monkeypatch.setattr(stemlight.MainMenuApp, "_poll_side_buttons", lambda _self: None)

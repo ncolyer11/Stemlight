@@ -70,7 +70,7 @@ pyinstaller \
 --name "$NAME" \
 --windowed \
 "${EXTRA[@]}" \
-Main_Menu.py
+stemlight.py
 
 # Check if PyInstaller was successful
 if [ $? -ne 0 ]; then

@@ -1,4 +1,4 @@
-"""Unit and headless UI contract tests for Main_Menu and secondary tools."""
+"""Unit and headless UI contract tests for stemlight and secondary tools."""
 
 import importlib
 import sys
@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import Main_Menu
+import stemlight
 from src import (
     Chart_Display,
     Nether_Tree_Farm_Layout_Efficiency_Calculator,
@@ -149,12 +149,12 @@ def test_compute_rates():
 
 
 # ---------------------------------------------------------------------------
-# Main_Menu banner, click dispatch, and navigation tests
+# stemlight banner, click dispatch, and navigation tests
 # ---------------------------------------------------------------------------
 
 
 def test_window_geometry_clamping_and_resizing_in_place():
-    geom = Main_Menu.clamp_window_geometry(2000, 1200, 1000, 800, x=900, y=750)
+    geom = stemlight.clamp_window_geometry(2000, 1200, 1000, 800, x=900, y=750)
     w_h, x_str, y_str = geom.split("+")
     w, h = map(int, w_h.split("x"))
     assert (w, h) == (920, 720)
@@ -163,43 +163,43 @@ def test_window_geometry_clamping_and_resizing_in_place():
     # winfo_x/y include title-bar offsets, so re-applying them on each resize made the window creep
     app = MagicMock()
     bounds = (0, 0, 1920, 1080)
-    Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 201, 140, bounds)
+    stemlight.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 201, 140, bounds)
     app._set_size_in_place.assert_called_with("800x600")
-    Main_Menu.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 1800, 140, bounds)
+    stemlight.MainMenuApp._resize_window(app, 800, 600, 1920, 1080, 1800, 140, bounds)
     app.root.geometry.assert_called_with("800x600+1104+140")
 
     # a window the window manager shifted on resize is moved back
     app = MagicMock(_closing=False, _position_target=(500, 400))
     app.root.winfo_rootx.return_value, app.root.winfo_rooty.return_value = 468, 368
     app.root.geometry.return_value = "800x600+430+310"
-    Main_Menu.MainMenuApp._hold_position(app, 4)
+    stemlight.MainMenuApp._hold_position(app, 4)
     app.root.geometry.assert_called_with("+462+342")
 
 
 def test_main_menu_card_clicks_launch_once_and_coming_soon_only_notifies(monkeypatch):
     fake_tk = _fake_tk_module()
-    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
-    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(stemlight, "tk", fake_tk)
+    monkeypatch.setattr(stemlight, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(stemlight, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(stemlight, "load_cropped_banner", lambda _p: None)
 
     root = fake_tk.Tk()
-    app = Main_Menu.MainMenuApp(root)
+    app = stemlight.MainMenuApp(root)
 
     # "Coming soon" tiles only show a notice, whichever way they are clicked
     showinfo = MagicMock()
-    monkeypatch.setattr(Main_Menu.messagebox, "showinfo", showinfo)
+    monkeypatch.setattr(stemlight.messagebox, "showinfo", showinfo)
     fake_tk.Toplevel.reset_mock()
     soon = next(p for p in app.programs if p.label == "Dual Core Tools")
-    assert soon.description == Main_Menu.COMING_SOON
+    assert soon.description == stemlight.COMING_SOON
     card = fake_tk.Frame()
     app._bind_card_interactions(card, [card], [card], soon)
-    for sequence, state in (("<ButtonRelease-1>", 0), ("<ButtonRelease-1>", Main_Menu.CTRL_STATE_MASK),
+    for sequence, state in (("<ButtonRelease-1>", 0), ("<ButtonRelease-1>", stemlight.CTRL_STATE_MASK),
                             ("<Button-2>", 0), ("<Return>", 0)):
         showinfo.reset_mock()
         for fn in card._test_bindings[sequence]:
             fn(SimpleNamespace(state=state))
-        showinfo.assert_called_once_with("Dual Core Tools", Main_Menu.COMING_SOON, parent=root)
+        showinfo.assert_called_once_with("Dual Core Tools", stemlight.COMING_SOON, parent=root)
     assert app.active_view is None and app.tool_host_frame is None
     fake_tk.Toplevel.assert_not_called()
 
@@ -223,7 +223,7 @@ def test_main_menu_card_clicks_launch_once_and_coming_soon_only_notifies(monkeyp
 
     # Ctrl + Left click release -> new_window ONLY (no double launch!)
     for fn in test_card._test_bindings["<ButtonRelease-1>"]:
-        fn(SimpleNamespace(state=Main_Menu.CTRL_STATE_MASK))
+        fn(SimpleNamespace(state=stemlight.CTRL_STATE_MASK))
     assert embedded_calls == [target_prog]
     assert popup_calls == [target_prog]
 
@@ -266,19 +266,19 @@ def test_update_check_offers_only_newer_full_releases(monkeypatch):
 
 def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):
     fake_tk = _fake_tk_module()
-    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
-    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(stemlight, "tk", fake_tk)
+    monkeypatch.setattr(stemlight, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(stemlight, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(stemlight, "load_cropped_banner", lambda _p: None)
     swap_calls = []
     monkeypatch.setattr(
-        Main_Menu,
+        stemlight,
         "swap_window_menu",
         lambda win, new_m=None, prev_menu=None: swap_calls.append((new_m, prev_menu)) or new_m,
     )
 
     root = fake_tk.Tk()
-    app = Main_Menu.MainMenuApp(root)
+    app = stemlight.MainMenuApp(root)
 
     cleanup_spy = MagicMock()
     tool_menu = MagicMock()
@@ -295,7 +295,7 @@ def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):
         ),
         start=MagicMock(),
     )
-    prog = Main_Menu.Program(10, fake_module, "Fake Tool", "Sub", "#00a7a3")
+    prog = stemlight.Program(10, fake_module, "Fake Tool", "Sub", "#00a7a3")
 
     app.open_embedded(prog)
     fake_module.mount.assert_called_once()
@@ -313,7 +313,7 @@ def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):
 
     # Fallback when tool does not yet implement mount()
     legacy_mod = SimpleNamespace(__doc__="Legacy", start=MagicMock())
-    legacy_prog = Main_Menu.Program(11, legacy_mod, "Legacy")
+    legacy_prog = stemlight.Program(11, legacy_mod, "Legacy")
     app.open_embedded(legacy_prog)
     legacy_mod.start.assert_called_once_with(root)
 
@@ -327,23 +327,23 @@ def test_main_menu_embedded_mount_back_and_close_cleanup(monkeypatch):
 
 def test_main_menu_open_embedded_error_recovery(monkeypatch):
     fake_tk = _fake_tk_module()
-    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
-    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(stemlight, "tk", fake_tk)
+    monkeypatch.setattr(stemlight, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(stemlight, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(stemlight, "load_cropped_banner", lambda _p: None)
 
     showerror_mock = MagicMock()
-    monkeypatch.setattr(Main_Menu.messagebox, "showerror", showerror_mock)
+    monkeypatch.setattr(stemlight.messagebox, "showerror", showerror_mock)
 
     swap_calls = []
     monkeypatch.setattr(
-        Main_Menu,
+        stemlight,
         "swap_window_menu",
         lambda win, new_m=None, prev_menu=None: swap_calls.append((new_m, prev_menu)) or new_m,
     )
 
     root = fake_tk.Tk()
-    app = Main_Menu.MainMenuApp(root)
+    app = stemlight.MainMenuApp(root)
     app.menu_frame.pack.reset_mock()
     app.menu_frame.pack_forget.reset_mock()
     root.focus_set.reset_mock()
@@ -353,7 +353,7 @@ def test_main_menu_open_embedded_error_recovery(monkeypatch):
         mount=MagicMock(side_effect=RuntimeError("mount exploded")),
         start=MagicMock(),
     )
-    broken_prog = Main_Menu.Program(12, broken_mod, "Broken Tool", "Sub", "#00a7a3")
+    broken_prog = stemlight.Program(12, broken_mod, "Broken Tool", "Sub", "#00a7a3")
 
     app.open_embedded(broken_prog)
 
@@ -448,14 +448,14 @@ def test_layout_efficiency_cleanup_cancels_pending_poll_job(monkeypatch):
 
 def test_main_menu_persists_and_restores_tool_states_across_back_to_menu(monkeypatch):
     fake_tk = _fake_tk_module()
-    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
-    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(Main_Menu, "get_ui_scale", lambda _w=None: 1.0)
-    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
-    monkeypatch.setattr(Main_Menu, "swap_window_menu", lambda w, m=None, prev_menu=None: m)
+    monkeypatch.setattr(stemlight, "tk", fake_tk)
+    monkeypatch.setattr(stemlight, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(stemlight, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(stemlight, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(stemlight, "swap_window_menu", lambda w, m=None, prev_menu=None: m)
 
     root = fake_tk.Tk()
-    app = Main_Menu.MainMenuApp(root)
+    app = stemlight.MainMenuApp(root)
 
     seen_saved_states = []
     call_order = []
@@ -472,7 +472,7 @@ def test_main_menu_persists_and_restores_tool_states_across_back_to_menu(monkeyp
         }
 
     stateful_mod = SimpleNamespace(__doc__="Stateful", mount=_stateful_mount, start=MagicMock())
-    stateful_prog = Main_Menu.Program(77, stateful_mod, "Stateful", "Sub", "#00a7a3")
+    stateful_prog = stemlight.Program(77, stateful_mod, "Stateful", "Sub", "#00a7a3")
 
     app.open_embedded(stateful_prog)
     assert seen_saved_states == [None]
@@ -495,7 +495,7 @@ def test_main_menu_persists_and_restores_tool_states_across_back_to_menu(monkeyp
             "minsize": (400, 300),
         }
 
-    legacy_prog = Main_Menu.Program(
+    legacy_prog = stemlight.Program(
         78,
         SimpleNamespace(__doc__="No saved_state", mount=_legacy_mount, start=MagicMock()),
         "Legacy",

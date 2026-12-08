@@ -20,7 +20,7 @@ from src.assets.constants import (
 )
 from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src import frontend as pct_ui
-import Main_Menu
+import stemlight
 
 
 def _patch_frontend(monkeypatch, name, value):
@@ -158,12 +158,12 @@ def test_main_menu_embeds_and_unmounts_playerless_core_tools(monkeypatch):
     """The real main menu (banner, menu bar swap) hosting the real tool."""
     _patch_headless_tk(monkeypatch)
     for name in ("Frame", "Label", "Menu", "Canvas"):
-        monkeypatch.setattr(Main_Menu.tk, name, _make_widget_factory())
+        monkeypatch.setattr(stemlight.tk, name, _make_widget_factory())
     root = _host()
     root.geometry.return_value = "720x540+50+50"
     root.winfo_x.return_value = root.winfo_y.return_value = 50
 
-    menu_app = Main_Menu.MainMenuApp(root)
+    menu_app = stemlight.MainMenuApp(root)
     pct_prog = next(p for p in menu_app.programs if p.label == "Playerless Core Tools")
     menu_app.open_embedded(pct_prog)
     assert menu_app.active_view is not None and menu_app.active_program is pct_prog
@@ -665,14 +665,14 @@ def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatc
     _patch_headless_tk(monkeypatch)
     reset_optimiser_manager()
 
-    # Reuse the fake tk factory pattern for Main_Menu headless testing
+    # Reuse the fake tk factory pattern for stemlight headless testing
     fake_tk = pct_ui.tk
-    monkeypatch.setattr(Main_Menu, "tk", fake_tk)
-    monkeypatch.setattr(Main_Menu, "ttk", pct_ui.ttk)
-    monkeypatch.setattr(Main_Menu, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(Main_Menu, "swap_window_menu", lambda _r, new_m, prev_menu=None: new_m)
-    monkeypatch.setattr(Main_Menu, "load_cropped_banner", lambda _p: None)
-    monkeypatch.setattr(Main_Menu, "_create_menu_bar", lambda _r: MagicMock())
+    monkeypatch.setattr(stemlight, "tk", fake_tk)
+    monkeypatch.setattr(stemlight, "ttk", pct_ui.ttk)
+    monkeypatch.setattr(stemlight, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(stemlight, "swap_window_menu", lambda _r, new_m, prev_menu=None: new_m)
+    monkeypatch.setattr(stemlight, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(stemlight, "_create_menu_bar", lambda _r: MagicMock())
     _patch_frontend(monkeypatch, "show_custom_message", lambda **kw: None)
     _patch_frontend(monkeypatch, "output_viable_coords", lambda *a, **kw: 1)
 
@@ -691,7 +691,7 @@ def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatc
     _patch_frontend(monkeypatch, "optimise_bnb", _controlled_bnb)
 
     root = _host()
-    menu = Main_Menu.MainMenuApp(root)
+    menu = stemlight.MainMenuApp(root)
     try:
         pct_prog = menu._find_playerless_program()
         menu.open_embedded(pct_prog)
