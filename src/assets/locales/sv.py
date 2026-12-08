@@ -1473,3 +1473,12 @@ TEMPLATES.update({
     'Simulated Annealing runs timed cooling for {} (recommended: {}).': 'Simulated Annealing kör tidsstyrd avkylning i {} (rekommenderat: {}).',
     'Stemlight {} is available': 'Stemlight {} finns att hämta',
 })
+
+TRANSLATIONS.update({
+    'Update available': 'Uppdatering finns',
+    'Not now': 'Inte nu',
+})
+
+TEMPLATES.update({
+    'You have {}.': 'Du har {}.',
+})

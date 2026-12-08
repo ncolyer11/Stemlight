@@ -759,3 +759,12 @@ TEMPLATES.update({
     'Simulated Annealing runs timed cooling for {} (recommended: {}).': 'Simulated Annealing kühlt zeitgesteuert über {} ab (empfohlen: {}).',
     'Stemlight {} is available': 'Stemlight {} ist verfügbar',
 })
+
+TRANSLATIONS.update({
+    'Update available': 'Update verfügbar',
+    'Not now': 'Nicht jetzt',
+})
+
+TEMPLATES.update({
+    'You have {}.': 'Du hast {}.',
+})
