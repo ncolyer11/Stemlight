@@ -190,6 +190,17 @@ def resolve_card_click_action(button_num: int, event_state: int = 0):
     return None
 
 
+def resolve_tool_key(keysym: str, event_state: int = 0, platform: str = sys.platform):
+    """Map a key press to (card index, 'embedded' or 'new_window') for the number keys 1 to 6, or None."""
+    state = int(event_state)
+    if state & (0x20000 if platform.startswith("win") else 0x8):  # leave Alt shortcuts alone
+        return None
+    number = keysym[3:] if keysym.startswith("KP_") else keysym
+    if len(number) != 1 or number not in "123456":
+        return None
+    return int(number) - 1, "new_window" if state & CTRL_STATE_MASK else "embedded"
+
+
 def load_cropped_banner(banner_path: str):
     """Load and crop stemlight_banner.png to BANNER_CROP_BOX; return None on mock/failure."""
     try:
@@ -241,6 +252,7 @@ def show_navigation_help(parent=None):
     message = (
         "Left-click any tool: Open inside the main window\n"
         "Middle-click or Ctrl+Left-click any tool: Open in a separate window\n"
+        "Number keys 1 to 6: Open that tool, or with Ctrl in a separate window\n"
         "Mouse back button or Alt+Left: Return to the menu\n"
         "Mouse forward button or Alt+Right: Reopen the last tool"
     )
@@ -1539,8 +1551,23 @@ class MainMenuApp:
             return "break"
         return None
 
+    def _on_tool_key(self, event):
+        """1 to 6 open the tools in the order the menu shows them, only while the menu is showing."""
+        if self.active_view is not None:
+            return None
+        found = resolve_tool_key(str(getattr(event, "keysym", "")), getattr(event, "state", 0))
+        if found is None or found[0] >= len(self.programs):
+            return None
+        index, action = found
+        if action == "new_window":
+            self.open_new_window(self.programs[index])
+        else:
+            self.open_embedded(self.programs[index])
+        return "break"
+
     def _bind_navigation(self):
-        """Alt+Left / Alt+Right and the mouse's back / forward buttons."""
+        """Number keys, Alt+Left / Alt+Right and the mouse's back / forward buttons."""
+        self.root.bind("<KeyPress>", self._on_tool_key, add="+")
         self.root.bind("<Alt-Left>", self._on_alt_left, add="+")
         self.root.bind("<Alt-Right>", self._on_forward, add="+")
         # Tk 8.6 has no pattern for the side buttons; X11 reports them as buttons 8 and 9

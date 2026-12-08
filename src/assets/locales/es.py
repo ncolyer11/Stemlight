@@ -1011,3 +1011,8 @@ TEMPLATES.update({
     'Finished: {} optimiser ({})':
         'Terminado: optimizador {} ({})',
 })
+
+TRANSLATIONS.update({
+    'Left-click any tool: Open inside the main window\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nNumber keys 1 to 6: Open that tool, or with Ctrl in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool':
+        'Clic izquierdo en una herramienta: abrirla dentro de la ventana principal\nClic central o Ctrl+clic izquierdo en una herramienta: abrirla en una ventana aparte\nTeclas numéricas 1 a 6: abrir esa herramienta, o con Ctrl en una ventana aparte\nBotón atrás del ratón o Alt+Izquierda: volver al menú\nBotón adelante del ratón o Alt+Derecha: reabrir la última herramienta',
+})

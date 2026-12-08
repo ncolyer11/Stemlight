@@ -1619,3 +1619,8 @@ TEMPLATES.update({
     'Finished: {} optimiser ({})':
         'Klar: optimeraren {} ({})',
 })
+
+TRANSLATIONS.update({
+    'Left-click any tool: Open inside the main window\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nNumber keys 1 to 6: Open that tool, or with Ctrl in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool':
+        'Vänsterklicka på ett verktyg: öppna i huvudfönstret\nMittenklicka eller Ctrl+vänsterklicka på ett verktyg: öppna i ett separat fönster\nSiffertangenterna 1 till 6: öppna verktyget, eller håll Ctrl för ett eget fönster\nMusens bakåtknapp eller Alt+Vänsterpil: gå tillbaka till menyn\nMusens framåtknapp eller Alt+Högerpil: öppna det senaste verktyget igen',
+})
