@@ -888,17 +888,19 @@ def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
     save_core_schematic(core, str(path))
     region = next(iter(Schematic.load(str(path)).regions.values()))
 
-    assert region[0, 1, 1].id == region[0, 1, 2].id == "minecraft:dispenser"
-    assert region[0, 2, 1].id == "minecraft:crimson_nylium"
-    assert (region[2, 2, 3].id, region[2, 3, 3].id) == ("minecraft:crimson_nylium", "minecraft:white_stained_glass")
-    assert region[0, 3, 2].id == "minecraft:air"  # the cleared dispenser's piston is a block further up
-    assert region[0, 4, 2].id == "minecraft:piston" and region[0, 4, 2]["facing"] == "down"
-    assert region[1, 2, 0].id == region[0, 2, 0].id == "minecraft:dark_oak_wall_sign"  # the stats
-    assert region[0, 1, 0].id == "minecraft:dark_oak_wall_sign"
-    assert region[0, 0, 2].id == "minecraft:dark_oak_hanging_sign"
-    assert len(region.tile_entities) == 6  # per dispenser its bone meal and number, then two stat signs
+    # the cleared dispenser is on the edge, so everything sits one along to fit its growth dispenser
+    assert region[1, 1, 1].id == region[1, 1, 2].id == "minecraft:dispenser"
+    assert region[1, 2, 1].id == "minecraft:crimson_nylium"
+    assert (region[3, 2, 3].id, region[3, 3, 3].id) == ("minecraft:crimson_nylium", "minecraft:white_stained_glass")
+    assert region[0, 3, 2].id == "minecraft:dispenser" and region[0, 3, 2]["facing"] == "east"
+    assert region[1, 3, 2].id == "minecraft:air"  # the cleared dispenser's piston is a block further up
+    assert region[1, 4, 2].id == "minecraft:piston" and region[1, 4, 2]["facing"] == "down"
+    assert region[2, 2, 0].id == region[1, 2, 0].id == "minecraft:dark_oak_wall_sign"  # the stats
+    assert region[1, 1, 0].id == "minecraft:dark_oak_wall_sign"
+    assert region[1, 0, 2].id == "minecraft:dark_oak_hanging_sign"
+    assert len(region.tile_entities) == 7  # bone meal and number per dispenser, the grower, two stat signs
     stacks = [t.data["Items"] for t in region.tile_entities if "Items" in t.data]
-    assert [[int(i["Count"]) for i in items] for items in stacks] == [[64] * 9] * 2
+    assert [[int(i["Count"]) for i in items] for items in stacks] == [[64] * 9] * 3
 
 
 def test_a_run_time_the_user_picked_is_kept_and_the_recommendation_shown(monkeypatch):

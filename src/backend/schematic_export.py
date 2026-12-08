@@ -86,11 +86,27 @@ def _full_dispenser_entity(x: int, y: int, z: int) -> TileEntity:
     }))
 
 
+def _growth_side(row: int, col: int, length: int, width: int):
+    """Where a growth dispenser fits beside a block on the platform's edge: (row, col, facing), or None.
+
+    Corners have two choices; the sides along the signs' spare row are taken first."""
+    if col == 0:
+        return row, -1, "south"
+    if col == width - 1:
+        return row, width, "north"
+    if row == 0:
+        return -1, col, "east"
+    if row == length - 1:
+        return length, col, "west"
+    return None
+
+
 def save_core_schematic(L: PlayerlessCore, path: str) -> None:
     """Write the core in `L` to a .litematic file.
 
     A dispenser with another one directly to its north has no room for a sign there, so its sign
-    hangs underneath instead, still facing north.
+    hangs underneath instead, still facing north. On Crimson, a cleared dispenser on the platform's edge
+    also gets the growth dispenser the maths assumes beside its block.
     """
     ordered = sorted(L.disp_coords, key=lambda d: d.timestamp)
     numbers = firing_numbers(L)
@@ -104,21 +120,28 @@ def save_core_schematic(L: PlayerlessCore, path: str) -> None:
         height = (blocked_y if blocked else platform_y) + 1
     north = 1  # one spare row along Z for the signs on the northern edge
     south = 1 if L.size.length == 1 else 0  # nowhere else for the second stat sign
+    growers = [] if L.nylium_type == WARPED else [
+        side for side in (_growth_side(d.row, d.col, L.size.length, L.size.width)
+                          for d in ordered if d.cleared == CLEARED) if side
+    ]
+    west = 1 if any(row < 0 for row, _, _ in growers) else 0  # room for those off the ends of the rows
+    east = 1 if any(row == L.size.length for row, _, _ in growers) else 0
+    far = 1 if south or any(col == L.size.width for _, col, _ in growers) else 0
 
-    region = Region(0, 0, 0, L.size.length, height, north + L.size.width + south)
+    region = Region(0, 0, 0, west + L.size.length + east, height, north + L.size.width + far)
     nylium = BlockState("minecraft:warped_nylium" if L.nylium_type == WARPED else "minecraft:crimson_nylium")
     for row in range(L.size.length):
         for col in range(L.size.width):
-            region[row, platform_y, col + north] = nylium
+            region[row + west, platform_y, col + north] = nylium
             if (row, col) in blocked:
-                region[row, blocked_y, col + north] = BlockState("minecraft:white_stained_glass")
+                region[row + west, blocked_y, col + north] = BlockState("minecraft:white_stained_glass")
 
     def _place_sign(pos, block, entity_id, lines):
         region[pos] = block
         region.tile_entities.append(_sign_entity(entity_id, *pos, lines))
 
     for disp, number in zip(ordered, numbers):
-        x, z = disp.row, disp.col + north
+        x, z = disp.row + west, disp.col + north
         region[x, dispenser_y, z] = BlockState("minecraft:dispenser", facing="up")
         region.tile_entities.append(_full_dispenser_entity(x, dispenser_y, z))
         lines = ["", str(number), "", ""]
@@ -132,16 +155,21 @@ def save_core_schematic(L: PlayerlessCore, path: str) -> None:
         if disp.cleared == CLEARED:
             region[x, piston_y, z] = BlockState("minecraft:piston", facing="down")
 
+    for row, col, facing in growers:  # level with the foliage, firing onto it
+        x, z = row + west, col + north
+        region[x, blocked_y, z] = BlockState("minecraft:dispenser", facing=facing)
+        region.tile_entities.append(_full_dispenser_entity(x, blocked_y, z))
+
     # on the side of the platform: read from the north, east is on the left
     first, second = stat_sign_lines(L)
     north_facing = BlockState("minecraft:dark_oak_wall_sign", facing="north")
     if south:
-        _place_sign((0, platform_y, 0), north_facing, "minecraft:sign", first)
-        _place_sign((0, platform_y, north + L.size.width),
+        _place_sign((west, platform_y, 0), north_facing, "minecraft:sign", first)
+        _place_sign((west, platform_y, north + L.size.width),
                     BlockState("minecraft:dark_oak_wall_sign", facing="south"), "minecraft:sign", second)
     else:
-        _place_sign((1, platform_y, 0), north_facing, "minecraft:sign", first)
-        _place_sign((0, platform_y, 0), north_facing, "minecraft:sign", second)
+        _place_sign((west + 1, platform_y, 0), north_facing, "minecraft:sign", first)
+        _place_sign((west, platform_y, 0), north_facing, "minecraft:sign", second)
 
     schematic = region.as_schematic(
         name="Stemlight playerless core", author="Stemlight",
