@@ -15,6 +15,8 @@ from src.assets.constants import (
     CLEARED,
     WARTS_PER_BM,
     CRIMSON,
+    OPTIMAL_TOL_ANNEAL,
+    OPTIMAL_TOL_EXACT,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
     OPTIMISER_SA,
@@ -306,9 +308,8 @@ class OptimisationMixin:
                 elif not was_cancelled and alt_count is not None:
                     self.host_window.after(
                         20,
-                        lambda ac=alt_count, ul=unique_layouts, bv=best_val: self.print_viable_coords(
-                            ac, unique_layouts=ul, optimal_fungi=bv
-                        ),
+                        lambda ac=alt_count, ul=unique_layouts, bv=best_val, sa=_mode == OPTIMISER_SA:
+                            self.print_viable_coords(ac, unique_layouts=ul, optimal_fungi=bv, annealed=sa),
                     )
             else:
                 self.host_window.after(10, lambda p=payload: self._finish_optimisation(p))
@@ -540,6 +541,7 @@ class OptimisationMixin:
                     if chosen_mode == OPTIMISER_SA:
                         pq.put(("alt_progress", 0, 0, 0, 0.0))
                     L_viable = self._viable_coords_layout(L_opt, chosen_mode)
+                    tol = OPTIMAL_TOL_ANNEAL if chosen_mode == OPTIMISER_SA else OPTIMAL_TOL_EXACT
                     all_metrics = None
                     try:
                         discover_fn = getattr(_backend_mod, "discover_optimal_layouts", None)
@@ -550,6 +552,7 @@ class OptimisationMixin:
                                 best_coords,
                                 best_val,
                                 seed_layouts=solver_candidates,
+                                tol=tol,
                                 cancel_event=cancel_ev,
                                 progress_callback=_on_alt_progress if chosen_mode == OPTIMISER_SA else None,
                             )
@@ -563,6 +566,7 @@ class OptimisationMixin:
                             best_coords,
                             best_val,
                             metrics_override=all_metrics,
+                            tol=tol,
                         )
                     except Exception:
                         alt_count = None
@@ -571,7 +575,7 @@ class OptimisationMixin:
                             collect_fn = getattr(_backend_mod, "collect_viable_coords", None) or collect_viable_coords
                             filter_fn = getattr(_backend_mod, "filter_unique_d4_layouts", None) or filter_unique_d4_layouts
                             if callable(collect_fn) and callable(filter_fn):
-                                collected = collect_fn(L_viable, best_coords, best_val, time_budget_sec=2.0)
+                                collected = collect_fn(L_viable, best_coords, best_val, time_budget_sec=2.0, tol=tol)
                                 metrics_list = (
                                     collected[0]
                                     if isinstance(collected, tuple) and len(collected) >= 1 and isinstance(collected[0], list)
@@ -881,4 +885,5 @@ class OptimisationMixin:
             else:
                 self._hide_alt_progress()
             if alt_count is not None:
-                self.print_viable_coords(alt_count, unique_layouts=unique_layouts, optimal_fungi=best_val)
+                self.print_viable_coords(alt_count, unique_layouts=unique_layouts, optimal_fungi=best_val,
+                                         annealed=mode == OPTIMISER_SA)

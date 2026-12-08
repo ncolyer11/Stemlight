@@ -3,6 +3,7 @@ import numpy as np
 import os
 import time
 from src.assets.constants import (
+    OPTIMAL_TOL_EXACT,
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     DEFAULT_OPTIMISER,
@@ -170,12 +171,13 @@ def collect_viable_coords(
     cancel_event=None,
     progress_callback=None,
     time_budget_sec: Optional[float] = None,
+    tol: float = OPTIMAL_TOL_EXACT,
 ) -> Tuple[List[Tuple[float, float, list]], float, float]:
     """Evaluate all reflections, rotations, and firing-order permutations of ``optimal_coords``.
 
     Returns ``(metrics, optimal_value, worst_value)`` where ``metrics`` is sorted descending
     by desired fungi and contains ``(total_des_fungi, bm_for_prod, coords)`` entries within
-    0.1% of ``optimal_value`` that meet the bone meal requirement.
+    ``tol`` (relative) of ``optimal_value`` that meet the bone meal requirement.
 
     With a ``time_budget_sec`` it stops there, having tried the firing orders of ``optimal_coords``
     as given before those of its rotations and reflections (which score the same).
@@ -208,7 +210,7 @@ def collect_viable_coords(
                 worst_value = total_des_fungi
             if (
                 optimal_value > 1e-12
-                and abs(total_des_fungi - optimal_value) / optimal_value <= 0.001
+                and abs(total_des_fungi - optimal_value) / optimal_value <= tol
                 and bm_req
             ):
                 coords_list_metrics.append((total_des_fungi, bm_for_prod, coords))
@@ -227,7 +229,7 @@ def discover_optimal_layouts(
     optimal_value: float,
     seed_layouts: Optional[List] = None,
     *,
-    tol: float = 0.001,
+    tol: float = OPTIMAL_TOL_EXACT,
     max_unique_geoms: int = 300,
     max_evals: int = 3500,
     time_budget_sec: float = 0.75,
@@ -256,7 +258,7 @@ def discover_optimal_layouts(
 
     base_metrics, _, _ = collect_viable_coords(
         L, optimal_coords, optimal_value, cancel_event=cancel_event, progress_callback=_on_base_prog,
-        time_budget_sec=0.4 * total_budget_sec,
+        time_budget_sec=0.4 * total_budget_sec, tol=tol,
     )
     base_unique = filter_unique_d4_layouts(base_metrics, L.size, L.blocked_blocks)
     if not optimal_coords or optimal_value <= 1e-12:
@@ -466,9 +468,10 @@ def discover_optimal_layouts(
     return all_metrics, unique_prioritized
 
 
-def output_viable_coords(L: PlayerlessCore, optimal_coords, optimal_value, metrics_override=None):
+def output_viable_coords(L: PlayerlessCore, optimal_coords, optimal_value, metrics_override=None,
+                         tol: float = OPTIMAL_TOL_EXACT):
     """Run through all reflections, rotations, and permutations of the optimal coordinates
-    and record all solutions within 0.1% of the best solution to a file."""
+    and record all solutions within ``tol`` of the best solution to a file."""
     start_time = time.time()
     if metrics_override is not None:
         coords_list_metrics = list(metrics_override)
@@ -476,7 +479,7 @@ def output_viable_coords(L: PlayerlessCore, optimal_coords, optimal_value, metri
         worst_value = min((float(m[0]) for m in coords_list_metrics), default=opt_val)
     else:
         coords_list_metrics, opt_val, worst_value = collect_viable_coords(
-            L, optimal_coords, optimal_value
+            L, optimal_coords, optimal_value, tol=tol
         )
     return export_alt_placements(
         L.size, coords_list_metrics, opt_val, worst_value, start_time, L.blocked_blocks

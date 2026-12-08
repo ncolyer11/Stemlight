@@ -12,7 +12,7 @@ from typing import NamedTuple, Optional, Tuple
 
 import numpy as np
 
-from src.assets.constants import SOLVER_EXACT, SOLVER_LIGHT, WARPED
+from src.assets.constants import OPTIMAL_TOL_EXACT, SOLVER_EXACT, SOLVER_LIGHT, WARPED
 from src.Batch_Orders import MAX_BATCH_DISPENSERS
 
 RESEARCH = os.environ.get("STEMLIGHT_RESEARCH") == "1"
@@ -339,5 +339,5 @@ def screen_orders(
     surest = np.where(strict, fungi, -np.inf).max(axis=1)
     top = float(surest.max(initial=-np.inf))
     if top > -np.inf:
-        floor = max(floor, (top - EPS_F) * (0.999 if collect else 1.0))
+        floor = max(floor, (top - EPS_F) * (1.0 - OPTIMAL_TOL_EXACT if collect else 1.0))
     return loose & (fungi >= np.maximum(surest, floor)[:, None] - EPS_F)

@@ -237,7 +237,7 @@ TRANSLATIONS: dict[str, str] = {
     'Optimisation Already Running': '优化已在运行',
     'Optimisation Error': '优化错误',
     'Optimisation Notice': '优化提示',
-    'Optimisation complete. No additional matching placements within 0.1% of the best were found; the best layout found has been applied on the grid.': '优化完成。未找到与最佳结果相差 0.1% 以内的其他匹配摆放；已将找到的最佳布局应用到网格。',
+    'Optimisation complete. No additional matching placements within 0.01% of the best were found; the best layout found has been applied on the grid.': '优化完成。未找到与最佳结果相差 0.01% 以内的其他匹配摆放；已将找到的最佳布局应用到网格。',
     'Optimise': '优化',
     'Optimiser': '优化器',
     'Optimiser Mode': '优化器模式',
@@ -507,7 +507,7 @@ TEMPLATES: dict[str, str] = {
     'Heatmaps successfully exported to:\n{}': '热力图已成功导出到：\n{}',
     'Imported layout: {}': '已导入布局：{}',
     'Optimisation complete: found 1 optimal layout (exported to {}).': '优化完成：找到 1 个最优布局（已导出到 {}）。',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.1% of the best (exported to {}).': '优化完成：找到 {} 个与最佳结果相差 0.1% 以内的等效最优布局（已导出到 {}）。',
+    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best (exported to {}).': '优化完成：找到 {} 个与最佳结果相差 0.01% 以内的等效最优布局（已导出到 {}）。',
     'Optimisation error: {}': '优化错误：{}',
     'Optimising in Background — {}': '后台优化中——{}',
     'Page {} / {} (#{}–#{} of {})': '第 {} / {} 页（#{}–#{}，共 {} 个）',
@@ -854,4 +854,12 @@ TEMPLATES.update({
 TEMPLATES.update({
     'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • 已检查 {} / {} 个位置（{}%）  •  已用 {}，{}  •  已剪枝：{}  •  最佳：{}',
     'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • 已检查 {} / ~{} 个布局（{}%）  •  已用 {}，{}  •  最佳：{}',
+})
+
+TRANSLATIONS.update({
+    'Optimisation complete. No other equally optimal placements were found; the best layout found has been applied on the grid.': '优化完成。未找到其他同样最优的摆放；已将找到的最佳布局应用到网格。',
+})
+
+TEMPLATES.update({
+    'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': '优化完成：找到 {} 个等效最优布局（已导出到 {}）。',
 })

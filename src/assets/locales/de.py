@@ -313,7 +313,7 @@ TRANSLATIONS: dict[str, str] = {
     'Optimisation Error': 'Optimierungsfehler',
     'Optimisation Already Running': 'Optimierung läuft bereits',
     'No optimal layout results are available yet. Run Optimise first.': 'Noch keine optimalen Layouts verfügbar. Klicke zuerst auf Optimieren.',
-    'Optimisation complete. No additional matching placements within 0.1% of the best were found; the best layout found has been applied on the grid.': 'Optimierung abgeschlossen. Keine weiteren passenden Platzierungen innerhalb von 0.1 % des Bestwerts gefunden; das beste gefundene Layout wurde ins Raster übernommen.',
+    'Optimisation complete. No additional matching placements within 0.01% of the best were found; the best layout found has been applied on the grid.': 'Optimierung abgeschlossen. Keine weiteren passenden Platzierungen innerhalb von 0.01 % des Bestwerts gefunden; das beste gefundene Layout wurde ins Raster übernommen.',
     'Clipboard is empty or does not contain text.': 'Die Zwischenablage ist leer oder enthält keinen Text.',
     'Copied layout YAML to clipboard': 'Layout-YAML in die Zwischenablage kopiert',
     'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.': 'Dieses Werkzeug bewertet und optimiert Platzierung und Feuerreihenfolge von Werfern auf einer Nezel-Plattform, um die Pilzproduktion zu maximieren und dabei einen Schwellenwert für die Knochenmehl-Effizienz einzuhalten.',
@@ -574,7 +574,7 @@ TEMPLATES: dict[str, str] = {
     'Kirkwood ({})': 'Kirkwood ({})',
     'Exact Tracking ({})': 'Exact Tracking ({})',
     '{} (it just takes a bit longer versus Crimson)': '{} (dauert nur etwas länger als Karmesin)',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.1% of the best (exported to {}).': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts innerhalb von 0.1 % des Bestwerts gefunden (exportiert nach {}).',
+    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best (exported to {}).': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts innerhalb von 0.01 % des Bestwerts gefunden (exportiert nach {}).',
     'Page {} / {} (#{}–#{} of {})': 'Seite {} / {} (#{}–#{} von {})',
     'Position {}{}{}  •  {} {}': 'Position {}{}{}  •  {} {}',
     'Simulated Annealing runs timed cooling for {}.': 'Simulated Annealing kühlt zeitgesteuert über {} ab.',
@@ -859,4 +859,12 @@ TEMPLATES.update({
 TEMPLATES.update({
     'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • {} / {} Positionen geprüft ({} %)  •  {} vergangen, {}  •  Verworfen: {}  •  Bestwert: {}',
     'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • {} / ~{} Layouts geprüft ({} %)  •  {} vergangen, {}  •  Bestwert: {}',
+})
+
+TRANSLATIONS.update({
+    'Optimisation complete. No other equally optimal placements were found; the best layout found has been applied on the grid.': 'Optimierung abgeschlossen. Keine weiteren gleich optimalen Platzierungen gefunden; das beste gefundene Layout wurde ins Raster übernommen.',
+})
+
+TEMPLATES.update({
+    'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts gefunden (exportiert nach {}).',
 })

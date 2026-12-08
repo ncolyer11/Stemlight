@@ -230,7 +230,8 @@ class LayoutIOMixin:
         else:
             messagebox.showwarning("Export Error", f"An error occurred:\n{result}", parent=self.host_window)
 
-    def print_viable_coords(self, result, unique_layouts=None, optimal_fungi: Optional[float] = None):
+    def print_viable_coords(self, result, unique_layouts=None, optimal_fungi: Optional[float] = None,
+                            annealed: bool = False):
         if isinstance(result, (int, float)) and not isinstance(result, BaseException):
             n_layouts = int(result)
             transforms = 8 if self.L.size.length == self.L.size.width else 4
@@ -243,15 +244,21 @@ class LayoutIOMixin:
             file_path = os.path.join(outputs_dir(), "alternate_dispenser_placements.txt")
             if n_layouts <= 0:
                 message = (
-                    "Optimisation complete. No additional matching placements within 0.1% of the best "
+                    "Optimisation complete. No additional matching placements within 0.01% of the best "
                     "were found; the best layout found has been applied on the grid."
+                ) if annealed else (
+                    "Optimisation complete. No other equally optimal placements were found; the best "
+                    "layout found has been applied on the grid."
                 )
             elif n_layouts == 1:
                 message = f"Optimisation complete: found 1 optimal layout (exported to outputs/{os.path.basename(file_path)})."
             else:
                 message = (
-                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts within 0.1% "
+                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts within 0.01% "
                     f"of the best (exported to outputs/{os.path.basename(file_path)})."
+                ) if annealed else (
+                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts "
+                    f"(exported to outputs/{os.path.basename(file_path)})."
                 )
             message = f"{message}{trimmed_string if self.L.num_disps > 8 else ''}"
             layouts_for_gallery = (

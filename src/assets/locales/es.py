@@ -385,8 +385,8 @@ TRANSLATIONS: dict[str, str] = {
     "Optimisation Already Running": "Ya hay una optimización en curso",
     "No optimal layout results are available yet. Run Optimise first.":
         "Aún no hay resultados de diseños óptimos. Ejecuta Optimizar primero.",
-    "Optimisation complete. No additional matching placements within 0.1% of the best were found; the best layout found has been applied on the grid.":
-        "Optimización completada. No se encontraron colocaciones adicionales dentro del 0,1 % del mejor resultado; el mejor diseño encontrado se ha aplicado a la cuadrícula.",
+    "Optimisation complete. No additional matching placements within 0.01% of the best were found; the best layout found has been applied on the grid.":
+        "Optimización completada. No se encontraron colocaciones adicionales dentro del 0,01 % del mejor resultado; el mejor diseño encontrado se ha aplicado a la cuadrícula.",
     "Clipboard is empty or does not contain text.": "El portapapeles está vacío o no contiene texto.",
     "Copied layout YAML to clipboard": "YAML del diseño copiado al portapapeles",
 
@@ -638,8 +638,8 @@ TEMPLATES: dict[str, str] = {
     "Kirkwood ({})": "Kirkwood ({})",
     "Exact Tracking ({})": "Exact Tracking ({})",
     "{} (it just takes a bit longer versus Crimson)": "{} (solo tarda un poco más que con carmesí)",
-    "Optimisation complete: found {} equivalent optimal layouts within 0.1% of the best (exported to {}).":
-        "Optimización completada: se encontraron {} diseños óptimos equivalentes dentro del 0,1 % del mejor (exportados a {}).",
+    "Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best (exported to {}).":
+        "Optimización completada: se encontraron {} diseños óptimos equivalentes dentro del 0,01 % del mejor (exportados a {}).",
     "Page {} / {} (#{}–#{} of {})": "Página {} / {} (#{}–#{} de {})",
     "Position {}{}{}  •  {} {}": "Posición {}{}{}  •  {} {}",
     "Simulated Annealing runs timed cooling for {}.": "Simulated Annealing realiza un enfriamiento temporizado durante {}.",
@@ -958,4 +958,12 @@ TEMPLATES.update({
 TEMPLATES.update({
     'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • Comprobadas {} / {} posiciones ({} %)  •  {} transcurridos, {}  •  Podadas: {}  •  Mejor: {}',
     'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • Comprobados {} / ~{} diseños ({} %)  •  {} transcurridos, {}  •  Mejor: {}',
+})
+
+TRANSLATIONS.update({
+    'Optimisation complete. No other equally optimal placements were found; the best layout found has been applied on the grid.': 'Optimización completada. No se encontraron otras colocaciones igual de óptimas; el mejor diseño encontrado se ha aplicado a la cuadrícula.',
+})
+
+TEMPLATES.update({
+    'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimización completada: se encontraron {} diseños óptimos equivalentes (exportados a {}).',
 })

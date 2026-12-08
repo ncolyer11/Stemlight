@@ -15,6 +15,7 @@ import numpy as np
 from src.Live_Feed import LiveFeed, process_context
 from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
+    OPTIMAL_TOL_ANNEAL,
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRIMSON,
@@ -220,7 +221,7 @@ def start_optimisation(
     # Keep the highest energy result (the first one on ties so it stays deterministic)
     best_solution, best_energy, _ = max(results, key=lambda r: r[1])
     if candidate_out is not None and best_energy > 0:
-        tol_floor = best_energy * 0.999 - 1e-12
+        tol_floor = best_energy * (1.0 - OPTIMAL_TOL_ANNEAL) - 1e-12
         for r_sol, r_energy, _ in results:
             if r_sol and r_energy >= tol_floor:
                 candidate_out.append([d.copy() for d in r_sol])

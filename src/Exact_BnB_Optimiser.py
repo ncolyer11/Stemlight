@@ -20,6 +20,7 @@ from src.assets.helpers import get_foliage_collection_effic
 from src.Batch_Orders import MAX_BATCH_DISPENSERS, score_all_orders
 from src.Live_Feed import SLOTS, LiveFeed, process_context
 from src.assets.constants import (
+    OPTIMAL_TOL_EXACT,
     WARPED,
     SOLVER_KIRKWOOD,
     AVG_BM_TO_GROW_FUNG,
@@ -1352,7 +1353,7 @@ def optimise_bnb(
     When ``include_cleared`` is True and ``L.cycles >= 2``, searches cleared vs
     uncleared states per dispenser cleanly alongside positions and firing orders.
     When ``candidate_out`` is provided, populates it with distinct near-optimal
-    candidate dispenser layouts visited during search (within 0.1% of best).
+    candidate dispenser layouts visited during search that tie with the best.
     Large Branch-and-Bound searches are split over ``workers`` processes (by default one per core).
     ``own_process`` also moves a long single-process search out of this one, so that a window
     drawing in this process doesn't take time from it.
@@ -1424,10 +1425,10 @@ def optimise_bnb(
             best_cleared = cl_t
             if live is not None:
                 live.best(slot, ord_t, f_val, cl_t, _cost(f_val, bm))
-        if collect_cands and f_val >= best_fungi * 0.999 - 1e-12:
+        if collect_cands and f_val >= best_fungi * (1.0 - OPTIMAL_TOL_EXACT) - 1e-12:
             candidate_orders.append((f_val, ord_t, cl_t))
             if len(candidate_orders) > 4000:
-                cutoff = best_fungi * 0.999 - 1e-12
+                cutoff = best_fungi * (1.0 - OPTIMAL_TOL_EXACT) - 1e-12
                 candidate_orders = [c for c in candidate_orders if c[0] >= cutoff]
                 if len(candidate_orders) > 4000:
                     candidate_orders.sort(key=lambda c: c[0], reverse=True)
@@ -1541,8 +1542,8 @@ def optimise_bnb(
                     return True
             if _wait_if_paused(pause_event, cancel_event):
                 return False
-            # layouts within 0.1% of the best are kept as candidates
-            floor = 0.0 if brute_force else best_fungi * (0.999 if collect_cands else 1.0)
+            # layouts tying with the best are kept as candidates
+            floor = 0.0 if brute_force else best_fungi * (1.0 - OPTIMAL_TOL_EXACT if collect_cands else 1.0)
             orders, fungi, raw_bm = score_all_orders(
                 engine, sub, cycles, cl_t, first_choices=first_choices, beat=floor
             )
@@ -1741,7 +1742,7 @@ def optimise_bnb(
                 elif taken > 0.2:
                     size = max(1, size // 2)
 
-                floor = 0.0 if brute_force else best_fungi * (0.999 if collect_cands else 1.0)
+                floor = 0.0 if brute_force else best_fungi * (1.0 - OPTIMAL_TOL_EXACT if collect_cands else 1.0)
                 keep = Gpu_Scoring.screen_orders(fungi, raw_bm, floor, collect_cands, compost, budget)
                 for row in np.flatnonzero(keep.any(axis=1)):
                     if _wait_if_paused(pause_event, cancel_event):
@@ -1857,7 +1858,7 @@ def optimise_bnb(
                 checked_layouts)
 
     if candidate_out is not None and best_order is not None:
-        tol_floor = best_fungi * 0.999 - 1e-12
+        tol_floor = best_fungi * (1.0 - OPTIMAL_TOL_EXACT) - 1e-12
         seen_geom: set[Tuple[Tuple[int, int], ...]] = set()
         for f_k, ord_t, cl_t in sorted(candidate_orders, key=lambda x: x[0], reverse=True):
             if f_k < tol_floor:

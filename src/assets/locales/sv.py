@@ -621,8 +621,8 @@ TRANSLATIONS: dict[str, str] = {
         'En optimering körs redan',
     'No optimal layout results are available yet. Run Optimise first.':
         'Inga resultat med optimala layouter finns ännu. Kör Optimera först.',
-    'Optimisation complete. No additional matching placements within 0.1% of the best were found; the best layout found has been applied on the grid.':
-        'Optimeringen är klar. Inga ytterligare matchande placeringar inom 0.1 % av den bästa hittades; den bästa funna layouten har tillämpats i rutnätet.',
+    'Optimisation complete. No additional matching placements within 0.01% of the best were found; the best layout found has been applied on the grid.':
+        'Optimeringen är klar. Inga ytterligare matchande placeringar inom 0.01 % av den bästa hittades; den bästa funna layouten har tillämpats i rutnätet.',
     'Clipboard is empty or does not contain text.':
         'Urklipp är tomt eller innehåller ingen text.',
     'Copied layout YAML to clipboard':
@@ -1140,8 +1140,8 @@ TEMPLATES: dict[str, str] = {
         'Exact Tracking ({})',
     '{} (it just takes a bit longer versus Crimson)':
         '{} (det tar bara lite längre tid än med karmosin)',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.1% of the best (exported to {}).':
-        'Optimeringen är klar: hittade {} likvärdiga optimala layouter inom 0.1 % av den bästa (exporterade till {}).',
+    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best (exported to {}).':
+        'Optimeringen är klar: hittade {} likvärdiga optimala layouter inom 0.01 % av den bästa (exporterade till {}).',
     'Page {} / {} (#{}–#{} of {})':
         'Sida {} / {} (#{}–#{} av {})',
     'Position {}{}{}  •  {} {}':
@@ -1566,4 +1566,12 @@ TEMPLATES.update({
 TEMPLATES.update({
     'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • Kontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
     'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • Kontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
+})
+
+TRANSLATIONS.update({
+    'Optimisation complete. No other equally optimal placements were found; the best layout found has been applied on the grid.': 'Optimeringen är klar. Inga andra lika optimala placeringar hittades; den bästa funna layouten har tillämpats i rutnätet.',
+})
+
+TEMPLATES.update({
+    'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimeringen är klar: hittade {} likvärdiga optimala layouter (exporterade till {}).',
 })

@@ -104,3 +104,7 @@ NETHER_FOLIAGE_SEL_CACHE = np.array([
 ])
 # Per cycle chance = (1 / 7) * (1 / 7) * (2 / 3), 9 cycles, 1 / 8 chance of trying to grow initially
 TWISTING_SEL_CHANCE = (1 - (1 - 2 / 147) ** 9) / 8 
+
+# How far below the best (relative) a layout may score and still be listed as optimal
+OPTIMAL_TOL_EXACT = 1e-9  # exact searches: only ties, allowing for floating point error
+OPTIMAL_TOL_ANNEAL = 1e-4  # simulated annealing: within 0.01%

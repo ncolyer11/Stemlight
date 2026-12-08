@@ -879,11 +879,11 @@ def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
     opt = calculate_fungus_distribution(core).total_des_fungi
     metrics, opt_val, worst = collect_viable_coords(core, best, opt)
     assert len(metrics) >= 1 and opt_val == pytest.approx(opt) and worst <= opt_val
-    assert all(abs(f - opt) / opt <= 0.001 + 1e-9 for f, _, _ in metrics)  # only near-optimal placements
+    assert all(abs(f - opt) / opt <= 1e-9 for f, _, _ in metrics)  # only placements tying with the best
     assert output_viable_coords(core, best, opt) == len(metrics)
     assert (tmp_path / "outputs" / "alternate_dispenser_placements.txt").exists()
 
-    # Discovery on a roomy board: every returned layout is within 0.1% of the optimum, and each
+    # Discovery on a roomy board: every returned layout ties with the optimum, and each
     # spatial geometry is reported once (not once per firing order)
     core_3 = _make_core(3, 11, 11, cycles=1, wb_per_fungus=50.0, solver_type=SOLVER_KIRKWOOD)
     seed = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 8, 0, UNCLEARED), Dispenser(8, 2, 0, UNCLEARED)]
@@ -891,7 +891,7 @@ def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
     opt_3 = calculate_fungus_distribution(core_3).total_des_fungi
     all_m, uniq = discover_optimal_layouts(core_3, seed, opt_3, time_budget_sec=0.4)
     assert len(uniq) >= 5
-    assert all(abs(f - opt_3) / opt_3 <= 0.001 + 1e-9 for f, _, _ in all_m)
+    assert all(abs(f - opt_3) / opt_3 <= 1e-9 for f, _, _ in all_m)
     geoms = [_align_and_key_geom_d4([(p[0], p[1], p[2]) for p in e[2]], 11, 11)[0] for e in uniq]
     assert len(geoms) == len(set(geoms))
 
