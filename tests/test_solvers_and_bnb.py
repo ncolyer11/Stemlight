@@ -861,6 +861,12 @@ def test_filter_unique_d4_layouts():
     base = [[0, 1, U], [1, 5, U], [4, 8, U], [7, 2, U]]
     many = [(1.0, 2.0, list(p)) for _ in range(20) for p in itertools.permutations(base)]
     assert len(keep(many, (9, 9))) == 24
+    # a symmetry that would move a blocked block makes a different layout, so it is neither dropped nor turned
+    mirrored = [(1.0, 0.0, [[3, 1, 0]]), (1.0, 0.0, [[0, 1, 0]])]
+    kept = filter_unique_d4_layouts(mirrored, Dimensions(4, 6), blocked=[(1, 3)])
+    assert [entry[2] for entry in kept] == [entry[2] for entry in mirrored]
+    assert len(filter_unique_d4_layouts(mirrored, Dimensions(4, 6))) == 1
+
 
 
 def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):

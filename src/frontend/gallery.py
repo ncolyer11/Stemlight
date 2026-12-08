@@ -318,7 +318,7 @@ class GalleryMixin:
         pos_buckets: Dict[tuple, list] = {}
         for entry in layouts:
             pts = self._extract_gallery_placements(entry)
-            gkey, _ = _backend_mod._align_and_key_geom_d4(pts, rows, cols)
+            gkey, _ = _backend_mod._align_and_key_geom_d4(pts, rows, cols, blocked_src or ())
             pos_buckets.setdefault(gkey, []).append(entry)
 
         grouped_layouts: list = []

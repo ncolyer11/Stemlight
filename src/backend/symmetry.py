@@ -75,98 +75,67 @@ def _normalize_placements(placements) -> List[Tuple[int, int, int]]:
     return pts
 
 
-def _align_and_key_d4(
-    pts: List[Tuple[int, int, int]], length: int, width: int
-) -> Tuple[Tuple[Tuple[int, int, int], ...], list]:
-    """Return ``(canonical_ordered_key, aligned_placements)`` under D4/D2 symmetry.
+def _symmetric_views(pts, length: int, width: int, blocked=()) -> list:
+    """``pts`` under each rotation and reflection that leaves the platform as it was, identity first.
 
-    ``canonical_ordered_key`` deduplicates D4/D2-equivalent firing-ordered layouts, while
-    ``aligned_placements`` applies the first symmetry transform that minimises the
-    unordered ``(row, col, cleared)`` geometry so differing firing orders share one orientation.
+    A blocked block is part of the platform, so a symmetry only counts if it maps the blocked blocks
+    onto each other: otherwise the mirrored layout is a different one with a different score.
+    """
+    l_max, w_max = length - 1, width - 1
+    moves = [
+        lambda r, c: (r, c),
+        lambda r, c: (l_max - r, c),
+        lambda r, c: (r, w_max - c),
+        lambda r, c: (l_max - r, w_max - c),
+    ]
+    if length == width:
+        moves += [
+            lambda r, c: (c, r),
+            lambda r, c: (c, l_max - r),
+            lambda r, c: (w_max - c, r),
+            lambda r, c: (w_max - c, l_max - r),
+        ]
+    walls = {(int(r), int(c)) for r, c in blocked if 0 <= r < length and 0 <= c < width}
+    return [
+        [(*move(r, c), cs) for r, c, cs in pts]
+        for move in moves
+        if all(move(r, c) in walls for r, c in walls)
+    ]
+
+
+def _align_and_key_d4(
+    pts: List[Tuple[int, int, int]], length: int, width: int, blocked=()
+) -> Tuple[Tuple[Tuple[int, int, int], ...], list]:
+    """Return ``(canonical_ordered_key, aligned_placements)`` under the platform's symmetries.
+
+    ``canonical_ordered_key`` deduplicates equivalent firing-ordered layouts, while
+    ``aligned_placements`` applies the first symmetry that minimises the unordered
+    ``(row, col, cleared)`` geometry so differing firing orders share one orientation.
     """
     if not pts:
         return (), []
-
-    sym_count = 8 if length == width else 4
-    l_max = length - 1
-    w_max = width - 1
-    best_ordered_key: Optional[Tuple[Tuple[int, int, int], ...]] = None
-    best_geom_key: Optional[Tuple[Tuple[int, int, int], ...]] = None
-    best_aligned: Optional[List[Tuple[int, int, int]]] = None
-
-    for sym_id in range(sym_count):
-        if sym_id == 0:
-            transformed = pts
-        elif sym_id == 1:
-            transformed = [(l_max - r, c, cs) for r, c, cs in pts]
-        elif sym_id == 2:
-            transformed = [(r, w_max - c, cs) for r, c, cs in pts]
-        elif sym_id == 3:
-            transformed = [(l_max - r, w_max - c, cs) for r, c, cs in pts]
-        elif sym_id == 4:
-            transformed = [(c, r, cs) for r, c, cs in pts]
-        elif sym_id == 5:
-            transformed = [(c, l_max - r, cs) for r, c, cs in pts]
-        elif sym_id == 6:
-            transformed = [(w_max - c, r, cs) for r, c, cs in pts]
-        else:
-            transformed = [(w_max - c, l_max - r, cs) for r, c, cs in pts]
-
-        ordered_key = tuple(transformed)
-        if best_ordered_key is None or ordered_key < best_ordered_key:
-            best_ordered_key = ordered_key
-
-        geom_key = tuple(sorted(transformed))
-        if best_geom_key is None or geom_key < best_geom_key:
-            best_geom_key = geom_key
-            best_aligned = transformed
-
-    aligned_list = [[r, c, cs] for r, c, cs in (best_aligned if best_aligned is not None else pts)]
-    return best_ordered_key if best_ordered_key is not None else (), aligned_list
+    views = _symmetric_views(pts, length, width, blocked)
+    ordered_key = min(tuple(view) for view in views)
+    aligned = min(views, key=lambda view: tuple(sorted(view)))
+    return ordered_key, [[r, c, cs] for r, c, cs in aligned]
 
 
 def _align_and_key_geom_d4(
-    pts: List[Tuple[int, int, int]], length: int, width: int
+    pts: List[Tuple[int, int, int]], length: int, width: int, blocked=()
 ) -> Tuple[Tuple[Tuple[int, int, int], ...], list]:
-    """Return canonical unordered geometry key and aligned ordered list under D4/D2 symmetry."""
+    """Return canonical unordered geometry key and aligned ordered list under the platform's symmetries."""
     if not pts:
         return (), []
-    sym_count = 8 if length == width else 4
-    l_max = length - 1
-    w_max = width - 1
-    best_geom_key: Optional[Tuple[Tuple[int, int, int], ...]] = None
-    best_aligned: Optional[List[Tuple[int, int, int]]] = None
-    for sym_id in range(sym_count):
-        if sym_id == 0:
-            transformed = pts
-        elif sym_id == 1:
-            transformed = [(l_max - r, c, cs) for r, c, cs in pts]
-        elif sym_id == 2:
-            transformed = [(r, w_max - c, cs) for r, c, cs in pts]
-        elif sym_id == 3:
-            transformed = [(l_max - r, w_max - c, cs) for r, c, cs in pts]
-        elif sym_id == 4:
-            transformed = [(c, r, cs) for r, c, cs in pts]
-        elif sym_id == 5:
-            transformed = [(c, l_max - r, cs) for r, c, cs in pts]
-        elif sym_id == 6:
-            transformed = [(w_max - c, r, cs) for r, c, cs in pts]
-        else:
-            transformed = [(w_max - c, l_max - r, cs) for r, c, cs in pts]
-        geom_key = tuple(sorted(transformed))
-        if best_geom_key is None or geom_key < best_geom_key:
-            best_geom_key = geom_key
-            best_aligned = transformed
-    aligned_list = [[r, c, cs] for r, c, cs in (best_aligned if best_aligned is not None else pts)]
-    return best_geom_key if best_geom_key is not None else (), aligned_list
+    aligned = min(_symmetric_views(pts, length, width, blocked), key=lambda view: tuple(sorted(view)))
+    return tuple(sorted(aligned)), [[r, c, cs] for r, c, cs in aligned]
 
 
 def _canonical_d4_layout_key(
-    placements, length: int, width: int
+    placements, length: int, width: int, blocked=()
 ) -> Tuple[Tuple[int, int, int], ...]:
-    """Return the canonical D4 (square) or D2 (rectangular) orbit key for a firing-ordered layout."""
+    """Return the canonical symmetry orbit key for a firing-ordered layout."""
     pts = _normalize_placements(placements)
-    ordered_key, _ = _align_and_key_d4(pts, length, width)
+    ordered_key, _ = _align_and_key_d4(pts, length, width, blocked)
     return ordered_key
 
 
@@ -175,44 +144,24 @@ def _canonical_simplified_key_d4(
     fixed_k: int,
     length: int,
     width: int,
+    blocked=(),
 ) -> tuple:
-    """Return D4/D2 canonical key fixing ordered ``pts[:fixed_k]`` and unordered ``pts[fixed_k:]``."""
+    """Symmetry-canonical key fixing ordered ``pts[:fixed_k]`` and unordered ``pts[fixed_k:]``."""
     if not pts:
         return (0, (), ())
-    m = len(pts)
-    k = max(0, min(m, int(fixed_k)))
-    sym_count = 8 if length == width else 4
-    l_max = length - 1
-    w_max = width - 1
-    best_key = None
-    for sym_id in range(sym_count):
-        if sym_id == 0:
-            transformed = pts
-        elif sym_id == 1:
-            transformed = [(l_max - r, c, cs) for r, c, cs in pts]
-        elif sym_id == 2:
-            transformed = [(r, w_max - c, cs) for r, c, cs in pts]
-        elif sym_id == 3:
-            transformed = [(l_max - r, w_max - c, cs) for r, c, cs in pts]
-        elif sym_id == 4:
-            transformed = [(c, r, cs) for r, c, cs in pts]
-        elif sym_id == 5:
-            transformed = [(c, l_max - r, cs) for r, c, cs in pts]
-        elif sym_id == 6:
-            transformed = [(w_max - c, r, cs) for r, c, cs in pts]
-        else:
-            transformed = [(w_max - c, l_max - r, cs) for r, c, cs in pts]
-        key = (k, tuple(transformed[:k]), tuple(sorted(transformed[k:])))
-        if best_key is None or key < best_key:
-            best_key = key
-    return best_key if best_key is not None else (0, (), ())
+    k = max(0, min(len(pts), int(fixed_k)))
+    return min(
+        (k, tuple(view[:k]), tuple(sorted(view[k:])))
+        for view in _symmetric_views(pts, length, width, blocked)
+    )
 
 
 def filter_unique_d4_layouts(
     metrics: List[Tuple[float, float, list]],
     size: Dimensions,
+    blocked=(),
 ) -> List[Tuple[float, float, list]]:
-    """Remove D4 (square) or D2 (rectangular) symmetry duplicates from layout metrics.
+    """Remove symmetry duplicates from layout metrics.
 
     Aligns layouts sharing the same physical block geometry (up to symmetry) to one canonical
     board orientation so entries differing only in firing order orient identically, while
@@ -223,7 +172,7 @@ def filter_unique_d4_layouts(
     length, width = size.length, size.width
     for fungi, bm, placements in metrics:
         pts = _normalize_placements(placements)
-        key, aligned = _align_and_key_d4(pts, length, width)
+        key, aligned = _align_and_key_d4(pts, length, width, blocked)
         if key not in seen:
             seen.add(key)
             unique.append((fungi, bm, aligned))

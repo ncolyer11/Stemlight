@@ -258,7 +258,7 @@ def discover_optimal_layouts(
         L, optimal_coords, optimal_value, cancel_event=cancel_event, progress_callback=_on_base_prog,
         time_budget_sec=0.4 * total_budget_sec,
     )
-    base_unique = filter_unique_d4_layouts(base_metrics, L.size)
+    base_unique = filter_unique_d4_layouts(base_metrics, L.size, L.blocked_blocks)
     if not optimal_coords or optimal_value <= 1e-12:
         if progress_callback is not None:
             progress_callback(100.0, base_checked[0], base_checked[0], len(base_unique))
@@ -327,7 +327,7 @@ def discover_optimal_layouts(
             continue
         if len({(r, c) for r, c, _ in pts}) != m:
             continue
-        gkey, aligned = _align_and_key_geom_d4(pts, length, width)
+        gkey, aligned = _align_and_key_geom_d4(pts, length, width, blocked_set)
         if gkey in seen_geom:
             continue
         seen_geom.add(gkey)
@@ -370,7 +370,7 @@ def discover_optimal_layouts(
                 tried += 1
                 cand = list(cur)
                 cand[idx] = (nr, nc, cs_i)
-                gkey, aligned = _align_and_key_geom_d4(cand, length, width)
+                gkey, aligned = _align_and_key_geom_d4(cand, length, width, blocked_set)
                 if gkey in seen_geom:
                     continue
                 seen_geom.add(gkey)
@@ -435,11 +435,11 @@ def discover_optimal_layouts(
             break
         pts = _normalize_placements(entry[2])
         k_fixed = _get_fixed_k(pts)
-        skey = _canonical_simplified_key_d4(pts, k_fixed, length, width)
+        skey = _canonical_simplified_key_d4(pts, k_fixed, length, width, blocked_set)
         if skey not in seen_simplified_keys:
             seen_simplified_keys.add(skey)
             unique_prioritized.append(entry)
-            gkey, _ = _align_and_key_geom_d4(pts, length, width)
+            gkey, _ = _align_and_key_geom_d4(pts, length, width, blocked_set)
             pos_groups.setdefault(gkey, []).append(entry)
 
     # Keep all firing-order variants for a given spatial Position grouped together
