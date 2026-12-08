@@ -556,7 +556,7 @@ class MainMenuApp:
             helpers.save_preference("skipped_update", tag)
             _close()
 
-        tk.Frame(dialog, bg=FOOTER_VERSION_FG, height=3).pack(fill=tk.X)
+        tk.Frame(dialog, bg=colours.menu_gradient[1], height=3).pack(fill=tk.X)
         tk.Label(dialog, text=i18n.tr(f"Stemlight {tag} is available"), bg=colours.bg, fg=colours.fg,
                  font=_scaled_font("Segoe UI Semibold", 13)).pack(padx=pad * 2, pady=(pad, 2))
         tk.Label(dialog, text=i18n.tr(f"You have {version.strip()}."), bg=colours.bg, fg=FOOTER_FG,
@@ -564,9 +564,9 @@ class MainMenuApp:
         buttons = tk.Frame(dialog, bg=colours.bg)
         buttons.pack(pady=pad)
         for text, bg, fg, command in (
-            ("Download", FOOTER_VERSION_FG, "#111111", _download),
+            ("Download", colours.menu_gradient[1], "#111111", _download),
             ("Not now", colours.aqua_green, "#111111", _close),
-            ("Skip this version", colours.crimson, colours.fg, _skip),
+            ("Skip this version", FOOTER_VERSION_FG, "#111111", _skip),
         ):
             tk.Button(buttons, text=i18n.tr(text), command=command, bg=bg, fg=fg, activebackground=bg,
                       activeforeground=fg, font=_scaled_font("Segoe UI Semibold", 10), bd=2,
