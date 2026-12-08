@@ -1571,7 +1571,9 @@ def outputs_dir(*parts):
 
 def set_title_and_icon(root, program_name, skip_prg_name=False):
     """Set the title and icon of the tkinter window"""
-    version_string = f"Stemlight{version}: "
+    from src import Gpu_Scoring  # not at the top: it imports modules that import this one
+    research = f" {i18n.tr('Research')}" if getattr(Gpu_Scoring, "RESEARCH", False) else ""
+    version_string = f"Stemlight{version}{research}: "
     root.title(f"{'' if skip_prg_name else version_string}"
                f"{i18n.tr(program_name)}")
     try:

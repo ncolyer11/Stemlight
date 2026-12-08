@@ -844,3 +844,19 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'Layer {} of {}': 'Ebene {} von {}',
 })
+
+TRANSLATIONS.update({
+    'Research': 'Forschung',
+    'Starting Exact Branch-and-Bound on the GPU...': 'Exact Branch-and-Bound startet auf der GPU...',
+    'Starting Exact Brute Force on the GPU...': 'Exact Brute Force startet auf der GPU...',
+    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound on the GPU...': 'Karmesin-Mathematik für Wirr-Core • Exact Branch-and-Bound startet auf der GPU...',
+})
+
+TEMPLATES.update({
+    'GPU unavailable ({}), using the CPU': 'GPU nicht verfügbar ({}), die CPU wird verwendet',
+})
+
+TEMPLATES.update({
+    'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • {} / {} Positionen geprüft ({} %)  •  {} vergangen, {}  •  Verworfen: {}  •  Bestwert: {}',
+    'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • {} / ~{} Layouts geprüft ({} %)  •  {} vergangen, {}  •  Bestwert: {}',
+})

@@ -8,6 +8,8 @@ from typing import Any, Optional, Tuple
 
 from src.assets.constants import OPTIMISER_BNB, WARPED
 
+GPU_NOTICE_SEC = 3.0
+
 
 def format_eta(seconds: float) -> str:
     """Format an estimated remaining time concisely for progress displays."""
@@ -58,6 +60,9 @@ class BackgroundOptimisationJob:
     brute_force: bool = False  # Exact Brute Force runs through the Branch-and-Bound pipeline
     live_feed: Any = None  # what the search is looking at, for the live view
     view_info: Optional[dict] = None
+    device: str = ""  # "GPU: <name>" or "CPU", only set by the research version
+    gpu_notice: str = ""  # why an eligible search isn't on the GPU, shown for its first few seconds
+    gpu_notice_until: Optional[float] = None
 
     def active_elapsed_seconds(self) -> float:
         now = time.monotonic()
@@ -83,7 +88,10 @@ class BackgroundOptimisationJob:
             rem_sec = max(0.0, self.active_run_time - elapsed)
             eta_str = format_eta(rem_sec)
 
+        # one prefix at a time, so the translated progress lines still match
         paused_prefix = "Paused \u2022 " if self.is_paused else ""
+        if not paused_prefix and self.device.startswith("GPU"):
+            paused_prefix = "GPU \u2022 "
         if mode == "bnb" and not self.brute_force:
             text = (
                 f"{paused_prefix}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
@@ -94,6 +102,11 @@ class BackgroundOptimisationJob:
                 f"{paused_prefix}Checked {checked:,} / ~{total:,} layouts ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Best: {best_val:.5f}"
             )
+        if self.gpu_notice and not self.is_paused:
+            if self.gpu_notice_until is None:
+                self.gpu_notice_until = elapsed + GPU_NOTICE_SEC
+            if elapsed < self.gpu_notice_until:
+                text = self.gpu_notice
         return min(100.0, pct), text
 
     @staticmethod

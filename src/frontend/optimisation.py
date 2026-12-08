@@ -37,8 +37,10 @@ from src.assets import (
 )
 from src.Exact_BnB_Optimiser import (
     check_bnb_feasibility,
+    count_canonical_subsets,
     optimise_bnb,
 )
+from src import Gpu_Scoring
 from src.backend import (
     collect_viable_coords,
     filter_unique_d4_layouts,
@@ -311,6 +313,18 @@ class OptimisationMixin:
             else:
                 self.host_window.after(10, lambda p=payload: self._finish_optimisation(p))
 
+    @staticmethod
+    def _gpu_would_take(L_opt: PlayerlessCore, brute_force: bool, include_cleared: bool) -> bool:
+        """Whether this is the research version and a search its GPU would be asked to do."""
+        if not getattr(Gpu_Scoring, "RESEARCH", False):
+            return False
+        length, width = L_opt.size.length, L_opt.size.width
+        return Gpu_Scoring.gpu_eligible(
+            L_opt.solver_type, L_opt.nylium_type, brute_force, L_opt.num_disps, L_opt.cycles,
+            bool(L_opt.blocked_blocks), include_cleared,
+            count_canonical_subsets(length, width, L_opt.num_disps),
+        )
+
     def optimise(self):
         """Launch Branch-and-Bound or Simulated Annealing in a worker thread with progress bar."""
         if self._is_optimising:
@@ -419,8 +433,13 @@ class OptimisationMixin:
             )
         else:
             warped_prefix = ""
+        gpu_wanted = chosen_mode == OPTIMISER_BNB and self._gpu_would_take(
+            L_opt, brute_force, self._search_cleared())
         if chosen_mode == OPTIMISER_BNB:
-            start_text = f"{warped_prefix}Starting " + ("Exact Brute Force..." if brute_force else "Exact Branch-and-Bound...")
+            status = Gpu_Scoring.gpu_status_if_ready() if gpu_wanted else None  # never waits
+            on_gpu = " on the GPU" if status is not None and status.available else ""
+            start_text = f"{warped_prefix}Starting " + (
+                "Exact Brute Force" if brute_force else "Exact Branch-and-Bound") + f"{on_gpu}..."
         else:
             start_text = f"{warped_prefix}Starting Simulated Annealing ({self.run_time_label_var.get()})..."
         self.progress_pct_var.set(0.0)
@@ -467,6 +486,17 @@ class OptimisationMixin:
         def _on_bnb_progress(checked: int, total: int, best_val: float, pruned: int):
             pq.put(("progress", "bnb", checked, total, best_val, pruned))
 
+        def _on_device(label: str):
+            # called in the worker thread, so asking for the status may wait there
+            failed = label == "CPU" and job.device.startswith("GPU")  # the GPU stopped part way through
+            job.device = label
+            if failed:
+                job.gpu_notice = "GPU unavailable (it stopped working), using the CPU"
+            elif label == "CPU" and gpu_wanted:
+                status = Gpu_Scoring.gpu_status()
+                if not status.available:
+                    job.gpu_notice = f"GPU unavailable ({status.reason}), using the CPU"
+
         def _on_sa_progress(checked: int, total: int, best_val: float):
             pq.put(("progress", "sa", checked, total, best_val, 0))
 
@@ -489,6 +519,7 @@ class OptimisationMixin:
                         brute_force=brute_force,
                         live=job.live_feed,
                         own_process=True,
+                        device_callback=_on_device,
                     )
                 else:
                     best_coords, best_val, count = self._call_with_supported_kwargs(

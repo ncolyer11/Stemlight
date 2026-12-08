@@ -943,3 +943,19 @@ TEMPLATES.update({
 TRANSLATIONS.update({
     'Each layer seen from above (X to the right, Z downwards), counted up from just above the nylium. The outlined centre is the trunk. Scroll, click or use the arrow keys to change layer.': 'Cada capa vista desde arriba (X hacia la derecha, Z hacia abajo), contando hacia arriba desde justo encima del necelio. El centro recuadrado es el tronco. Usa la rueda, haz clic o usa las flechas para cambiar de capa.',
 })
+
+TRANSLATIONS.update({
+    'Research': 'Investigación',
+    'Starting Exact Branch-and-Bound on the GPU...': 'Iniciando Exact Branch-and-Bound en la GPU...',
+    'Starting Exact Brute Force on the GPU...': 'Iniciando Exact Brute Force en la GPU...',
+    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound on the GPU...': 'Usando cálculos de carmesí para un núcleo distorsionado • Iniciando Exact Branch-and-Bound en la GPU...',
+})
+
+TEMPLATES.update({
+    'GPU unavailable ({}), using the CPU': 'GPU no disponible ({}), usando la CPU',
+})
+
+TEMPLATES.update({
+    'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • Comprobadas {} / {} posiciones ({} %)  •  {} transcurridos, {}  •  Podadas: {}  •  Mejor: {}',
+    'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • Comprobados {} / ~{} diseños ({} %)  •  {} transcurridos, {}  •  Mejor: {}',
+})

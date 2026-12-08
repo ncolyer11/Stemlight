@@ -1,5 +1,15 @@
 @echo off
 
+:: build.bat        the normal app
+:: build.bat gpu    the research version, which can also search on an NVIDIA GPU
+set "GPU="
+if /I "%~1"=="gpu" (
+    set "GPU=1"
+) else if not "%~1"=="" (
+    echo Usage: build.bat [gpu]
+    exit /b 1
+)
+
 :: Check if conda is available
 where conda >nul 2>&1
 if %errorlevel% neq 0 (
@@ -16,12 +26,30 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+:: Keep CuPy out of the normal build even if this environment has it
+set "NAME=Stemlight for Windows"
+set "EXTRA=--exclude-module cupy --exclude-module cupyx --exclude-module cupy_backends --exclude-module cuda.pathfinder --exclude-module nvidia"
+
+:: The research version instead. The check never installs anything itself
+if defined GPU (
+    python -c "import cupy, nvidia.cuda_nvrtc, nvidia.cuda_runtime"
+    if errorlevel 1 (
+        echo The GPU build needs CuPy. In the 'stemlight' environment run:
+        echo     pip install -r packaging/requirements-gpu.txt
+        exit /b 1
+    )
+    set "NAME=Stemlight Research GPU for Windows"
+    set "EXTRA=--runtime-hook packaging/gpu_runtime_hook.py --collect-all cupy --collect-all cupy_backends --collect-all cuda.pathfinder --collect-data nvidia.cuda_runtime --hidden-import nvidia.cuda_runtime --hidden-import nvidia.cuda_nvrtc --hidden-import graphlib"
+    echo Building the research GPU version: expect about 700 MB unpacked and 300 MB zipped.
+)
+
 :: Build with PyInstaller
 pyinstaller ^
 --add-data "src/assets;src/assets" ^
 --icon="src/assets/icon.ico" ^
---name "Stemlight for Windows" ^
+--name "%NAME%" ^
 --windowed ^
+%EXTRA% ^
 Main_Menu.py
 
 :: Check if PyInstaller was successful
@@ -31,7 +59,7 @@ if %errorlevel% neq 0 (
 )
 
 :: Compress the output folder
-powershell Compress-Archive -Path 'dist\\Stemlight for Windows\\*' -Force -DestinationPath 'Stemlight for Windows.zip'
+powershell Compress-Archive -Path 'dist\\%NAME%\\*' -Force -DestinationPath '%NAME%.zip'
 
 :: Check if compression was successful
 if %errorlevel% neq 0 (

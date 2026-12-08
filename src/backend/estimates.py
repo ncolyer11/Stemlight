@@ -1,6 +1,7 @@
 import math
 import time
 import numpy as np
+from src import Gpu_Scoring
 from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
@@ -267,6 +268,19 @@ def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, includ
     return positions * per_position * _machine_slowness() / 1000.0
 
 
+# milliseconds per set of positions on a 5x5 with one cycle, measured on an RTX 2070: {dispensers: ms}
+GPU_SET_MS = {2: 0.008, 3: 0.008, 4: 0.01, 5: 0.012, 6: 0.042, 7: 0.34}
+GPU_CYCLE_COST = {5: 2.5, 6: 3.7, 7: 3.8}  # each further cycle, next to the first (else 1.5)
+
+
+def _gpu_search_seconds(positions: int, num_disps: int, cycles: int, cells: int) -> float:
+    per_position = (
+        GPU_SET_MS[num_disps] * (cells / 25.0) ** 0.75
+        * (1.0 + GPU_CYCLE_COST.get(num_disps, 1.5) * (cycles - 1))
+    )
+    return 0.2 + positions * (18e-6 + per_position / 1000.0)  # 18e-6: listing the positions
+
+
 def estimate_optimiser_compute_info(
     length: int,
     width: int,
@@ -420,8 +434,14 @@ def estimate_optimiser_compute_info(
             evals *= 2 ** int(num_disps)
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
-    processes = 1 if is_brute else search_processes(solver_type, subset_count, int(num_disps))
-    if processes > 1:
+    gpu = Gpu_Scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known
+    on_gpu = gpu is not None and gpu.available and Gpu_Scoring.gpu_eligible(
+        solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count
+    )
+    processes = 1 if is_brute or on_gpu else search_processes(solver_type, subset_count, int(num_disps))
+    if on_gpu:
+        est_sec = _gpu_search_seconds(subset_count, int(num_disps), c_eff, int(length) * int(width))
+    elif processes > 1:
         est_sec = 1.0 + est_sec / (0.7 * processes)  # starting them, then not quite one core's worth each
 
     formatted = _format_eval_duration(est_sec)

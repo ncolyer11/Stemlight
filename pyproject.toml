@@ -20,6 +20,7 @@ questionary = "^2.0.1"
 openpyxl = "^3.1.5"
 XlsxWriter = "^3.2.0"
 psutil = "^6.1.0"
+# The research (GPU) build also needs packaging/requirements-gpu.txt (installed with pip, not Poetry)
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0.0"

@@ -14,6 +14,7 @@ from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 import numpy as np
 
+from src import Gpu_Scoring
 from src.assets import helpers
 from src.assets.helpers import get_foliage_collection_effic
 from src.Batch_Orders import MAX_BATCH_DISPENSERS, score_all_orders
@@ -1333,6 +1334,8 @@ def optimise_bnb(
     workers: Optional[int] = None,
     own_process: bool = False,
     _part: Optional[tuple] = None,
+    use_gpu: Optional[bool] = None,
+    device_callback: Optional[Callable[[str], None]] = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """Find the optimal Crimson dispenser layout via Branch-and-Bound.
 
@@ -1354,6 +1357,10 @@ def optimise_bnb(
     ``own_process`` also moves a long single-process search out of this one, so that a window
     drawing in this process doesn't take time from it.
     ``live`` is kept up to date with what's being looked at. ``_part`` is used by those processes.
+    ``use_gpu`` None scores on an NVIDIA GPU in the research version when ``Gpu_Scoring.gpu_eligible``
+    and there is one; True tries it whatever the size of search, False never does. It only ever
+    covers Kirkwood with no blocked blocks or cleared search, and falls back to the CPU if it fails.
+    In the research version ``device_callback`` is told "GPU: <name>" or "CPU", whichever is in use.
     Returns ``(best_dispensers, best_fungi, checked)``: positions checked, or layouts with ``brute_force``.
     """
     if L.num_disps == 0:
@@ -1688,6 +1695,98 @@ def optimise_bnb(
                 checked_layouts += len(first_choices) * math.factorial(m - 1)
         return all_pruned
 
+    def _record_kept(sub: Tuple[int, ...], positions: np.ndarray) -> None:
+        """Score exactly the orders of ``sub`` that the GPU's float32 results couldn't rule out."""
+        first_choices, _ = _stabilizer_first_choices(sub, set())
+        positions = positions[np.isin(positions[:, 0], first_choices)]  # the rest are mirror images
+        if len(positions) > Gpu_Scoring.MAX_KEPT:
+            _search_fixed_mask(sub, (), first_choices)
+            return
+        found = None
+        for row in positions.tolist():
+            order = tuple(sub[k] for k in row)
+            fungi, raw_bm = engine.eval_order(order, m, cycles)
+            if _meets(fungi, raw_bm) and (found is None or fungi > found[0]):
+                found = (fungi, order, raw_bm)
+        if found is not None:
+            _record_cand(found[0], found[1], (), found[2])
+
+    def _search_on_gpu() -> bool:
+        """Score every set of positions on the GPU. False if it couldn't, leaving it to the CPU."""
+        nonlocal checked_subsets, checked_layouts
+        compost = get_foliage_collection_effic() * 8.0 / FOLIAGE_PER_BM
+        budget = (
+            math.inf if float(L.wb_per_fungus) >= 10_000.0
+            else L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+        )
+        try:
+            if brute_force:
+                subsets = iter_canonical_subsets(length, width, m)
+            else:
+                subsets = _most_spread_first(engine, length, width, m, cycles)
+            most = Gpu_Scoring.max_chunk_sets(m, engine.n)
+            size = min(64, most)
+            while not _wait_if_paused(pause_event, cancel_event):
+                chunk = list(itertools.islice(subsets, size))
+                if not chunk:
+                    break
+                start = time.perf_counter()
+                fungi, raw_bm, final_orders = Gpu_Scoring.score_sets(
+                    np.array(chunk, dtype=np.int32), m, (length, width), cycles
+                )
+                taken = time.perf_counter() - start
+                # chunks short enough to pause or cancel promptly (and for Windows not to reset the GPU)
+                if taken < 0.08:
+                    size = min(size * 2, most)
+                elif taken > 0.2:
+                    size = max(1, size // 2)
+
+                floor = 0.0 if brute_force else best_fungi * (0.999 if collect_cands else 1.0)
+                keep = Gpu_Scoring.screen_orders(fungi, raw_bm, floor, collect_cands, compost, budget)
+                for row in np.flatnonzero(keep.any(axis=1)):
+                    if _wait_if_paused(pause_event, cancel_event):
+                        return True
+                    _record_kept(chunk[row], final_orders[keep[row]])
+
+                checked_subsets += len(chunk)
+                if brute_force:
+                    firsts = sum(len(_stabilizer_first_choices(sub, set())[0]) for sub in chunk)
+                    checked_layouts += firsts * math.factorial(m - 1)
+                if live is not None:
+                    top = int(np.argmax(fungi[-1]))
+                    f, bm = float(fungi[-1, top]), float(raw_bm[-1, top])
+                    live.current(slot, tuple(chunk[-1][k] for k in final_orders[top]), f, _cost(f, bm))
+                if progress_callback is not None:
+                    progress_callback(*_progress(), best_fungi, 0)
+            return True
+        except Exception as err:
+            print(f"GPU search unavailable ({type(err).__name__}), using the CPU")
+            return False
+        finally:
+            Gpu_Scoring.release()
+
+    def _report_device(label: str) -> None:
+        if Gpu_Scoring.RESEARCH and _part is None and device_callback is not None:
+            device_callback(label)
+
+    gpu_wanted = use_gpu
+    if gpu_wanted is None:
+        gpu_wanted = Gpu_Scoring.RESEARCH and Gpu_Scoring.gpu_eligible(
+            solver_type, L.nylium_type, brute_force, m, cycles, bool(blocked), include_cleared, total_subsets
+        )
+    done_on_gpu = False
+    # The GPU search stays in this thread, so this comes before anything that starts processes
+    if (gpu_wanted and _part is None and score_in_batches and engine.has_pair_state
+            and not search_cleared and not blocked and not warped):
+        status = Gpu_Scoring.gpu_status()
+        if status.available:
+            _report_device(f"GPU: {status.name}")
+            done_on_gpu = _search_on_gpu()
+            if not done_on_gpu:  # what it found was scored exactly, so keep that and count again
+                checked_subsets = checked_layouts = 0
+    if not done_on_gpu:
+        _report_device("CPU")
+
     if workers is None:
         workers = 1 if brute_force or _part else search_processes(solver_type, total_subsets, m)
 
@@ -1696,7 +1795,7 @@ def optimise_bnb(
         workers = 1
     # a long search that would otherwise share this process with the window drawing it
     move_out = own_process and total_subsets * min(math.factorial(m), 5040) * 6 >= PARALLEL_FROM_WORK
-    if _part is None and (workers > 1 or move_out):
+    if not done_on_gpu and _part is None and (workers > 1 or move_out):
         try:
             results = _search_in_parallel(
                 L, include_cleared, brute_force, collect_cands, workers, best_fungi, total_subsets,
@@ -1715,7 +1814,7 @@ def optimise_bnb(
             if order is not None and (best_order is None or score > own_best):
                 best_order, best_cleared, own_best = order, cleared, score
         best_fungi = max(own_best, 0.0)
-    else:
+    elif not done_on_gpu:
         if blocked:
             subsets = iter_blocked_subsets(length, width, m, L.blocked_blocks)
         elif brute_force:  # prunes nothing, so any order will do

@@ -839,3 +839,19 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     'Layer {} of {}': '第 {} 层（共 {} 层）',
 })
+
+TRANSLATIONS.update({
+    'Research': '研究版',
+    'Starting Exact Branch-and-Bound on the GPU...': '正在 GPU 上启动 Exact Branch-and-Bound...',
+    'Starting Exact Brute Force on the GPU...': '正在 GPU 上启动 Exact Brute Force...',
+    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound on the GPU...': '对诡异核心使用绯红数学模型 • 正在 GPU 上启动 Exact Branch-and-Bound...',
+})
+
+TEMPLATES.update({
+    'GPU unavailable ({}), using the CPU': 'GPU 不可用（{}），改用 CPU',
+})
+
+TEMPLATES.update({
+    'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • 已检查 {} / {} 个位置（{}%）  •  已用 {}，{}  •  已剪枝：{}  •  最佳：{}',
+    'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • 已检查 {} / ~{} 个布局（{}%）  •  已用 {}，{}  •  最佳：{}',
+})

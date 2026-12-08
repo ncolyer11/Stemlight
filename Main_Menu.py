@@ -1,6 +1,7 @@
 import inspect
 import multiprocessing
 import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -20,6 +21,7 @@ from src.assets.version import version
 from src.Optimiser_Manager import get_optimiser_manager
 
 from src import (
+    Gpu_Scoring,
     Nether_Tree_Farm_Rates_Calculator,
     Chart_Display,
     Nether_Tree_Farm_Layout_Efficiency_Calculator,
@@ -591,13 +593,16 @@ class MainMenuApp:
         footer = tk.Frame(parent, bg=colours.bg)
         footer.pack(side=tk.BOTTOM, pady=(0, max(4, int(round(6 * self.ui_scale)))))
         before, name, after = i18n.tr("Created by ncolyer 2023").partition("ncolyer")
+        shown_version = version.strip()
+        if getattr(Gpu_Scoring, "RESEARCH", False):
+            shown_version += f" {i18n.tr('Research')}"
         self._footer_labels = []
         self._footer_links = []
         for text, colour, on_click in (
             (before, FOOTER_FG, None),
             (name, FOOTER_AUTHOR_FG, lambda: helpers.open_url(AUTHOR_URL, self.root)),
             (f"{after}  \u2022  ", FOOTER_FG, None),
-            (version.strip(), FOOTER_VERSION_FG,
+            (shown_version, FOOTER_VERSION_FG,
              lambda: releases.open_release_page(version, self.root, helpers.open_url)),
         ):
             label = tk.Label(
@@ -1610,6 +1615,9 @@ class MainMenuApp:
 
 def main():
     root = tk.Tk()
+    if getattr(Gpu_Scoring, "RESEARCH", False):
+        # CuPy takes seconds to import and compile, so look for the GPU before it's wanted
+        threading.Thread(target=Gpu_Scoring.gpu_status, daemon=True).start()
     MainMenuApp(root).check_for_update()  # only for the real app, so nothing else touches the network
     root.mainloop()
 
