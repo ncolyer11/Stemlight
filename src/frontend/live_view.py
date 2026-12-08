@@ -12,7 +12,9 @@ from src.assets.constants import (CLEARED, OPTIMISER_DISPLAY_NAMES, OPTIMISER_SA
 from src.assets.data_classes import Dispenser
 from src.assets.helpers import (ClickMenuBar, get_monitor_work_area, popup_bounds, set_title_and_icon,
                                 swap_window_menu)
-from src.Fast_Dispenser_Distribution import calc_crimson_grid, warped_foliage_chances
+from src.Fast_Dispenser_Distribution import (
+    calc_crimson_grid, crimson_fungus_chances, warped_foliage_chances,
+)
 from src.Live_Feed import SearchTrace
 
 from .constants import BTN_DARK_FG, CANCEL_PROMPT, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
@@ -568,8 +570,9 @@ class LiveViewWindow:
             grid = warped_foliage_chances(self.length, self.width, disps, self.cycles, blocked)
             return np.asarray(grid, dtype=float).reshape(-1), None
         grid, _ = calc_crimson_grid(self.length, self.width, disps, self.cycles, blocked, solver_type=solver)
-        grid = np.asarray(grid, dtype=float).reshape(-1)
-        return grid, float(grid.sum()) / 9.0
+        fungi = float(np.sum(grid * crimson_fungus_chances(self.length, self.width, disps)))
+        # a cleared block's figure counts every cycle, so can go over a full block
+        return np.minimum(np.asarray(grid, dtype=float).reshape(-1), 1.0), fungi
 
     def _score_of(self, start):
         cells = [row * self.width + col for row, col, _ in start]

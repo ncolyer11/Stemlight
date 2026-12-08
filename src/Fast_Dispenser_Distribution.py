@@ -4,11 +4,12 @@ n dispensers on a custom size grid of nylium as fast as possible"""
 import numpy as np
 
 from src.assets.constants import (
-    CLEARED, FOLIAGE_PER_BM, MAX_EXACT_COMPONENT_M, NETHER_FOLIAGE_SEL_CACHE,
+    CLEARED, CLEARED_EDGE_GROWTH_CHANCE, CRMS_FUNG_CHANCE, FOLIAGE_PER_BM, MAX_EXACT_STATE_BITS, NETHER_FOLIAGE_SEL_CACHE,
     NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD, SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT,
     TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE
 )
 from src.assets.heatmap_loader import heatmap_array_xyz
+from src.Batch_Orders import clear_pairs
 
 
 # The following functions are designed to have little to no looped function calls,
@@ -17,6 +18,46 @@ from src.assets.heatmap_loader import heatmap_array_xyz
 # If you've ever done assembly coding, you'd know how expensive function calls are
 
 _SEL_WINDOW_CACHE = {}
+
+def cleared_growth_chance(row, col, length, width) -> float:
+    """Chance foliage on a cleared dispenser's block gets grown into a fungus each cycle (Crimson).
+
+    On the platform's edge there's a growth dispenser beside it, inside there's no room for one."""
+    on_edge = row in (0, length - 1) or col in (0, width - 1)
+    return CLEARED_EDGE_GROWTH_CHANCE * CRMS_FUNG_CHANCE if on_edge else 0.0
+
+
+def crimson_fungus_chances(length, width, disp_coords) -> np.ndarray:
+    """What part of each block's Crimson foliage is grown into fungi. The rest gets composted."""
+    chances = np.full((length, width), CRMS_FUNG_CHANCE)
+    for row, col, cleared in _extract_disp_specs(disp_coords):
+        if cleared and 0 <= row < length and 0 <= col < width:
+            chances[row, col] = cleared_growth_chance(row, col, length, width)
+    return chances
+
+
+def _light_cleared(length, width, disp_coords):
+    """[row, col, jam chance, chance not jammed, foliage so far] for each cleared dispenser."""
+    return [[d.row, d.col, cleared_growth_chance(d.row, d.col, length, width), 1.0, 0.0]
+            for d in disp_coords if d.cleared == CLEARED]
+
+
+def _clear_light(foliage_grid, cleared):
+    """Break what's on the cleared blocks after a cycle, apart from where a stem has jammed one."""
+    for state in cleared:
+        row, col, lam, unjammed, _ = state
+        occupied = max(0.0, unjammed - (1.0 - foliage_grid[row, col]))
+        new_unjammed = unjammed - lam * occupied
+        foliage_grid[row, col] = 1.0 - new_unjammed
+        state[3] = new_unjammed
+        state[4] += occupied
+
+
+def _harvest_light(foliage_grid, cleared):
+    """A cleared block's figure is all the foliage it had over the harvest, not what's left standing."""
+    for row, col, _, unjammed, total in cleared:
+        foliage_grid[row, col] = total + max(0.0, unjammed - (1.0 - foliage_grid[row, col]))
+
 
 def _build_windows(length, width, disp_coords, blocked_blocks):
     """Precompute each dispenser's clipped 5x5 window and its selection chances.
@@ -59,7 +100,7 @@ def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, re
     """Foliage distribution and bone meal used for crimson nylium"""
     foliage_grid = np.zeros((length, width))
     windows = _build_windows(length, width, disp_coords, blocked_blocks)
-    cleared = [(disp.row, disp.col) for disp in disp_coords if disp.cleared == CLEARED]
+    cleared = _light_cleared(length, width, disp_coords)
 
     bm_for_prod = 0.0
     disp_bm_used = [0.0] * len(disp_coords) if return_disp_bm else None
@@ -76,11 +117,10 @@ def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, re
             window = foliage_grid[win]
             window += (1 - window) * new_foliage
 
-        # Clear foliage only between cycles (top dispensers grow fungi before post-cycle clearing)
         if cyc < cycles - 1:
-            for disp_row, disp_col in cleared:
-                foliage_grid[disp_row, disp_col] = 0
+            _clear_light(foliage_grid, cleared)
 
+    _harvest_light(foliage_grid, cleared)
     if return_disp_bm:
         return foliage_grid, bm_for_prod, disp_bm_used
     return foliage_grid, bm_for_prod
@@ -165,7 +205,7 @@ def _crimson_foliage_grid_per_step(
     foliage_grid = np.zeros((length, width), dtype=np.float64)
     disp_foliage_grids = np.zeros((len(disp_coords), cycles, length, width), dtype=np.float64)
     windows = _build_windows(length, width, disp_coords, blocked_blocks)
-    cleared = [(disp.row, disp.col) for disp in disp_coords if disp.cleared == CLEARED]
+    cleared = _light_cleared(length, width, disp_coords)
 
     bm_for_prod = 0.0
     disp_bm_used = [0.0] * len(disp_coords) if return_disp_bm else None
@@ -184,10 +224,9 @@ def _crimson_foliage_grid_per_step(
             window += delta
 
         if cyc < cycles - 1:
-            for disp_row, disp_col in cleared:
-                foliage_grid[disp_row, disp_col] = 0.0
-                disp_foliage_grids[:, :cyc + 1, disp_row, disp_col] = 0.0
+            _clear_light(foliage_grid, cleared)
 
+    _harvest_light(foliage_grid, cleared)
     if return_disp_bm:
         return foliage_grid, bm_for_prod, disp_foliage_grids, disp_bm_used
     return foliage_grid, bm_for_prod, disp_foliage_grids
@@ -247,12 +286,13 @@ def _crimson_kirkwood_grid(
     s_cell = 1.0 - (1.0 - p_cell) ** 9
 
     t_idx = np.array([cell_to_idx.get((dr, dc), -1) for dr, dc, _ in disp_specs], dtype=np.intp)
-    cleared_coords = sorted({(dr, dc) for dr, dc, cl in disp_specs if cl})
-    cleared_set = set(cleared_coords)
-    cleared_act_idx = np.array([cell_to_idx[c] for c in cleared_coords if c in cell_to_idx], dtype=np.intp)
-    cleared_disp_mask = np.array([(dr, dc) in cleared_set for dr, dc, _ in disp_specs], dtype=bool)
-    valid_disp_mask = t_idx >= 0
-    valid_disp_indices = np.flatnonzero(valid_disp_mask)
+    # cleared dispensers: {firing index: jam chance}
+    cleared_lam = {
+        d: cleared_growth_chance(dr, dc, length, width)
+        for d, (dr, dc, cl) in enumerate(disp_specs) if cl and t_idx[d] >= 0
+    }
+    unjammed = np.ones(m, dtype=np.float64)
+    items = np.zeros(m, dtype=np.float64)
 
     q = np.ones(n_act, dtype=np.float64)
     p_mat = np.ones((m, n_act), dtype=np.float64)
@@ -332,19 +372,22 @@ def _crimson_kirkwood_grid(
             if return_per_step:
                 disp_foliage_grids[d, cyc, act_r, act_c] = q0 - q
 
-        if cyc < cycles - 1 and len(cleared_act_idx) > 0:
-            q[cleared_act_idx] = 1.0
-            for k in range(m):
-                if cleared_disp_mask[k] or t_idx[k] < 0:
-                    p_mat[k] = q
-            if len(valid_disp_indices) > 0:
-                p_mat[np.ix_(valid_disp_indices, cleared_act_idx)] = q[t_idx[valid_disp_indices]][:, None]
-            if return_per_step:
-                for cr, cc in cleared_coords:
-                    disp_foliage_grids[:, :cyc + 1, cr, cc] = 0.0
+        if cyc < cycles - 1 and cleared_lam:
+            for d, lam in cleared_lam.items():  # in firing order
+                others = [e for e in range(m) if e != d and t_idx[e] >= 0]
+                occupied, new_a = clear_pairs(q[None], p_mat[None], d, t_idx[d], others, t_idx[others],
+                                              unjammed[d:d + 1].copy(), lam)
+                unjammed[d] = new_a[0]
+                items[d] += occupied[0]
+            for e in range(m):
+                if t_idx[e] < 0:
+                    p_mat[e] = q
 
     foliage_grid = np.zeros((length, width), dtype=np.float64)
     foliage_grid[act_r, act_c] = 1.0 - q
+    for d in cleared_lam:
+        dr, dc, _ = disp_specs[d]
+        foliage_grid[dr, dc] = items[d] + max(0.0, unjammed[d] - q[t_idx[d]])
     return _format_crimson_output(
         foliage_grid, bm_for_prod, disp_foliage_grids, disp_bm_used, return_per_step, return_disp_bm
     )
@@ -473,60 +516,82 @@ def _crimson_exact_grid(
             gather = None if db == 0 else (masks | db)
             step_data.append((orig_d, db, gather, alpha_t, in_local, out_local, alpha_in))
 
-        cleared_comp_coords = sorted(
-            {(disp_specs[orig_d][0], disp_specs[orig_d][1]) for orig_d in comp if disp_specs[orig_d][2]}
-        )
-        cmask = 0
-        for rc in cleared_comp_coords:
-            if rc in t_cell_to_bit:
-                cmask |= 1 << t_cell_to_bit[rc]
-        m_keep = masks & ~cmask
-        cleared_u_indices = np.array(
-            [u_to_idx[rc] for rc in cleared_comp_coords if rc in u_to_idx], dtype=np.intp
-        )
+        # cleared dispensers in firing order: (block's bit, jam chance, row, col, bit of the jam state).
+        # One that can jam doubles the states, the first axis of q_t (second of q_c) being which have
+        cleared = []
+        jam_bits = 0
+        for orig_d in comp:
+            dr, dc, is_cleared = disp_specs[orig_d]
+            if is_cleared and (dr, dc) in t_cell_to_bit:
+                lam = cleared_growth_chance(dr, dc, length, width)
+                cleared.append((1 << t_cell_to_bit[(dr, dc)], lam, dr, dc, 1 << jam_bits if lam > 0.0 else 0))
+                jam_bits += lam > 0.0
+        if jam_bits and k + jam_bits > MAX_EXACT_STATE_BITS:
+            raise ValueError("Exact Tracking has too many overlapping dispensers that can jam")
+        n_jam = 1 << jam_bits
 
-        q_t = np.ones(n_mask, dtype=np.float64)
-        q_c = np.ones((len(non_t_idx), n_mask), dtype=np.float64)
+        q_t = np.zeros((n_jam, n_mask), dtype=np.float64)
+        q_t[0] = 1.0
+        q_c = np.zeros((len(non_t_idx), n_jam, n_mask), dtype=np.float64)
+        q_c[:, 0] = 1.0
         q_marg = np.ones(n_u, dtype=np.float64) if return_per_step else None
+        items = [0.0] * len(cleared)
+
+        def occupied_unjammed(bit, own_jam):
+            """Chance a cleared block has foliage on it that isn't a jammed stem."""
+            rows = [j for j in range(n_jam) if not j & own_jam]
+            return float(np.sum(q_t[rows, 0] - q_t[rows, bit]))
 
         for cyc in range(cycles):
             for orig_d, db, gather, alpha_t, in_local, out_local, alpha_in in step_data:
-                step_bm = 1.0 if db == 0 else float(q_t[db])
+                step_bm = 1.0 if db == 0 else float(q_t[:, db].sum())
                 disp_bm_used[orig_d] += step_bm
                 bm_for_prod += step_bm
 
-                q_t_g = q_t if gather is None else q_t[gather]
+                q_t_g = q_t if gather is None else q_t[:, gather]
                 q_t = q_t - alpha_t * q_t_g
 
                 if len(non_t_idx) > 0:
-                    q_c_g = q_c if gather is None else q_c[:, gather]
+                    q_c_g = q_c if gather is None else q_c[:, :, gather]
                     if len(in_local) > 0:
-                        q_c[in_local] = q_c[in_local] - alpha_in * q_c_g[in_local]
+                        q_c[in_local] = q_c[in_local] - alpha_in[:, None, :] * q_c_g[in_local]
                     if len(out_local) > 0:
-                        q_c[out_local] = q_c[out_local] - alpha_t[None, :] * q_c_g[out_local]
+                        q_c[out_local] = q_c[out_local] - alpha_t * q_c_g[out_local]
 
                 if return_per_step:
                     q_marg_new = np.empty(n_u, dtype=np.float64)
                     if k > 0:
-                        q_marg_new[t_u_idx] = q_t[t_single_bits]
+                        q_marg_new[t_u_idx] = q_t[:, t_single_bits].sum(axis=0)
                     if len(non_t_idx) > 0:
-                        q_marg_new[non_t_idx] = q_c[:, 0]
+                        q_marg_new[non_t_idx] = q_c[:, :, 0].sum(axis=1)
                     disp_foliage_grids[orig_d, cyc, u_r, u_c] = q_marg - q_marg_new
                     q_marg = q_marg_new
 
-            if cyc < cycles - 1 and cmask != 0:
-                q_t = q_t[m_keep]
-                if len(non_t_idx) > 0:
-                    q_c = q_c[:, m_keep]
-                if return_per_step:
-                    q_marg[cleared_u_indices] = 1.0
-                    for cr, cc in cleared_comp_coords:
-                        disp_foliage_grids[:, :cyc + 1, cr, cc] = 0.0
+            if cyc < cycles - 1:
+                for i, (bit, lam, dr, dc, own_jam) in enumerate(cleared):
+                    items[i] += occupied_unjammed(bit, own_jam)
+                    without = masks & ~bit
+                    for j in range(n_jam):
+                        if j & own_jam:  # already jammed: the stem stays
+                            continue
+                        for state in (q_t, q_c):
+                            before = state[..., j, :].copy()
+                            after = before[..., without]
+                            if own_jam:
+                                # of the states with something on the block, `lam` jam, the rest are broken
+                                jammed = lam * (after - before[..., without | bit])
+                                state[..., j | own_jam, :] += np.where(masks & bit, 0.0, jammed)
+                                after = after - jammed
+                            state[..., j, :] = after
+                    if return_per_step:
+                        q_marg[u_to_idx[(dr, dc)]] = float(q_t[:, bit].sum())
 
         if k > 0:
-            foliage_grid[u_r[t_u_idx], u_c[t_u_idx]] = 1.0 - q_t[t_single_bits]
+            foliage_grid[u_r[t_u_idx], u_c[t_u_idx]] = 1.0 - q_t[:, t_single_bits].sum(axis=0)
         if len(non_t_idx) > 0:
-            foliage_grid[non_t_r, non_t_c] = 1.0 - q_c[:, 0]
+            foliage_grid[non_t_r, non_t_c] = 1.0 - q_c[:, :, 0].sum(axis=1)
+        for i, (bit, _, dr, dc, own_jam) in enumerate(cleared):
+            foliage_grid[dr, dc] = items[i] + occupied_unjammed(bit, own_jam)
 
     return _format_crimson_output(
         foliage_grid, bm_for_prod, disp_foliage_grids, disp_bm_used, return_per_step, return_disp_bm
@@ -613,9 +678,9 @@ def fast_calc_fung_dist(length, width, nylium_type, disp_coords, cycles, blocked
         length, width, disp_coords, cycles, blocked_blocks, solver_type=solver_type
     )
 
-    total_folige = np.sum(foliage_grid)
-    bm_from_compost = compost_effic * (8 / 9 * np.sum(foliage_grid)) / FOLIAGE_PER_BM
-    return total_folige / 9, bm_for_prod - bm_from_compost
+    fungi = np.sum(foliage_grid * crimson_fungus_chances(length, width, disp_coords))
+    bm_from_compost = compost_effic * (np.sum(foliage_grid) - fungi) / FOLIAGE_PER_BM
+    return fungi, bm_for_prod - bm_from_compost
 
 def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks, compost_effic=1.0):
     """Calculate the distribution of foliage for warped separately to crimson as it's slower"""
@@ -640,7 +705,8 @@ def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_b
         p_length, p_width, disp_coords, cycles, blocked_blocks, solver_type=solver_type
     )
 
-    bm_from_compost = (8 / 9 * np.sum(foliage_grid)) / FOLIAGE_PER_BM
+    fungi_grid = foliage_grid * crimson_fungus_chances(p_length, p_width, disp_coords)
+    bm_from_compost = (np.sum(foliage_grid) - np.sum(fungi_grid)) / FOLIAGE_PER_BM
     bm_for_prod -= bm_from_compost
 
     hf_width = NT_MAX_RAD + p_width + NT_MAX_RAD
@@ -652,7 +718,7 @@ def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_b
     y, z, x = np.meshgrid(np.arange(NT_MAX_HT), np.arange(NT_MAX_WD), np.arange(NT_MAX_WD))
 
     # Calculate heatmap weighting
-    heatmap_weighting = foliage_grid / 9
+    heatmap_weighting = fungi_grid
 
     # Iterate through each x,z coord in the nylium grid/platform 
     for nylium_x_idx, nylium_z_idx in np.ndindex(nylium_x.shape):

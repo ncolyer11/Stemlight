@@ -11,6 +11,29 @@ import numpy as np
 MAX_BATCH_DISPENSERS = 7
 
 
+def clear_pairs(q, p, d, td, others, te, a, lam):
+    """Clear block ``td`` after a cycle, for the Pairs + Kirkwood state of one or more firing orders.
+
+    ``q`` is (orders, blocks) and ``p`` (orders, dispensers, blocks), both changed in place. ``d`` is the
+    cleared dispenser's row of ``p``, ``others`` the other rows and ``te`` their dispensers' blocks.
+    ``a`` is the chance it isn't jammed and ``lam`` the chance what grew on it was grown into a stem,
+    which jams it. Returns (chance something was on the block, the new ``a``).
+    """
+    own = p[:, d]
+    occupied = np.maximum(0.0, a - q[:, td])
+    new_a = q[:, td] + (1.0 - lam) * occupied
+    # block x empty and the dispenser not jammed, only known exactly before any jamming
+    unjammed = np.minimum(np.maximum(a[:, None] * q, own), q)
+    row = np.maximum(0.0, np.minimum(own + (1.0 - lam) * (unjammed - own),
+                                     np.minimum(q, new_a[:, None])))
+    row[:, td] = new_a
+    q[:, td] = new_a
+    p[:, d] = row
+    if len(others):
+        p[:, others, td] = row[:, te]
+    return occupied, new_a
+
+
 def score_all_orders(
     engine,
     cells: Sequence[int],
@@ -18,11 +41,13 @@ def score_all_orders(
     cleared_cells: Tuple[int, ...] = (),
     first_choices: Optional[Sequence[int]] = None,
     beat: float = 0.0,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    return_compost: bool = False,
+) -> tuple:
     """Return (orders, fungi, raw_bm): ``orders[i]`` are the cells in the order they fire.
 
     ``first_choices`` limits which positions in ``cells`` may fire first. With one cycle, orders that
-    can no longer reach ``beat`` fungi are dropped part way through.
+    can no longer reach ``beat`` fungi are dropped part way through (not with ``cleared_cells``).
+    With ``return_compost`` there is a fourth array: the foliage left over for composting.
     """
     cells = np.asarray(cells, dtype=np.intp)
     m, n = len(cells), engine.n
@@ -37,6 +62,8 @@ def score_all_orders(
     # what's left empty if every dispenser still to fire got to: no order can do better than this
     misses = 1.0 - engine.s_cell[cells]
 
+    if cleared_cells:
+        beat = 0.0
     for h in range(m):
         last_firing = one_cycle and h == m - 1
         parts = []
@@ -53,7 +80,7 @@ def score_all_orders(
             # the pair rows still needed afterwards: with one cycle, only those yet to fire
             if not pairs or last_firing:
                 others = None
-            elif one_cycle:
+            elif one_cycle and not cleared_cells:
                 others = np.nonzero(~now_fired)[1].reshape(rows.size, m - h - 1)
             else:
                 others = np.broadcast_to(np.delete(np.arange(m), k), (rows.size, m - 1))
@@ -75,15 +102,31 @@ def score_all_orders(
                 if not keep.any():
                     break
 
-    cleared = np.asarray(cleared_cells, dtype=np.intp)
+    # the positions in `cells` that are cleared, and for each: not jammed, and what has been on its block
+    clearing = [k for k in range(m) if cells[k] in cleared_cells]
+    lam = engine.cleared_growth
+    a = np.ones((len(q), m))
+    items = np.zeros((len(q), m))
     for _ in range(1, cycles):
-        if cleared.size:
-            q[:, cleared] = 1.0
-            if pairs:
-                for k in range(m):
-                    if cells[k] in cleared_cells:
-                        p[:, k] = q
-                p[:, :, cleared] = q[:, cells][:, :, None]
+        # one at a time in firing order, as each changes what the next one sees
+        for h in range(m if clearing else 0):
+            for k in clearing:
+                rows = np.flatnonzero(order[:, h] == k)
+                if not rows.size:
+                    continue
+                td = int(cells[k])
+                if pairs:
+                    q_rows, p_rows = q[rows], p[rows]
+                    others = np.delete(np.arange(m), k)
+                    occupied, new_a = clear_pairs(q_rows, p_rows, k, td, others, cells[others],
+                                                  a[rows, k], lam[td])
+                    q[rows], p[rows] = q_rows, p_rows
+                else:
+                    occupied = np.maximum(0.0, a[rows, k] - q[rows, td])
+                    new_a = q[rows, td] + (1.0 - lam[td]) * occupied
+                    q[rows, td] = new_a
+                a[rows, k] = new_a
+                items[rows, k] += occupied
         for h in range(m):
             for k in range(m):
                 rows = np.flatnonzero(order[:, h] == k)
@@ -99,8 +142,18 @@ def score_all_orders(
 
     if len(order) and order.shape[1] < m:  # everything was dropped part way
         order = np.zeros((0, m), dtype=np.intp)
-        q, bm = q[:0], bm[:0]
-    return cells[order], (1.0 - q).sum(axis=1) / 9.0, bm
+        q, bm, a, items = q[:0], bm[:0], a[:0], items[:0]
+    occupancy = 1.0 - q
+    fungi = occupancy.sum(axis=1) / 9.0
+    total = occupancy.sum(axis=1)
+    if clearing:
+        at = cells[clearing]
+        items = items[:, clearing] + np.maximum(0.0, a[:, clearing] - q[:, at])
+        total = total - occupancy[:, at].sum(axis=1) + items.sum(axis=1)
+        fungi = fungi - occupancy[:, at].sum(axis=1) / 9.0 + items @ lam[at]
+    if return_compost:
+        return cells[order], fungi, bm, total - fungi
+    return cells[order], fungi, bm
 
 
 def _step(engine, cells, td, k, q0, p0, others):

@@ -18,6 +18,7 @@ SOLVER_KIRKWOOD = "kirkwood"
 SOLVER_EXACT = "exact"
 DEFAULT_SOLVER = SOLVER_KIRKWOOD
 MAX_EXACT_COMPONENT_M = 14
+MAX_EXACT_STATE_BITS = 20  # overlapping dispensers plus those of them that can jam, to fit in memory
 SOLVER_DISPLAY_NAMES = {
     SOLVER_KIRKWOOD: "Kirkwood (Recommended)",
     SOLVER_EXACT: "Exact Tracking (2^N, Very Slow)",
@@ -95,6 +96,9 @@ AVG_BM_TO_GROW_FUNG = 1 / FUNG_GROWTH_CHANCE
 FUNG_SPREAD_RAD = 3
 FUNG_SPREAD_DIA = 5
 CRMS_FUNG_CHANCE = 11 / 99
+# Chance per cycle that foliage on a cleared dispenser on the platform's edge gets grown, by the growth
+# dispenser beside it. Inside the platform there's no room for one
+CLEARED_EDGE_GROWTH_CHANCE = 0.4
 WARP_FUNG_CHANCE = 13 / 100
 # Chance of each block offset from the origin nylium block being picked for new foliage
 NETHER_FOLIAGE_SEL_CACHE = np.array([

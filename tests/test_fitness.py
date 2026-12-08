@@ -25,6 +25,13 @@ def random_case(rnd, length, width, max_disps=None):
     return disps, blocked
 
 
+def for_reference(nylium, disps):
+    """The reference predates the Crimson cleared rules, so compare Crimson with nothing cleared."""
+    if nylium == WARPED:
+        return disps
+    return [Dispenser(d.row, d.col, d.timestamp, UNCLEARED) for d in disps]
+
+
 def assert_same(new, old):
     assert len(new) == len(old)
     for a, b in zip(new, old):
@@ -42,6 +49,7 @@ def test_fung_dist_matches_reference(nylium):
         rnd = random.Random(length * 1000 + width * 10 + nylium)
         for _ in range(15):
             disps, blocked = random_case(rnd, length, width)
+            disps = for_reference(nylium, disps)
             cycles = rnd.randint(1, 5)
             new = fast.fast_calc_fung_dist(length, width, nylium, disps, cycles, blocked)
             old = ref.fast_calc_fung_dist(length, width, nylium, disps, cycles, blocked)
@@ -55,12 +63,12 @@ def test_fung_dist_edges_corners_and_blocked_dispensers(nylium):
     edges = [(0, 4), (length - 1, 4), (3, 0), (3, width - 1)]
     for cells in (corners, edges, corners + edges):
         for cleared in (CLEARED, UNCLEARED):
-            disps = [Dispenser(r, c, i, cleared) for i, (r, c) in enumerate(cells)]
+            disps = for_reference(nylium, [Dispenser(r, c, i, cleared) for i, (r, c) in enumerate(cells)])
             for cycles in (1, 2, 4):
                 assert_same(fast.fast_calc_fung_dist(length, width, nylium, disps, cycles, [(0, 1)]),
                             ref.fast_calc_fung_dist(length, width, nylium, disps, cycles, [(0, 1)]))
 
-    disps = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 3, 1, CLEARED)]
+    disps = for_reference(nylium, [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 3, 1, CLEARED)])
     for blocked in ([], [(2, 2)], [(2, 3), (2, 2)], [(0, 0), (4, 4)]):
         assert_same(fast.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked),
                     ref.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked))
@@ -95,8 +103,9 @@ def test_hf_dist_matches_reference():
         for _ in range(3):
             disps, blocked = random_case(rnd, size, size, max_disps=6)
             cycles = rnd.randint(1, 5)
-            assert_same(fast.fast_calc_hf_dist(size, size, CRIMSON, disps, cycles, blocked),
-                        ref.fast_calc_hf_dist(size, size, CRIMSON, disps, cycles, blocked))
+            crimson = for_reference(CRIMSON, disps)
+            assert_same(fast.fast_calc_hf_dist(size, size, CRIMSON, crimson, cycles, blocked),
+                        ref.fast_calc_hf_dist(size, size, CRIMSON, crimson, cycles, blocked))
             new_w = fast.warped_calc_hf_dist(size, size, disps, cycles, blocked)
             assert_same(new_w, fixed_warped_ref(size, size, disps, cycles, blocked))
             assert fast.fast_calc_hf_dist(size, size, WARPED, disps, cycles, blocked) == new_w

@@ -3,7 +3,6 @@ from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
-    CRMS_FUNG_CHANCE,
     DEFAULT_SOLVER,
     FOLIAGE_PER_BM,
     NETHER_FOLIAGE_SEL_CACHE,
@@ -17,7 +16,7 @@ from src.assets.data_classes import (
     PlayerlessCoreOutput,
 )
 from typing import Tuple
-from src.Fast_Dispenser_Distribution import calc_crimson_grid
+from src.Fast_Dispenser_Distribution import calc_crimson_grid, crimson_fungus_chances
 from .heatmaps import compute_custom_heatmap_grids
 
 
@@ -46,8 +45,9 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             return_per_step=True,
             return_disp_bm=True,
         )
-        total_des_fungi_grid = total_foliage_grid * CRMS_FUNG_CHANCE
-        disp_des_fungi_grids = disp_foliage_grids * CRMS_FUNG_CHANCE
+        chances = crimson_fungus_chances(L.size.length, L.size.width, disps)
+        total_des_fungi_grid = total_foliage_grid * chances
+        disp_des_fungi_grids = disp_foliage_grids * chances
         zeros = np.zeros((L.size.length, L.size.width), dtype=np.float64)
         return PlayerlessCoreDistOutput(
             total_foliage_grid=total_foliage_grid,

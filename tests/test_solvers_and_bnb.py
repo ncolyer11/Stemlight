@@ -43,6 +43,7 @@ from src.Fast_Dispenser_Distribution import (
     warped_calc_fung_dist,
     calc_crimson_grid,
     calc_crimson_grid_with_bm,
+    crimson_fungus_chances,
     fast_calc_fung_dist,
 )
 from src.backend import (
@@ -147,26 +148,32 @@ def _ref_crimson_exact(length, width, targets, cycles, blocked=()):
 
 
 def _exact_grid_markov_chain(length, width, disps, cycles, blocked=()):
-    """Brute-force 2^N_cells occupancy Markov chain (supports cleared + blocked + duplicates)."""
+    """Brute-force 2^N_cells occupancy Markov chain (supports cleared + blocked + duplicates).
+
+    A cleared block that grows a stem stays occupied, so needs no extra state: the stem is marked
+    with a bit above the cells' so it isn't broken again. A cleared block's figure is all it ever had."""
     blocked_set = set(blocked)
     cells = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked_set]
     n_c = len(cells)
     c_to_i = {rc: i for i, rc in enumerate(cells)}
-    dist = np.zeros(1 << n_c, dtype=np.float64)
+    dist = np.zeros(1 << (2 * n_c), dtype=np.float64)
     dist[0] = 1.0  # all empty initially
     bm = 0.0
 
-    cleared_mask = 0
+    cleared = {}  # cell index -> chance of a stem each cycle
     for d in disps:
         if d.cleared == CLEARED and (d.row, d.col) in c_to_i:
-            cleared_mask |= 1 << c_to_i[(d.row, d.col)]
+            on_edge = d.row in (0, length - 1) or d.col in (0, width - 1)
+            cleared[c_to_i[(d.row, d.col)]] = 0.4 / 9 if on_edge else 0.0
+    had = {i: 0.0 for i in cleared}
+    states = np.arange(1 << (2 * n_c))
 
     for cyc in range(cycles):
         for d in disps:
             td = (d.row, d.col)
             if td in c_to_i:
                 t_bit = 1 << c_to_i[td]
-                bm += float(np.sum(dist[np.arange(1 << n_c) & t_bit == 0]))
+                bm += float(np.sum(dist[states & t_bit == 0]))
             else:
                 t_bit = 0
                 bm += 1.0
@@ -176,7 +183,7 @@ def _exact_grid_markov_chain(length, width, disps, cycles, blocked=()):
             p_miss = 1.0 - sum(probs)
 
             # 1-draw transition matrix applied 9 times to states where td is empty
-            active_states = [s for s in range(1 << n_c) if dist[s] > 0.0 and (s & t_bit) == 0]
+            active_states = [int(s) for s in np.flatnonzero((dist > 0.0) & (states & t_bit == 0))]
             if not active_states:
                 continue
 
@@ -204,20 +211,28 @@ def _exact_grid_markov_chain(length, width, disps, cycles, blocked=()):
                     next_dist[st] += wt
             dist = next_dist
 
-        if cyc < cycles - 1 and cleared_mask:
-            collapsed = np.zeros_like(dist)
-            for s in range(1 << n_c):
-                if dist[s] > 0.0:
-                    collapsed[s & ~cleared_mask] += dist[s]
-            dist = collapsed
+        if cyc < cycles - 1:
+            for i, lam in cleared.items():
+                after = np.zeros_like(dist)
+                for s in np.flatnonzero(dist > 0.0).tolist():
+                    if (s >> i) & 1 and not (s >> (n_c + i)) & 1:
+                        had[i] += dist[s]
+                        after[s | (1 << (n_c + i))] += lam * dist[s]
+                        after[s & ~(1 << i)] += (1.0 - lam) * dist[s]
+                    else:
+                        after[s] += dist[s]
+                dist = after
 
     foliage = np.zeros((length, width), dtype=np.float64)
-    for s in range(1 << n_c):
-        if dist[s] == 0.0:
-            continue
+    for s in np.flatnonzero(dist).tolist():
         for i, (r, c) in enumerate(cells):
-            if (s >> i) & 1:
+            if (s >> i) & 1 and not (s >> (n_c + i)) & 1:
                 foliage[r, c] += dist[s]
+    for i, (r, c) in enumerate(cells):
+        if i in cleared:
+            foliage[r, c] += had[i]
+        else:
+            foliage[r, c] += dist[(states >> (n_c + i)) & 1 == 1].sum()
     return foliage, bm
 
 
@@ -289,8 +304,8 @@ def test_solver_matches_independent_reference_and_paper_examples(solver_type, re
     [
         # two dispensers on the same cell
         ([(1, 1, UNCLEARED), (1, 1, UNCLEARED)], [], 2, 3, 3, (SOLVER_EXACT, SOLVER_KIRKWOOD)),
-        # cleared + blocked blocks, several cycles
-        ([(1, 1, CLEARED), (1, 2, UNCLEARED)], [(0, 0), (2, 1)], 3, 3, 3, (SOLVER_EXACT,)),
+        # cleared (inside and on the edge) + blocked blocks, several cycles
+        ([(1, 1, CLEARED), (1, 2, CLEARED), (2, 2, UNCLEARED)], [(0, 0), (2, 1)], 3, 3, 3, (SOLVER_EXACT,)),
     ],
     ids=["duplicate_coords", "cleared_and_blocked"],
 )
@@ -315,8 +330,8 @@ def test_exact_disconnected_components_are_additive():
 
 @pytest.mark.parametrize("solver_type", [SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT])
 def test_solver_structural_invariants(solver_type):
-    """Per-step grids sum to the total, blocked cells stay empty, cleared dispensers wipe prior
-    cycles, per-dispenser BM sums to the total, and CLEARED == UNCLEARED on a single cycle."""
+    """Per-step grids sum to the total, blocked cells stay empty, cleared dispensers count
+    every cycle, per-dispenser BM sums to the total, and CLEARED == UNCLEARED on a single cycle."""
     # no dispensers: nothing grows, nothing costs bone meal
     fg0, bm0, dfg0 = calc_crimson_grid(5, 5, [], 3, [], solver_type=solver_type, return_per_step=True)
     assert np.all(fg0 == 0.0) and bm0 == 0.0 and dfg0.shape == (0, 3, 5, 5)
@@ -327,8 +342,8 @@ def test_solver_structural_invariants(solver_type):
     assert np.allclose(np.sum(dfg, axis=(0, 1)), fg, rtol=1e-12, atol=1e-12)
     for r, c in blocked:
         assert fg[r, c] == 0.0 and np.all(dfg[:, :, r, c] == 0.0)
-    for r, c in [(2, 2), (1, 2)]:  # cleared dispenser cells: only the final cycle survives
-        assert np.all(dfg[:, :2, r, c] == 0.0) and fg[r, c] > 0.0
+    for r, c in [(2, 2), (1, 2)]:  # cleared dispenser cells count every cycle's foliage
+        assert np.any(dfg[:, 0, r, c] > 0.0) and np.any(dfg[:, 1:, r, c] > 0.0)
 
     ov = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 3, 1, CLEARED)]
     fg2, raw_bm, _, disp_bm = calc_crimson_grid_with_bm(5, 5, ov, 3, [], solver_type=solver_type,
@@ -347,7 +362,8 @@ def test_solver_structural_invariants(solver_type):
 
 @pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
 def test_backend_light_matches_legacy_reference(nylium):
-    disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 3, 1, CLEARED), Dispenser(3, 2, 2, UNCLEARED)]
+    cleared = CLEARED if nylium == WARPED else UNCLEARED  # the reference predates the Crimson cleared rules
+    disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 3, 1, cleared), Dispenser(3, 2, 2, UNCLEARED)]
     blocked = [(0, 0), (4, 4)]
     core = _make_core(3, 5, 5, nylium=nylium, cycles=3, disp_coords=disps, blocked=blocked,
                       solver_type=SOLVER_LIGHT)
@@ -544,37 +560,49 @@ def test_bnb_upper_bounds_dominate_every_completion(engine_cls):
             assert ub >= best - 1e-12, (sub, first)
 
 
+def _crimson_result(length, width, disps, cycles, solver, blocked=()):
+    """(fungi, raw bone meal, foliage left to compost), counting what each cleared block grows."""
+    grid, raw_bm = calc_crimson_grid(length, width, disps, cycles, list(blocked), solver_type=solver)
+    fungi = float(np.sum(grid * crimson_fungus_chances(length, width, disps)))
+    return fungi, raw_bm, float(np.sum(grid)) - fungi
+
+
+# Worked out in-game and in nether-silviculture: 5x4, 3 cycles, (3, 3) cleared on the edge, 82.5% collected.
+# The Exact figures were also checked against a Markov chain over every state of the platform
+@pytest.mark.parametrize("solver, edge_growth, fungi, raw, net", [
+    (SOLVER_EXACT, 0.4, 1.727645, 6.764934, 5.556645),
+    (SOLVER_KIRKWOOD, 0.4, 1.728830, 6.764902, 5.555848),
+    (SOLVER_EXACT, 0.0, 1.649602, 6.852332, 5.627167),  # as if it were pure production
+])
+def test_cleared_dispenser_known_values(monkeypatch, solver, edge_growth, fungi, raw, net):
+    import src.Fast_Dispenser_Distribution as fast
+
+    monkeypatch.setattr(fast, "CLEARED_EDGE_GROWTH_CHANCE", edge_growth)
+    cells = [(3, 3), (0, 3), (4, 0), (1, 1)]
+    disps = [Dispenser(r, c, i, int((r, c) == (3, 3))) for i, (r, c) in enumerate(cells)]
+    got_fungi, got_raw, compost = _crimson_result(5, 4, disps, 3, solver)
+    got_net = got_raw - 0.825 * compost / FOLIAGE_PER_BM
+    assert (got_fungi, got_raw, got_net) == pytest.approx((fungi, raw, net), abs=1e-6)
+
+
 @pytest.mark.parametrize(
     "solver, length, width, m, cycles",
-    [(SOLVER_LIGHT, 3, 3, 3, 2), (SOLVER_KIRKWOOD, 3, 3, 2, 3), (SOLVER_EXACT, 3, 3, 2, 3)],
+    [(SOLVER_LIGHT, 3, 3, 3, 2), (SOLVER_KIRKWOOD, 3, 4, 2, 3), (SOLVER_EXACT, 3, 3, 2, 3)],
     ids=["light", "kirkwood", "exact"],
 )
 def test_bnb_include_cleared_matches_brute_force(solver, length, width, m, cycles):
-    """Brute force over every subset x firing order x cleared mask; union-clear bound is sound."""
-    core = _make_core(m, length, width, cycles=cycles, solver_type=solver)
+    """Brute force over every subset x firing order x cleared mask."""
+    core = _make_core(m, length, width, cycles=cycles, solver_type=solver, wb_per_fungus=120_000)
     sol_cl, best_cl, checked = optimise_bnb(core, include_cleared=True)
-    _, best_uncl, _ = optimise_bnb(core, include_cleared=False)
     assert checked == len(generate_canonical_subsets(length, width, m))
-    assert best_cl > best_uncl + 1e-4 and any(d.cleared == CLEARED for d in sol_cl)
 
-    eng = _LightGridEngine(length, width) if solver == SOLVER_LIGHT else _KirkwoodGridEngine(length, width)
-    bf_best = 0.0
-    for sub in itertools.combinations(range(length * width), m):
-        ub_union = eng.upper_bound_fast(eng.fresh_box(m), list(sub), m, 0, cycles, 0.0,
-                                        allow_split=True, union_clear=True)
-        for mk in range(1 << m):
-            c_set = {sub[i] for i in range(m) if (mk >> i) & 1}
-            for perm in itertools.permutations(sub):
-                disps = [Dispenser(p // width, p % width, 0, CLEARED if p in c_set else UNCLEARED) for p in perm]
-                fg, bm_ref = calc_crimson_grid(length, width, disps, cycles, [], solver_type=solver)
-                f_ref = float(np.sum(fg)) / 9.0
-                if solver != SOLVER_EXACT:
-                    assert f_ref <= ub_union + 1e-12
-                if _sustainable(120, f_ref, bm_ref) and f_ref > bf_best:
-                    bf_best = f_ref
-    assert best_cl == pytest.approx(bf_best, rel=1e-12, abs=1e-12)
-    fg_sol, _ = calc_crimson_grid(length, width, sol_cl, cycles, [], solver_type=solver)
-    assert float(np.sum(fg_sol)) / 9.0 == pytest.approx(best_cl, rel=1e-12, abs=1e-12)
+    best = 0.0
+    for order in itertools.permutations(range(length * width), m):
+        for flags in itertools.product((0, 1), repeat=m):
+            disps = [Dispenser(p // width, p % width, i, cl) for i, (p, cl) in enumerate(zip(order, flags))]
+            best = max(best, _crimson_result(length, width, disps, cycles, solver)[0])
+    assert best_cl == pytest.approx(best, rel=1e-12, abs=1e-12)
+    assert _crimson_result(length, width, sol_cl, cycles, solver)[0] == pytest.approx(best_cl, abs=1e-12)
 
 
 def test_bnb_single_cycle_ignores_include_cleared():
@@ -983,8 +1011,7 @@ def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, bl
     for order in itertools.permutations(free, m):
         for flags in itertools.product((0, 1), repeat=m):
             disps = [Dispenser(r, c, i, cl) for i, ((r, c), cl) in enumerate(zip(order, flags))]
-            grid, _ = calc_crimson_grid(length, width, disps, cycles, blocked, solver_type=solver)
-            best = max(best, float(np.sum(grid)) / 9.0)
+            best = max(best, _crimson_result(length, width, disps, cycles, solver, blocked)[0])
 
     core = PlayerlessCore(m, [], Dimensions(length, width), CRIMSON, cycles, list(blocked),
                           120000.0, 1.0, 1, False, solver_type=solver)
@@ -1020,10 +1047,9 @@ def test_exact_upper_bound_never_undercuts_the_exact_model():
         length, width = (int(v) for v in rng.integers(2, 6, 2))
         m, cycles = int(rng.integers(1, min(5, length * width) + 1)), int(rng.integers(1, 4))
         cells = [int(v) for v in rng.choice(length * width, m, replace=False)]
-        cleared = tuple(c for c in cells if rng.random() < 0.4)
-        disps = [Dispenser(c // width, c % width, i, int(c in cleared)) for i, c in enumerate(cells)]
+        disps = [Dispenser(c // width, c % width, i, UNCLEARED) for i, c in enumerate(cells)]
         grid, _ = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
-        bound = _independent_upper_bound(_KirkwoodGridEngine(length, width), tuple(cells), cycles, cleared)
+        bound = _independent_upper_bound(_KirkwoodGridEngine(length, width), tuple(cells), cycles)
         assert bound >= float(np.sum(grid)) / 9.0 - 1e-12
 
 
@@ -1047,10 +1073,12 @@ def test_brute_force_on_warped_scores_with_warped_maths(length, width, blocked):
 
 def test_batch_scoring_matches_scoring_one_order_at_a_time():
     engine = _KirkwoodGridEngine(4, 5)
-    cells = (1, 6, 8, 17)
+    cells = (1, 6, 8, 17)  # 1 and 17 on the edge, 6 and 8 inside
     for cycles, cleared in ((1, ()), (3, (6, 17))):
-        orders, fungi, raw_bm = score_all_orders(engine, cells, cycles, cleared)
+        orders, fungi, raw_bm, compost = score_all_orders(engine, cells, cycles, cleared, return_compost=True)
         assert len({tuple(order) for order in orders.tolist()}) == len(orders) == 24
-        for order, got_fungi, got_bm in zip(orders.tolist(), fungi, raw_bm):
-            want = engine.eval_order(tuple(order), 4, cycles, cleared_cells=cleared)
-            assert (got_fungi, got_bm) == pytest.approx(want, rel=1e-12)
+        for order, *got in zip(orders.tolist(), fungi, raw_bm, compost):
+            want = engine.eval_order(tuple(order), 4, cycles, cleared_cells=cleared, return_compost=True)
+            assert got == pytest.approx(want, rel=1e-12)
+            disps = [Dispenser(c // 5, c % 5, i, int(c in cleared)) for i, c in enumerate(order)]
+            assert want == pytest.approx(_crimson_result(4, 5, disps, cycles, SOLVER_KIRKWOOD), rel=1e-12)

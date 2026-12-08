@@ -3,6 +3,8 @@
 Ports the Paper 02 Pairs + Kirkwood interval-bound Branch-and-Bound algorithm
 (D4/D2 canonical symmetry deduplication, 1-Box IBP, 2^R Subset-DP, and Pair-Split
 bounds) to arbitrary rectangular (L, W) unblocked uncleared platforms.
+
+The bounds don't hold with cleared dispensers, so those are never pruned: every order is scored.
 """
 
 import itertools
@@ -17,7 +19,7 @@ import numpy as np
 from src import Gpu_Scoring
 from src.assets import helpers
 from src.assets.helpers import get_foliage_collection_effic
-from src.Batch_Orders import MAX_BATCH_DISPENSERS, score_all_orders
+from src.Batch_Orders import MAX_BATCH_DISPENSERS, clear_pairs, score_all_orders
 from src.Live_Feed import SLOTS, LiveFeed, process_context
 from src.assets.constants import (
     OPTIMAL_TOL_EXACT,
@@ -33,7 +35,9 @@ from src.assets.constants import (
     WARTS_PER_BM,
 )
 from src.assets.data_classes import Dispenser, PlayerlessCore
-from src.Fast_Dispenser_Distribution import calc_crimson_grid, warped_calc_fung_dist
+from src.Fast_Dispenser_Distribution import (
+    calc_crimson_grid, cleared_growth_chance, crimson_fungus_chances, warped_calc_fung_dist,
+)
 from src.Stochastic_Optimisation import meets_bm_requirement
 
 MAX_BNB_SUBSETS = 250000
@@ -496,6 +500,22 @@ class _GridEngineBase:
         self.s_win = [self.s_cell[d, self.win_cells[d]] for d in range(self.n)]
         self.win_centre_pos = [int(np.searchsorted(self.win_cells[d], d)) for d in range(self.n)]
         self.all_cells = np.arange(self.n, dtype=np.intp)
+        # for each block, the chance a cleared dispenser there is jammed by what's on it after a cycle
+        self.cleared_growth = np.array(
+            [cleared_growth_chance(i // width, i % width, length, width) for i in range(self.n)])
+
+    def _totals(self, q, order, cleared_cells, unjammed, items, bm, return_compost):
+        """(fungi, bone meal[, foliage for composting]) from what's empty at the end."""
+        occupancy = 1.0 - q
+        total = float(np.sum(occupancy))
+        fungi = total / 9.0
+        for d, td in enumerate(order):
+            if td in cleared_cells:  # counts everything it had, not what's left standing
+                had = items[d] + max(0.0, unjammed[d] - float(q[td]))
+                total += had - float(occupancy[td])
+                fungi += had * self.cleared_growth[td] - float(occupancy[td]) / 9.0
+        fungi = float(fungi)
+        return (fungi, bm, float(total) - fungi) if return_compost else (fungi, bm)
 
     @staticmethod
     def eval_box_fungi(st: Any) -> float:
@@ -508,8 +528,6 @@ class _GridEngineBase:
         m: int,
         h: int,
         cycles: int,
-        cleared_cells: Tuple[int, ...] = (),
-        union_clear: bool = False,
     ) -> float:
         if m - h <= 1:
             return self.run_subset_dp(
@@ -518,12 +536,10 @@ class _GridEngineBase:
                 m,
                 h,
                 cycles,
-                cleared_cells=cleared_cells,
-                union_clear=union_clear,
             )
         s1 = pref_st.copy()
         self.fast_1box_tail_tight(
-            s1, s_order, m, h, cycles, cleared_cells=cleared_cells, union_clear=union_clear
+            s1, s_order, m, h, cycles
         )
         return self.eval_box_fungi(s1)
 
@@ -538,8 +554,6 @@ class _GridEngineBase:
         req_v1: int = -1,
         req_u2: int = -1,
         req_v2: int = -1,
-        cleared_cells: Tuple[int, ...] = (),
-        union_clear: bool = False,
     ) -> float:
         """2^R Subset-DP upper bound over remaining R = M - h dispensers."""
         r_len = m - h
@@ -577,10 +591,6 @@ class _GridEngineBase:
                         else:
                             self.join_box(dp[nmask], nxt)
                 st = dp[n_mask - 1]
-            if c < cycles - 1 and (cleared_cells or union_clear):
-                self.apply_cycle_clear_box(
-                    st, s_order, m, cleared_cells, union_clear=union_clear
-                )
 
         return self.eval_box_fungi(st)
 
@@ -593,8 +603,6 @@ class _GridEngineBase:
         cycles: int,
         best_so_far: float,
         allow_split: bool,
-        cleared_cells: Tuple[int, ...] = (),
-        union_clear: bool = False,
     ) -> float:
         """Multi-stage upper bound: 1-Box -> 2^R Subset-DP -> 1-Pair Split -> 2-Pair Split."""
         r_len = m - h
@@ -605,8 +613,6 @@ class _GridEngineBase:
                 m,
                 h,
                 cycles,
-                cleared_cells=cleared_cells,
-                union_clear=union_clear,
             )
             if f1 < best_so_far - 1e-12 or r_len > 4 or h > 0:
                 return f1
@@ -617,8 +623,6 @@ class _GridEngineBase:
             m,
             h,
             cycles,
-            cleared_cells=cleared_cells,
-            union_clear=union_clear,
         )
         if not allow_split or ub < best_so_far - 1e-12 or r_len <= 2:
             return ub
@@ -643,8 +647,6 @@ class _GridEngineBase:
             cycles,
             u0,
             v0,
-            cleared_cells=cleared_cells,
-            union_clear=union_clear,
         )
         if u1 >= best_so_far - 1e-12:
             return ub
@@ -656,8 +658,6 @@ class _GridEngineBase:
             cycles,
             v0,
             u0,
-            cleared_cells=cleared_cells,
-            union_clear=union_clear,
         )
         b1 = max(u1, u2)
         if b1 < best_so_far - 1e-12 or len(pe) < 2 or r_len < 4 or h > 0:
@@ -681,8 +681,6 @@ class _GridEngineBase:
                     b1p,
                     a2,
                     b2p,
-                    cleared_cells=cleared_cells,
-                    union_clear=union_clear,
                 )
                 if v2 >= best_so_far - 1e-12:
                     return b1
@@ -709,12 +707,13 @@ class _LightGridEngine(_GridEngineBase):
         m: int,
         cycles: int,
         cleared_cells: Tuple[int, ...] = (),
-    ) -> Tuple[float, float]:
+        return_compost: bool = False,
+    ) -> tuple:
         """Exact Light model evaluation matching Fast_Dispenser_Distribution._crimson_foliage_grid."""
         q = np.ones(self.n, dtype=np.float64)
         bm = 0.0
         one_m_sdiag = self.one_m_sdiag
-        cleared_arr = np.asarray(cleared_cells, dtype=np.intp) if cleared_cells else None
+        unjammed, items = [1.0] * m, [0.0] * m
         for c in range(cycles):
             for td in order:
                 q_td = float(q[td])
@@ -722,26 +721,14 @@ class _LightGridEngine(_GridEngineBase):
                 win = self.win_cells[td]
                 q[win] *= 1.0 - self.s_win[td] * q_td
                 q[td] = q_td * one_m_sdiag
-            if c < cycles - 1 and cleared_arr is not None:
-                q[cleared_arr] = 1.0
-        return float(np.sum(1.0 - q)) / 9.0, bm
-
-    @staticmethod
-    def apply_cycle_clear_box(
-        st: _LightBoxState,
-        s_order: List[int],
-        m: int,
-        cleared_cells: Tuple[int, ...] = (),
-        union_clear: bool = False,
-    ) -> None:
-        if union_clear:
-            s_arr = np.asarray(s_order[:m], dtype=np.intp)
-            st.q_ub[s_arr] = 1.0
-            st.is_exact = False
-        elif cleared_cells:
-            c_arr = np.asarray(cleared_cells, dtype=np.intp)
-            st.q_lb[c_arr] = 1.0
-            st.q_ub[c_arr] = 1.0
+            if c < cycles - 1 and cleared_cells:
+                for d, td in enumerate(order):
+                    if td in cleared_cells:
+                        occupied = max(0.0, unjammed[d] - float(q[td]))
+                        unjammed[d] = float(q[td]) + (1.0 - self.cleared_growth[td]) * occupied
+                        items[d] += occupied
+                        q[td] = unjammed[d]
+        return self._totals(q, order, cleared_cells, unjammed, items, bm, return_compost)
 
     def eval_1cycle_leaf(
         self, cur_order: List[int], m: int, st: _LightBoxState, pref_bm: float
@@ -786,8 +773,6 @@ class _LightGridEngine(_GridEngineBase):
         m: int,
         prefix_eff: int,
         cycles: int,
-        cleared_cells: Tuple[int, ...] = (),
-        union_clear: bool = False,
     ) -> None:
         """Order-independent sound 1-Box relaxation for Light across unordered tail."""
         one_m_sdiag = self.one_m_sdiag
@@ -816,10 +801,6 @@ class _LightGridEngine(_GridEngineBase):
                         fac_u[self.win_centre_pos[td]] = one_m_sdiag
                         st.q_ub[win] *= fac_u
 
-            if not last_cycle and (cleared_cells or union_clear):
-                self.apply_cycle_clear_box(
-                    st, s_order, m, cleared_cells, union_clear=union_clear
-                )
 
 
 class _KirkwoodGridEngine(_GridEngineBase):
@@ -854,7 +835,8 @@ class _KirkwoodGridEngine(_GridEngineBase):
         m: int,
         cycles: int,
         cleared_cells: Tuple[int, ...] = (),
-    ) -> Tuple[float, float]:
+        return_compost: bool = False,
+    ) -> tuple:
         """Exact Pairs + Kirkwood evaluation for a concrete firing order (fungi, raw_bm)."""
         q = np.ones(self.n, dtype=np.float64)
         p_mat = np.ones((m, self.n), dtype=np.float64)
@@ -865,8 +847,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         m9_pair_scalar = self.m9_pair_scalar
         ord_arr = np.asarray(order, dtype=np.intp)
         other_list = self._other_indices(m)
-        c_set = set(cleared_cells) if cleared_cells else None
-        c_arr = np.asarray(cleared_cells, dtype=np.intp) if cleared_cells else None
+        unjammed, items = np.ones(m), np.zeros(m)
 
         for c in range(cycles):
             for d in range(m):
@@ -904,44 +885,19 @@ class _KirkwoodGridEngine(_GridEngineBase):
                     p_mat[oi, td] = m9_pair_scalar[td, te_arr] * p0[oi, td]
                     p_mat[oi, te_arr] = q[te_arr]
 
-            if c < cycles - 1 and c_arr is not None:
-                q[c_arr] = 1.0
-                for k in range(m):
-                    if int(ord_arr[k]) in c_set:
-                        p_mat[k] = q
-                p_mat[:, c_arr] = q[ord_arr][:, None]
+            if c < cycles - 1 and cleared_cells:
+                for d in range(m):
+                    td = int(ord_arr[d])
+                    if td in cleared_cells:
+                        oi = other_list[d]
+                        occupied, new_a = clear_pairs(q[None], p_mat[None], d, td, oi, ord_arr[oi],
+                                                      unjammed[d:d + 1].copy(), self.cleared_growth[td])
+                        unjammed[d] = new_a[0]
+                        items[d] += occupied[0]
 
-        fungi = float(np.sum(1.0 - q)) / 9.0
-        return fungi, bm
+        return self._totals(q, order, cleared_cells, unjammed, items, bm, return_compost)
 
     eval_kirkwood = eval_order
-
-    @staticmethod
-    def apply_cycle_clear_box(
-        st: _BoxState,
-        s_order: List[int],
-        m: int,
-        cleared_cells: Tuple[int, ...] = (),
-        union_clear: bool = False,
-    ) -> None:
-        s_arr = np.asarray(s_order[:m], dtype=np.intp)
-        if union_clear:
-            st.is_exact = False
-            st.q_ub[s_arr] = 1.0
-            st.p_ub[:] = st.q_ub[None, :]
-            st.p_lb[:] = np.minimum(st.p_lb, st.q_lb[None, :])
-            st.p_lb[:, s_arr] = np.minimum(st.p_lb[:, s_arr], st.q_lb[s_arr][:, None])
-        elif cleared_cells:
-            c_arr = np.asarray(cleared_cells, dtype=np.intp)
-            c_set = set(cleared_cells)
-            st.q_lb[c_arr] = 1.0
-            st.q_ub[c_arr] = 1.0
-            for k in range(m):
-                if s_order[k] in c_set:
-                    st.p_lb[k] = st.q_lb
-                    st.p_ub[k] = st.q_ub
-            st.p_lb[:, c_arr] = st.q_lb[s_arr][:, None]
-            st.p_ub[:, c_arr] = st.q_ub[s_arr][:, None]
 
     def eval_1cycle_leaf(
         self, cur_order: List[int], m: int, st: _BoxState, pref_bm: float
@@ -1092,8 +1048,6 @@ class _KirkwoodGridEngine(_GridEngineBase):
         m: int,
         prefix_eff: int,
         cycles: int,
-        cleared_cells: Tuple[int, ...] = (),
-        union_clear: bool = False,
     ) -> None:
         """Order-independent 1-Box interval relaxation across the tail dispensers."""
         tail = s_order[prefix_eff:m]
@@ -1191,21 +1145,20 @@ class _KirkwoodGridEngine(_GridEngineBase):
                         st.p_lb[e, te] = st.q_lb[te]
                         st.p_ub[e, te] = st.q_ub[te]
 
-            if not last_cycle and (cleared_cells or union_clear):
-                self.apply_cycle_clear_box(
-                    st, s_order, m, cleared_cells, union_clear=union_clear
-                )
 
     kirkwood_ub_fast = _GridEngineBase.upper_bound_fast
 
 
-def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float) -> bool:
-    """Check per-fungus bone meal sustainability with compost collection efficiency."""
+def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float, compost: Optional[float] = None) -> bool:
+    """Check per-fungus bone meal sustainability with compost collection efficiency.
+
+    ``compost`` is the foliage left over for composting, 8 per fungus unless dispensers are cleared."""
     if fungi <= 1e-12:
         return False
     if float(L.wb_per_fungus) >= 10_000.0:
         return True
-    bm_from_compost = (get_foliage_collection_effic() * 8.0 * fungi) / FOLIAGE_PER_BM
+    compost = 8.0 * fungi if compost is None else compost
+    bm_from_compost = (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
     bm_net = raw_bm - bm_from_compost
     return bool((bm_net / fungi) < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
 
@@ -1294,28 +1247,26 @@ def _warm_start_subsets(
     return warm
 
 
-def _independent_upper_bound(
-    engine: "_GridEngineBase", cells: Tuple[int, ...], cycles: int, cleared_cells: Tuple[int, ...] = ()
-) -> float:
+def _independent_upper_bound(engine: "_GridEngineBase", cells: Tuple[int, ...], cycles: int) -> float:
     """Fungi upper bound for a placement under the Exact model, valid for every firing order.
 
     A firing can only leave a block empty with probability at least ``1 - s`` times what it was,
     equality being when the dispenser is never obstructed. So assume every dispenser always fires.
+    Doesn't hold with cleared dispensers.
     """
-    per_cycle = np.prod(1.0 - engine.s_cell[list(cells)], axis=0)
-    empty = per_cycle ** cycles
-    if cleared_cells:  # a cleared block only keeps what grew on it in the last cycle
-        cleared = list(cleared_cells)
-        empty[cleared] = per_cycle[cleared]
+    empty = np.prod(1.0 - engine.s_cell[list(cells)], axis=0) ** cycles
     return float(np.sum(1.0 - empty)) / 9.0
 
 
-def _meets_bm_many(L: PlayerlessCore, fungi: np.ndarray, raw_bm: np.ndarray) -> np.ndarray:
+def _meets_bm_many(
+    L: PlayerlessCore, fungi: np.ndarray, raw_bm: np.ndarray, compost: Optional[np.ndarray] = None
+) -> np.ndarray:
     """``_meets_bm`` for arrays of results."""
     grew = fungi > 1e-12
     if float(L.wb_per_fungus) >= 10_000.0:
         return grew
-    net = raw_bm - (get_foliage_collection_effic() * 8.0 * fungi) / FOLIAGE_PER_BM
+    compost = 8.0 * fungi if compost is None else compost
+    net = raw_bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
     budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
     return grew & (net / np.where(grew, fungi, 1.0) < budget)
 
@@ -1476,7 +1427,7 @@ def optimise_bnb(
     best_order: Optional[Tuple[int, ...]] = None
     best_cleared: Tuple[int, ...] = ()
     own_best = 0.0  # best_fungi can come from another process; this is what best_order scores
-    shown: Optional[tuple] = None  # (fungi, order, bone meal, cleared) of the best order tried here
+    shown: Optional[tuple] = None  # (fungi, order, cost, cleared) of the best order tried here
     pruned_count = 0
     checked_subsets = 0
     checked_layouts = 0  # Brute Force only: a layout is a set of positions, firing order and cleared states
@@ -1484,25 +1435,26 @@ def optimise_bnb(
     last_beat = last_cb_time = 0.0
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
 
-    def _meets(fungi: float, bm: float) -> bool:
-        return meets_bm_requirement(L, bm, fungi) if warped else _meets_bm(L, fungi, bm)
+    def _meets(fungi: float, bm: float, compost: Optional[float] = None) -> bool:
+        return meets_bm_requirement(L, bm, fungi) if warped else _meets_bm(L, fungi, bm, compost)
 
-    def _cost(fungi: float, bm: float) -> float:
+    def _cost(fungi: float, bm: float, compost: Optional[float] = None) -> float:
         """Bone meal per fungus, as the efficiency limit counts it."""
         if fungi <= 1e-12:
             return math.nan
         if not warped:  # Warped scores are already net of composting
-            bm -= (get_foliage_collection_effic() * 8.0 * fungi) / FOLIAGE_PER_BM
+            compost = 8.0 * fungi if compost is None else compost
+            bm -= (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
         return bm / fungi + AVG_BM_TO_GROW_FUNG
 
-    def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...], bm: float) -> None:
+    def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...], cost: float) -> None:
         nonlocal best_fungi, best_order, best_cleared, candidate_orders, own_best
         if f_val > best_fungi:
             best_fungi = own_best = f_val
             best_order = ord_t
             best_cleared = cl_t
             if live is not None:
-                live.best(slot, ord_t, f_val, cl_t, _cost(f_val, bm))
+                live.best(slot, ord_t, f_val, cl_t, cost)
         if collect_cands and f_val >= best_fungi * (1.0 - OPTIMAL_TOL_EXACT) - 1e-12:
             candidate_orders.append((f_val, ord_t, cl_t))
             if len(candidate_orders) > 4000:
@@ -1530,7 +1482,7 @@ def optimise_bnb(
             return
         last_beat = now
         if live is not None and shown is not None:
-            live.current(slot, shown[1], shown[0], _cost(shown[0], shown[2]), shown[3])
+            live.current(slot, shown[1], shown[0], shown[2], shown[3])
         if _part is not None:
             me, _, shared_best, counters = _part
             shared_best.value = max(shared_best.value, best_fungi)
@@ -1539,26 +1491,37 @@ def optimise_bnb(
             progress_callback(*_progress(), best_fungi, pruned_count)
             last_cb_time = now
 
-    def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
-        """Return (fungi, raw_bm) for one firing order."""
+    def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float]]:
+        """Return (fungi, raw_bm, compost) for one firing order."""
         nonlocal shown
-        fungi, bm = _score(order, cl_t)
+        fungi, bm, compost = _score(order, cl_t)
         if shown is None or fungi > shown[0]:
-            shown = (fungi, order, bm, cl_t)
+            shown = (fungi, order, _cost(fungi, bm, compost), cl_t)
         _beat()
-        return fungi, bm
+        return fungi, bm, compost
 
-    def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float]:
+    def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float]]:
         if not full_eval:
-            return engine.eval_order(order, m, cycles, cleared_cells=cl_t)
+            if cl_t:
+                return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=True)
+            return (*engine.eval_order(order, m, cycles), None)
         disps = _to_dispensers(order, width, set(cl_t))
         if warped:  # returns bone meal already net of composting
             fungi, net_bm = warped_calc_fung_dist(
                 length, width, disps, cycles, L.blocked_blocks, get_foliage_collection_effic()
             )
-            return float(fungi), float(net_bm)
+            return float(fungi), float(net_bm), None
         fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver)
-        return float(np.sum(fg)) / 9.0, raw_bm
+        fungi = float(np.sum(fg * crimson_fungus_chances(length, width, disps)))
+        return fungi, raw_bm, float(np.sum(fg)) - fungi
+
+    def _try(order: Tuple[int, ...], cl_t: Tuple[int, ...], only_better: bool = False) -> bool:
+        """Score one firing order and keep it if it's allowed. Returns whether it was."""
+        fungi, bm, compost = _evaluate(order, cl_t)
+        if not _meets(fungi, bm, compost) or (only_better and fungi <= best_fungi):
+            return False
+        _record_cand(fungi, order, cl_t, _cost(fungi, bm, compost))
+        return True
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
     if total_subsets > 1 and not blocked and _part is None:
@@ -1568,20 +1531,14 @@ def optimise_bnb(
                 break
             warm_clears = ((), sub) if search_cleared else ((),)
             for cl_t in warm_clears:
-                f, raw_bm = _evaluate(sub, cl_t)
-                if _meets(f, raw_bm):
-                    _record_cand(f, sub, cl_t, raw_bm)
+                _try(sub, cl_t)
         if best_order is not None and m >= 3 and not _wait_if_paused(pause_event, cancel_event):
             cur = list(best_order)
             cl_cur = best_cleared
             for i in range(m):
                 for j in range(i + 1, m):
                     cur[i], cur[j] = cur[j], cur[i]
-                    cand = tuple(cur)
-                    f, raw_bm = _evaluate(cand, cl_cur)
-                    if _meets(f, raw_bm) and f > best_fungi:
-                        _record_cand(f, cand, cl_cur, raw_bm)
-                    else:
+                    if not _try(tuple(cur), cl_cur, only_better=True):
                         cur[i], cur[j] = cur[j], cur[i]
 
     last_cb_time = time.perf_counter()
@@ -1633,56 +1590,53 @@ def optimise_bnb(
     ) -> bool:
         """Search all permutations of `sub` for a fixed cleared cell set `cl_t`."""
         nonlocal shown
-        if score_in_batches:
-            if not brute_force:
-                bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, cleared_cells=cl_t)
+        if score_in_batches or (cl_t and not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS):
+            if not brute_force and not cl_t:
+                bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles)
                 if bound < best_fungi - 1e-12:
                     return True
             if _wait_if_paused(pause_event, cancel_event):
                 return False
             # layouts tying with the best are kept as candidates
             floor = 0.0 if brute_force else best_fungi * (1.0 - OPTIMAL_TOL_EXACT if collect_cands else 1.0)
-            orders, fungi, raw_bm = score_all_orders(
-                engine, sub, cycles, cl_t, first_choices=first_choices, beat=floor
+            orders, fungi, raw_bm, compost = score_all_orders(
+                engine, sub, cycles, cl_t, first_choices=first_choices, beat=floor, return_compost=True
             )
             if not fungi.size:
                 return False
             top = int(np.argmax(fungi))
             if shown is None or fungi[top] > shown[0]:
-                shown = (float(fungi[top]), tuple(orders[top].tolist()), float(raw_bm[top]), cl_t)
-            allowed = _meets_bm_many(L, fungi, raw_bm)
+                shown = (float(fungi[top]), tuple(orders[top].tolist()),
+                         _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])), cl_t)
+            allowed = _meets_bm_many(L, fungi, raw_bm, compost)
             if allowed.any():
                 top = int(np.argmax(np.where(allowed, fungi, -np.inf)))
-                _record_cand(float(fungi[top]), tuple(orders[top].tolist()), cl_t, float(raw_bm[top]))
+                _record_cand(float(fungi[top]), tuple(orders[top].tolist()), cl_t,
+                             _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])))
             return False
 
-        if full_eval:
-            if not brute_force:
-                if _independent_upper_bound(engine, sub, cycles, cl_t) < best_fungi - 1e-12:
+        if full_eval or cl_t:
+            if not brute_force and not cl_t:
+                if _independent_upper_bound(engine, sub, cycles) < best_fungi - 1e-12:
                     return True
             for first in first_choices:
                 others = sub[:first] + sub[first + 1:]
                 for rest in itertools.permutations(others):
                     if _wait_if_paused(pause_event, cancel_event):
                         return False
-                    order = (sub[first],) + rest
-                    f, raw_bm = _evaluate(order, cl_t)
-                    if _meets(f, raw_bm):
-                        _record_cand(f, order, cl_t, raw_bm)
+                    _try((sub[first],) + rest, cl_t)
             return False
 
         fresh = engine.fresh_box(m)
         s_list = list(sub)
         if m == 1:
-            f, raw_bm = _evaluate(sub, cl_t)
-            if _meets(f, raw_bm):
-                _record_cand(f, sub, cl_t, raw_bm)
+            _try(sub, cl_t)
             return False
 
         threshold = best_fungi
         if not brute_force:
             root_ub = engine.upper_bound_fast(
-                fresh, s_list, m, 0, cycles, threshold, allow_split=True, cleared_cells=cl_t
+                fresh, s_list, m, 0, cycles, threshold, allow_split=True
             )
             if root_ub < threshold - 1e-12:
                 return True
@@ -1699,12 +1653,12 @@ def optimise_bnb(
                 if cycles == 1 and st.is_exact:
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                     if shown is None or f > shown[0]:
-                        shown = (f, leaf_order, raw_bm, cl_t)
+                        shown = (f, leaf_order, _cost(f, raw_bm), cl_t)
                     _beat()
+                    if _meets(f, raw_bm):
+                        _record_cand(f, leaf_order, cl_t, _cost(f, raw_bm))
                 else:
-                    f, raw_bm = _evaluate(leaf_order, cl_t)
-                if _meets(f, raw_bm):
-                    _record_cand(f, leaf_order, cl_t, raw_bm)
+                    _try(leaf_order, cl_t)
                 return
 
             if not brute_force and h > 0 and m - h > 2:
@@ -1717,7 +1671,6 @@ def optimise_bnb(
                     cycles,
                     thr,
                     allow_split=(m - h <= 4),
-                    cleared_cells=cl_t,
                 )
                 if ub < thr - 1e-12:
                     return
@@ -1734,9 +1687,7 @@ def optimise_bnb(
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
                     thr = best_fungi
-                    c_ub = engine.run_1box_ub(
-                        nxt_st, cur_order, m, h + 1, cycles, cleared_cells=cl_t
-                    )
+                    c_ub = engine.run_1box_ub(nxt_st, cur_order, m, h + 1, cycles)
                     if brute_force or c_ub >= thr - 1e-12:
                         children.append((c_ub, cur_order[h], nxt_st, nxt_bm))
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
@@ -1774,15 +1725,6 @@ def optimise_bnb(
         sub_set = set(sub)
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
 
-        if search_cleared and m >= 2 and not brute_force and not full_eval:
-            fresh_u = engine.fresh_box(m)
-            thr_u = best_fungi
-            union_ub = engine.upper_bound_fast(
-                fresh_u, list(sub), m, 0, cycles, thr_u, allow_split=True, union_clear=True
-            )
-            if not brute_force and union_ub < thr_u - 1e-12:
-                return True
-
         all_pruned = True
         for cl_t in _canonical_cleared_masks(sub, all_stab):
             if _wait_if_paused(pause_event, cancel_event):
@@ -1817,7 +1759,7 @@ def optimise_bnb(
             if _meets(fungi, raw_bm) and (found is None or fungi > found[0]):
                 found = (fungi, order, raw_bm)
         if found is not None:
-            _record_cand(found[0], found[1], (), found[2])
+            _record_cand(found[0], found[1], (), _cost(found[0], found[2]))
 
     def _in_order() -> Iterator[Tuple[int, ...]]:
         """The positions for Branch-and-Bound to search, most spread out first (sorted once)."""
@@ -1960,7 +1902,7 @@ def optimise_bnb(
                 if shown is None:
                     live.current(slot, sub)
                 else:
-                    live.current(slot, shown[1], shown[0], _cost(shown[0], shown[2]), shown[3])
+                    live.current(slot, shown[1], shown[0], shown[2], shown[3])
             if _part is not None:
                 # no lock: losing a race only means pruning a little less for a moment
                 shared_best.value = max(shared_best.value, best_fungi)
