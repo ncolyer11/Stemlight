@@ -565,8 +565,8 @@ class MainMenuApp:
         buttons.pack(pady=pad)
         for text, bg, fg, command in (
             ("Download", FOOTER_VERSION_FG, "#111111", _download),
-            ("Not now", colours.bg_widget, colours.fg, _close),
-            ("Skip this version", colours.bg_widget, colours.fg, _skip),
+            ("Not now", colours.aqua_green, "#111111", _close),
+            ("Skip this version", colours.crimson, colours.fg, _skip),
         ):
             tk.Button(buttons, text=i18n.tr(text), command=command, bg=bg, fg=fg, activebackground=bg,
                       activeforeground=fg, font=_scaled_font("Segoe UI Semibold", 10), bd=2,
