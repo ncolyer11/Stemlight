@@ -25,6 +25,7 @@ from src.assets.constants import (
     WARPED,
 )
 from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.Batch_Orders import score_all_orders
 from src.Exact_BnB_Optimiser import (
     MAX_BNB_SUBSETS,
     _KirkwoodGridEngine,
@@ -1036,3 +1037,14 @@ def test_brute_force_on_warped_scores_with_warped_maths(length, width, blocked):
     coords, value, _ = optimise_bnb(core, brute_force=True, include_cleared=True)
     assert value == pytest.approx(best, abs=1e-9)
     assert warped_calc_fung_dist(length, width, coords, cycles, blocked)[0] == pytest.approx(value, abs=1e-12)
+
+
+def test_batch_scoring_matches_scoring_one_order_at_a_time():
+    engine = _KirkwoodGridEngine(4, 5)
+    cells = (1, 6, 8, 17)
+    for cycles, cleared in ((1, ()), (3, (6, 17))):
+        orders, fungi, raw_bm = score_all_orders(engine, cells, cycles, cleared)
+        assert len({tuple(order) for order in orders.tolist()}) == len(orders) == 24
+        for order, got_fungi, got_bm in zip(orders.tolist(), fungi, raw_bm):
+            want = engine.eval_order(tuple(order), 4, cycles, cleared_cells=cleared)
+            assert (got_fungi, got_bm) == pytest.approx(want, rel=1e-12)

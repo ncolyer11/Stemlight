@@ -11,6 +11,7 @@ from typing import Any, Callable, List, Optional, Tuple
 
 import numpy as np
 
+from src.Live_Feed import LiveFeed, process_context
 from src.assets.helpers import get_foliage_collection_effic
 from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
@@ -103,6 +104,7 @@ def start_optimisation(
     pause_event: Any = None,
     include_cleared: bool = False,
     candidate_out: Optional[List[List[Dispenser]]] = None,
+    live: Optional[LiveFeed] = None,
 ) -> Tuple[List[Dispenser], float, int]:
     """
     Start optimising the function using the simulated annealing algorithm.
@@ -138,7 +140,7 @@ def start_optimisation(
     if restarts > 1:
         jobs = [(i, L_eval, seed + i, max_iterations, eff_solver, include_cleared) for i in range(restarts)]
         try:
-            results = _run_side_by_side(jobs, progress_callback, cancel_event, pause_event)
+            results = _run_side_by_side(jobs, progress_callback, cancel_event, pause_event, live)
         except Exception as err:
             # Couldn't start (or lost) the worker processes, so just run them one after another
             print(f"Parallel restarts unavailable ({type(err).__name__}), running serially")
@@ -155,6 +157,7 @@ def start_optimisation(
                     cancel_event=cancel_event,
                     pause_event=pause_event,
                     include_cleared=include_cleared,
+                    live=live,
                 )
             ]
         else:
@@ -191,6 +194,8 @@ def start_optimisation(
                     cancel_event=cancel_event,
                     pause_event=pause_event,
                     include_cleared=include_cleared,
+                    live=live,
+                    slot=i,
                 )
                 results.append(res)
                 cum_checked += res[2]
@@ -232,7 +237,7 @@ def _init_worker(*channels: Any) -> None:
 def _run_job(job: Tuple[Any, ...]) -> Tuple[List[Dispenser], float, int]:
     """Picklable worker so each restart can run in its own process."""
     worker_id, L, seed, max_iterations, solver_type, include_cleared = job
-    progress_queue, cancel_event, pause_event = _worker_channels
+    progress_queue, cancel_event, pause_event, live = _worker_channels
 
     def _report(checked: int, estimate: int, best: float) -> None:
         progress_queue.put((worker_id, checked, estimate, best))
@@ -246,6 +251,8 @@ def _run_job(job: Tuple[Any, ...]) -> Tuple[List[Dispenser], float, int]:
         cancel_event=cancel_event,
         pause_event=pause_event,
         include_cleared=include_cleared,
+        live=live,
+        slot=worker_id,
     )
 
 
@@ -254,11 +261,10 @@ def _run_side_by_side(
     progress_callback: Optional[Callable[[int, int, float], None]],
     cancel_event: Any,
     pause_event: Any,
+    live: Optional[LiveFeed] = None,
 ) -> List[Tuple[List[Dispenser], float, int]]:
     """Run each job in its own process, passing cancel and pause on to them and their progress back."""
-    # Never plain fork: the app calls this from a thread of a multithreaded Tk process
-    methods = multiprocessing.get_all_start_methods()
-    context = multiprocessing.get_context("forkserver" if "forkserver" in methods else "spawn")
+    context = process_context()
     # Shared memory events, as every iteration checks them
     progress_queue, stop, hold = context.Queue(), context.Event(), context.Event()
     checked = [0] * len(jobs)
@@ -289,7 +295,7 @@ def _run_side_by_side(
 
     _forward_controls()
     with ProcessPoolExecutor(max_workers=len(jobs), mp_context=context,
-                             initializer=_init_worker, initargs=(progress_queue, stop, hold)) as pool:
+                             initializer=_init_worker, initargs=(progress_queue, stop, hold, live)) as pool:
         try:
             futures = [pool.submit(_run_job, job) for job in jobs]
             while any(not future.done() for future in futures):
@@ -312,6 +318,8 @@ def _single_run(
     pause_event: Any = None,
     include_cleared: bool = False,
     candidate_out: Optional[List[List[Dispenser]]] = None,
+    live: Optional[LiveFeed] = None,
+    slot: int = 0,
 ) -> Tuple[List[Dispenser], float, int]:
     """One complete annealing run with its own random generator and its own time budget."""
     rng = np.random.default_rng(seed)
@@ -366,8 +374,14 @@ def _single_run(
         progress_callback=progress_callback,
         cancel_event=cancel_event,
         pause_event=pause_event,
+        live=live,
+        slot=slot,
     )
     return out.best_solution, out.optimal_energy, out.iterations
+
+
+def _cell_indices(dispensers: List[Dispenser], width: int) -> List[int]:
+    return [d.row * width + d.col for d in dispensers]
 
 
 def simulated_annealing(
@@ -379,6 +393,8 @@ def simulated_annealing(
     progress_callback: Optional[Callable[[int, int, float], None]] = None,
     cancel_event: Any = None,
     pause_event: Any = None,
+    live: Optional[LiveFeed] = None,
+    slot: int = 0,
 ) -> SimAnnealingParams:
     """
     Simulated annealing algorithm for discrete optimisation of fungus distribution.
@@ -404,6 +420,7 @@ def simulated_annealing(
     if progress_callback is not None:
         progress_callback(0, init_est_total, float(S.optimal_energy))
 
+    last_shown_time, shown_best = start_time, 0.0
     while True:
         cancelled, dt_paused = _wait_if_paused(pause_event, cancel_event)
         paused_time += dt_paused
@@ -437,6 +454,16 @@ def simulated_annealing(
                 S.optimal_energy = neighbour_energy
 
         S.iterations += 1
+
+        if live is not None:
+            now = time.perf_counter()
+            if now - last_shown_time >= 0.03:
+                last_shown_time = now
+                live.current(slot, _cell_indices(neighbour_sol, L.size.width), float(neighbour_energy))
+                if S.best_solution and S.optimal_energy > shown_best:
+                    shown_best = S.optimal_energy
+                    live.best(slot, _cell_indices(S.best_solution, L.size.width), float(shown_best),
+                              _cell_indices([d for d in S.best_solution if d.cleared == CLEARED], L.size.width))
 
         if progress_callback is not None:
             now = time.perf_counter()

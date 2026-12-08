@@ -131,6 +131,7 @@ class PlayerlessCoreToolsApp(
         self._include_cleared: bool = False
         self._active_job: Optional[BackgroundOptimisationJob] = None
         self._heatmap_preview_win: Optional[tk.Toplevel] = None
+        self._live_view = None
         self._optimal_gallery_win: Optional[tk.Toplevel] = None
         self._last_optimal_snapshot: Optional[dict] = None
 
@@ -237,6 +238,7 @@ class PlayerlessCoreToolsApp(
         self._cleaned_up = True
 
         self._dismiss_order_popup()
+        self._close_live_view()
         if self._heatmap_preview_win is not None:
             try:
                 if self._heatmap_preview_win.winfo_exists():

@@ -12,6 +12,7 @@ from src.backend.estimates import BLOCKED_ADVICE_NOT_LIGHT, MODEL_NO_BLOCKED
 from src.assets.constants import (
     SOLVER_LIGHT,
     UNCLEARED,
+    CLEARED,
     CRIMSON,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
@@ -50,6 +51,9 @@ from .constants import (
     DISABLED_FG,
     UNCONSTRAINED_WB_THRESHOLD,
 )
+from src.Live_Feed import LiveFeed
+from .live_view import LiveViewWindow
+from .constants import LIVE_BUTTON_BG
 
 
 class OptimisationMixin:
@@ -93,6 +97,13 @@ class OptimisationMixin:
 
     def _set_running_ui_state(self, running: bool):
         self._is_optimising = running
+        try:
+            self.live_view_button.configure(
+                state=tk.NORMAL if running else tk.DISABLED, cursor="hand2" if running else "arrow",
+                bg=LIVE_BUTTON_BG if running else colours.bg_widget,
+            )
+        except Exception:
+            pass
         ctrl_state = tk.DISABLED if running else tk.NORMAL
         combo_state = "disabled" if running else "readonly"
         for stepper in (self.row_spin, self.col_spin, self.cycles_spin):
@@ -432,6 +443,13 @@ class OptimisationMixin:
             active_run_time=self._active_run_time,
             last_text=start_text,
         )
+        job.live_feed = LiveFeed(L_opt.num_disps, L_opt.size.width)
+        job.view_info = {
+            "length": L_opt.size.length, "width": L_opt.size.width, "nylium": int(L_opt.nylium_type),
+            "cycles": int(L_opt.cycles), "solver": eff_solver, "blocked": list(L_opt.blocked_blocks),
+            "start": [(d.row, d.col, d.cleared == CLEARED) for d in self.L.disp_coords],
+        }
+        self._close_live_view()
         self._active_job = job
         mgr.register_job(job)
 
@@ -464,6 +482,7 @@ class OptimisationMixin:
                         include_cleared=search_cleared,
                         candidate_out=solver_candidates,
                         brute_force=brute_force,
+                        live=job.live_feed,
                     )
                 else:
                     best_coords, best_val, count = self._call_with_supported_kwargs(
@@ -476,6 +495,7 @@ class OptimisationMixin:
                         pause_event=pause_ev,
                         include_cleared=search_cleared,
                         candidate_out=solver_candidates,
+                        live=job.live_feed,
                     )
                 alt_count = None
                 unique_layouts = None
@@ -533,6 +553,19 @@ class OptimisationMixin:
         job.worker_thread = self._worker_thread
         self._worker_thread.start()
         self._poll_job = self.host_window.after(60, self._poll_optimise_queue)
+
+    def show_live_view(self):
+        """Open (or bring forward) the window showing what the running search is looking at."""
+        job = self._active_job
+        if self._live_view is not None and self._live_view.exists():
+            self._live_view.win.lift()
+        elif job is not None and job.live_feed is not None:
+            self._live_view = LiveViewWindow(self, job)
+
+    def _close_live_view(self):
+        if self._live_view is not None:
+            self._live_view.close()
+            self._live_view = None
 
     def _show_alt_progress(self, pct: float, text: str) -> None:
         if not self._alt_progress_visible:

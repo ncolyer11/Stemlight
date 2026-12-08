@@ -787,3 +787,23 @@ TRANSLATIONS.update({
     'Copy': '复制',
     'Copy All': '全部复制',
 })
+
+TRANSLATIONS.update({
+    'Live': '实时',
+    'Live Search': '实时搜索',
+    'Trying now': '正在尝试',
+    'Best so far': '目前最佳',
+    'Score over time': '得分随时间变化',
+    'Past bests': '历次最佳',
+    'Brighter blocks are more likely to be filled. Teal outlines show where the best layout has its dispensers.': '越亮的方块越有可能被填充。青色边框表示最佳布局放置发射器的位置。',
+    'Teal outlines show where the best layout has its dispensers.': '青色边框表示最佳布局放置发射器的位置。',
+    'Searching': '搜索中',
+    'Finished': '已完成',
+    'Following search': '正在跟踪搜索',
+    'Waiting for the first layout...': '正在等待第一个布局...',
+    "Skipped: these positions can't beat the best": '已跳过：这些位置无法超过最佳值',
+    'Matches the best': '与最佳持平',
+    'behind the best': '低于最佳',
+    'compared with your starting layout': '相对于你的初始布局',
+    'your starting layout': '你的初始布局',
+})

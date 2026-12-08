@@ -391,7 +391,27 @@ class LeftPaneMixin:
             pady=self._pad(5),
             cursor="hand2",
         )
-        self.heatmap_button.pack(side=tk.LEFT)
+        self.heatmap_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
+
+        self.live_view_button = tk.Button(
+            btn_row,
+            text="Live",
+            command=self.show_live_view,
+            bg=colours.bg_widget,
+            fg=BTN_DARK_FG,
+            disabledforeground=DISABLED_FG,
+            activebackground="#9B74D6",
+            activeforeground=BTN_DARK_FG,
+            relief=tk.RAISED,
+            bd=2,
+            highlightthickness=0,
+            font=self._scaled_font("Segoe UI Semibold", 10),
+            padx=self._pad(9),
+            pady=self._pad(5),
+            state=tk.DISABLED,
+            cursor="arrow",
+        )
+        self.live_view_button.pack(side=tk.LEFT)
 
         prog_box = tk.Frame(action_card, bg=CARD_BG, padx=self._pad(10), pady=self._pad(6))
         prog_box.pack(fill=tk.X)

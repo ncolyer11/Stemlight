@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import queue
 import threading
 import time
-from typing import Optional, Tuple
+from typing import Any, Optional, Tuple
 
 from src.assets.constants import OPTIMISER_BNB, WARPED
 
@@ -56,6 +56,8 @@ class BackgroundOptimisationJob:
     result_delivered: bool = False
     saved_state_applied: bool = False
     brute_force: bool = False  # Exact Brute Force runs through the Branch-and-Bound pipeline
+    live_feed: Any = None  # what the search is looking at, for the live view
+    view_info: Optional[dict] = None
 
     def active_elapsed_seconds(self) -> float:
         now = time.monotonic()

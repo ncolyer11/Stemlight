@@ -887,3 +887,23 @@ TRANSLATIONS.update({
     'Copy': 'Copiar',
     'Copy All': 'Copiar todo',
 })
+
+TRANSLATIONS.update({
+    'Live': 'En vivo',
+    'Live Search': 'Búsqueda en vivo',
+    'Trying now': 'Probando ahora',
+    'Best so far': 'Lo mejor hasta ahora',
+    'Score over time': 'Puntuación a lo largo del tiempo',
+    'Past bests': 'Mejores anteriores',
+    'Brighter blocks are more likely to be filled. Teal outlines show where the best layout has its dispensers.': 'Los bloques más brillantes tienen más probabilidad de llenarse. Los contornos turquesa muestran dónde pone los dispensadores el mejor diseño.',
+    'Teal outlines show where the best layout has its dispensers.': 'Los contornos turquesa muestran dónde pone los dispensadores el mejor diseño.',
+    'Searching': 'Buscando',
+    'Finished': 'Terminado',
+    'Following search': 'Siguiendo la búsqueda',
+    'Waiting for the first layout...': 'Esperando el primer diseño...',
+    "Skipped: these positions can't beat the best": 'Omitido: estas posiciones no pueden superar al mejor',
+    'Matches the best': 'Iguala al mejor',
+    'behind the best': 'por debajo del mejor',
+    'compared with your starting layout': 'respecto a tu diseño inicial',
+    'your starting layout': 'tu diseño inicial',
+})

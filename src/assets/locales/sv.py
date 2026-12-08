@@ -1499,3 +1499,23 @@ TRANSLATIONS.update({
     'Copy': 'Kopiera',
     'Copy All': 'Kopiera allt',
 })
+
+TRANSLATIONS.update({
+    'Live': 'Live',
+    'Live Search': 'Livesökning',
+    'Trying now': 'Testas nu',
+    'Best so far': 'Bäst hittills',
+    'Score over time': 'Resultat över tid',
+    'Past bests': 'Tidigare bästa',
+    'Brighter blocks are more likely to be filled. Teal outlines show where the best layout has its dispensers.': 'Ljusare block fylls mer sannolikt. Turkosa ramar visar var den bästa layouten har sina dispensers.',
+    'Teal outlines show where the best layout has its dispensers.': 'Turkosa ramar visar var den bästa layouten har sina dispensers.',
+    'Searching': 'Söker',
+    'Finished': 'Klar',
+    'Following search': 'Följer sökning',
+    'Waiting for the first layout...': 'Väntar på den första layouten...',
+    "Skipped: these positions can't beat the best": 'Hoppades över: de här positionerna kan inte slå den bästa',
+    'Matches the best': 'Lika bra som den bästa',
+    'behind the best': 'efter den bästa',
+    'compared with your starting layout': 'jämfört med din startlayout',
+    'your starting layout': 'din startlayout',
+})

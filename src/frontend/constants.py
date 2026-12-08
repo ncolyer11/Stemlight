@@ -99,3 +99,4 @@ _OPTIMISER_LABEL_TO_KEY.update({_i18n.tr(OPTIMISER_DISPLAY_NAMES[k]): k for k in
 
 _NEAREST = getattr(getattr(Image, "Resampling", Image), "NEAREST", Image.NEAREST)
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
+LIVE_BUTTON_BG = "#B48CF2"
