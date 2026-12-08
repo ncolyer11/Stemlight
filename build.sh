@@ -64,6 +64,7 @@ fi
 
 # Run PyInstaller
 pyinstaller \
+--noconfirm \
 --add-data "src/assets:src/assets" \
 --icon="src/assets/icon.ico" \
 --name "$NAME" \
@@ -79,7 +80,7 @@ fi
 
 # Compress the output directory
 cd dist || exit 1
-zip -r "$ZIP" "$NAME"
+zip -FSr "$ZIP" "$NAME"  # -FS: drop files a previous build left in the zip
 
 # Check if compression was successful
 if [ $? -ne 0 ]; then

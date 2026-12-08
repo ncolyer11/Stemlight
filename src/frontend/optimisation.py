@@ -299,13 +299,13 @@ class OptimisationMixin:
                 if error is not None:
                     self.host_window.after(
                         20,
-                        lambda err=error: messagebox.showwarning("Optimisation Error", str(err), parent=self.host_window),
+                        lambda err=error: messagebox.showwarning("Optimisation Error", str(err), parent=self._popup_parent()),
                     )
                 elif not best_coords:
                     notice = job.last_text
                     self.host_window.after(
                         20,
-                        lambda msg=notice: messagebox.showinfo("Optimisation Notice", msg, parent=self.host_window),
+                        lambda msg=notice: messagebox.showinfo("Optimisation Notice", msg, parent=self._popup_parent()),
                     )
                 elif not was_cancelled and alt_count is not None:
                     self.host_window.after(
@@ -626,6 +626,18 @@ class OptimisationMixin:
         elif job is not None and job.live_feed is not None:
             self._live_view = LiveViewWindow(self, job)
 
+    def _popup_parent(self):
+        """The window a popup about a finished search opens over: whichever was being used."""
+        view = self._live_view
+        parent = self.host_window
+        if view is not None and view.exists() and getattr(self, "_live_view_in_front", False):
+            parent = view.win
+        try:
+            parent.lift()  # the popup then sits on top of it, with the other window underneath
+        except (AttributeError, tk.TclError):
+            pass
+        return parent
+
     def _close_live_view(self):
         if self._live_view is not None:
             self._live_view.close()
@@ -765,6 +777,7 @@ class OptimisationMixin:
 
     def cancel_optimisation(self):
         """Request early cancellation of a running optimisation."""
+        self._close_live_view()  # cancelled, so there's nothing left to watch (finished runs keep it open)
         if self._active_job is not None:
             get_optimiser_manager().cancel_active()
             self._is_paused = False
@@ -855,7 +868,7 @@ class OptimisationMixin:
             self._hide_alt_progress()
             self.progress_pct_var.set(0.0)
             self.progress_text_var.set(f"Optimisation error: {error}")
-            messagebox.showwarning("Optimisation Error", str(error), parent=self.host_window)
+            messagebox.showwarning("Optimisation Error", str(error), parent=self._popup_parent())
             return
 
         if not best_coords or len(best_coords) == 0:
@@ -867,7 +880,7 @@ class OptimisationMixin:
                 else "No feasible layout found for the current wart block efficiency target."
             )
             self.progress_text_var.set(msg)
-            messagebox.showinfo("Optimisation Notice", msg, parent=self.host_window)
+            messagebox.showinfo("Optimisation Notice", msg, parent=self._popup_parent())
             return
 
         self.progress_pct_var.set(100.0 if not was_cancelled else self.progress_pct_var.get())

@@ -334,6 +334,7 @@ class RightPaneMixin:
             justify=tk.LEFT,
         )
         self.rt_note_lbl.grid(row=12, column=0, columnspan=2, sticky="ew")
+        self._wrap_to_width(self.rt_note_lbl)
 
         self.include_cleared_chk = tk.Checkbutton(
             params_body,
@@ -437,6 +438,7 @@ class RightPaneMixin:
             justify=tk.LEFT,
         )
         self.block_hint_lbl.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self._wrap_to_width(self.block_hint_lbl)
 
         self._block_rows: List[Tuple[tk.Label, tk.Label]] = []
         for idx in range(5):

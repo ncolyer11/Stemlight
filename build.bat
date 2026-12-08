@@ -45,6 +45,7 @@ if defined GPU (
 
 :: Build with PyInstaller
 pyinstaller ^
+--noconfirm ^
 --add-data "src/assets;src/assets" ^
 --icon="src/assets/icon.ico" ^
 --name "%NAME%" ^

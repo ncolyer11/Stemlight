@@ -283,7 +283,7 @@ class LayoutIOMixin:
                 bg_colour=colours.bg,
                 fg_colour=colours.fg,
                 fg_button_colour=None,
-                parent=self.host_window,
+                parent=self._popup_parent(),
                 extra_button_text="View Unique Layouts",
                 extra_button_colour=colours.warped,
                 extra_button_command=lambda: self.show_unique_layouts_gallery(layouts_for_gallery, optimal_fungi),

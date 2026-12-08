@@ -438,7 +438,9 @@ def estimate_optimiser_compute_info(
     on_gpu = gpu is not None and gpu.available and Gpu_Scoring.gpu_eligible(
         solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count
     )
-    processes = 1 if is_brute or on_gpu else search_processes(solver_type, subset_count, int(num_disps))
+    layouts_each = 2 ** int(num_disps) if is_brute and include_cleared and c_eff >= 2 else 1
+    processes = 1 if on_gpu else min(
+        search_processes(solver_type, subset_count * layouts_each, int(num_disps)), max(1, subset_count))
     if on_gpu:
         est_sec = _gpu_search_seconds(subset_count, int(num_disps), c_eff, int(length) * int(width))
     elif processes > 1:

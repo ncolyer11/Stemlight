@@ -70,7 +70,6 @@ class LiveFeed:
 
 
 MAX_SAMPLES = 1200
-MAX_PAST = 9
 
 
 class SearchTrace:
@@ -84,7 +83,7 @@ class SearchTrace:
         self.cells = cells
         self.samples = []  # (reading number, seconds, slot, score, over the limit)
         self.history = []  # (seconds, best score)
-        self.past = []  # (score, cells) of the latest few bests, oldest first
+        self.past = []  # (score, cells) of each best so far, oldest first
         self._readings = 0
         self._every = 1  # readings between dots; grows so the dots always cover the whole run
 
@@ -96,7 +95,7 @@ class SearchTrace:
         if best is not None and all(0 <= cell < self.cells for cell in best[1]):
             if not self.history or best[0] > self.history[-1][1] + 1e-9:
                 self.history.append((seconds, best[0]))
-                self.past = (self.past + [(best[0], best[1])])[-MAX_PAST:]
+                self.past.append((best[0], best[1]))
         if not dots:
             return
         if self._readings % self._every == 0:

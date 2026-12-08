@@ -449,6 +449,7 @@ class LeftPaneMixin:
             pady=self._pad(2),
         )
         self.progress_label.pack(fill=tk.X)
+        self._wrap_to_width(self.progress_label)
 
         self.alt_progress_frame = tk.Frame(prog_box, bg=CARD_BG)
         self.alt_progress_bar = ttk.Progressbar(
@@ -472,3 +473,4 @@ class LeftPaneMixin:
             pady=self._pad(2),
         )
         self.alt_progress_label.pack(fill=tk.X)
+        self._wrap_to_width(self.alt_progress_label)

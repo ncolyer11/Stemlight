@@ -37,7 +37,8 @@ from src.Fast_Dispenser_Distribution import calc_crimson_grid, warped_calc_fung_
 from src.Stochastic_Optimisation import meets_bm_requirement
 
 MAX_BNB_SUBSETS = 250000
-PARALLEL_CHUNK = 16  # positions handed to a process at a time
+PARALLEL_CHUNK = 16  # positions handed to a process at a time (1 for Brute Force, where each is slow)
+MOST_ORDERED = 12_000_000  # positions; beyond this they aren't sorted, to save memory
 PARALLEL_FROM_WORK = 2_000_000  # roughly positions x firing orders x how dear the model is
 NULL_TIME = 0
 
@@ -144,20 +145,82 @@ def iter_canonical_subsets(length: int, width: int, m: int) -> Iterator[Tuple[in
     yield from gen(0, 0)
 
 
-def _most_spread_first(engine: "_GridEngineBase", length: int, width: int, m: int, cycles: int):
+def _index_combinations(k: int, r: int) -> np.ndarray:
+    """Every way of choosing ``r`` of ``range(k)``, one per row, in lexicographic order."""
+    rows = np.zeros((1, 0), dtype=np.int16)
+    for depth in range(r):
+        last = rows[:, -1].astype(np.int64) if depth else np.full(1, -1)
+        counts = np.maximum(k - (r - depth) - last, 0)
+        ends = np.cumsum(counts)
+        values = np.arange(ends[-1]) - np.repeat(ends - counts, counts) + np.repeat(last + 1, counts)
+        rows = np.column_stack((np.repeat(rows, counts, axis=0), values.astype(np.int16)))
+    return rows
+
+
+def _canonical_array(length: int, width: int, m: int, stop: Optional[Callable[[], bool]] = None):
+    """``iter_canonical_subsets`` as one array in the same order, many times faster (None if stopped)."""
+    n = length * width
+    smap = np.array(_build_symmetry_maps(length, width), dtype=np.int32)
+    lowest = smap.min(axis=0)  # the lowest block each can be mirrored or rotated onto
+    # A set as a number, block 0 the highest bit: of two sets, the lexicographically first is bigger
+    bit = n - 1 - np.arange(n)
+    high = np.where(bit >= 64, np.uint64(1) << (bit % 64).astype(np.uint64), np.uint64(0))
+    low = np.where(bit < 64, np.uint64(1) << (bit % 64).astype(np.uint64), np.uint64(0))
+    found, tails = [np.zeros((0, m), dtype=np.int32)], {}
+
+    def keep_canonical(sets: np.ndarray) -> None:
+        own_high = np.bitwise_or.reduce(high[sets], axis=1)
+        own_low = np.bitwise_or.reduce(low[sets], axis=1)
+        keep = np.ones(len(sets), dtype=bool)
+        for sym in smap[1:]:
+            mapped = sym[sets]
+            other_high = np.bitwise_or.reduce(high[mapped], axis=1)
+            other_low = np.bitwise_or.reduce(low[mapped], axis=1)
+            keep &= ~((other_high > own_high) | ((other_high == own_high) & (other_low > own_low)))
+        found.append(sets[keep])
+
+    # a canonical set starts with a block that is its own lowest image, and no block in it can go lower
+    for first in np.flatnonzero(lowest == np.arange(n)).tolist():
+        if m == 1:
+            keep_canonical(np.array([[first]], dtype=np.int32))
+            continue
+        rest = np.flatnonzero(lowest >= first)
+        rest = rest[rest > first].astype(np.int32)
+        for j in range(len(rest) - (m - 1) + 1):
+            if stop is not None and stop():
+                return None
+            later = rest[j + 1:]
+            if len(later) not in tails:
+                tails[len(later)] = _index_combinations(len(later), m - 2)
+            picks = tails[len(later)]
+            sets = np.empty((len(picks), m), dtype=np.int32)
+            sets[:, 0], sets[:, 1], sets[:, 2:] = first, rest[j], later[picks]
+            keep_canonical(sets)
+    return np.concatenate(found)
+
+
+def _spread_order(engine: "_GridEngineBase", length: int, width: int, m: int, cycles: int,
+                  stop: Optional[Callable[[], bool]] = None) -> Optional[np.ndarray]:
     """The canonical position sets, those whose dispensers can reach the most of the platform first.
 
     Good layouts are spread out, so the best score rises early and more can be pruned after it.
+    None if stopped, or if there are too many to hold at once (they're then searched in grid order).
     """
-    subsets = np.array(list(iter_canonical_subsets(length, width, m)), dtype=np.int32)
-    if not len(subsets):
-        return iter(())
+    if count_canonical_subsets(length, width, m) > MOST_ORDERED:
+        return None
+    subsets = _canonical_array(length, width, m, stop)
+    if subsets is None or not len(subsets):
+        return subsets
     reach = np.concatenate([
         (1.0 - np.prod(1.0 - engine.s_cell[chunk], axis=1) ** cycles).sum(axis=1)
         for chunk in np.array_split(subsets, len(subsets) // 20000 + 1)
     ])
-    order = np.argsort(-reach.round(9), kind="stable")  # ties stay in grid order
-    return (tuple(row) for row in subsets[order].tolist())
+    return subsets[np.argsort(-reach.round(9), kind="stable")]  # ties stay in grid order
+
+
+def _rows(subsets: np.ndarray) -> Iterator[Tuple[int, ...]]:
+    for start in range(0, len(subsets), 4096):
+        yield from map(tuple, subsets[start:start + 4096].tolist())
 
 
 def _blocked_indices(length: int, width: int, blocked_blocks) -> set[int]:
@@ -1266,18 +1329,21 @@ def _init_search_worker(*setup: Any) -> None:
 def _search_part(part: int):
     """One process's share of a search."""
     (L, include_cleared, brute_force, collect, parts, effic, shared_best, counters,
-     cancel_event, pause_event, live) = _worker_setup
+     cancel_event, pause_event, live, shared_order) = _worker_setup
     helpers._foliage_collection_effic = effic
+    ordered = None
+    if shared_order is not None:
+        ordered = np.frombuffer(shared_order, dtype=np.int32).reshape(-1, L.num_disps)
     return optimise_bnb(
         L, cancel_event=cancel_event, pause_event=pause_event, include_cleared=include_cleared,
         candidate_out=[] if collect else None, brute_force=brute_force, live=live, workers=1,
-        _part=(part, parts, shared_best, counters),
+        _part=(part, parts, shared_best, counters), _ordered=ordered,
     )
 
 
 def _search_in_parallel(
     L, include_cleared, brute_force, collect, parts, best_so_far, total, progress_callback, cancel_event,
-    pause_event, live,
+    pause_event, live, ordered=None,
 ) -> list:
     """Share the positions out between processes, which tell each other the best score found."""
     context = process_context()
@@ -1307,9 +1373,14 @@ def _search_in_parallel(
             checked = layouts
         progress_callback(checked, estimate, shared_best.value, sum(counters[1::4]))
 
+    shared_order = None
+    if ordered is not None and len(ordered):
+        shared_order = context.RawArray("i", ordered.size)
+        np.frombuffer(shared_order, dtype=np.int32)[:] = ordered.reshape(-1)
+
     _forward_controls()
     setup = (L, include_cleared, brute_force, collect, parts, get_foliage_collection_effic(),
-             shared_best, counters, stop, hold, live)
+             shared_best, counters, stop, hold, live, shared_order)
     with ProcessPoolExecutor(max_workers=parts, mp_context=context,
                              initializer=_init_search_worker, initargs=setup) as pool:
         try:
@@ -1337,6 +1408,7 @@ def optimise_bnb(
     workers: Optional[int] = None,
     own_process: bool = False,
     _part: Optional[tuple] = None,
+    _ordered: Optional[np.ndarray] = None,
     use_gpu: Optional[bool] = None,
     device_callback: Optional[Callable[[str], None]] = None,
 ) -> Tuple[List[Dispenser], float, int]:
@@ -1745,6 +1817,14 @@ def optimise_bnb(
         if found is not None:
             _record_cand(found[0], found[1], (), found[2])
 
+    def _in_order() -> Iterator[Tuple[int, ...]]:
+        """The positions for Branch-and-Bound to search, most spread out first (sorted once)."""
+        nonlocal _ordered
+        if _ordered is None and _part is None:
+            _ordered = _spread_order(engine, length, width, m, cycles,
+                                     stop=lambda: _wait_if_paused(pause_event, cancel_event))
+        return iter_canonical_subsets(length, width, m) if _ordered is None else _rows(_ordered)
+
     def _search_on_gpu() -> bool:
         """Score every set of positions on the GPU. False if it couldn't, leaving it to the CPU."""
         nonlocal checked_subsets, checked_layouts
@@ -1757,7 +1837,7 @@ def optimise_bnb(
             if brute_force:
                 subsets = iter_canonical_subsets(length, width, m)
             else:
-                subsets = _most_spread_first(engine, length, width, m, cycles)
+                subsets = _in_order()
             most = Gpu_Scoring.max_chunk_sets(m, engine.n)
             size = min(64, most)
             while not _wait_if_paused(pause_event, cancel_event):
@@ -1822,18 +1902,21 @@ def optimise_bnb(
         _report_device("CPU")
 
     if workers is None:
-        workers = 1 if brute_force or _part else search_processes(solver_type, total_subsets, m)
+        layouts_each = 2 ** m if brute_force and search_cleared else 1
+        workers = 1 if _part else search_processes(solver_type, total_subsets * layouts_each, m)
+    workers = min(workers, max(1, total_subsets))
 
     results = None
-    if brute_force:
-        workers = 1
     # a long search that would otherwise share this process with the window drawing it
     move_out = own_process and total_subsets * min(math.factorial(m), 5040) * 6 >= PARALLEL_FROM_WORK
     if not done_on_gpu and _part is None and (workers > 1 or move_out):
+        if not brute_force and not blocked:
+            _in_order()  # sort here, once, for all the processes
         try:
             results = _search_in_parallel(
                 L, include_cleared, brute_force, collect_cands, workers, best_fungi, total_subsets,
                 progress_callback, cancel_event, pause_event, live,
+                None if brute_force else _ordered,
             )
         except Exception as err:
             # couldn't start (or lost) the processes, so search here instead
@@ -1854,11 +1937,11 @@ def optimise_bnb(
         elif brute_force:  # prunes nothing, so any order will do
             subsets = iter_canonical_subsets(length, width, m)
         else:
-            subsets = _most_spread_first(engine, length, width, m, cycles)
+            subsets = _in_order()
         for index, sub in enumerate(subsets):
             if _part is not None:
                 me, parts, shared_best, counters = _part
-                if (index // PARALLEL_CHUNK) % parts != me:
+                if (index // (1 if brute_force else PARALLEL_CHUNK)) % parts != me:
                     continue
                 best_fungi = max(best_fungi, shared_best.value)
             if _wait_if_paused(pause_event, cancel_event):

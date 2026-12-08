@@ -9,7 +9,7 @@ from src.assets.constants import CLEARED, OPTIMISER_SA, SOLVER_KIRKWOOD, SOLVER_
 from src.assets.data_classes import Dispenser
 from src.assets.helpers import set_title_and_icon
 from src.Fast_Dispenser_Distribution import calc_crimson_grid
-from src.Live_Feed import MAX_PAST, SearchTrace
+from src.Live_Feed import SearchTrace
 
 from .constants import BTN_DARK_FG, CANCEL_PROMPT, CARD_BG, CARD_BORDER, DISABLED_FG, MUTED_FG
 
@@ -17,6 +17,7 @@ FRAME_MS = 160  # often enough to look alive without taking time from the search
 MINIS_PER_FRAME = 3  # with every search shown, they take turns to be redrawn
 FAST_FRAME_MS = 90  # when the search runs in other processes and only one board needs redrawing
 CHART_EVERY = 4  # the chart is the dearest thing to draw and changes slowly
+PAST_IN_VIEW = 9  # past bests visible at once; the rest are a scroll away
 GOLD = "#FFD24A"
 CLEARED_PLATE = "#4E8FD0"  # a cleared dispenser
 WITHIN, OVER = "#4CD08A", "#FF6B4A"  # within the bone meal limit, or over it
@@ -152,7 +153,7 @@ class LiveViewWindow:
         self.annealing = job.chosen_mode == OPTIMISER_SA
         self.follow = None  # the search being followed, or None to take turns
         self._boxes = {}  # search (None for taking turns) -> its box
-        self._shown_past = None
+        self._past_drawn = 0
         self._size = (0, 0)
         self._best_filled = None
         self._said = {}
@@ -163,6 +164,11 @@ class LiveViewWindow:
         set_title_and_icon(self.win, "Live Search", skip_prg_name=True)
         self.win.configure(bg=colours.bg, padx=self.pad(8), pady=self.pad(8))
         self.win.resizable(False, False)
+        # note which of this and the app was last used, so a popup can leave that one just beneath it
+        app._live_view_in_front = False
+        self.win.bind("<FocusIn>", lambda _e: setattr(app, "_live_view_in_front", True), add="+")
+        app.host_window.winfo_toplevel().bind(
+            "<FocusIn>", lambda _e: setattr(app, "_live_view_in_front", False), add="+")
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
         self._build_menu()
@@ -221,6 +227,9 @@ class LiveViewWindow:
         self._sync_legend()
         self._heading("Past bests")
         self.past_strip = self._strip(self.chart_w, self.pad(84))
+        self.past_bar = tk.Scrollbar(self.win, orient="horizontal", command=self.past_strip.xview)
+        self.past_strip.configure(xscrollcommand=self.past_bar.set)
+        self.past_bar.pack(fill=tk.X, padx=self.pad(5))
 
         buttons = tk.Frame(self.win, bg=colours.bg)
         buttons.pack(pady=(self.pad(8), 0))
@@ -331,7 +340,8 @@ class LiveViewWindow:
     def _button(self, parent, text: str, command, colour: str):
         def _clicked():
             command()
-            self._sync_buttons()
+            if self.exists():  # cancelling closes the window
+                self._sync_buttons()
 
         button = tk.Button(parent, text=text, command=_clicked, bg=colour, fg=BTN_DARK_FG,
                            activebackground=colour, activeforeground=BTN_DARK_FG, disabledforeground=DISABLED_FG,
@@ -504,8 +514,7 @@ class LiveViewWindow:
         self._sync_boxes(slots, None if shown is None else shown[0], show_all)
 
         self.trace.record(self.feed, seconds, dots=False)  # so the graph has the best shown above it
-        if self._shown_past != self.trace.past:
-            self._shown_past = list(self.trace.past)
+        if self._past_drawn != len(self.trace.past):
             self._draw_past()
         if best is not None:
             self._draw_best(best)
@@ -639,17 +648,31 @@ class LiveViewWindow:
             chart.create_line(*[v for t, value in zip(at, curve) for v in (x(t), y(value))], fill=colour, width=2)
 
     def _draw_past(self):
-        strip = self.past_strip
-        strip.delete("all")
-        slot = self.chart_w // MAX_PAST
+        """Add the new bests to the strip, keeping to the latest unless it has been scrolled back."""
+        strip, past = self.past_strip, self.trace.past
+        slot = self.chart_w // PAST_IN_VIEW
         size = max(2, min(slot - self.pad(8), self.pad(58)) // max(self.length, self.width))
-        for i, (score, cells) in enumerate(self.trace.past):
+        at_end = strip.xview()[1] >= 0.999
+        if self._past_drawn:  # the one that was newest is no longer gold
+            strip.itemconfigure("latest", fill="#B8B8B8")
+            strip.itemconfigure("latest_score", fill=MUTED_FG)
+            strip.dtag("all", "latest")
+            strip.dtag("all", "latest_score")
+        for i in range(self._past_drawn, len(past)):
+            score, cells = past[i]
+            latest = i == len(past) - 1
             x0, y0 = i * slot + (slot - size * self.width) // 2, self.pad(6)
-            latest = i == len(self.trace.past) - 1
             for cell in range(self.length * self.width):
                 row, col = divmod(cell, self.width)
-                colour = (GOLD if latest else "#B8B8B8") if cell in cells else self.nylium_colour
+                taken = cell in cells
+                colour = (GOLD if latest else "#B8B8B8") if taken else self.nylium_colour
                 strip.create_rectangle(x0 + col * size, y0 + row * size, x0 + (col + 1) * size - 1,
-                                       y0 + (row + 1) * size - 1, width=0, fill=colour)
+                                       y0 + (row + 1) * size - 1, width=0, fill=colour,
+                                       tags=("latest",) if latest and taken else ())
             strip.create_text(i * slot + slot // 2, self.pad(74), text=f"{score:.4f}",
-                              fill=GOLD if latest else MUTED_FG, font=self.font("Segoe UI", 8))
+                              fill=GOLD if latest else MUTED_FG, font=self.font("Segoe UI", 8),
+                              tags=("latest_score",) if latest else ())
+        self._past_drawn = len(past)
+        strip.configure(scrollregion=(0, 0, max(self.chart_w, len(past) * slot), self.pad(84)))
+        if at_end:
+            strip.xview_moveto(1.0)

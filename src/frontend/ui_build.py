@@ -105,6 +105,11 @@ class UIBuildMixin:
         except Exception:
             pass
 
+    @staticmethod
+    def _wrap_to_width(label):
+        """Let a label that fills its row wrap at that width, not at a fixed one."""
+        label.bind("<Configure>", lambda e: label.configure(wraplength=max(1, e.width - 8)), add="+")
+
     def _build_ui(self):
         self.container.configure(bg=colours.bg)
         header = create_view_header(
