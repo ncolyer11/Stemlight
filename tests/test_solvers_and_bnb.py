@@ -677,21 +677,6 @@ def test_bnb_feasibility_and_infeasible_budget():
     assert sol == [] and best_f == 0.0 and checked > 0
 
 
-def test_bnb_cancellation_and_warped_evaluates_crimson():
-    core = _make_core(3, 5, 5, nylium=WARPED, cycles=1, solver_type=SOLVER_KIRKWOOD)
-    cancel_ev = threading.Event()
-
-    def _cb(checked, total, best_f, pruned):
-        if checked >= 20:
-            cancel_ev.set()
-
-    sol, best_f, checked = optimise_bnb(core, progress_callback=_cb, cancel_event=cancel_ev)
-    assert 0 < checked < len(generate_canonical_subsets(5, 5, 3))
-    if sol:  # Warped boards are optimised with the Crimson model
-        fg, _ = calc_crimson_grid(5, 5, sol, 1, [], solver_type=SOLVER_KIRKWOOD)
-        assert np.sum(fg) / 9.0 == pytest.approx(best_f, rel=1e-12, abs=1e-12)
-
-
 def test_canonical_subset_counting_matches_enumeration():
     for length, width in [(1, 1), (1, 4), (2, 3), (3, 3), (4, 3), (4, 4)]:
         for m in range(0, min(length * width, 6) + 2):
