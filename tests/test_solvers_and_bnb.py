@@ -942,10 +942,12 @@ def test_transformations_keep_blocked_blocks_where_they_were():
     assert len(generate_transformations(spots, size, [(1, 1), (2, 3)])) == 2 * 2  # only the half turn keeps both
 
 
-def test_net_bone_meal_counts_the_compost_credit():
+@pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
+def test_net_bone_meal_counts_the_compost_credit(nylium):
     disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(1, 3, 1, UNCLEARED)]
-    out = calculate_fungus_distribution(_make_core(2, 4, 5, disp_coords=disps, cycles=3))
-    assert out.bm_for_prod < calculate_distribution(_make_core(2, 4, 5, disp_coords=disps, cycles=3)).bm_for_prod
+    core = _make_core(2, 4, 5, disp_coords=disps, nylium=nylium, cycles=3)
+    out = calculate_fungus_distribution(core)
+    assert out.bm_for_prod < calculate_distribution(core).bm_for_prod
     assert out.bm_total == pytest.approx(out.bm_for_prod + out.bm_for_grow)
     assert out.bm_for_grow == pytest.approx(AVG_BM_TO_GROW_FUNG * out.total_des_fungi)
 

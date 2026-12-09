@@ -178,9 +178,8 @@ def calculate_fungus_distribution(L: PlayerlessCore) -> PlayerlessCoreOutput:
     # Subtract the bit of bone meal retrieved from composting the collected excess foliage
     bm_from_compost = (get_foliage_collection_effic() * total_foliage) / FOLIAGE_PER_BM
     bm_for_prod = out.bm_for_prod - bm_from_compost
-    # The total is what production and growth cost once composting is paid back. Warped's is still
-    # worked out from the bone meal spent before that
-    bm_total = (out.bm_for_prod if L.nylium_type == WARPED else bm_for_prod) + bm_for_grow
+    # The total is what production and growth cost once composting is paid back
+    bm_total = bm_for_prod + bm_for_grow
 
     return PlayerlessCoreOutput(
         total_foliage=total_foliage,
