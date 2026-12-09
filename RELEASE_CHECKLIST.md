@@ -58,7 +58,7 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - [ ] Kirkwood and Exact Tracking accept cleared dispensers (decide if you're happy shipping this). Note:
 - [ ] Tooltip, Help text and live view caption explain it, in each language (translations unreviewed). Note:
 - [ ] Branch-and-Bound with "Include cleared" and with blocked blocks, on each model; results match Brute Force on a small layout. Note:
-- [ ] Kirkwood and Exact Tracking outputs with blocked blocks look sensible; a dispenser on a blocked block does nothing. Note:
+- [ ] Kirkwood and Exact Tracking outputs with blocked blocks look sensible; importing a layout with a dispenser on a blocked block is refused with a message. Note:
 - [ ] Net Bone Meal is higher than before on Crimson and Warped (now counts composting). Note:
 - [ ] Exported schematic has the growth dispenser beside edge cleared dispensers; paste it in game. Note:
 
@@ -105,7 +105,7 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 
 # Later (not blocking 1.0.0 unless you say so)
 - [x] Split `src/assets/helpers.py` (about 2,500 lines).
-- [ ] Folder reshuffle and snake_case file names.
+- [x] Folder reshuffle and snake_case file names.
 - [ ] Split the very long `mount()` functions and `MainMenuApp`.
 - [ ] Declare `nbtlib` in `pyproject.toml` (used directly, only installed because `litemapy` needs it).
 - [ ] Warped rules for cleared dispensers.
