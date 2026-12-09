@@ -671,8 +671,11 @@ def test_bnb_feasibility_and_infeasible_budget():
     assert check_bnb_feasibility(_make_core(1, 4, 4, disp_coords=[Dispenser(0, 0, 0, CLEARED)]))[0] is True
     assert check_bnb_feasibility(_make_core(5, 11, 11))[0] is True  # never refused on subset count
 
-    # An unreachable wart-block budget returns nothing (after searching everything)
+    # A budget under growth's 2.5 bone meal a fungus can't be met at all, so nothing is searched
     sol, best_f, checked = optimise_bnb(_make_core(2, 4, 3, wb_per_fungus=1))
+    assert sol == [] and best_f == 0.0 and checked == 0
+    # One just over it could be, so it's searched, but no layout gets there
+    sol, best_f, checked = optimise_bnb(_make_core(2, 4, 3, wb_per_fungus=21))
     assert sol == [] and best_f == 0.0 and checked > 0
 
 
