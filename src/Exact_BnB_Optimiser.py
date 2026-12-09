@@ -733,7 +733,7 @@ class _GridEngineBase:
         and ``raw >= bm_lb``, ``C_comp <= compost_ub``, ``F <= fungi_ub``."""
         # [P2 Eq. 10 (eq:bm_feas)] beta_BM = wb/(137/17) - 2.5; eta_col/(133/13) turns compost foliage into bone meal
         beta, eta_per_foliage = self.bm_prune
-        # [Heuristic — non-paper] never prunes when beta_BM <= 0 (the proof of P2 Thm. 9.1 (thm:bm_filter) treats beta_BM > 0; there it leaves F_BM empty), so this only prunes less
+        # beta_BM <= 0 never gets here: optimise_bnb returns no layout at once, as none can meet the cap
         if beta <= 0.0:
             return False
         # [P2 Thm. 9.1(2) (thm:bm_filter)] prune iff B_raw^L - eta_col/(133/13) C_comp^U >= beta_BM U
@@ -2006,6 +2006,13 @@ def optimise_bnb(
     feasible, reason = check_bnb_feasibility(L, brute_force)
     if not feasible:
         raise ValueError(reason)
+
+    # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred)] with beta_BM <= 0 no layout can meet the cap: a firing places at most
+    # 9 foliage, so C_comp <= 9 B_raw and B_comp <= 9 eta_col / (133/13) B_raw < B_raw, leaving B_prod / F > 0
+    if float(L.wb_per_fungus) < 10_000.0 and L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG <= 0.0:
+        if progress_callback is not None:
+            progress_callback(0, 0, 0.0, 0)
+        return [], 0.0, 0
 
     if _part is None and (L.min_disps is not None or L.max_disps is not None):
         return _optimise_range(
