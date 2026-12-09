@@ -14,7 +14,7 @@ Stemlight's first full release. The version number starts again at 1.0.0.
 
 ---
 
-## Playerless Core Tools
+## Playerless Core Tools 
 
 ### Foliage models (new maths)
 The old calculation treated dispensers as independent, which drifts when their areas overlap or when they fire
