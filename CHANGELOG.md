@@ -209,3 +209,24 @@ Formerly Farm Rates & Efficiency.
 - Unused dependencies removed.
 - Every formula in the maths code points to the paper result it comes from.
 - Linux builds now use the system fonts properly.
+
+---
+
+## v1.1.0 (planned)
+
+Already built into v1.0.0 but switched off until this release.
+
+### Locked dispensers
+- Shift+click a placed dispenser to lock it: Unlocked, then Position Locked (outline padlock), then Fully Locked
+  (solid padlock), then back.
+- A Position Locked dispenser stays on its block, but its firing order can change, and so can its cleared state
+  when cleared dispensers are searched.
+- A Fully Locked dispenser keeps its block and its cleared state. Only its firing order can change.
+- Branch-and-Bound, Brute Force and Simulated Annealing all keep locked dispensers where they are.
+- Locks are saved in layouts and shown in the live view.
+
+### Dispenser range
+- Search every number of dispensers between two values and get the one best layout, within the bone meal limit.
+- Branch-and-Bound shares its best result across every count, so each count gets harder to beat.
+- Simulated Annealing adds and removes dispensers as it searches.
+- The range is saved in layouts, and the time estimate covers every count.
