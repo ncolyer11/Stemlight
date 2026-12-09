@@ -302,6 +302,7 @@ class ControlsMixin:
         self._recommend_run_time()
         self._refresh_optimiser_labels()
         self._update_optimiser_controls_state()
+        self._update_range_controls()
         solver_info = estimate_solver_compute_info(
             length=self.L.size.length,
             width=self.L.size.width,
@@ -324,6 +325,7 @@ class ControlsMixin:
             run_time=int(self.L.run_time),
             blocked_blocks=self.L.blocked_blocks,
             include_cleared=self._search_cleared(),
+            **self._v110_estimate_args(),
         )
 
         reason = self._unsupported_model_reason()

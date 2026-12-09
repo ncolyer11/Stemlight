@@ -13,6 +13,17 @@ from .constants import (
     _INFO_MESSAGE,
 )
 
+LOCK_HELP = (
+    "Shift-click a placed dispenser to lock it. It goes from Unlocked to Position Locked (outline padlock) to "
+    "Fully Locked (solid padlock) and back. A Position Locked dispenser stays on its block, but its firing order "
+    "(and its cleared state, when cleared dispensers are searched) can still change. A Fully Locked one keeps its "
+    "block and its cleared state, and only its firing order can change."
+)
+RANGE_HELP = (
+    "Dispenser range searches every number of dispensers from the first value to the second and keeps the one "
+    "best layout. It can't start below the number of locked dispensers."
+)
+
 
 class HelpMixin:
     def _show_help(self, title: str, message: str):
@@ -61,8 +72,14 @@ class HelpMixin:
         )
 
     def show_advanced_features(self):
-        self._show_help(
-            "Advanced Features",
+        message = self._advanced_features_text()
+        if self._features_on():  # each part is translated on its own, as the catalogues hold these separately
+            message = i18n.tr(message) + "\n\n" + i18n.tr(LOCK_HELP) + "\n\n" + i18n.tr(RANGE_HELP)
+        self._show_help("Advanced Features", message)
+
+    @staticmethod
+    def _advanced_features_text() -> str:
+        return (
             "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\n"
             "A cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi "
             "(40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\n"
@@ -70,5 +87,5 @@ class HelpMixin:
             "Click the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\n"
             "Shift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\n"
             "Shift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\n"
-            "Double-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.",
+            "Double-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default."
         )

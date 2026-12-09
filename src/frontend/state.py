@@ -89,9 +89,11 @@ class StateMixin:
                         int(item["col"]),
                         float(item.get("timestamp", base_ts + idx * 1e-4)),
                         int(item.get("cleared", UNCLEARED)),
+                        int(item.get("pin", 0)),
                     )
                 elif isinstance(item, (tuple, list)) and len(item) >= 4:
-                    d = Dispenser(int(item[0]), int(item[1]), float(item[2]), int(item[3]))
+                    d = Dispenser(int(item[0]), int(item[1]), float(item[2]), int(item[3]),
+                                  int(item[4]) if len(item) >= 5 else 0)
                 elif isinstance(item, (tuple, list)) and len(item) >= 2:
                     clr = int(item[2]) if len(item) >= 3 else UNCLEARED
                     d = Dispenser(int(item[0]), int(item[1]), base_ts + idx * 1e-4, clr)
@@ -102,6 +104,9 @@ class StateMixin:
             restored_disps.sort(key=lambda d: d.timestamp)
             self.L.disp_coords = restored_disps
             self.L.num_disps = len(restored_disps)
+
+        self.L.min_disps = None if saved_state.get("min_disps") is None else int(saved_state["min_disps"])
+        self.L.max_disps = None if saved_state.get("max_disps") is None else int(saved_state["max_disps"])
 
         if "dp" in saved_state and saved_state["dp"] is not None:
             self._dp_value = max(1, min(5, int(saved_state["dp"])))
@@ -136,9 +141,11 @@ class StateMixin:
             "cycles": int(self.L.cycles),
             "nylium_type": int(self.L.nylium_type),
             "disp_coords": [
-                (int(d.row), int(d.col), float(d.timestamp), int(d.cleared))
+                (int(d.row), int(d.col), float(d.timestamp), int(d.cleared)) + ((int(d.pin),) if d.pin else ())
                 for d in self.L.disp_coords
             ],
+            "min_disps": self.L.min_disps,
+            "max_disps": self.L.max_disps,
             "blocked_blocks": [(int(b[0]), int(b[1])) for b in self.L.blocked_blocks],
             "wb_per_fungus": float(self.L.wb_per_fungus),
             "disable_bm_check": bool(self._disable_bm_check),

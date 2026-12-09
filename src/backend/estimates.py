@@ -293,8 +293,56 @@ def estimate_optimiser_compute_info(
     run_time: int = 7,
     blocked_blocks=(),
     include_cleared: bool = False,
+    pinned: int = 0,
+    min_disps: Optional[int] = None,
+    max_disps: Optional[int] = None,
 ) -> dict:
-    """Estimate optimiser runtime, feasibility, and subset count for BnB or SA."""
+    """Estimate optimiser runtime, feasibility, and subset count for BnB or SA.
+
+    ``pinned`` locked dispensers stay where they are, so only the others are placed. With ``min_disps`` and
+    ``max_disps`` every count in the range is searched, and the times add up."""
+    if min_disps is None and max_disps is None:
+        return _estimate_fixed_count(length, width, num_disps, cycles, nylium_type, solver_type, optimiser_mode,
+                                     run_time, blocked_blocks, include_cleared, pinned)
+    low = max(1, pinned, int(min_disps if min_disps is not None else num_disps))
+    high = max(low, int(max_disps if max_disps is not None else num_disps))
+    infos = [
+        _estimate_fixed_count(length, width, count, cycles, nylium_type, solver_type, optimiser_mode, run_time,
+                              blocked_blocks, include_cleared, pinned)
+        for count in range(low, high + 1)
+    ]
+    info = dict(infos[-1])
+    if optimiser_mode == OPTIMISER_SA:
+        return info
+    for other in infos:
+        if not other["feasible"]:
+            return other
+    seconds = sum(other["estimated_seconds"] or 0.0 for other in infos)
+    formatted = _format_eval_duration(seconds)
+    display_fmt = formatted if formatted.startswith(("~", "<", "≥")) else f"~{formatted}"
+    suffix = " (will take a while)" if seconds >= 60.0 and formatted != TOO_LONG_TEXT else ""
+    info.update(
+        estimated_seconds=float(seconds), formatted_time=formatted,
+        headline=f"Estimated optimisation time for current layout: {display_fmt}{suffix}",
+        subset_count=sum(other["subset_count"] or 0 for other in infos),
+    )
+    return info
+
+
+def _estimate_fixed_count(
+    length: int,
+    width: int,
+    num_disps: int,
+    cycles: int,
+    nylium_type: int,
+    solver_type: str,
+    optimiser_mode: str,
+    run_time: int,
+    blocked_blocks,
+    include_cleared: bool,
+    pinned: int = 0,
+) -> dict:
+    """``estimate_optimiser_compute_info`` for one number of dispensers."""
     if optimiser_mode not in (OPTIMISER_BNB, OPTIMISER_BRUTE, OPTIMISER_SA):
         raise ValueError(f"Unknown optimiser_mode: {optimiser_mode!r}")
     if solver_type not in (SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT):
@@ -347,7 +395,9 @@ def estimate_optimiser_compute_info(
             "subset_count": 0,
         }
 
-    if blocked:
+    if pinned:  # the locked dispensers stay put, which breaks most of the symmetry
+        subset_count = math.comb(max(0, n_cells - pinned), max(0, int(num_disps) - pinned))
+    elif blocked:
         subset_count = count_blocked_subsets(length, width, num_disps, blocked)
     else:
         subset_count = count_canonical_subsets(length, width, num_disps)
@@ -424,7 +474,7 @@ def estimate_optimiser_compute_info(
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
     gpu = Gpu_Scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known
-    on_gpu = gpu is not None and gpu.available and Gpu_Scoring.gpu_wanted() and Gpu_Scoring.gpu_eligible(
+    on_gpu = not pinned and gpu is not None and gpu.available and Gpu_Scoring.gpu_wanted() and Gpu_Scoring.gpu_eligible(
         solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count
     )
     layouts_each = 2 ** int(num_disps) if is_brute and include_cleared and c_eff >= 2 else 1

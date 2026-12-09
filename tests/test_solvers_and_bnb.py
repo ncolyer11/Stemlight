@@ -1,6 +1,7 @@
 """Comprehensive tests for Crimson solvers, compute estimator, Exact BnB, and SA integration."""
 
 import itertools
+from dataclasses import replace
 import threading
 import time
 
@@ -1198,3 +1199,53 @@ def test_batch_scoring_matches_scoring_one_order_at_a_time():
             assert got == pytest.approx(want, rel=1e-12)
             disps = [Dispenser(c // 5, c % 5, i, int(c in cleared)) for i, c in enumerate(order)]
             assert want == pytest.approx(_crimson_result(4, 5, disps, cycles, SOLVER_KIRKWOOD), rel=1e-12)
+
+
+def test_bone_meal_pruner_and_locks_match_brute_force():
+    """Branch-and-Bound prunes on bone meal (Paper 02 Thm 9.1(2)) and keeps locked dispensers where they are:
+    on 4x3 with a blocked block and cleared choices it still finds exactly what exhaustive search does, at caps
+    that bind, with and without a position locked and a fully locked dispenser."""
+    locked = [Dispenser(0, 0, 0, CLEARED, 2), Dispenser(3, 2, 1, UNCLEARED, 1)]
+    for wb, coords in ((40.0, []), (50.0, []), (60.0, []), (50.0, locked), (40.0, locked)):
+        core = _make_core(3, 4, 3, disp_coords=[d.copy() for d in coords], cycles=4, blocked=[(1, 1)],
+                          wb_per_fungus=wb)
+        sol, value, _ = optimise_bnb(core, include_cleared=True, workers=1, use_gpu=False)
+        _, expected, _ = optimise_bnb(core, include_cleared=True, brute_force=True, workers=1)
+        assert value == pytest.approx(expected, abs=1e-12), (wb, bool(coords))
+        assert bool(sol) == (expected > 0)
+        for pin in coords if sol else []:
+            kept = [d for d in sol if (d.row, d.col) == (pin.row, pin.col)]
+            assert kept and kept[0].pin == pin.pin
+            if pin.pin == 2:
+                assert kept[0].cleared == pin.cleared
+
+
+def test_dispenser_range_finds_the_best_count_and_matches_brute_force():
+    """Searching 2 to 4 dispensers at once gives the best of the fixed counts, as Brute Force over the range does."""
+    for wb in (45.0, 120_000.0):
+        core = _make_core(3, 4, 3, cycles=3, blocked=[(2, 1)], wb_per_fungus=wb)
+        singles = [
+            optimise_bnb(replace(core, num_disps=m), include_cleared=True, workers=1, use_gpu=False)[1]
+            for m in (2, 3, 4)
+        ]
+        ranged = replace(core, min_disps=2, max_disps=4)
+        sol, value, _ = optimise_bnb(ranged, include_cleared=True, workers=1, use_gpu=False)
+        _, expected, _ = optimise_bnb(ranged, include_cleared=True, brute_force=True, workers=1)
+        assert value == pytest.approx(max(singles), abs=1e-12)
+        assert value == pytest.approx(expected, abs=1e-12)
+        assert 2 <= len(sol) <= 4
+
+
+def test_annealing_never_moves_locked_dispensers_and_stays_in_range():
+    import numpy as np
+    from src.Stochastic_Optimisation import generate_neighbour
+
+    locked = [Dispenser(0, 0, 0, CLEARED, 2), Dispenser(2, 2, 1, UNCLEARED, 1)]
+    layout = locked + [Dispenser(1, 3, 2, UNCLEARED), Dispenser(3, 1, 3, UNCLEARED)]
+    rng = np.random.default_rng(3)
+    for _ in range(600):
+        layout = generate_neighbour(layout, Dimensions(4, 4), True, [(1, 1)], rng, (3, 6))
+        assert 3 <= len(layout) <= 6 and len({(d.row, d.col) for d in layout}) == len(layout)
+        by_cell = {(d.row, d.col): d for d in layout}
+        assert by_cell[(0, 0)].pin == 2 and by_cell[(0, 0)].cleared == CLEARED
+        assert by_cell[(2, 2)].pin == 1 and (1, 1) not in by_cell

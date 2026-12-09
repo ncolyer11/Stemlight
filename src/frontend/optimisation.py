@@ -19,6 +19,7 @@ from src.assets.constants import (
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
     OPTIMISER_SA,
+    PIN_FREE,
     UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
 )
@@ -317,7 +318,7 @@ class OptimisationMixin:
     @staticmethod
     def _gpu_would_take(L_opt: PlayerlessCore, brute_force: bool, include_cleared: bool) -> bool:
         """Whether this is the research version and a search its GPU would be asked to do."""
-        if not Gpu_Scoring.gpu_wanted():
+        if not Gpu_Scoring.gpu_wanted() or L_opt.min_disps is not None or any(d.pin for d in L_opt.disp_coords):
             return False
         length, width = L_opt.size.length, L_opt.size.width
         return Gpu_Scoring.gpu_eligible(
@@ -384,6 +385,14 @@ class OptimisationMixin:
             solver_type=eff_solver,
             optimiser_mode=chosen_mode,
         )
+        # Locks and the dispenser range only count with the v1.1.0 features on
+        active_range = self._active_range()
+        if active_range:
+            L_opt.min_disps, L_opt.max_disps = active_range
+        for dispenser in L_opt.disp_coords:
+            if not self._features_on():
+                dispenser.pin = PIN_FREE
+        restricted = bool(active_range) or any(d.pin for d in L_opt.disp_coords)
 
         if chosen_mode == OPTIMISER_BNB:
             feasible, reason = check_bnb_feasibility(L_opt, brute_force)
@@ -402,7 +411,8 @@ class OptimisationMixin:
         # Cleared states are only searched when the box is ticked, whatever is on the grid
         if not self._search_cleared():
             for dispenser in L_opt.disp_coords:
-                dispenser.cleared = UNCLEARED
+                if dispenser.pin == PIN_FREE:  # a locked dispenser keeps the type it was placed with
+                    dispenser.cleared = UNCLEARED
 
         self._cancel_event = threading.Event()
         self._pause_event = threading.Event()
@@ -456,11 +466,12 @@ class OptimisationMixin:
             active_run_time=self._active_run_time,
             last_text=start_text,
         )
-        job.live_feed = LiveFeed(L_opt.num_disps, L_opt.size.width)
+        job.live_feed = LiveFeed(max(L_opt.num_disps, active_range[1] if active_range else 0), L_opt.size.width)
         job.view_info = {
             "length": L_opt.size.length, "width": L_opt.size.width, "nylium": int(L_opt.nylium_type),
             "cycles": int(L_opt.cycles), "solver": eff_solver, "blocked": list(L_opt.blocked_blocks),
             "start": [(d.row, d.col, d.cleared == CLEARED) for d in self.L.disp_coords],
+            "locks": {(d.row, d.col): int(d.pin) for d in L_opt.disp_coords if d.pin},
             "bm_limit": None if float(L_opt.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
             else float(L_opt.wb_per_fungus) / WARTS_PER_BM,
         }
@@ -536,7 +547,9 @@ class OptimisationMixin:
                     )
                 alt_count = None
                 unique_layouts = None
-                if best_coords and not cancel_ev.is_set():
+                # other layouts that score the same are found by moving things about, which would undo locks
+                # and the dispenser range, so then only the winner is kept
+                if best_coords and not cancel_ev.is_set() and not restricted:
                     if chosen_mode == OPTIMISER_SA:
                         pq.put(("alt_progress", 0, 0, 0, 0.0))
                     L_viable = self._viable_coords_layout(L_opt, chosen_mode)
@@ -873,7 +886,7 @@ class OptimisationMixin:
 
         self.progress_pct_var.set(100.0 if not was_cancelled else self.progress_pct_var.get())
         self.L.disp_coords = [
-            Dispenser(d.row, d.col, time.time() + i * 1e-4, d.cleared) for i, d in enumerate(best_coords)
+            Dispenser(d.row, d.col, time.time() + i * 1e-4, d.cleared, d.pin) for i, d in enumerate(best_coords)
         ]
         self.L.num_disps = len(self.L.disp_coords)
         self._refresh_grid_tile_images()

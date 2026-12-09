@@ -1,5 +1,6 @@
 import src.assets.helpers as _helpers_mod
 import tkinter as tk
+from src.assets import constants as _constants
 from src.assets.constants import (
     OPTIMISER_DISPLAY_NAMES,
     SOLVER_DISPLAY_NAMES,
@@ -52,6 +53,13 @@ class MenuMixin:
         file_menu.add_command(label="Export Schematic...", command=self.export_schematic)
         file_menu.add_command(label="Preview Heatmap...", command=self.preview_heatmap)
         file_menu.add_command(label="Export Custom Heatmaps...", command=self.export_heatmaps)
+        # --- v1.1.0 testing switch: delete this block and _toggle_features_v1_1 before release ---
+        _constants.FEATURES_V1_1 = bool(self._get_pref("features_v1_1", False))
+        self.features_v1_1_var = tk.BooleanVar(value=_constants.FEATURES_V1_1)
+        file_menu.add_separator()
+        file_menu.add_checkbutton(label="Enable v1.1.0 Features (testing)", variable=self.features_v1_1_var,
+                                  command=self._toggle_features_v1_1)
+        # --- end of testing switch ---
         file_menu.add_separator()
         file_menu.add_command(
             label="Exit" if self.embedded else "Close Window",
@@ -159,6 +167,12 @@ class MenuMixin:
         self._view_menu = view_menu
         self._config_menu = config_menu
         return toolbar
+
+    def _toggle_features_v1_1(self):
+        """Testing switch for pinned dispensers and dispenser-count ranges: applies at once and is remembered."""
+        _constants.FEATURES_V1_1 = bool(self.features_v1_1_var.get())
+        self._save_pref("features_v1_1", _constants.FEATURES_V1_1)
+        self._apply_features_v1_1()
 
     def _on_gpu_setting(self):
         self.update_compute_estimate()

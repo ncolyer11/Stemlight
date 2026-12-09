@@ -34,15 +34,17 @@ class Dispenser:
     col: int
     timestamp: int
     cleared: ClearedStatus
+    pin: int = 0  # 0 free, 1 position locked (cell fixed), 2 fully locked (cell and cleared state fixed)
 
     def __post_init__(self):
+        self.pin = int(self.pin)
         self.row = int(self.row)
         self.col = int(self.col)
         self.timestamp = float(self.timestamp) if isinstance(self.timestamp, float) or type(self.timestamp).__module__ == "numpy" and np.issubdtype(type(self.timestamp), np.floating) else int(self.timestamp)
         self.cleared = bool(self.cleared) if isinstance(self.cleared, bool) else int(self.cleared)
 
     def copy(self):
-        return Dispenser(self.row, self.col, self.timestamp, self.cleared)
+        return Dispenser(self.row, self.col, self.timestamp, self.cleared, self.pin)
  
 @dataclass
 class PlayerlessCore:
@@ -59,6 +61,8 @@ class PlayerlessCore:
     solver_type: str = "kirkwood"
     optimiser_mode: str = "bnb"
     include_cleared: Optional[bool] = None  # "Include cleared in search"; only set in YAML
+    min_disps: Optional[int] = None  # dispenser count range searched (None: just ``num_disps``)
+    max_disps: Optional[int] = None
         
     def to_payload(self) -> dict:
         payload = asdict(self)
@@ -66,6 +70,11 @@ class PlayerlessCore:
             del payload["include_cleared"]
         else:
             payload["include_cleared"] = bool(self.include_cleared)
+        for key in ("min_disps", "max_disps"):
+            if payload[key] is None:
+                del payload[key]
+            else:
+                payload[key] = int(payload[key])
         payload["num_disps"] = int(self.num_disps)
         payload["cycles"] = int(self.cycles)
         payload["nylium_type"] = int(self.nylium_type)
@@ -81,6 +90,7 @@ class PlayerlessCore:
                 "col": int(d.col),
                 "timestamp": float(d.timestamp) if isinstance(d.timestamp, float) else int(d.timestamp),
                 "cleared": bool(d.cleared) if isinstance(d.cleared, bool) else int(d.cleared),
+                **({"pin": int(d.pin)} if d.pin else {}),  # only written for locked dispensers
             }
             for d in self.disp_coords
         ]

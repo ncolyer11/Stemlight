@@ -1,8 +1,11 @@
 import math
 import time
 import tkinter as tk
+from src.assets import constants as _constants
 from src.assets.constants import (
     CLEARED,
+    PIN_FREE,
+    PIN_FULL,
     UNCLEARED,
 )
 from src.assets.data_classes import Dispenser
@@ -210,15 +213,15 @@ class GridInteractionMixin:
             cur_disp = self.L.disp_coords[cur_idx]
             tgt_disp = self.L.disp_coords[tgt_idx]
             if abs(cur_disp.timestamp - tgt_disp.timestamp) > 1e-12:
-                self.L.disp_coords[cur_idx] = Dispenser(cur_disp.row, cur_disp.col, tgt_disp.timestamp, cur_disp.cleared)
-                self.L.disp_coords[tgt_idx] = Dispenser(tgt_disp.row, tgt_disp.col, cur_disp.timestamp, tgt_disp.cleared)
+                self.L.disp_coords[cur_idx] = Dispenser(cur_disp.row, cur_disp.col, tgt_disp.timestamp, cur_disp.cleared, cur_disp.pin)
+                self.L.disp_coords[tgt_idx] = Dispenser(tgt_disp.row, tgt_disp.col, cur_disp.timestamp, tgt_disp.cleared, tgt_disp.pin)
                 self.L.disp_coords.sort(key=lambda d: d.timestamp)
             else:
                 # Equal timestamps fallback: reorder in list and assign strictly increasing timestamps
                 self.L.disp_coords[cur_idx], self.L.disp_coords[tgt_idx] = tgt_disp, cur_disp
                 base_ts = time.time()
                 self.L.disp_coords = [
-                    Dispenser(d.row, d.col, base_ts + i * 1e-4, d.cleared)
+                    Dispenser(d.row, d.col, base_ts + i * 1e-4, d.cleared, d.pin)
                     for i, d in enumerate(self.L.disp_coords)
                 ]
 
@@ -231,6 +234,8 @@ class GridInteractionMixin:
         self._dismiss_order_popup()
         if self._is_optimising or not self._pointer_inside_widget(btn, event):
             return "break"
+        if _constants.FEATURES_V1_1 and getattr(event, "state", 0) & 0x0001 and self.grid_states[row][col] == 1:
+            return self.cycle_dispenser_lock(row, col)
         if getattr(event, "state", 0) & 0x0004:
             return self.set_cleared_or_blocked(row, col)
         if self.grid_states[row][col] == 1 and self.L.num_disps >= 2:
@@ -280,6 +285,19 @@ class GridInteractionMixin:
         self._refresh_grid_tile_images()
         self.schedule_recalculate()
 
+    def cycle_dispenser_lock(self, row: int, col: int):
+        """Shift+click: free -> position locked -> fully locked -> free (v1.1.0)."""
+        if self._is_optimising:
+            return "break"
+        for disp in self.L.disp_coords:
+            if (disp.row, disp.col) == (row, col):
+                disp.pin = (int(disp.pin) + 1) % 3
+                break
+        self._refresh_grid_tile_images()
+        self._update_range_controls()
+        self.schedule_recalculate()
+        return "break"
+
     def set_cleared_or_blocked(self, row: int, col: int):
         """Middle-click / Ctrl+click toggles cleared status (dispenser) or blocked block (nylium)."""
         if self._is_optimising:
@@ -293,7 +311,7 @@ class GridInteractionMixin:
             for idx, disp in enumerate(self.L.disp_coords):
                 if (disp.row, disp.col) == (row, col):
                     new_status = UNCLEARED if disp.cleared == CLEARED else CLEARED
-                    self.L.disp_coords[idx] = Dispenser(row, col, disp.timestamp, new_status)
+                    self.L.disp_coords[idx] = Dispenser(row, col, disp.timestamp, new_status, disp.pin)
                     break
         self._refresh_grid_tile_images()
         self.schedule_recalculate()

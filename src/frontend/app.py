@@ -52,6 +52,7 @@ from .optimisation import OptimisationMixin
 from .layout_io import LayoutIOMixin
 from .gallery import GalleryMixin
 from .help import HelpMixin
+from .v110 import V110Mixin
 
 
 class PlayerlessCoreToolsApp(
@@ -70,6 +71,7 @@ class PlayerlessCoreToolsApp(
     LayoutIOMixin,
     GalleryMixin,
     HelpMixin,
+    V110Mixin,
 ):
     """Two-pane workbench for modelling and optimising playerless nether tree cores."""
 

@@ -1,7 +1,11 @@
 import tkinter as tk
 import warnings
+from src.assets import constants as _constants
 from src.assets.constants import (
     CLEARED,
+    PIN_FREE,
+    PIN_FULL,
+    PIN_POSITION,
     WARPED,
 )
 from src.assets.data_classes import Dimensions
@@ -88,13 +92,48 @@ class TilesMixin:
             tile_img = self._composite_order_badge(tile_img, order_num, tile_px, corner=corner)
         return tile_img
 
-    def _get_tile_photo(self, tile_kind: str, tile_px: int, order_num: Optional[int] = None):
-        key = (tile_kind, tile_px, order_num)
+    @staticmethod
+    def _lock_of(disp) -> int:
+        """How a dispenser is locked, as far as the grid shows it (not at all with v1.1.0 features off)."""
+        return int(getattr(disp, "pin", PIN_FREE)) if _constants.FEATURES_V1_1 else PIN_FREE
+
+    @staticmethod
+    def _draw_lock_icon(tile_img: Image.Image, tile_px: int, lock: int) -> Image.Image:
+        """A small padlock in the tile's top left: solid gold when fully locked, an outline with an open
+        shackle when only the position is."""
+        img = tile_img.copy()
+        draw = ImageDraw.Draw(img)
+        w = max(10, int(round(tile_px * 0.30)))
+        h = max(10, int(round(w * 1.05)))
+        x0, y0 = 2, 2
+        body_top = y0 + int(round(h * 0.42))
+        bw = max(1, w // 8)
+        if lock == PIN_FULL:
+            fill, edge, shackle = (255, 200, 40, 255), (60, 40, 0, 255), (235, 235, 235, 255)
+        else:
+            fill, edge, shackle = (20, 20, 24, 235), (235, 235, 235, 255), (235, 235, 235, 255)
+        sx0, sx1 = x0 + w // 4, x0 + w - w // 4
+        top = y0
+        draw.arc([sx0, top, sx1, body_top + (body_top - top)], 180, 360, fill=shackle, width=max(2, bw + 1))
+        draw.line([(sx0, top + (body_top - top)), (sx0, body_top)], fill=shackle, width=max(2, bw + 1))
+        if lock == PIN_FULL:
+            draw.line([(sx1, top + (body_top - top)), (sx1, body_top)], fill=shackle, width=max(2, bw + 1))
+        else:  # the open end of the shackle
+            draw.line([(sx1, top + (body_top - top)), (sx1, top + (body_top - top) // 2)], fill=shackle, width=max(2, bw + 1))
+        draw.rectangle([(x0, body_top), (x0 + w, y0 + h)], fill=fill, outline=edge, width=max(1, bw))
+        if lock == PIN_FULL:
+            cx, cy = x0 + w // 2, body_top + (y0 + h - body_top) // 2
+            draw.ellipse([(cx - 1, cy - 2), (cx + 1, cy)], fill=edge)
+            draw.line([(cx, cy), (cx, cy + 2)], fill=edge, width=1)
+        return img
+
+    def _get_tile_photo(self, tile_kind: str, tile_px: int, order_num: Optional[int] = None, lock: int = PIN_FREE):
+        key = (tile_kind, tile_px, order_num) if not lock else (tile_kind, tile_px, order_num, lock)
         if key in self._tile_photo_cache:
             return self._tile_photo_cache[key]
 
         # Match HEAD's exact 54x54 subsample(3, 3) native PhotoImage for unbadged <=8x8 tiles
-        if tile_px == NATIVE_TILE_PX and order_num is None:
+        if tile_px == NATIVE_TILE_PX and order_num is None and not lock:
             native = self._fallback_photos.get(tile_kind)
             if native is not None:
                 self._tile_photo_cache[key] = native
@@ -106,6 +145,8 @@ class TilesMixin:
                 tile_img = base.resize((tile_px, tile_px), _NEAREST)
                 if order_num is not None:
                     tile_img = self._composite_order_badge(tile_img, order_num, tile_px)
+                if lock:
+                    tile_img = self._draw_lock_icon(tile_img, tile_px, lock)
                 photo = _create_pil_photo(tile_img, master=self.host_window)
                 self._tile_photo_cache[key] = photo
                 self._keep_images.append(photo)
@@ -271,7 +312,7 @@ class TilesMixin:
                     order_num, disp = disp_map[(r, c)]
                     self.grid_states[r][c] = 1
                     kind = "cleared" if disp.cleared == CLEARED else "dispenser"
-                    photo = self._get_tile_photo(kind, tile_px, order_num)
+                    photo = self._get_tile_photo(kind, tile_px, order_num, self._lock_of(disp))
                 elif (r, c) in blocked_set:
                     photo = self._get_tile_photo("blocked", tile_px)
                 else:
@@ -313,7 +354,7 @@ class TilesMixin:
                     order_num, disp = disp_map[(r, c)]
                     self.grid_states[r][c] = 1
                     kind = "cleared" if disp.cleared == CLEARED else "dispenser"
-                    photo = self._get_tile_photo(kind, tile_px, order_num)
+                    photo = self._get_tile_photo(kind, tile_px, order_num, self._lock_of(disp))
                 elif (r, c) in blocked_set:
                     self.grid_states[r][c] = 0
                     photo = self._get_tile_photo("blocked", tile_px)

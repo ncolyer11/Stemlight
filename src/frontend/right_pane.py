@@ -355,6 +355,7 @@ class RightPaneMixin:
         )
         self.include_cleared_chk.grid(row=13, column=0, columnspan=2, sticky="w", pady=(self._pad(4), 0))
         self.cleared_tooltip = ToolTip(self.include_cleared_chk, "")
+        self._build_range_row(params_body, 14)
 
         # Card 2: Grouped Persistent Outputs (preserving self.D.output_label/value[0..6] indices)
         _, out_body = self._build_and_place_card(self.right_pane, "Outputs", row=1)
@@ -441,7 +442,7 @@ class RightPaneMixin:
         self._wrap_to_width(self.block_hint_lbl)
 
         self._block_rows: List[Tuple[tk.Label, tk.Label]] = []
-        for idx in range(5):
+        for idx in range(7):
             lbl = selectable_label(blk_body, bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI", 9))
             val = selectable_label(blk_body, bg=CARD_BG, fg=colours.fg,
                                    font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
@@ -457,4 +458,11 @@ class RightPaneMixin:
         ToolTip(
             self._block_rows[1][0],
             "All other foliage generated at this position (excluding desired fungi).",
+        )
+        ToolTip(
+            self._block_rows[5][0],
+            "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared "
+            "dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then "
+            "jams the clearing piston until the core resets. Inside the platform there's no room for one, so "
+            "it never jams, but its fungi never grow and all its foliage is composted.",
         )

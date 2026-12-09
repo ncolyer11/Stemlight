@@ -1,8 +1,10 @@
 import numpy as np
 from src.assets.constants import (
+    CLEARED,
     WARPED,
     WARTS_PER_BM,
 )
+from src.Fast_Dispenser_Distribution import cleared_growth_chance
 from typing import (
     List,
     Optional,
@@ -141,6 +143,16 @@ class ResultsMixin:
             lbl.grid_remove()
             val.grid_remove()
 
+    def _cleared_role_rows(self, row: int, col: int) -> List[Tuple[str, str]]:
+        """What a cleared dispenser here does: on the edge a growth dispenser sits beside it (the same rule the
+        calculation uses), inside it can't, so its fungi never grow and only count as compost."""
+        if self.L.nylium_type == WARPED:
+            return [("Cleared Dispenser", "Emptied between cycles"),
+                    ("Growth Dispenser", "Not modelled yet on Warped")]
+        if cleared_growth_chance(row, col, self.L.size.length, self.L.size.width) > 0.0:
+            return [("Cleared Dispenser", "Edge: grows fungi, can jam"), ("Its Fungi", "Counted as grown")]
+        return [("Cleared Dispenser", "Inside: foliage only, never jams"), ("Its Fungi", "Only compost, none grown")]
+
     def display_block_info(self, row: Optional[int] = None, col: Optional[int] = None, dist_data: Optional[PlayerlessCoreOutput] = None):
         """Show per-block and per-dispenser stats cleanly, guarding zero-output dispensers."""
         length, width = self.L.size.length, self.L.size.width
@@ -209,6 +221,8 @@ class ResultsMixin:
                 ("Bone Meal Used", self._fmt_bm(bone_meal_used)),
                 ("Bone Meal per Fungi", self._fmt_bm(bm_per_fungus)),
             ])
+            if self.L.disp_coords[disp_idx].cleared == CLEARED:
+                rows_data.extend(self._cleared_role_rows(row, col))
 
         self.block_hint_lbl.grid_remove()
         for idx, (lbl, val_lbl) in enumerate(self._block_rows):

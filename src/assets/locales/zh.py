@@ -928,3 +928,46 @@ TRANSLATIONS.update({
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nCleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nNot modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.":
         '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n清除发射器\n\n每个周期之间，活塞会清掉清除发射器所在菌岩上的植被，让它可以再次产出。\n\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌每个周期有 40% 的几率长大，长出的菌柄会卡住清理活塞，因此这个发射器在最后一个周期后核心重置之前不会再产出任何东西。\n\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。它产出的所有东西都会被堆肥。\n\n尚未模拟：长大的菌产生的下界疣块填满附近空隙，以及清除发射器旁边的屏蔽方块。在诡异菌岩上，清除发射器会在周期之间清空，但还没有模拟催熟发射器。',
 })
+
+TRANSLATIONS.update({
+    'Enable v1.1.0 Features (testing)':
+        '启用 v1.1.0 功能（测试）',
+    'Dispenser range:':
+        '发射器数量范围：',
+    'to':
+        '至',
+    'Shift+click a dispenser: Position Locked, Fully Locked, Unlocked':
+        'Shift+点击发射器：位置锁定、完全锁定、未锁定',
+    'Shift+click a placed dispenser to cycle its lock:\nUnlocked: nothing is fixed.\nPosition Locked (outline padlock): the block stays put, its firing order and, when cleared dispensers are searched, its cleared state can still change.\nFully Locked (solid padlock): the block and its cleared state stay put, only its firing order can change.':
+        'Shift+点击已放置的发射器可切换其锁定状态：\n未锁定：没有任何固定。\n位置锁定（空心挂锁）：方块保持不变，但发射顺序以及（搜索清除发射器时）清除状态仍可改变。\n完全锁定（实心挂锁）：方块和清除状态都保持不变，只有发射顺序可以改变。',
+    "Search every number of dispensers from the first to the second value and keep the single best layout. Equal to the number placed means no range. It can't go below the number of locked dispensers.":
+        '依次搜索从第一个值到第二个值之间的每种发射器数量，只保留唯一最佳的布局。与已放置的数量相同表示没有范围。不能低于已锁定的发射器数量。',
+    'Shift-click a placed dispenser to lock it. It goes from Unlocked to Position Locked (outline padlock) to Fully Locked (solid padlock) and back. A Position Locked dispenser stays on its block, but its firing order (and its cleared state, when cleared dispensers are searched) can still change. A Fully Locked one keeps its block and its cleared state, and only its firing order can change.':
+        'Shift+点击已放置的发射器可将其锁定。它会按 未锁定、位置锁定（空心挂锁）、完全锁定（实心挂锁）的顺序循环切换。位置锁定的发射器保持在原来的方块上，但它的发射顺序（以及搜索清除发射器时的清除状态）仍可改变。完全锁定的发射器保持方块和清除状态不变，只有发射顺序可以改变。',
+    "Dispenser range searches every number of dispensers from the first value to the second and keeps the one best layout. It can't start below the number of locked dispensers.":
+        '发射器数量范围会搜索从第一个值到第二个值之间的每种发射器数量，只保留唯一最佳的布局。起始值不能低于已锁定的发射器数量。',
+    'Cleared Dispenser':
+        '清除发射器',
+    'Edge: grows fungi, can jam':
+        '边缘：会长出菌，可能卡住',
+    'Its Fungi':
+        '其中的菌',
+    'Counted as grown':
+        '算作已长成',
+    'Inside: foliage only, never jams':
+        '内部：只产生植被，从不卡住',
+    'Only compost, none grown':
+        '只用于堆肥，不会长成',
+    'Emptied between cycles':
+        '每个周期之间清空',
+    'Growth Dispenser':
+        '生长发射器',
+    'Not modelled yet on Warped':
+        '诡异菌岩上尚未建模',
+    "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston until the core resets. Inside the platform there's no room for one, so it never jams, but its fungi never grow and all its foliage is composted.":
+        '在边缘（一侧紧贴平台边界）时，清除发射器旁可以放一个生长发射器。在那里生成的菌每个周期有 40% 的概率长成，其菌柄随后会卡住清除活塞，直到核心重置。在平台内部没有放它的空间，所以不会卡住，但其中的菌永远不会长成，所有植被都被堆肥。',
+    'A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.':
+        '金色小方块标记完全锁定的发射器，带边框的小方块标记位置锁定的发射器。',
+    'More locked dispensers than the fewest dispensers searched.':
+        '已锁定的发射器多于所搜索的最少发射器数量。',
+})

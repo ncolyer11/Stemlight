@@ -98,7 +98,7 @@ class _Board:
                                  wraplength=view.pad(270), height=2)
             self.note.pack()
 
-        self.blocks, self.plates, self.numbers = [], [], []
+        self.blocks, self.plates, self.numbers, self.marks = [], [], [], []
         inset = max(1, self.size // 7)
         for cell in range(view.length * view.width):
             row, col = divmod(cell, view.width)
@@ -107,6 +107,10 @@ class _Board:
             self.plates.append(self.canvas.create_rectangle(
                 x + inset, y + inset, x + self.size - inset - 1, y + self.size - inset - 1, width=0,
                 fill="#8A8A8A", state=tk.HIDDEN))
+            mark = max(3, self.size // 4)
+            self.marks.append(self.canvas.create_rectangle(
+                x + inset, y + inset, x + inset + mark, y + inset + mark, width=1, outline="#F2F2F2",
+                state=tk.HIDDEN))
             self.numbers.append(self.canvas.create_text(
                 x + self.size // 2, y + self.size // 2, fill="#FFFFFF",
                 font=("Segoe UI", -max(7, self.size * 2 // (3 if compact else 5)), "bold")))
@@ -138,6 +142,8 @@ class _Board:
             self._set(self.plates[cell], state=tk.HIDDEN if at is None else tk.NORMAL,
                       fill=CLEARED_PLATE if cell in cleared else "#7C7C7C")
             self._set(self.numbers[cell], text="" if at is None or not numbered else str(at + 1))
+            lock = self.view.locks.get(cell, 0) if at is not None else 0
+            self._set(self.marks[cell], state=tk.NORMAL if lock else tk.HIDDEN, fill=GOLD if lock == 2 else "")
 
 
 class LiveViewWindow:
@@ -148,6 +154,7 @@ class LiveViewWindow:
         self.cycles, self.solver = info["cycles"], info["solver"]
         self.blocked = {row * self.width + col for row, col in info["blocked"]
                         if 0 <= row < self.length and 0 <= col < self.width}
+        self.locks = {row * self.width + col: pin for (row, col), pin in info.get("locks", {}).items()}
         self.warped = info["nylium"] == WARPED
         self.nylium_colour = "#3C1013"  # the same ramp up to yellow on both nyliums
         self.pad, self.font = app._pad, app._scaled_font
@@ -208,6 +215,8 @@ class LiveViewWindow:
             boards.grid_columnconfigure(column, weight=1, uniform="board", minsize=self.pad(300))
         key = ["Brighter blocks are more likely to be filled."]
         key.append("A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).")
+        if self.locks:
+            key.append("A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.")
         self.key_caption = self._caption(" ".join(i18n.tr(sentence) for sentence in key))
 
         self.chart_heading = self._heading("Score over time")

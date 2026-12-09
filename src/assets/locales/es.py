@@ -1032,3 +1032,46 @@ TRANSLATIONS.update({
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nCleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nNot modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.":
         'Esta herramienta evalúa y optimiza la colocación y el orden de disparo de los dispensadores sobre una plataforma de necelio para maximizar la producción de hongos cumpliendo un umbral de eficiencia de polvo de hueso.\n\nDispensadores despejados\n\nUn pistón quita el follaje del necelio de un dispensador despejado entre ciclos, para que pueda volver a producir.\n\nEn el borde (con un lado tocando el borde de la plataforma), cabe un dispensador de crecimiento al lado. Un hongo que aparezca ahí tiene un 40% de probabilidad de crecer en cada ciclo, y su tallo atasca entonces el pistón despejador, así que ese dispensador no produce nada más hasta que el núcleo se reinicia tras el último ciclo.\n\nDentro de la plataforma no hay sitio para un dispensador de crecimiento, así que nunca se atasca, pero sus hongos tampoco crecen nunca. Todo lo que produce se composta.\n\nAún sin modelar: los bloques de verrugas del Nether de hongos crecidos que llenan huecos cercanos, y los bloques bloqueados junto a un dispensador despejado. En necelio distorsionado, los dispensadores despejados se vacían entre ciclos, pero el dispensador de crecimiento aún no está modelado.',
 })
+
+TRANSLATIONS.update({
+    'Enable v1.1.0 Features (testing)':
+        'Activar funciones de v1.1.0 (prueba)',
+    'Dispenser range:':
+        'Rango de dispensadores:',
+    'to':
+        'a',
+    'Shift+click a dispenser: Position Locked, Fully Locked, Unlocked':
+        'Mayús+clic en un dispensador: Posición bloqueada, Totalmente bloqueado, Desbloqueado',
+    'Shift+click a placed dispenser to cycle its lock:\nUnlocked: nothing is fixed.\nPosition Locked (outline padlock): the block stays put, its firing order and, when cleared dispensers are searched, its cleared state can still change.\nFully Locked (solid padlock): the block and its cleared state stay put, only its firing order can change.':
+        'Mayús+clic en un dispensador colocado cambia su bloqueo:\nDesbloqueado: nada queda fijo.\nPosición bloqueada (candado de contorno): el bloque se queda, pero el orden de disparo y, si se buscan dispensadores despejados, su estado despejado aún pueden cambiar.\nTotalmente bloqueado (candado macizo): el bloque y su estado despejado se quedan, solo puede cambiar el orden de disparo.',
+    "Search every number of dispensers from the first to the second value and keep the single best layout. Equal to the number placed means no range. It can't go below the number of locked dispensers.":
+        'Busca con cada número de dispensadores desde el primer valor hasta el segundo y se queda con el mejor diseño. Igual al número colocado significa sin rango. No puede bajar del número de dispensadores bloqueados.',
+    'Shift-click a placed dispenser to lock it. It goes from Unlocked to Position Locked (outline padlock) to Fully Locked (solid padlock) and back. A Position Locked dispenser stays on its block, but its firing order (and its cleared state, when cleared dispensers are searched) can still change. A Fully Locked one keeps its block and its cleared state, and only its firing order can change.':
+        'Mayús+clic en un dispensador colocado lo bloquea. Pasa de Desbloqueado a Posición bloqueada (candado de contorno), luego a Totalmente bloqueado (candado macizo) y vuelve. Un dispensador con la posición bloqueada se queda en su bloque, pero su orden de disparo (y su estado despejado, si se buscan dispensadores despejados) aún puede cambiar. Uno totalmente bloqueado conserva su bloque y su estado despejado, y solo puede cambiar su orden de disparo.',
+    "Dispenser range searches every number of dispensers from the first value to the second and keeps the one best layout. It can't start below the number of locked dispensers.":
+        'El rango de dispensadores busca con cada número de dispensadores desde el primer valor hasta el segundo y se queda con el mejor diseño. No puede empezar por debajo del número de dispensadores bloqueados.',
+    'Cleared Dispenser':
+        'Dispensador despejado',
+    'Edge: grows fungi, can jam':
+        'Borde: hace crecer hongos, puede atascarse',
+    'Its Fungi':
+        'Sus hongos',
+    'Counted as grown':
+        'Cuentan como crecidos',
+    'Inside: foliage only, never jams':
+        'Interior: solo follaje, nunca se atasca',
+    'Only compost, none grown':
+        'Solo compost, no crece ninguno',
+    'Emptied between cycles':
+        'Se vacía entre ciclos',
+    'Growth Dispenser':
+        'Dispensador de crecimiento',
+    'Not modelled yet on Warped':
+        'Aún no modelado en Warped',
+    "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston until the core resets. Inside the platform there's no room for one, so it never jams, but its fungi never grow and all its foliage is composted.":
+        'En el borde (un lado toca el límite de la plataforma) cabe un dispensador de crecimiento junto a un dispensador despejado. Un hongo que se genera ahí tiene un 40% de probabilidad de crecer cada ciclo, y su tallo atasca entonces el pistón de despeje hasta que el núcleo se reinicia. En el interior de la plataforma no hay sitio para uno, así que nunca se atasca, pero sus hongos nunca crecen y todo su follaje se composta.',
+    'A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.':
+        'Un pequeño cuadrado dorado marca un dispensador totalmente bloqueado y uno con contorno, un dispensador con la posición bloqueada.',
+    'More locked dispensers than the fewest dispensers searched.':
+        'Más dispensadores bloqueados que el menor número de dispensadores buscado.',
+})

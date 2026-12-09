@@ -19,6 +19,8 @@ from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRIMSON,
+    PIN_FULL,
+    PIN_POSITION,
     SOLVER_LIGHT,
     UNCLEARED,
     WARTS_PER_BM,
@@ -36,6 +38,9 @@ NULL_TIME = 0
 SWAP_CHANCE = 0.2
 CLEARED_FLIP_CHANCE = 0.15
 LOCAL_MOVE_CHANCE = 0.8
+# With a range of dispenser counts, this part of the steps adds or removes a dispenser
+# [Heuristic - non-paper] chance a neighbour step adds or removes a dispenser when a count range is set
+COUNT_CHANGE_CHANCE = 0.1
 
 # The temperature is the typical drop in score of a worse step (a moving average of the real drops),
 # times a factor that falls geometrically from START_TEMP_FACTOR to END_TEMP_FACTOR over the run. So it
@@ -339,17 +344,30 @@ def _single_run(
     has_cleared = bool(include_cleared)
     optimise_func = fast_calc_fung_dist
     free_cells = L.size.length * L.size.width - len(set(map(tuple, L.blocked_blocks)))
-    if L.num_disps > free_cells:
+    low, high = dispenser_count_range(L)
+    if high > free_cells or L.num_disps > free_cells:
         # Not enough room to place every dispenser on its own free block
+        return [], 0, 0
+    locked = [d for d in L.disp_coords if d.pin
+              and 0 <= d.row < L.size.length and 0 <= d.col < L.size.width
+              and (d.row, d.col) not in set(map(tuple, L.blocked_blocks))]
+    if len(locked) > low:
         return [], 0, 0
     cancelled, _ = _wait_if_paused(pause_event, cancel_event)
     if cancelled:
         return [], 0, 0
     # Start from a random valid layout (in bounds, no overlaps, nothing on a blocked block)
-    init_sol = [
+    # Locked dispensers start where they are (a fully locked one as cleared as it was placed)
+    init_sol = [Dispenser(d.row, d.col, NULL_TIME, d.cleared if (d.pin == PIN_FULL or not has_cleared) else UNCLEARED,
+                          d.pin) for d in locked]
+    start_count = max(len(locked), low, min(high, L.num_disps))
+    init_sol += [
         Dispenser(row, col, NULL_TIME, UNCLEARED)
-        for row, col in random_free_cells(L.size, L.blocked_blocks, [], L.num_disps, rng)
+        for row, col in random_free_cells(L.size, L.blocked_blocks, [(d.row, d.col) for d in init_sol],
+                                          start_count - len(init_sol), rng)
     ]
+    if locked:  # the firing order is free, so shuffle them in
+        init_sol = [init_sol[i] for i in rng.permutation(len(init_sol))]
     init_energy, init_bm = _call_optimise_func(optimise_func, L, init_sol, solver_type)
     S = SimAnnealingParams(
         optimise_func=optimise_func,
@@ -382,6 +400,14 @@ def _single_run(
         slot=slot,
     )
     return out.best_solution, out.optimal_energy, out.iterations
+
+
+# [P2 Cor. 9.1 (cor:m_range)] M_min..M_max clamped so it never drops below the locked dispensers [P2 Cor. 7.1 (cor:pinned)]
+def dispenser_count_range(L: PlayerlessCore) -> Tuple[int, int]:
+    """The dispenser counts to search, ``(M_min, M_max)``: just ``num_disps`` unless a range is set."""
+    low = L.num_disps if L.min_disps is None else int(L.min_disps)
+    high = L.num_disps if L.max_disps is None else int(L.max_disps)
+    return (low, high) if low <= high else (high, low)
 
 
 def _cell_indices(dispensers: List[Dispenser], width: int) -> List[int]:
@@ -428,6 +454,7 @@ def simulated_annealing(
         progress_callback(0, init_est_total, float(S.optimal_energy))
 
     last_shown_time, shown_best = start_time, 0.0
+    count_range = dispenser_count_range(L) if (L.min_disps is not None or L.max_disps is not None) else None
 
     def _cost(bm: float, fungi: float) -> float:  # bone meal per fungus, as the efficiency limit counts it
         return bm / fungi + AVG_BM_TO_GROW_FUNG if fungi > 1e-12 else math.nan
@@ -456,7 +483,7 @@ def simulated_annealing(
         temperature = typical_drop * S.start_temp * (S.end_temp / S.start_temp) ** progress
 
         neighbour_sol = generate_neighbour(
-            S.current_solution, L.size, has_cleared, L.blocked_blocks, rng
+            S.current_solution, L.size, has_cleared, L.blocked_blocks, rng, count_range
         )
         # Either desired fungi produced, or potential wart blocks generated
         neighbour_energy, bm_for_prod = _call_optimise_func(
@@ -564,24 +591,50 @@ def acceptance_probability(current_energy, neighbour_energy, temperature):
 
 def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStatus,
                        blocked_blocks: List[Tuple[int, int]],
-                       rng: Optional[np.random.Generator] = None) -> List[Dispenser]:
+                       rng: Optional[np.random.Generator] = None,
+                       count_range: Optional[Tuple[int, int]] = None) -> List[Dispenser]:
     """Make one change to a layout: swap two dispensers in the firing order, flip one dispenser's
-    cleared state (if has_cleared), or move one dispenser to a free block, usually one next to it."""
+    cleared state (if has_cleared), or move one dispenser to a free block, usually one next to it.
+
+    A locked dispenser (``pin``) is never moved or removed, and a fully locked one never has its cleared state
+    flipped; the firing order is free for all. With a ``count_range`` (M_min, M_max), some steps instead add a
+    dispenser on a free block or remove an unlocked one, staying inside the range."""
     if rng is None:
         rng = np.random.default_rng()
-    neighbour = [Dispenser(d.row, d.col, NULL_TIME, d.cleared) for d in solution]
+    neighbour = [Dispenser(d.row, d.col, NULL_TIME, d.cleared, d.pin) for d in solution]
     count = len(neighbour)
     if count == 0:
         return neighbour
+    if count_range is not None and count_range[0] < count_range[1] and rng.random() < COUNT_CHANGE_CHANCE:
+        removable = [i for i, d in enumerate(neighbour) if not d.pin]
+        can_add = count < count_range[1]
+        can_remove = count > count_range[0] and removable
+        if can_add and (not can_remove or rng.random() < 0.5):
+            taken = set(map(tuple, blocked_blocks)) | {(d.row, d.col) for d in neighbour}
+            spots = [(r, c) for r in range(size.length) for c in range(size.width) if (r, c) not in taken]
+            if spots:
+                row, col = spots[rng.integers(len(spots))]
+                neighbour.insert(int(rng.integers(count + 1)), Dispenser(row, col, NULL_TIME, UNCLEARED))
+                return neighbour
+        elif can_remove:
+            del neighbour[removable[rng.integers(len(removable))]]
+            return neighbour
     choice = rng.random()
     if count >= 2 and choice < SWAP_CHANCE:
         i, j = rng.choice(count, 2, replace=False)
         neighbour[i], neighbour[j] = neighbour[j], neighbour[i]
         return neighbour
-    disp = neighbour[rng.integers(count)]
     if has_cleared and choice < SWAP_CHANCE + CLEARED_FLIP_CHANCE:
-        disp.cleared = UNCLEARED if disp.cleared == CLEARED else CLEARED
+        # [P2 Cor. 7.1 (cor:pinned)] cleared bit may flip on Position Locked and free dispensers only; Fully Locked keeps its type
+        flippable = [i for i, d in enumerate(neighbour) if d.pin != PIN_FULL]
+        if flippable:
+            disp = neighbour[flippable[rng.integers(len(flippable))]]
+            disp.cleared = UNCLEARED if disp.cleared == CLEARED else CLEARED
         return neighbour
+    movable = [i for i, d in enumerate(neighbour) if not d.pin]
+    if not movable:
+        return neighbour
+    disp = neighbour[movable[rng.integers(len(movable))]]
     # Rows run along the length and columns along the width
     taken = set(map(tuple, blocked_blocks)) | {(d.row, d.col) for d in neighbour}
     spots = []

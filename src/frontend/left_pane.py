@@ -163,9 +163,10 @@ class LeftPaneMixin:
         grid_footer = tk.Frame(grid_card, bg=CARD_BG)
         grid_footer.grid(row=2, column=0, columnspan=2, sticky="ew")
 
+        self._legend_base = "Left-click: Dispenser   \u2022   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked"
         self.legend_lbl = tk.Label(
             grid_footer,
-            text="Left-click: Dispenser   \u2022   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked",
+            text=self._legend_base,
             bg=CARD_BG,
             fg=MUTED_FG,
             font=self._scaled_font("Segoe UI", 9),

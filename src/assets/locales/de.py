@@ -933,3 +933,46 @@ TRANSLATIONS.update({
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nCleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nNot modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.":
         'Dieses Werkzeug bewertet und optimiert Platzierung und Feuerreihenfolge von Werfern auf einer Nezel-Plattform, um die Pilzproduktion zu maximieren und dabei einen Schwellenwert für die Knochenmehl-Effizienz einzuhalten.\n\nRäum-Werfer\n\nEin Kolben räumt zwischen den Zyklen den Bewuchs vom Nezel eines Räum-Werfers, damit er wieder produzieren kann.\n\nAm Rand (eine Seite berührt den Rand der Plattform) passt ein Wachstums-Werfer daneben. Ein dort entstandener Pilz wächst pro Zyklus mit 40% Chance, und sein Stiel blockiert dann den Räumkolben, sodass dieser Werfer bis zum Zurücksetzen des Kerns nach dem letzten Zyklus nichts mehr produziert.\n\nIm Inneren der Plattform ist kein Platz für einen Wachstums-Werfer, also klemmt er nie, aber seine Pilze wachsen auch nie. Alles, was er erzeugt, wird kompostiert.\n\nNoch nicht modelliert: Netherwarzenblöcke gewachsener Pilze, die nahe Lücken füllen, und blockierte Blöcke neben einem Räum-Werfer. Auf Wirr-Nezel werden Räum-Werfer zwischen den Zyklen geleert, der Wachstums-Werfer ist aber noch nicht modelliert.',
 })
+
+TRANSLATIONS.update({
+    'Enable v1.1.0 Features (testing)':
+        'v1.1.0-Funktionen aktivieren (Test)',
+    'Dispenser range:':
+        'Werfer-Bereich:',
+    'to':
+        'bis',
+    'Shift+click a dispenser: Position Locked, Fully Locked, Unlocked':
+        'Umschalt+Klick auf einen Werfer: Position gesperrt, Vollständig gesperrt, Entsperrt',
+    'Shift+click a placed dispenser to cycle its lock:\nUnlocked: nothing is fixed.\nPosition Locked (outline padlock): the block stays put, its firing order and, when cleared dispensers are searched, its cleared state can still change.\nFully Locked (solid padlock): the block and its cleared state stay put, only its firing order can change.':
+        'Umschalt+Klick auf einen platzierten Werfer wechselt seine Sperre:\nEntsperrt: Nichts ist festgelegt.\nPosition gesperrt (Vorhängeschloss als Umriss): Der Block bleibt, die Feuerreihenfolge und, wenn Räum-Werfer mitgesucht werden, sein Räum-Zustand können sich noch ändern.\nVollständig gesperrt (volles Vorhängeschloss): Block und Räum-Zustand bleiben, nur die Feuerreihenfolge kann sich ändern.',
+    "Search every number of dispensers from the first to the second value and keep the single best layout. Equal to the number placed means no range. It can't go below the number of locked dispensers.":
+        'Durchsucht jede Anzahl an Werfern vom ersten bis zum zweiten Wert und behält das eine beste Layout. Entspricht der Wert der Zahl platzierter Werfer, gibt es keinen Bereich. Er kann nicht unter die Zahl gesperrter Werfer fallen.',
+    'Shift-click a placed dispenser to lock it. It goes from Unlocked to Position Locked (outline padlock) to Fully Locked (solid padlock) and back. A Position Locked dispenser stays on its block, but its firing order (and its cleared state, when cleared dispensers are searched) can still change. A Fully Locked one keeps its block and its cleared state, and only its firing order can change.':
+        'Umschalt-Klick auf einen platzierten Werfer sperrt ihn. Er wechselt von Entsperrt zu Position gesperrt (Vorhängeschloss als Umriss) zu Vollständig gesperrt (volles Vorhängeschloss) und wieder zurück. Ein positionsgesperrter Werfer bleibt auf seinem Block, aber seine Feuerreihenfolge (und sein Räum-Zustand, wenn Räum-Werfer mitgesucht werden) kann sich noch ändern. Ein vollständig gesperrter behält Block und Räum-Zustand, nur seine Feuerreihenfolge kann sich ändern.',
+    "Dispenser range searches every number of dispensers from the first value to the second and keeps the one best layout. It can't start below the number of locked dispensers.":
+        'Der Werfer-Bereich durchsucht jede Anzahl an Werfern vom ersten bis zum zweiten Wert und behält das eine beste Layout. Er kann nicht unter der Zahl gesperrter Werfer beginnen.',
+    'Cleared Dispenser':
+        'Räum-Werfer',
+    'Edge: grows fungi, can jam':
+        'Rand: lässt Pilze wachsen, kann klemmen',
+    'Its Fungi':
+        'Seine Pilze',
+    'Counted as grown':
+        'Zählen als gewachsen',
+    'Inside: foliage only, never jams':
+        'Innen: nur Bewuchs, klemmt nie',
+    'Only compost, none grown':
+        'Nur Kompost, nichts wächst',
+    'Emptied between cycles':
+        'Zwischen den Zyklen geleert',
+    'Growth Dispenser':
+        'Wachstums-Werfer',
+    'Not modelled yet on Warped':
+        'Auf Wirr-Nezel noch nicht modelliert',
+    "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston until the core resets. Inside the platform there's no room for one, so it never jams, but its fungi never grow and all its foliage is composted.":
+        'Am Rand (eine Seite berührt den Rand der Plattform) passt ein Wachstums-Werfer neben einen Räum-Werfer. Ein dort entstandener Pilz wächst pro Zyklus mit 40% Chance, und sein Stiel blockiert dann den Räumkolben, bis der Kern zurückgesetzt wird. Im Inneren der Plattform ist dafür kein Platz, also klemmt er nie, aber seine Pilze wachsen nie und aller Bewuchs wird kompostiert.',
+    'A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.':
+        'Ein kleines goldenes Quadrat markiert einen vollständig gesperrten Werfer, ein umrandetes einen positionsgesperrten Werfer.',
+    'More locked dispensers than the fewest dispensers searched.':
+        'Mehr gesperrte Werfer als die kleinste durchsuchte Werferzahl.',
+})
