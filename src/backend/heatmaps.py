@@ -48,9 +48,12 @@ def compute_custom_heatmap_grids(
             x_sl = slice(nylium_x, nylium_x + NT_MAX_WD)
             z_sl = slice(nylium_z, nylium_z + NT_MAX_WD)
             occ = hf_grids[n_blocks, x_sl, z_sl, :]
+            # one fungus puts at most one block type in each spot, so only earlier fungi can be in the way
+            # of this one's blocks, not its own stem in the way of its own wart blocks
+            free = 1.0 - occ
             for b in range(n_blocks):
                 weighted_chance = fungus_chance * _HEATMAP_KERNEL_XZY[b]
-                gen_chance = (1.0 - occ) * weighted_chance
+                gen_chance = free * weighted_chance
                 hf_grids[b, x_sl, z_sl, :] += gen_chance
                 occ += gen_chance
     return hf_grids

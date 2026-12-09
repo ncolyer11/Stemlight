@@ -196,6 +196,8 @@ Formerly Farm Rates & Efficiency.
 ## Other bug fixes
 - Fixed a crash when calculating Warped foliage.
 - Fixed Warped counting all twisting vines as compostable.
+- Fixed custom huge fungus heatmaps counting about 1% too few wart blocks (a fungus's own stem was blocking
+  its own wart blocks).
 - Fixed the optimiser returning positions off the platform, and freezing when a dispenser had no free spot.
 - Fixed dispensers being unable to move along 1 wide platforms.
 - Fixed the optimiser failing with no dispensers placed.

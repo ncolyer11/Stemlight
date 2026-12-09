@@ -542,17 +542,23 @@ def test_compute_custom_heatmap_grids_matches_reference():
     ref = np.zeros_like(fast)
     for nx, nz in itertools.product(range(4), range(3)):
         fc = float(grid[nx, nz])
+        free = 1.0 - ref[3].copy()  # only earlier fungi block this one: its own blocks never overlap
         for b in range(len(BLOCK_TYPES)):
             for y, z, x in itertools.product(range(NT_MAX_HT), range(NT_MAX_WD), range(NT_MAX_WD)):
                 w = fc * get_cell_value(b, NT_MAX_HT - 1 - y, x + NT_MAX_WD * z)
-                c = ref[3, nx + x, nz + z, y]
-                g = (1.0 - c) * w
+                g = free[nx + x, nz + z, y] * w
                 ref[b, nx + x, nz + z, y] += g
                 ref[3, nx + x, nz + z, y] += g
 
     assert np.max(np.abs(fast - ref)) < 1e-13
     empty = compute_custom_heatmap_grids(4, 3, np.zeros((4, 3)))
     assert float(np.sum(empty)) == 0.0
+
+    # one certain fungus on its own gives exactly the heatmap's stems, shroomlights and wart blocks
+    from src.backend.heatmaps import _HEATMAP_KERNEL_XZY
+    single = compute_custom_heatmap_grids(1, 1, np.array([[1.0]]))
+    for b in range(len(BLOCK_TYPES)):
+        assert abs(float(single[b].sum()) - float(_HEATMAP_KERNEL_XZY[b].sum())) < 1e-12
 
 
 def test_heatmap_preview_figures_all_modes_and_empty_grid(tmp_path):
