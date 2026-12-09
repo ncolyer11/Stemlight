@@ -885,7 +885,7 @@ TRANSLATIONS.update({
     'What Does the GPU Do?':
         'GPU 有什么用？',
     "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Exact Branch-and-Bound or Exact Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
-        '优化功能会寻找能长出最多菌的发射器位置和发射顺序。即使是很小的平台也有数百万种可能的布局，每一种都需要单独计算。\n\n通常由处理器（CPU）用少数几个核心来完成。显卡（GPU）拥有成千上万个小核心，可以同时对许多布局做同样的计算，因此研究版可以把这部分工作交给它。\n\nGPU 会用快速但略有舍入的数值，一次性为一大批发射器位置的所有发射顺序打分。然后 CPU 以完整精度重新计算最好的少数几个，所以结果与不使用 GPU 时相同，只是大型搜索会更快得到。\n\n它用于以下大型搜索：Exact Branch-and-Bound 或 Exact Brute Force、绯红菌岩、Kirkwood 植被模型、2 到 9 个发射器、没有屏蔽方块且不搜索清理型发射器。其余情况（包括 Simulated Annealing）照常在 CPU 上运行。\n\n你需要 NVIDIA 显卡和研究版，并可在 设置 -> 使用 NVIDIA GPU 中开启或关闭。如果 GPU 无法使用，进度行会显示几秒原因，搜索继续在 CPU 上进行。',
+        '优化功能会寻找能长出最多菌的发射器位置和发射顺序。即使是很小的平台也有数百万种可能的布局，每一种都需要单独计算。\n\n通常由处理器（CPU）用少数几个核心来完成。显卡（GPU）拥有成千上万个小核心，可以同时对许多布局做同样的计算，因此研究版可以把这部分工作交给它。\n\nGPU 会用快速但略有舍入的数值，一次性为一大批发射器位置的所有发射顺序打分。然后 CPU 以完整精度重新计算最好的少数几个，所以结果与不使用 GPU 时相同，只是大型搜索会更快得到。\n\n它用于以下大型搜索：Exact Branch-and-Bound 或 Exact Brute Force、绯红菌岩、Kirkwood 植被模型、2 到 9 个发射器、没有被阻挡的方块且不搜索清理型发射器。其余情况（包括 Simulated Annealing）照常在 CPU 上运行。\n\n你需要 NVIDIA 显卡和研究版，并可在 设置 -> 使用 NVIDIA GPU 中开启或关闭。如果 GPU 无法使用，进度行会显示几秒原因，搜索继续在 CPU 上进行。',
 })
 
 TRANSLATIONS.update({
@@ -926,7 +926,7 @@ TRANSLATIONS.update({
     "A piston clears the foliage off a cleared dispenser's nylium between cycles.\nOn the edge (a side touching the border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow, and its stem then jams the clearing piston until the core resets.\nInside the platform there's no room for one, so it never jams, but its fungi never grow.":
         '清除发射器的菌岩会在每个周期之间被活塞清理。\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌有 40% 的几率长大，长出的菌柄会卡住清理活塞，直到核心重置。\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。',
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nCleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nNot modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.":
-        '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n清除发射器\n\n每个周期之间，活塞会清掉清除发射器所在菌岩上的植被，让它可以再次产出。\n\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌每个周期有 40% 的几率长大，长出的菌柄会卡住清理活塞，因此这个发射器在最后一个周期后核心重置之前不会再产出任何东西。\n\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。它产出的所有东西都会被堆肥。\n\n尚未模拟：长大的菌产生的下界疣块填满附近空隙，以及清除发射器旁边的屏蔽方块。在诡异菌岩上，清除发射器会在周期之间清空，但还没有模拟催熟发射器。',
+        '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n清除发射器\n\n每个周期之间，活塞会清掉清除发射器所在菌岩上的植被，让它可以再次产出。\n\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌每个周期有 40% 的几率长大，长出的菌柄会卡住清理活塞，因此这个发射器在最后一个周期后核心重置之前不会再产出任何东西。\n\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。它产出的所有东西都会被堆肥。\n\n尚未模拟：长大的菌产生的下界疣块填满附近空隙，以及清除发射器旁边被阻挡的方块。在诡异菌岩上，清除发射器会在周期之间清空，但还没有模拟催熟发射器。',
 })
 
 TRANSLATIONS.update({
@@ -970,4 +970,9 @@ TRANSLATIONS.update({
         '金色小方块标记完全锁定的发射器，带边框的小方块标记位置锁定的发射器。',
     'More locked dispensers than the fewest dispensers searched.':
         '已锁定的发射器多于所搜索的最少发射器数量。',
+})
+
+TRANSLATIONS.update({
+    "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
+        '发射器不能放在被阻挡的方块上，但此布局在 ({}, {}) 处有一个。',
 })

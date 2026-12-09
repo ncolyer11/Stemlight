@@ -28,7 +28,7 @@ for several cycles. You can now choose how that's handled:
 
 - Each model shows what it is and how long a calculation should take.
 - All three models support blocked blocks.
-- A blocked block under a dispenser is removed when a layout loads, as placing a dispenser does.
+- A dispenser can never stand on a blocked block. Importing a layout with one is refused with a message saying where.
 - Bone meal used is tracked for each dispenser.
 - Net Bone Meal now includes what composting gives back.
 - Setting for how much of the foliage you actually collect, used by the outputs and every optimiser.

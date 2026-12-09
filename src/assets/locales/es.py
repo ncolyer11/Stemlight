@@ -1075,3 +1075,8 @@ TRANSLATIONS.update({
     'More locked dispensers than the fewest dispensers searched.':
         'Más dispensadores bloqueados que el menor número de dispensadores buscado.',
 })
+
+TRANSLATIONS.update({
+    "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
+        'Un dispensador no puede colocarse sobre un bloque bloqueado, pero este diseño tiene uno en ({}, {}).',
+})

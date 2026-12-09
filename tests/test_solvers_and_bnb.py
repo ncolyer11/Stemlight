@@ -918,6 +918,12 @@ def test_sa_solution_yaml_roundtrip_has_plain_ints(tmp_path):
     loaded = PlayerlessCore.from_yaml(str(path))
     assert [(d.row, d.col, d.cleared) for d in loaded.disp_coords] == [(d.row, d.col, d.cleared) for d in sol]
 
+    # a file with a dispenser on a blocked block is refused on import
+    from src.frontend.layout_io import LayoutIOMixin
+    loaded.blocked_blocks = [(sol[0].row, sol[0].col)]
+    with pytest.raises(ValueError, match="blocked block"):
+        LayoutIOMixin._apply_imported_layout(None, loaded, "test")
+
 
 # ---------------------------------------------------------------------------
 # 5. Alternate-placement helpers (symmetry dedupe, discovery)

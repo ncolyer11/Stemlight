@@ -14,7 +14,7 @@ from src.assets.data_classes import (
 )
 from typing import Optional
 from src.backend import calculate_fungus_distribution
-from src.assets import colours
+from src.assets import colours, i18n
 from src.assets.helpers import (
     get_default_schematics_dir,
     export_custom_heatmaps,
@@ -38,6 +38,12 @@ class LayoutIOMixin:
 
     def _apply_imported_layout(self, loaded: PlayerlessCore, source_label: str):
         loaded.blocked_blocks = [tuple(b) for b in loaded.blocked_blocks]
+        # a dispenser always stands on nylium, so a file with one on a blocked block is refused, unchanged
+        blocked = {(int(b[0]), int(b[1])) for b in loaded.blocked_blocks}
+        clash = sorted({(int(d.row), int(d.col)) for d in loaded.disp_coords} & blocked)
+        if clash:
+            raise ValueError(i18n.tr("A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).")
+                             .format(*clash[0]))
         loaded.size = Dimensions(
             max(1, min(MAX_SIDE_LEN, int(loaded.size.length))),
             max(1, min(MAX_SIDE_LEN, int(loaded.size.width))),

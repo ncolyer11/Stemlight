@@ -16,7 +16,7 @@ from src.assets.data_classes import (
     PlayerlessCoreOutput,
 )
 from typing import Tuple
-from src.Fast_Dispenser_Distribution import calc_crimson_grid, crimson_fungus_chances
+from src.Fast_Dispenser_Distribution import _check_not_blocked, calc_crimson_grid, crimson_fungus_chances
 from .heatmaps import compute_custom_heatmap_grids
 
 
@@ -64,6 +64,7 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
         )
 
     # [Warped v1.2.0 — unpapered] sprouts, twisting vines and plain clearing below
+    _check_not_blocked(disps, L.blocked_blocks)
     n_disps = len(disps)
     n_cycles = max(0, L.cycles)
     valid_blocked = {

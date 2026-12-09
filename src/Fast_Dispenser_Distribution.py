@@ -66,6 +66,13 @@ def _harvest_light(foliage_grid, cleared):
         foliage_grid[row, col] = total + max(0.0, unjammed - (1.0 - foliage_grid[row, col]))
 
 
+def _check_not_blocked(disp_coords, blocked_blocks):
+    """[P1 §10] dispensers stand on active blocks only (T in A), so one on a blocked block is refused."""
+    blocked = {(int(r), int(c)) for r, c in blocked_blocks}
+    if blocked and any(spec[:2] in blocked for spec in _extract_disp_specs(disp_coords)):
+        raise ValueError("Dispenser cannot be placed on a blocked block")
+
+
 def _build_windows(length, width, disp_coords, blocked_blocks):
     """Precompute each dispenser's clipped 5x5 window and its selection chances.
 
@@ -145,6 +152,7 @@ def warped_foliage_chances(length, width, disp_coords, cycles, blocked_blocks):
 def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks):
     """Foliage, desired fungi, sprouts and twisting vines distributions, and bone meal used for
     warped nylium"""
+    _check_not_blocked(disp_coords, blocked_blocks)
     foliage_grid = np.zeros((length, width))
     # 2D array for storing distribution of desired fungus
     des_fungi_grid = np.zeros((length, width))
@@ -624,6 +632,7 @@ def calc_crimson_grid(
     """
     if solver_type not in (SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT):
         raise ValueError(f"Unknown solver_type: {solver_type!r}")
+    _check_not_blocked(disp_coords, blocked_blocks)
 
     m = len(disp_coords)
     if m == 0 or cycles <= 0:

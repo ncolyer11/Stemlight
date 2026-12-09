@@ -74,6 +74,11 @@ def test_fung_dist_edges_corners_and_blocked_blocks(nylium):
         assert_same(fast.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked),
                     ref.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked))
 
+    # a dispenser on a blocked block is refused by every model, never fired or skipped
+    for solver in (fast.SOLVER_LIGHT, fast.SOLVER_KIRKWOOD, fast.SOLVER_EXACT):
+        with pytest.raises(ValueError, match="Dispenser cannot be placed on a blocked block"):
+            fast.fast_calc_fung_dist(5, 5, nylium, disps, 3, [(2, 3)], solver_type=solver)
+
 
 def _reference_warped_hf_with_twisting_grid():
     """The reference warped_calc_hf_dist with the twisting_grid definition added (it can't run
