@@ -287,8 +287,12 @@ class TilesMixin:
         in_bounds = [d for d in self.L.disp_coords if 0 <= d.row < rows and 0 <= d.col < cols]
         self.L.disp_coords = in_bounds
         self.L.num_disps = len(in_bounds)
+        # a dispenser always stands on nylium, so a blocked block under one (only from a hand-edited file) is removed,
+        # as placing a dispenser does
+        taken = {(d.row, d.col) for d in in_bounds}
         self.L.blocked_blocks = [
-            (int(b[0]), int(b[1])) for b in self.L.blocked_blocks if 0 <= int(b[0]) < rows and 0 <= int(b[1]) < cols
+            (int(b[0]), int(b[1])) for b in self.L.blocked_blocks
+            if 0 <= int(b[0]) < rows and 0 <= int(b[1]) < cols and (int(b[0]), int(b[1])) not in taken
         ]
 
         for row_btns in self.grid_buttons:

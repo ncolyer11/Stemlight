@@ -72,10 +72,8 @@ def _build_windows(length, width, disp_coords, blocked_blocks):
     A dispenser can't select anything more than 2 blocks away, so everything outside that window
     can be skipped. Blocked blocks are masked inside the window here, once per call, instead of
     once per dispenser per cycle. Each entry is (disp_row, disp_col, window slices, sel_chance
-    sub-array, dispenser's index inside the window, its own selection chance, whether it can fire).
-    A dispenser on a blocked block can't bone meal anything, so it never fires."""
+    sub-array, dispenser's index inside the window, its own selection chance)."""
     windows = []
-    blocked = {(int(row), int(col)) for row, col in blocked_blocks}
     for disp in disp_coords:
         disp_row, disp_col = disp.row, disp.col
         row0, row1 = max(0, disp_row - 2), min(length, disp_row + 3)
@@ -102,11 +100,9 @@ def _build_windows(length, width, disp_coords, blocked_blocks):
                 sel_chance[row2 - row0, col2 - col0] = 0
 
         centre_row, centre_col = disp_row - row0, disp_col - col0
-        # [P1 §10 (eq:p_blocked)] T lies in A: the grid removes a blocked block when a dispenser is placed on it.
-        # Defensive only: a dispenser on a blocked block, from a hand-edited file, never fires
+        # [P1 §10] dispensers stand on active blocks only (T in A): the grid never keeps a blocked block under one
         windows.append((disp_row, disp_col, (slice(row0, row1), slice(col0, col1)), sel_chance,
-                        centre_row, centre_col, sel_chance[centre_row, centre_col],
-                        (disp_row, disp_col) not in blocked))
+                        centre_row, centre_col, sel_chance[centre_row, centre_col]))
     return windows
 
 def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, return_disp_bm=False):
@@ -118,9 +114,7 @@ def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, re
     bm_for_prod = 0.0
     disp_bm_used = [0.0] * len(disp_coords) if return_disp_bm else None
     for cyc in range(cycles):
-        for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel, fires) in enumerate(windows):
-            if not fires:
-                continue
+        for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel) in enumerate(windows):
             disp_chance = 1 - foliage_grid[disp_row, disp_col]
             # [P1 Eq. 13 (eq:final)] B_raw += Q(t_d)
             bm_for_prod += disp_chance
@@ -163,9 +157,7 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks):
     # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
     bm_for_prod = 0.0
     for cyc in range(cycles):
-        for disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel, fires in windows:
-            if not fires:
-                continue
+        for disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel in windows:
             disp_chance = 1 - foliage_grid[disp_row, disp_col]
             bm_for_prod += disp_chance
             # Again, don't double multiply the air chance above a selected dispenser
@@ -232,9 +224,7 @@ def _crimson_foliage_grid_per_step(
     bm_for_prod = 0.0
     disp_bm_used = [0.0] * len(disp_coords) if return_disp_bm else None
     for cyc in range(cycles):
-        for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel, fires) in enumerate(windows):
-            if not fires:
-                continue
+        for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel) in enumerate(windows):
             disp_chance = 1.0 - foliage_grid[disp_row, disp_col]
             bm_for_prod += disp_chance
             if disp_bm_used is not None:
@@ -257,13 +247,11 @@ def _crimson_foliage_grid_per_step(
 
 
 def _collect_active_cells(length, width, disp_specs, blocked_set):
-    """Collect sorted unique unblocked cells covered by the 5x5 window of at least one dispenser that can fire.
+    """Collect sorted unique unblocked cells covered by at least one dispenser's 5x5 window.
 
     [P2 Prop. 7.1 (prop:compact_engine)] state lives on active cells only; cells no window reaches never change."""
     act_set = set()
     for dr, dc, _ in disp_specs:
-        if (dr, dc) in blocked_set:  # can't fire
-            continue
         r0, r1 = max(0, dr - 2), min(length, dr + 3)
         c0, c1 = max(0, dc - 2), min(width, dc + 3)
         for r in range(r0, r1):
@@ -312,11 +300,11 @@ def _crimson_kirkwood_grid(
     # [P1 Eq. 1 (eq:p)] s_d(x) = 1 - (1 - p_d(x))^9 = 1 - m_d({x})
     s_cell = 1.0 - (1.0 - p_cell) ** 9
 
-    t_idx = np.array([cell_to_idx.get((dr, dc), -1) for dr, dc, _ in disp_specs], dtype=np.intp)
+    t_idx = np.array([cell_to_idx[(dr, dc)] for dr, dc, _ in disp_specs], dtype=np.intp)
     # cleared dispensers: {firing index: jam chance}
     cleared_lam = {
         d: cleared_growth_chance(dr, dc, length, width)
-        for d, (dr, dc, cl) in enumerate(disp_specs) if cl and t_idx[d] >= 0
+        for d, (dr, dc, cl) in enumerate(disp_specs) if cl
     }
     unjammed = np.ones(m, dtype=np.float64)
     items = np.zeros(m, dtype=np.float64)
@@ -335,8 +323,6 @@ def _crimson_kirkwood_grid(
             q0 = q.copy()
             p0 = p_mat.copy()
 
-            if td_i < 0:  # on a blocked block: it can't bone meal anything
-                continue
             # [P1 Eq. 13 (eq:final)] B_raw += Q(t_d)
             step_bm = float(q0[td_i])
             disp_bm_used[d] += step_bm
@@ -348,7 +334,7 @@ def _crimson_kirkwood_grid(
             p_mat[d] = ((1.0 - p_cell[d] - p_td) ** 9) * p0[d]
             p_mat[d, td_i] = q[td_i]
 
-            other_valid = [e for e in range(m) if e != d and t_idx[e] >= 0]
+            other_valid = [e for e in range(m) if e != d]
             if other_valid:
                 ov = np.asarray(other_valid, dtype=np.intp)
                 te_i = t_idx[ov]
@@ -392,7 +378,7 @@ def _crimson_kirkwood_grid(
         if cyc < cycles - 1 and cleared_lam:
             # [P2 Prop. 10.2 (prop:jam_box)] applied one at a time, in firing order; on reachable states this equals its simultaneous clear (measured: order changes nothing)
             for d, lam in cleared_lam.items():  # in firing order
-                others = [e for e in range(m) if e != d and t_idx[e] >= 0]
+                others = [e for e in range(m) if e != d]
                 occupied, new_a = clear_pairs(q[None], p_mat[None], d, t_idx[d], others, t_idx[others],
                                               unjammed[d:d + 1].copy(), lam)
                 unjammed[d] = new_a[0]
@@ -430,9 +416,6 @@ def _partition_connected_components(length, width, disp_specs, blocked_set):
     cell_owner = {}
     win_cells = []
     for d, (dr, dc, _) in enumerate(disp_specs):
-        if (dr, dc) in blocked_set:  # can't fire, so it takes no part
-            win_cells.append([])
-            continue
         r0, r1 = max(0, dr - 2), min(length, dr + 3)
         c0, c1 = max(0, dc - 2), min(width, dc + 3)
         cells = []
@@ -476,8 +459,6 @@ def _crimson_exact_grid(
         for orig_d in comp:
             u_set.update(win_cells[orig_d])
         u_cells = sorted(u_set)
-        if not u_cells:  # every dispenser here is on a blocked block
-            continue
 
         n_u = len(u_cells)
         u_to_idx = {cell: i for i, cell in enumerate(u_cells)}

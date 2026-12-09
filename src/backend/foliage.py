@@ -91,8 +91,6 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
     for cycle in range(n_cycles):
         for disp_n in range(n_disps):
             disp_row, disp_col = disps[disp_n].row, disps[disp_n].col
-            if (disp_row, disp_col) in valid_blocked:  # can't bone meal anything from a blocked block
-                continue
             disp_bm_used[disp_n] += float(1.0 - total_foliage_grid[disp_row, disp_col])
             foliage_chance, bm_for_prod = generate_foliage(
                 disps, total_foliage_grid, bm_for_prod, disp_n, row, col

@@ -20,7 +20,7 @@ def random_case(rnd, length, width, max_disps=None):
     disp_cells = rnd.sample(cells, n_disps)
     disps = [Dispenser(r, c, i, rnd.choice([CLEARED, UNCLEARED]))
              for i, (r, c) in enumerate(disp_cells)]
-    # Blocked blocks may repeat, but none holds a dispenser: that one can't fire, which the reference doesn't know
+    # Blocked blocks may repeat, but never hold a dispenser, as the grid doesn't allow it
     free = [cell for cell in cells if cell not in disp_cells]
     blocked = [rnd.choice(free) for _ in range(rnd.randint(0, min(len(free), 8)))] if free else []
     return disps, blocked
@@ -73,27 +73,6 @@ def test_fung_dist_edges_corners_and_blocked_blocks(nylium):
     for blocked in ([], [(1, 2)], [(1, 2), (3, 3)], [(0, 0), (4, 4)]):
         assert_same(fast.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked),
                     ref.fast_calc_fung_dist(5, 5, nylium, disps, 3, blocked))
-
-
-@pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
-def test_dispenser_on_a_blocked_block_never_fires(nylium):
-    """A dispenser under a blocked block can't bone meal anything, so it's as if it weren't there."""
-    from src.backend import calculate_distribution
-    from src.assets.constants import SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT
-    from src.assets.data_classes import Dimensions, PlayerlessCore
-
-    placed = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 3, 1, UNCLEARED), Dispenser(0, 0, 2, CLEARED)]
-    others = [placed[0], placed[2]]
-    for solver in ((SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT) if nylium == CRIMSON else (SOLVER_LIGHT,)):
-        grids = []
-        for disps, blocked in ((placed, [(2, 3)]), (others, [(2, 3)])):
-            core = PlayerlessCore(len(disps), disps, Dimensions(5, 5), nylium, 3, blocked, 120.0, 1.0, 1.0,
-                                  False, solver_type=solver)
-            out = calculate_distribution(core)
-            grids.append((out.total_foliage_grid, out.bm_for_prod, out.disp_bm_used))
-        assert np.allclose(grids[0][0], grids[1][0], rtol=0, atol=1e-12)
-        assert grids[0][1] == pytest.approx(grids[1][1], abs=1e-12)
-        assert grids[0][2][1] == 0.0
 
 
 def _reference_warped_hf_with_twisting_grid():
