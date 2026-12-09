@@ -976,3 +976,24 @@ TEMPLATES.update({
     "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
         '发射器不能放在被阻挡的方块上，但此布局在 ({}, {}) 处有一个。',
 })
+
+TRANSLATIONS.update({
+    'Internal Region Heatmap\n(Shrooms)': '内部区域热力图\n（菌光体）',
+    'Internal Region Heatmap (Shrooms)': '内部区域热力图 （菌光体）',
+    'Chance of a shroomlight generating in just the internal region': '仅在内部区域生成菌光体的概率',
+    'Chance of a shroomlight generating in just the internal region.': '仅在内部区域生成菌光体的概率.',
+    'External Region Heatmap\n(Warts)': '外部区域热力图\n（疣块）',
+    'External Region Heatmap (Warts)': '外部区域热力图 （疣块）',
+    'Chance of a wart block generating in just the external region': '仅在外部区域生成疣块的概率',
+    'Chance of a wart block generating in just the external region.': '仅在外部区域生成疣块的概率.',
+    'Corners Region Heatmap\n(Warts)': '角落区域热力图\n（疣块）',
+    'Corners Region Heatmap (Warts)': '角落区域热力图 （疣块）',
+    'Chance of a wart block generating in just the corners region': '仅在角落区域生成疣块的概率',
+    'Chance of a wart block generating in just the corners region.': '仅在角落区域生成疣块的概率.',
+    'Weeping Vines Heatmap': '垂泪藤热力图',
+    'Chance of a weeping vine block generating around a grown crimson huge fungus': '在已长成的绯红 Huge Fungus 周围生成垂泪藤方块的概率',
+    '3D spatial probability heatmap showing where weeping vines generate around a grown crimson huge fungus.': '三维空间概率热力图，显示垂泪藤在已长成的绯红 Huge Fungus 周围的生成位置。',
+    'Optimal Multi-Block VRM Layout': '最优多方块 VRM 布局',
+    'Provably optimal positions for pre-placed VRM wart blocks\nto maximise net wart blocks generated per huge fungus': '预放置 VRM 疣块的可证明最优位置，\n以最大化每株 Huge Fungus 的净疣块数',
+    'Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier).': '预放置 VRM 疣块的全局最优三维布局，使每株 Huge Fungus 的净疣块数最大化（平均产量由 62.97 提升至 76.96；按边际收益等级着色）。',
+})

@@ -1688,3 +1688,42 @@ TEMPLATES.update({
     "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
         'En automat kan inte placeras på ett blockerat block, men den här layouten har en vid ({}, {}).',
 })
+
+TRANSLATIONS.update({
+    'Internal Region Heatmap\n(Shrooms)':
+        'Värmekarta för inre regionen\n(svampljus)',
+    'Internal Region Heatmap (Shrooms)':
+        'Värmekarta för inre regionen (svampljus)',
+    'Chance of a shroomlight generating in just the internal region':
+        'Chans att ett svampljus genereras enbart i den inre regionen',
+    'Chance of a shroomlight generating in just the internal region.':
+        'Chans att ett svampljus genereras enbart i den inre regionen.',
+    'External Region Heatmap\n(Warts)':
+        'Värmekarta för yttre regionen\n(vårtor)',
+    'External Region Heatmap (Warts)':
+        'Värmekarta för yttre regionen (vårtor)',
+    'Chance of a wart block generating in just the external region':
+        'Chans att ett vårtblock genereras enbart i den yttre regionen',
+    'Chance of a wart block generating in just the external region.':
+        'Chans att ett vårtblock genereras enbart i den yttre regionen.',
+    'Corners Region Heatmap\n(Warts)':
+        'Värmekarta för hörnregionen\n(vårtor)',
+    'Corners Region Heatmap (Warts)':
+        'Värmekarta för hörnregionen (vårtor)',
+    'Chance of a wart block generating in just the corners region':
+        'Chans att ett vårtblock genereras enbart i hörnregionen',
+    'Chance of a wart block generating in just the corners region.':
+        'Chans att ett vårtblock genereras enbart i hörnregionen.',
+    'Weeping Vines Heatmap':
+        'Värmekarta för gråtande klätterväxter',
+    'Chance of a weeping vine block generating around a grown crimson huge fungus':
+        'Chans att ett block gråtande klätterväxter genereras runt en fullvuxen Crimson Huge Fungus',
+    '3D spatial probability heatmap showing where weeping vines generate around a grown crimson huge fungus.':
+        '3D-värmekarta över rumslig sannolikhet som visar var gråtande klätterväxter genereras runt en fullvuxen Crimson Huge Fungus.',
+    'Optimal Multi-Block VRM Layout':
+        'Optimal VRM-layout med flera block',
+    'Provably optimal positions for pre-placed VRM wart blocks\nto maximise net wart blocks generated per huge fungus':
+        'Bevisligen optimala positioner för förplacerade VRM-vårtblock\nför att maximera nettoantalet vårtblock per Huge Fungus',
+    'Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier).':
+        'Globalt optimal 3D-placering av förplacerade VRM-vårtblock som maximerar nettoantalet vårtblock per Huge Fungus (höjer medelutbytet från 62.97 till 76.96; färgkodad efter nivå på marginalvinst).',
+})

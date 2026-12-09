@@ -1080,3 +1080,42 @@ TEMPLATES.update({
     "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
         'Un dispensador no puede colocarse sobre un bloque bloqueado, pero este diseño tiene uno en ({}, {}).',
 })
+
+TRANSLATIONS.update({
+    'Internal Region Heatmap\n(Shrooms)':
+        'Mapa de calor de la región interna\n(brillongos)',
+    'Internal Region Heatmap (Shrooms)':
+        'Mapa de calor de la región interna (brillongos)',
+    'Chance of a shroomlight generating in just the internal region':
+        'Probabilidad de que se genere un brillongo solo en la región interna',
+    'Chance of a shroomlight generating in just the internal region.':
+        'Probabilidad de que se genere un brillongo solo en la región interna.',
+    'External Region Heatmap\n(Warts)':
+        'Mapa de calor de la región externa\n(verrugas)',
+    'External Region Heatmap (Warts)':
+        'Mapa de calor de la región externa (verrugas)',
+    'Chance of a wart block generating in just the external region':
+        'Probabilidad de que se genere un bloque de verrugas solo en la región externa',
+    'Chance of a wart block generating in just the external region.':
+        'Probabilidad de que se genere un bloque de verrugas solo en la región externa.',
+    'Corners Region Heatmap\n(Warts)':
+        'Mapa de calor de la región de las esquinas\n(verrugas)',
+    'Corners Region Heatmap (Warts)':
+        'Mapa de calor de la región de las esquinas (verrugas)',
+    'Chance of a wart block generating in just the corners region':
+        'Probabilidad de que se genere un bloque de verrugas solo en la región de las esquinas',
+    'Chance of a wart block generating in just the corners region.':
+        'Probabilidad de que se genere un bloque de verrugas solo en la región de las esquinas.',
+    'Weeping Vines Heatmap':
+        'Mapa de calor de enredaderas lacrimosas',
+    'Chance of a weeping vine block generating around a grown crimson huge fungus':
+        'Probabilidad de que se genere un bloque de enredadera lacrimosa alrededor de un hongo gigante carmesí crecido',
+    '3D spatial probability heatmap showing where weeping vines generate around a grown crimson huge fungus.':
+        'Mapa de calor 3D de probabilidad espacial que muestra dónde se generan las enredaderas lacrimosas alrededor de un hongo gigante carmesí crecido.',
+    'Optimal Multi-Block VRM Layout':
+        'Diseño VRM óptimo de varios bloques',
+    'Provably optimal positions for pre-placed VRM wart blocks\nto maximise net wart blocks generated per huge fungus':
+        'Posiciones demostrablemente óptimas para los bloques de verrugas VRM colocados previamente,\npara maximizar los bloques de verrugas netos generados por hongo gigante',
+    'Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier).':
+        'Colocación 3D globalmente óptima de bloques de verrugas VRM colocados previamente que maximiza los bloques de verrugas netos por hongo gigante (eleva el rendimiento medio de 62.97 a 76.96; codificada por colores según el nivel de ganancia marginal).',
+})

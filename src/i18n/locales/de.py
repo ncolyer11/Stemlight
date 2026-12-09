@@ -981,3 +981,24 @@ TEMPLATES.update({
     "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
         'Ein Werfer kann nicht auf einem blockierten Block stehen, aber dieses Layout hat einen bei ({}, {}).',
 })
+
+TRANSLATIONS.update({
+    'Internal Region Heatmap\n(Shrooms)': 'Heatmap Innenregion\n(Pilzlichter)',
+    'Internal Region Heatmap (Shrooms)': 'Heatmap Innenregion (Pilzlichter)',
+    'Chance of a shroomlight generating in just the internal region': 'Chance, dass ein Pilzlicht nur in der Innenregion entsteht',
+    'Chance of a shroomlight generating in just the internal region.': 'Chance, dass ein Pilzlicht nur in der Innenregion entsteht.',
+    'External Region Heatmap\n(Warts)': 'Heatmap Außenregion\n(Warzen)',
+    'External Region Heatmap (Warts)': 'Heatmap Außenregion (Warzen)',
+    'Chance of a wart block generating in just the external region': 'Chance, dass ein Warzenblock nur in der Außenregion entsteht',
+    'Chance of a wart block generating in just the external region.': 'Chance, dass ein Warzenblock nur in der Außenregion entsteht.',
+    'Corners Region Heatmap\n(Warts)': 'Heatmap Eckenregion\n(Warzen)',
+    'Corners Region Heatmap (Warts)': 'Heatmap Eckenregion (Warzen)',
+    'Chance of a wart block generating in just the corners region': 'Chance, dass ein Warzenblock nur in der Eckenregion entsteht',
+    'Chance of a wart block generating in just the corners region.': 'Chance, dass ein Warzenblock nur in der Eckenregion entsteht.',
+    'Weeping Vines Heatmap': 'Heatmap Trauerranken',
+    'Chance of a weeping vine block generating around a grown crimson huge fungus': 'Chance, dass ein Trauerranken-Block um einen ausgewachsenen karmesinroten Huge Fungus entsteht',
+    '3D spatial probability heatmap showing where weeping vines generate around a grown crimson huge fungus.': '3D-Heatmap der räumlichen Wahrscheinlichkeit, wo Trauerranken um einen ausgewachsenen karmesinroten Huge Fungus entstehen.',
+    'Optimal Multi-Block VRM Layout': 'Optimales VRM-Layout mit mehreren Blöcken',
+    'Provably optimal positions for pre-placed VRM wart blocks\nto maximise net wart blocks generated per huge fungus': 'Nachweislich optimale Positionen für vorplatzierte VRM-Warzenblöcke,\num die Netto-Warzenblöcke pro Huge Fungus zu maximieren',
+    'Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier).': 'Global optimale 3D-Platzierung vorplatzierter VRM-Warzenblöcke, die die Netto-Warzenblöcke pro Huge Fungus maximiert (hebt den mittleren Ertrag von 62.97 auf 76.96; farbcodiert nach Stufe des Grenzgewinns).',
+})
