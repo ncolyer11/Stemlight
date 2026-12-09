@@ -138,11 +138,23 @@ IMAGE_FILES = {
         "tooltip": "Chance of a wart block generating in just the internal region",
         "notes": "Chance of a wart block generating in just the internal region.",
     },
+    "internal_region_shrooms_heatmap.png": {
+        "caption": "Internal Region Heatmap\n(Shrooms)",
+        "category": "Regions & VRM",
+        "tooltip": "Chance of a shroomlight generating in just the internal region",
+        "notes": "Chance of a shroomlight generating in just the internal region.",
+    },
     "external_region_heatmap.png": {
         "caption": "External Region Heatmap\n(Shrooms)",
         "category": "Regions & VRM",
         "tooltip": "Chance of a shroomlight generating in just the external region",
         "notes": "Chance of a shroomlight generating in just the external region.",
+    },
+    "external_region_warts_heatmap.png": {
+        "caption": "External Region Heatmap\n(Warts)",
+        "category": "Regions & VRM",
+        "tooltip": "Chance of a wart block generating in just the external region",
+        "notes": "Chance of a wart block generating in just the external region.",
     },
     "corners_region_heatmap.png": {
         "caption": "Corners Region Heatmap\n(Shrooms)",
@@ -150,11 +162,23 @@ IMAGE_FILES = {
         "tooltip": "Chance of a shroomlight generating in just the corners region",
         "notes": "Chance of a shroomlight generating in just the corners region.",
     },
+    "corners_region_warts_heatmap.png": {
+        "caption": "Corners Region Heatmap\n(Warts)",
+        "category": "Regions & VRM",
+        "tooltip": "Chance of a wart block generating in just the corners region",
+        "notes": "Chance of a wart block generating in just the corners region.",
+    },
     "vines_region_heatmap.png": {
         "caption": "Vines Region Heatmap\n(Warts)",
         "category": "Regions & VRM",
         "tooltip": "Chance of a wart block generating in just the vines region (no VRM)",
         "notes": "Chance of a wart block generating in just the vines region (without VRM).",
+    },
+    "weeping_vines_heatmap.png": {
+        "caption": "Weeping Vines Heatmap",
+        "category": "Regions & VRM",
+        "tooltip": "Chance of a weeping vine block generating around a grown crimson huge fungus",
+        "notes": "3D spatial probability heatmap showing where weeping vines generate around a grown crimson huge fungus.",
     },
     "vrm_optimal_placements_heatmap.png": {
         "caption": "Wart Blocks per VRM",
@@ -172,6 +196,18 @@ IMAGE_FILES = {
         "notes": (
             "Additional wart blocks generated from VRM without accounting for wart blocks "
             "lost via blocking from the pre-placed wart block."
+        ),
+    },
+    "vrm_optimal_layout_3d.png": {
+        "caption": "Optimal Multi-Block VRM Layout",
+        "category": "Regions & VRM",
+        "tooltip": (
+            "Provably optimal positions for pre-placed VRM wart blocks\n"
+            "to maximise net wart blocks generated per huge fungus"
+        ),
+        "notes": (
+            "Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks "
+            "per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier)."
         ),
     },
     "warped_fungus_distribution_5x5_dispenser.png": {

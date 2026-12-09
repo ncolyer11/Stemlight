@@ -113,7 +113,7 @@ def _mock_chart_display_tk(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_chart_catalogue_files_exist_and_filter_by_category_and_query():
-    assert len(chart_viewer.IMAGE_FILES) == 20
+    assert len(chart_viewer.IMAGE_FILES) == 25
     counts = {cat: 0 for cat in chart_viewer.VALID_CATEGORIES}
 
     for filename, details in chart_viewer.IMAGE_FILES.items():
@@ -125,26 +125,27 @@ def test_chart_catalogue_files_exist_and_filter_by_category_and_query():
         disk_path = Path(resource_path(f"src/assets/images/charts/{filename}"))
         assert disk_path.is_file(), f"Missing chart file: {disk_path}"
 
-    assert sum(counts.values()) == 20
+    assert sum(counts.values()) == 25
     assert all(count > 0 for count in counts.values())
 
     all_charts = chart_viewer.filter_charts("All", "")
-    assert len(all_charts) == 20
+    assert len(all_charts) == 25
     assert all_charts == list(chart_viewer.IMAGE_FILES.keys())
 
-    # Category totals add up to 20
+    # Category totals add up to 25
     categorised = []
     for cat in chart_viewer.VALID_CATEGORIES:
         cat_list = chart_viewer.filter_charts(cat, "")
         assert len(cat_list) > 0
         assert all(chart_viewer.IMAGE_FILES[fn]["category"] == cat for fn in cat_list)
         categorised.extend(cat_list)
-    assert len(categorised) == 20
+    assert len(categorised) == 25
 
     # Caption match (case-insensitive)
     vrm_hits = chart_viewer.filter_charts("All", "vrm")
     assert "vrm_optimal_placements_heatmap.png" in vrm_hits
     assert "vrm_raw_placements_heatmap.png" in vrm_hits
+    assert "vrm_optimal_layout_3d.png" in vrm_hits
 
     # Notes match (case-insensitive)
     notes_hits = chart_viewer.filter_charts("Growth & Heights", "1 block higher")

@@ -154,6 +154,7 @@ Formerly Farm Rates & Efficiency.
 - Rebuilt as a photo library with thumbnails, categories, search and notes for each chart.
 - Separate viewer with zoom, fit, rotate, save and previous / next, sized to your monitor.
 - Remembers where you were.
+- Replaced the six flat 2D spatial heatmaps (Internal, External, Corners, Vines, and both Net and Raw VRM placement charts) with matching 3D visualised slice charts; added the missing Internal (Shroomlights), External (Wart Blocks), Corners (Wart Blocks), Weeping Vines, and Optimal Multi-Block VRM Layout 3D charts; fixed indexing bugs in the VRM charts so they now include floor layer Y=0 and exact Java Edition vines probabilities.
 
 ---
 
