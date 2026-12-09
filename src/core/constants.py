@@ -5,7 +5,7 @@ from src.core.data_classes import ClearedStatus, NyliumType
 ### Program/GUI
 # Pinned dispensers and dispenser-count ranges. Built, but hidden until v1.1.0 (Playerless Core Tools'
 # File menu has a testing switch for it). Read as ``constants.FEATURES_V1_1``, not imported by name
-FEATURES_V1_1 = False
+FEATURES_V1_1 = True
 PIN_FREE, PIN_POSITION, PIN_FULL = 0, 1, 2  # a dispenser's lock: free, cell fixed, cell and cleared state fixed
 YES_OPTIONS = {"y", "yes", "on", "1", "yeah", "true", "sure", "yup",
                "ja", "si", "sí", "haan", "हाँ", "oui", "はい", "da"}
