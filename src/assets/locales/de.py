@@ -977,7 +977,7 @@ TRANSLATIONS.update({
         'Mehr gesperrte Werfer als die kleinste durchsuchte Werferzahl.',
 })
 
-TRANSLATIONS.update({
+TEMPLATES.update({
     "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
         'Ein Werfer kann nicht auf einem blockierten Block stehen, aber dieses Layout hat einen bei ({}, {}).',
 })

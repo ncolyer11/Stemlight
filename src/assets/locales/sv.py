@@ -1684,7 +1684,7 @@ TRANSLATIONS.update({
         'Fler låsta automater än det minsta antalet automater som söks.',
 })
 
-TRANSLATIONS.update({
+TEMPLATES.update({
     "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
         'En automat kan inte placeras på ett blockerat block, men den här layouten har en vid ({}, {}).',
 })

@@ -972,7 +972,7 @@ TRANSLATIONS.update({
         '已锁定的发射器多于所搜索的最少发射器数量。',
 })
 
-TRANSLATIONS.update({
+TEMPLATES.update({
     "A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).":
         '发射器不能放在被阻挡的方块上，但此布局在 ({}, {}) 处有一个。',
 })

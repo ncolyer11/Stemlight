@@ -42,8 +42,8 @@ class LayoutIOMixin:
         blocked = {(int(b[0]), int(b[1])) for b in loaded.blocked_blocks}
         clash = sorted({(int(d.row), int(d.col)) for d in loaded.disp_coords} & blocked)
         if clash:
-            raise ValueError(i18n.tr("A dispenser can't be placed on a blocked block, but this layout has one at ({}, {}).")
-                             .format(*clash[0]))
+            raise ValueError(i18n.tr("A dispenser can't be placed on a blocked block, but this layout has one at ({}, {})."
+                                     .format(*clash[0])))
         loaded.size = Dimensions(
             max(1, min(MAX_SIDE_LEN, int(loaded.size.length))),
             max(1, min(MAX_SIDE_LEN, int(loaded.size.width))),
