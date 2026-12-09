@@ -39,15 +39,17 @@ if defined GPU (
         exit /b 1
     )
     set "NAME=Stemlight Research GPU for Windows"
-    set "EXTRA=--runtime-hook packaging/gpu_runtime_hook.py --collect-all cupy --collect-all cupy_backends --collect-all cuda.pathfinder --collect-data nvidia.cuda_runtime --hidden-import nvidia.cuda_runtime --hidden-import nvidia.cuda_nvrtc --hidden-import graphlib"
+    set "EXTRA=--runtime-hook "%CD%\packaging\gpu_runtime_hook.py" --collect-all cupy --collect-all cupy_backends --collect-all cuda.pathfinder --collect-data nvidia.cuda_runtime --hidden-import nvidia.cuda_runtime --hidden-import nvidia.cuda_nvrtc --hidden-import graphlib"
     echo Building the research GPU version: expect about 700 MB unpacked and 300 MB zipped.
 )
 
 :: Build with PyInstaller
+:: the .spec file goes in build\, not the repo root, so the paths it reads are absolute
 pyinstaller ^
 --noconfirm ^
---add-data "src/assets;src/assets" ^
---icon="src/assets/icon.ico" ^
+--specpath build ^
+--add-data "%CD%\src\assets;src/assets" ^
+--icon="%CD%\src\assets\icon.ico" ^
 --name "%NAME%" ^
 --windowed ^
 --collect-submodules src.i18n.locales ^

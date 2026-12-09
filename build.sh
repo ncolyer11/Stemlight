@@ -36,7 +36,7 @@ if [ "$GPU" -eq 1 ]; then
     NAME="Stemlight Research GPU for Linux"
     ZIP="Stemlight_Research_GPU_for_Linux.zip"
     EXTRA=(
-        --runtime-hook packaging/gpu_runtime_hook.py
+        --runtime-hook "$PWD/packaging/gpu_runtime_hook.py"
         --collect-all cupy
         --collect-all cupy_backends
         --collect-all cuda.pathfinder
@@ -60,10 +60,12 @@ else
 fi
 
 # Run PyInstaller
+# the .spec file goes in build/, not the repo root, so the paths it reads are absolute
 "$PYTHON" -m PyInstaller \
 --noconfirm \
---add-data "src/assets:src/assets" \
---icon="src/assets/icon.ico" \
+--specpath build \
+--add-data "$PWD/src/assets:src/assets" \
+--icon="$PWD/src/assets/icon.ico" \
 --name "$NAME" \
 --windowed \
 --hidden-import PIL._tkinter_finder \
