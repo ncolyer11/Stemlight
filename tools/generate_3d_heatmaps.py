@@ -30,7 +30,7 @@ import heatmap_data
 
 # Coordinate convention:
 #   heatmap_data.heatmap_array[sheet][row][col] has 27 rows (row 0 = top Y=27 / dy=26, row 26 = Y=1 / dy=0)
-#   and 56 columns = 7 X-slices x 8 cols (7 Z-values + 1 blank separator column).
+#   and 49 columns = 7 X-slices x 7 Z-values (no blank separator columns; col = x_slice * 7 + z).
 #   For VRM placements we span Y = 0..27 (28 layers: Y=0 is floor level y_plat / dy=-1 directly beneath dy=0).
 N_LAYERS = 27
 VRM_RANGE = 28  # Y = 0..27 inclusive
@@ -66,25 +66,37 @@ def y_to_row(y: int) -> int:
 
 
 def compute_vrm_volumes() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Compute (7, 7, 28) arrays [x_slice, z, y] for net_added, raw_added, and vrm0 obstructed warts."""
+    """Compute exact (7, 7, 28) arrays [x_slice, z, y] for net_added, raw_added, and obstructed warts.
+
+    Derived directly from Java Edition HugeFungusFeature.java (planted=True), matching all region
+    heatmaps and the optimal multi-block VRM DP with exact D4 symmetry and zero rounding noise.
+    For (dx, dz) == (0, 0) (stem/nylium column), VRM cannot be placed and all values are 0.
+    """
+    vols = compute_region_volumes()
+    natural_warts = (
+        vols["internal_warts"]
+        + vols["external_warts"]
+        + vols["corners_warts"]
+        + vols["vines_warts"]
+    ) / 100.0  # shape (7, 7, 27) for Y = 1..27
+
     net_added = np.zeros((7, 7, VRM_RANGE), dtype=float)
     raw_added = np.zeros((7, 7, VRM_RANGE), dtype=float)
     vrm0_grid = np.zeros((7, 7, VRM_RANGE), dtype=float)
 
-    for x_slice in range(7):
-        for z in range(7):
-            col = x_slice * 8 + z
+    for ix in range(7):
+        for iz in range(7):
+            dx, dz = ix - 3, iz - 3
+            if dx == 0 and dz == 0:
+                continue
+            base_col = _eval_column_warts(dx, dz, [])
             for y in range(VRM_RANGE):
-                row = y_to_row(y)
-                obstructed = get_cell_value(2, row, col)
-                vrm1 = get_cell_value(3, row - 1, col)
-                vrm2 = get_cell_value(4, row - 2, col)
-                vrm3 = get_cell_value(5, row - 3, col)
-                raw = vrm1 + vrm2 + vrm3
-                net = raw - obstructed
-                vrm0_grid[x_slice, z, y] = obstructed
-                raw_added[x_slice, z, y] = raw
-                net_added[x_slice, z, y] = net
+                obstructed = float(natural_warts[ix, iz, y - 1]) if y >= 1 else 0.0
+                net = _eval_column_warts(dx, dz, [y]) - base_col
+                raw = net + obstructed
+                vrm0_grid[ix, iz, y] = obstructed
+                raw_added[ix, iz, y] = raw
+                net_added[ix, iz, y] = net
 
     return net_added, raw_added, vrm0_grid
 

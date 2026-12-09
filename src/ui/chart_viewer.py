@@ -682,11 +682,11 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     last_cols = [None]
     last_canvas_width = [0]
 
-    def _open_selected_chart():
+    def _open_selected_chart(maximised: bool = False):
         filename = state["selected"]
         if filename is None:
             return None
-        return open_image(resolve_chart_path(filename), filename=filename)
+        return open_image(resolve_chart_path(filename), filename=filename, maximised=maximised)
 
     def _save_selected_chart():
         filename = state["selected"]
@@ -731,7 +731,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     )
     save_copy_btn.pack(side=tk.LEFT)
 
-    def open_image(image_file_path, filename=None):
+    def open_image(image_file_path, filename=None, maximised: bool = False):
         """Open the pop-out photo viewer window with zoom, rotate, navigation, and save controls."""
         active_name = filename or os.path.basename(image_file_path)
         nav_list = list(state["visible"]) if active_name in state["visible"] else list(all_filenames)
@@ -1125,11 +1125,18 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         new_window.minsize(min_w, min_h)
         new_window.geometry(f"{init_w}x{init_h}")
         new_window.resizable(True, True)
-        try:
-            new_window.transient(host_window)
-        except Exception:
-            pass
+        # Keep popup as an independent top-level window (no transient()) so Windows retains
+        # native Minimise, Maximise/Restore, and Close title-bar controls.
         _place_window(new_window, host_window, init_w, init_h)
+        if maximised:
+            try:
+                if sys.platform == "win32":
+                    new_window.state("zoomed")
+                else:
+                    new_window.attributes("-zoomed", True)
+                new_window.update_idletasks()
+            except Exception:
+                pass
         _render_viewer_image()
         try:
             new_window.focus_set()
@@ -1152,7 +1159,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         open_popups.append(new_window)
         return new_window
 
-    preview_img_lbl.bind("<Double-Button-1>", lambda _e: _open_selected_chart(), add="+")
+    preview_img_lbl.bind("<Double-Button-1>", lambda _e: _open_selected_chart(maximised=True), add="+")
 
     def _update_inspector(filename):
         if not filename or filename not in IMAGE_FILES:
@@ -1275,7 +1282,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
         def _on_card_double_click(_e, fname=filename, p=path):
             _select_chart(fname)
-            open_image(p, filename=fname)
+            open_image(p, filename=fname, maximised=True)
 
         def _on_card_enter(_e, fname=filename, c=card):
             if state["selected"] == fname:
