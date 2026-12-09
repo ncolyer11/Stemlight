@@ -23,10 +23,13 @@ from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRIMSON,
+    FOLIAGE_PER_BM,
     PIN_FULL,
     PIN_POSITION,
+    SOLVER_KIRKWOOD,
     SOLVER_LIGHT,
     UNCLEARED,
+    WARPED,
     WARTS_PER_BM,
 )
 from src.assets.data_classes import (
@@ -69,7 +72,17 @@ def _call_optimise_func(
     solution: List[Dispenser],
     solver_type: str,
 ) -> Tuple[float, float]:
-    """Invoke optimise_func, falling back cleanly if Exact component limit is exceeded."""
+    """Invoke optimise_func, falling back cleanly if Exact component limit is exceeded.
+
+    Light and Kirkwood on Crimson are scored with the Branch-and-Bound engines, whose selection chances and
+    pair factors are worked out once per platform (``_engine_for``), the same numbers as ``fast_calc_fung_dist``."""
+    engine = _engine_for(L, solver_type) if optimise_func is fast_calc_fung_dist else None
+    if engine is not None:
+        cells = tuple(engine.raw_to_act[d.row * L.size.width + d.col] for d in solution)
+        cleared = tuple(cell for cell, d in zip(cells, solution) if d.cleared == CLEARED)
+        fungi, raw_bm, compost = engine.eval_order(cells, len(cells), L.cycles, cleared, return_compost=True)
+        # [P1 Eq. 23 (eq:bprod)] B_prod = B_raw - eta_col C_comp / (133/13)
+        return fungi, raw_bm - get_foliage_collection_effic() * compost / FOLIAGE_PER_BM
     # [Heuristic — non-paper] score with the chosen model (Light, Kirkwood or Exact); on Exact's component limit fall back to Kirkwood
     # [P1 Eq. 23 (eq:bprod)] the bone meal returned is net of composting at the user's collection efficiency
     if optimise_func is fast_calc_fung_dist:
@@ -103,6 +116,24 @@ def _call_optimise_func(
         L.cycles,
         L.blocked_blocks,
     )
+
+
+_ENGINES: dict = {}  # (length, width, blocked, solver) -> engine, one platform's worth kept per process
+
+
+def _engine_for(L: PlayerlessCore, solver_type: str) -> Any:
+    """The Branch-and-Bound engine for this platform and model, or None where it doesn't apply (Warped, Exact)."""
+    if L.nylium_type == WARPED or solver_type not in (SOLVER_LIGHT, SOLVER_KIRKWOOD) or L.cycles <= 0:
+        return None
+    length, width = L.size.length, L.size.width
+    blocked = tuple(sorted({int(r) * width + int(c) for r, c in L.blocked_blocks
+                            if 0 <= int(r) < length and 0 <= int(c) < width}))
+    key = (length, width, blocked, solver_type)
+    if key not in _ENGINES:
+        from src.Exact_BnB_Optimiser import _KirkwoodGridEngine, _LightGridEngine  # it imports helpers that import this
+        _ENGINES.clear()
+        _ENGINES[key] = (_LightGridEngine if solver_type == SOLVER_LIGHT else _KirkwoodGridEngine)(length, width, blocked)
+    return _ENGINES[key]
 
 
 def _wait_if_paused(pause_event: Any, cancel_event: Any) -> Tuple[bool, float]:
