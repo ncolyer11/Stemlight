@@ -10,6 +10,7 @@ package-mode = false
 python = ">=3.12,<3.14"
 numpy = "^2.1.3"
 litemapy = "^0.10.0b0"
+nbtlib = "^2.0.4"  # used directly by the schematic export, not only through litemapy
 pillow = "^11.0.0"
 pyinstaller = "^6.11.0"
 PyYAML = "^6.0.2"
