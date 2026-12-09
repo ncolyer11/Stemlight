@@ -19,6 +19,7 @@ from .constants import (
     BM_SLIDER_MIN,
     BM_SLIDER_STEP,
     MAX_SIDE_LEN,
+    NET_BM_DEFAULT,
     SLIDER_MAX_CYCLES,
     UNCONSTRAINED_WB_THRESHOLD,
     WB_THRESHOLD_MAX,
@@ -54,14 +55,23 @@ class StateMixin:
             self.L.nylium_type = WARPED if int(saved_state["nylium_type"]) == WARPED else CRIMSON
         if "wb_per_fungus" in saved_state and saved_state["wb_per_fungus"] is not None:
             self.L.wb_per_fungus = max(20.0, round(float(saved_state["wb_per_fungus"]), 1))
+        if "min_net_bm" in saved_state:
+            raw_min_net = saved_state["min_net_bm"]
+            self.L.min_net_bm = None if raw_min_net is None else round(float(raw_min_net), 2)
+        elif "wb_per_fungus" in saved_state and saved_state["wb_per_fungus"] is not None:
+            self.L.min_net_bm = None if float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD else NET_BM_DEFAULT
         if "disable_bm_check" in saved_state and saved_state["disable_bm_check"] is not None:
             self._disable_bm_check = bool(saved_state["disable_bm_check"])
+            if self._disable_bm_check:
+                self.L.min_net_bm = None
         else:
-            self._disable_bm_check = float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
-        if not self._disable_bm_check:
-            self._last_bm_cap = self._wb_to_bm(self.L.wb_per_fungus)
+            self._disable_bm_check = self.L.min_net_bm is None
+        if not self._disable_bm_check and self.L.min_net_bm is not None:
+            self._last_bm_cap = float(self.L.min_net_bm)
         if "blast_chamber_effic" in saved_state and saved_state["blast_chamber_effic"] is not None:
             self.L.blast_chamber_effic = max(0.0, min(1.0, float(saved_state["blast_chamber_effic"])))
+            # older states have no flag: anything but the old 100% default was set by hand
+            self._bce_manual = bool(saved_state.get("bc_effic_manual", abs(self.L.blast_chamber_effic - 1.0) > 1e-9))
         if "run_time" in saved_state and saved_state["run_time"] is not None:
             self.L.run_time = max(1, int(saved_state["run_time"]))
         self._rt_manual = bool(saved_state.get("run_time_manual", False))
@@ -148,8 +158,10 @@ class StateMixin:
             "max_disps": self.L.max_disps,
             "blocked_blocks": [(int(b[0]), int(b[1])) for b in self.L.blocked_blocks],
             "wb_per_fungus": float(self.L.wb_per_fungus),
+            "min_net_bm": None if self.L.min_net_bm is None else float(self.L.min_net_bm),
             "disable_bm_check": bool(self._disable_bm_check),
             "blast_chamber_effic": float(self.L.blast_chamber_effic),
+            "bc_effic_manual": bool(self._bce_manual),
             "run_time": int(self.L.run_time),
             "run_time_manual": self._rt_manual,
             "solver_type": self._normalize_solver(self.L.solver_type),

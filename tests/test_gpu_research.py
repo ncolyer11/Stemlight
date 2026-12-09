@@ -26,11 +26,11 @@ def research_gpu(monkeypatch):
     return status
 
 
-def _core(num_disps, cycles, wb_per_fungus, side=5):
+def _core(num_disps, cycles, min_net_bm, side=5):
     return PlayerlessCore(
         num_disps=num_disps, disp_coords=[], size=Dimensions(side, side), nylium_type=CRIMSON, cycles=cycles,
-        blocked_blocks=[], wb_per_fungus=wb_per_fungus, blast_chamber_effic=1.0, run_time=7,
-        additional_property=False, solver_type=SOLVER_KIRKWOOD,
+        blocked_blocks=[], wb_per_fungus=1_000_000.0, blast_chamber_effic=1.0, run_time=7,
+        additional_property=False, solver_type=SOLVER_KIRKWOOD, min_net_bm=min_net_bm,
     )
 
 
@@ -64,9 +64,9 @@ def test_bnb_on_gpu_returns_the_cpu_result(research_gpu):
         return min(sorted(sym[d.row * 4 + d.col] for d in disps) for sym in _build_symmetry_maps(4, 4))
 
     engine = _KirkwoodGridEngine(4, 4)
-    # the bone meal limits are tight enough that no warm-start layout is allowed
-    for cycles, wb_per_fungus, brute_force in ((1, 36.0, False), (2, 38.0, False), (1, 36.0, True)):
-        core = _core(5, cycles, wb_per_fungus, side=4)
+    # the Net Bone Meal minimums are high enough that the best layouts of some sets are refused
+    for cycles, min_net_bm, brute_force in ((1, 2.5, False), (2, 2.0, False), (1, 2.5, True)):
+        core = _core(5, cycles, min_net_bm, side=4)
         devices = []
         gpu = optimise_bnb(core, brute_force=brute_force, use_gpu=True, device_callback=devices.append)
         cpu = optimise_bnb(core, brute_force=brute_force, use_gpu=False, workers=1)

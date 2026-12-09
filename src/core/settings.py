@@ -176,6 +176,26 @@ def set_foliage_collection_effic(percent) -> float:
     return _foliage_collection_effic
 
 
+NET_BM_USE_LINEAR_PREF = "net_bm_use_linear"
+_net_bm_use_linear = None  # cached bool; worker processes load it from preferences / parent
+
+
+def get_net_bm_use_linear() -> bool:
+    """Whether Net Bone Meal constraints use the linear AVG_WARTS model instead of the 3D heatmap."""
+    global _net_bm_use_linear
+    if _net_bm_use_linear is None:
+        _net_bm_use_linear = bool(get_preference(NET_BM_USE_LINEAR_PREF, False))
+    return _net_bm_use_linear
+
+
+def set_net_bm_use_linear(use_linear: bool) -> bool:
+    """Set and persist whether Net Bone Meal constraints use linear wart blocks (False = exact 3D heatmap)."""
+    global _net_bm_use_linear
+    _net_bm_use_linear = bool(use_linear)
+    save_preference(NET_BM_USE_LINEAR_PREF, _net_bm_use_linear)
+    return _net_bm_use_linear
+
+
 # Overrides the default outputs folder (used by the tests)
 OUTPUTS_ROOT = None
 

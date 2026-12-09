@@ -2,7 +2,7 @@ import math
 import time
 import numpy as np
 from src.optimiser import gpu_scoring
-from src.core.settings import get_foliage_collection_effic
+from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.core.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
@@ -46,7 +46,7 @@ from src.optimiser.bnb import (
 )
 from functools import lru_cache
 from src.core.constants import NULL_TIME
-from src.model.foliage import calculate_fungus_distribution
+from src.model.foliage import calc_net_bm, calculate_fungus_distribution
 
 
 MAX_SHOWN_SECONDS = 50 * 3600
@@ -527,8 +527,15 @@ def _estimate_bm_window_cached(
     blocked_key: Tuple[Tuple[int, int], ...],
     include_cleared: bool,
     collection_effic: float,  # part of the cache key only; the evaluations read the same setting
+    blast_chamber_effic: float,
+    use_linear: bool,
 ) -> Tuple[Optional[float], Optional[float]]:
-    """Fast heuristic probe estimating the active [bm_min, bm_max] efficiency band."""
+    """Fast heuristic probe estimating the active [net_min, net_max] Net Bone Meal band.
+
+    ``net_min`` is the Net Bone Meal of the highest-fungi layout (below which lowering the threshold
+    does not change the max-fungi optimum), and ``net_max`` is the highest achievable Net Bone Meal
+    among sampled layouts (above which layouts become infeasible).
+    """
     blocked_set = set(blocked_key)
     free = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked_set]
     if num_disps <= 0 or num_disps > len(free):
@@ -577,7 +584,7 @@ def _estimate_bm_window_cached(
         cycles=cycles,
         blocked_blocks=list(blocked_key),
         wb_per_fungus=120.0,
-        blast_chamber_effic=1.0,
+        blast_chamber_effic=float(blast_chamber_effic),
         run_time=7,
         additional_property=False,
         solver_type=fast_solver,
@@ -590,7 +597,7 @@ def _estimate_bm_window_cached(
         f_val = float(out.total_des_fungi)
         if f_val <= 1e-9:
             return None
-        return f_val, float(out.bm_for_prod) / f_val + AVG_BM_TO_GROW_FUNG
+        return f_val, float(calc_net_bm(eval_core, out, use_linear=use_linear))
 
     sampled: List[Tuple[float, float, List[Tuple[int, int]], int]] = []
     for pts in uncl_cands:
@@ -604,7 +611,7 @@ def _estimate_bm_window_cached(
     # Fast 1-pass coordinate ascent from best UNCLEARED candidate so max_f reflects true uncleared peak
     best_uncl_item = max(sampled, key=lambda item: item[0])
     climb_pts = list(best_uncl_item[2])
-    climb_f, climb_bm = best_uncl_item[0], best_uncl_item[1]
+    climb_f, climb_net = best_uncl_item[0], best_uncl_item[1]
     free_probe = [rc for rc in by_cov_desc[: min(len(by_cov_desc), 20)]]
     occ_set = set(climb_pts)
     for idx_d in range(num_disps):
@@ -622,28 +629,28 @@ def _estimate_bm_window_cached(
             occ_set.remove(orig_rc)
             occ_set.add(best_swap[2])
             climb_pts[idx_d] = best_swap[2]
-            climb_f, climb_bm = best_swap[0], best_swap[1]
+            climb_f, climb_net = best_swap[0], best_swap[1]
         else:
             climb_pts[idx_d] = orig_rc
-    sampled.append((climb_f, climb_bm, list(climb_pts), UNCLEARED))
+    sampled.append((climb_f, climb_net, list(climb_pts), UNCLEARED))
 
     best_uncl_f = max(item[0] for item in sampled)
-    min_uncl_bm = min(item[1] for item in sampled)
+    max_uncl_net = max(item[1] for item in sampled)
 
     # Only include CLEARED layouts in the active band when they strictly improve peak fungi
-    # or strictly reduce BM/fungus (i.e. are not Pareto-dominated by UNCLEARED).
+    # or strictly increase Net Bone Meal (i.e. are not Pareto-dominated by UNCLEARED).
     if include_cleared and cycles >= 2:
         for pts in (chosen_eff, climb_pts):
             res = _eval_pts(pts, CLEARED)
             if res is not None:
-                f_clr, bm_clr = res
-                if f_clr > best_uncl_f + 1e-6 or bm_clr < min_uncl_bm - 1e-6:
-                    sampled.append((f_clr, bm_clr, list(pts), CLEARED))
+                f_clr, net_clr = res
+                if f_clr > best_uncl_f + 1e-6 or net_clr > max_uncl_net + 1e-6:
+                    sampled.append((f_clr, net_clr, list(pts), CLEARED))
 
     # Refine Pareto endpoints with Kirkwood on Crimson so bounds align with BnB thresholds
-    min_pt = min(sampled, key=lambda item: item[1])
-    max_pt = max(sampled, key=lambda item: item[0])
-    if nylium_type == CRIMSON and not blocked_set and CLEARED not in (min_pt[3], max_pt[3]):
+    max_f_pt = max(sampled, key=lambda item: item[0])
+    max_net_pt = max(sampled, key=lambda item: item[1])
+    if nylium_type == CRIMSON and not blocked_set and CLEARED not in (max_f_pt[3], max_net_pt[3]):
         kirk_core = PlayerlessCore(
             num_disps=num_disps,
             disp_coords=[],
@@ -652,7 +659,7 @@ def _estimate_bm_window_cached(
             cycles=cycles,
             blocked_blocks=list(blocked_key),
             wb_per_fungus=120.0,
-            blast_chamber_effic=1.0,
+            blast_chamber_effic=float(blast_chamber_effic),
             run_time=7,
             additional_property=False,
             solver_type=SOLVER_KIRKWOOD,
@@ -660,7 +667,7 @@ def _estimate_bm_window_cached(
         )
         refined: List[Tuple[float, float]] = []
         seen_end = set()
-        for _, _, pts, clr in (min_pt, max_pt):
+        for _, _, pts, clr in (max_f_pt, max_net_pt):
             key = (tuple(pts), clr)
             if key in seen_end:
                 continue
@@ -669,15 +676,15 @@ def _estimate_bm_window_cached(
             out_k = calculate_fungus_distribution(kirk_core)
             fk = float(out_k.total_des_fungi)
             if fk > 1e-9:
-                refined.append((fk, float(out_k.bm_for_prod) / fk + AVG_BM_TO_GROW_FUNG))
+                refined.append((fk, float(calc_net_bm(kirk_core, out_k, use_linear=use_linear))))
         if refined:
-            bm_min = min(r[1] for r in refined)
-            bm_max = max(refined, key=lambda r: r[0])[1]
-            return float(bm_min), float(max(bm_min, bm_max))
+            net_at_max_f = max(refined, key=lambda r: r[0])[1]
+            net_max = max(r[1] for r in refined)
+            return float(min(net_at_max_f, net_max)), float(max(net_at_max_f, net_max))
 
-    bm_min = min(item[1] for item in sampled)
-    bm_max = max(sampled, key=lambda item: item[0])[1]
-    return float(bm_min), float(max(bm_min, bm_max))
+    net_at_max_f = max(sampled, key=lambda item: item[0])[1]
+    net_max = max(item[1] for item in sampled)
+    return float(min(net_at_max_f, net_max)), float(max(net_at_max_f, net_max))
 
 
 def estimate_bm_efficiency_window(
@@ -688,9 +695,12 @@ def estimate_bm_efficiency_window(
     nylium_type: int = CRIMSON,
     blocked_blocks=(),
     include_cleared: bool = False,
+    current_net_bm: Optional[float] = None,
+    blast_chamber_effic: float = 1.0,
+    use_linear: Optional[bool] = None,
     current_bm_per_fungus: Optional[float] = None,
 ) -> dict:
-    """Return estimated [bm_min, bm_max] range where BM/Fungus constraints affect optimal layouts."""
+    """Return estimated [bm_min, bm_max] Net Bone Meal range where constraints affect optimal layouts."""
     l_int = max(1, int(length))
     w_int = max(1, int(width))
     m_int = max(0, int(num_disps))
@@ -705,15 +715,26 @@ def estimate_bm_efficiency_window(
             }
         )
     )
-    bm_min, bm_max = _estimate_bm_window_cached(
-        l_int, w_int, m_int, c_int, ny_int, blocked_key, bool(include_cleared),
+    linear_flag = get_net_bm_use_linear() if use_linear is None else bool(use_linear)
+    bc_key = round(max(0.0, min(1.0, float(blast_chamber_effic))), 4)
+    net_min, net_max = _estimate_bm_window_cached(
+        l_int,
+        w_int,
+        m_int,
+        c_int,
+        ny_int,
+        blocked_key,
+        bool(include_cleared),
         get_foliage_collection_effic(),
+        bc_key,
+        linear_flag,
     )
+    cur_val = current_net_bm if current_net_bm is not None else current_bm_per_fungus
     return {
-        "feasible": bm_min is not None and bm_max is not None,
-        "bm_min": bm_min,
-        "bm_max": bm_max,
-        "current_bm": float(current_bm_per_fungus) if current_bm_per_fungus is not None else None,
+        "feasible": net_min is not None and net_max is not None,
+        "bm_min": net_min,
+        "bm_max": net_max,
+        "current_bm": float(cur_val) if cur_val is not None else None,
     }
 
 

@@ -56,10 +56,14 @@ def right_pane_width(ui_scale: float) -> int:
     grow = max(1.0, get_font_scale_factor() / 1.25) if sys.platform.startswith("win") else 1.0
     return int(round(RIGHT_PANE_BASE_W * ui_scale * grow))
 WB_THRESHOLD_MIN = 20.0
-BM_SLIDER_MIN = 2.5
-BM_SLIDER_MAX = 10.0
-BM_SLIDER_STEP = 0.05
-WB_THRESHOLD_MAX = round(BM_SLIDER_MAX * WARTS_PER_BM, 2)
+NET_BM_SLIDER_MIN = -5.0
+NET_BM_SLIDER_MAX = 15.0
+NET_BM_SLIDER_STEP = 0.05
+NET_BM_DEFAULT = 1.0
+BM_SLIDER_MIN = NET_BM_SLIDER_MIN
+BM_SLIDER_MAX = NET_BM_SLIDER_MAX
+BM_SLIDER_STEP = NET_BM_SLIDER_STEP
+WB_THRESHOLD_MAX = round(10.0 * WARTS_PER_BM, 2)
 UNCONSTRAINED_WB_THRESHOLD = 10_000.0
 
 CARD_BORDER = colours.bg_widget
@@ -87,7 +91,7 @@ _BNB_FAMILY = (OPTIMISER_BNB, OPTIMISER_BRUTE)
 
 _INFO_MESSAGE = (
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium "
-    "to maximise fungus production while satisfying a bone meal efficiency threshold."
+    "to maximise fungus production while meeting a minimum Net Bone Meal buffer."
 )
 CLEARED_SUMMARY = (
     "A piston clears the foliage off a cleared dispenser's nylium between cycles.\n"

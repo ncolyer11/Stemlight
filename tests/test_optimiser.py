@@ -19,7 +19,7 @@ from src.optimiser.annealing import (
 ITERATIONS = 3000
 
 
-def make_core(num_disps, length, width, nylium=CRIMSON, blocked=None, wb_per_fungus=120,
+def make_core(num_disps, length, width, nylium=CRIMSON, blocked=None, min_net_bm=None,
               run_time=1, cycles=1):
     """Build a PlayerlessCore the same way the frontend does before optimising."""
     return PlayerlessCore(
@@ -29,10 +29,11 @@ def make_core(num_disps, length, width, nylium=CRIMSON, blocked=None, wb_per_fun
         nylium_type=nylium,
         cycles=cycles,
         blocked_blocks=blocked or [],
-        wb_per_fungus=wb_per_fungus,
+        wb_per_fungus=1_000_000.0,
         blast_chamber_effic=1.0,
         run_time=run_time,
         additional_property=False,
+        min_net_bm=min_net_bm,
     )
 
 
@@ -129,20 +130,20 @@ def test_degenerate_and_infeasible_inputs_terminate():
     # more dispensers than cells / no dispensers
     assert start_optimisation(make_core(5, 2, 2), seed=0, max_iterations=50, restarts=1) == ([], 0, 0)
     assert start_optimisation(make_core(0, 4, 4)) == ([], 0, 0)
-    # Needing less than 1 wart block per fungus can never be met
-    assert start_optimisation(make_core(2, 4, 4, wb_per_fungus=1), seed=0, max_iterations=300,
+    # A Net Bone Meal minimum no layout can reach is never met, so nothing is returned
+    assert start_optimisation(make_core(2, 4, 4, min_net_bm=100.0), seed=0, max_iterations=300,
                               restarts=1) == ([], 0, 300)
-    # On 1x1, 8/9 of the foliage misses the grid: wb=120 is infeasible, wb=150 is fine
-    assert start_optimisation(make_core(1, 1, 1), seed=1, max_iterations=50, restarts=1) == ([], 0, 50)
-    sol, energy, iterations = start_optimisation(make_core(1, 1, 1, wb_per_fungus=150), seed=1,
+    # On 1x1, 8/9 of the foliage misses the grid: a minimum of 0 is infeasible, while no minimum is fine
+    assert start_optimisation(make_core(1, 1, 1, min_net_bm=0.0), seed=1, max_iterations=50, restarts=1) == ([], 0, 50)
+    sol, energy, iterations = start_optimisation(make_core(1, 1, 1), seed=1,
                                                  max_iterations=50, restarts=1)
     assert iterations == 50 and len(sol) == 1 and energy > 0
 
 
 def test_tight_bone_meal_limit_finds_a_layout_within_it():
-    # Only tightly packed layouts use under 30 wart blocks of bone meal per fungus here. The walk
-    # scores layouts over the limit down instead of chasing them, so it finds one within it
-    L = make_core(6, 5, 5, wb_per_fungus=30)
+    # Only tightly packed layouts reach this much Net Bone Meal here. The walk scores layouts
+    # below the minimum down instead of chasing them, so it finds one that meets it (on the exact 3D wart blocks)
+    L = make_core(6, 5, 5, min_net_bm=4.0)
     solution, energy, _ = start_optimisation(L, seed=0, max_iterations=1000, restarts=1)
     assert len(solution) == 6 and energy > 0
     fungi, bm = fast_calc_fung_dist(5, 5, CRIMSON, solution, 1, [],

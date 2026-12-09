@@ -51,10 +51,13 @@ class LayoutIOMixin:
         loaded.optimiser_mode = self._normalize_optimiser(getattr(loaded, "optimiser_mode", DEFAULT_OPTIMISER))
         if float(loaded.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD or abs(float(loaded.wb_per_fungus) - 120.0) < 0.5:
             loaded.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+        if loaded.min_net_bm is not None:
+            loaded.min_net_bm = round(float(loaded.min_net_bm), 2)
         if loaded.include_cleared is not None:  # older files leave the checkbox as it is
             self._include_cleared = bool(loaded.include_cleared)
             loaded.include_cleared = None
         self.L = loaded
+        self._bce_manual = True  # the file's blast chamber efficiency was a choice someone made
         # the file's run time is a choice someone made, so recommendations no longer replace it
         self._rt_manual = True
         self._rt_signature = None

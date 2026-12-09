@@ -202,7 +202,7 @@ class LiveViewWindow:
         if self.bm_limit is not None:
             tk.Label(
                 self.body, bg=colours.bg, fg=colours.fg, font=self.font("Segoe UI", 10), wraplength=self.pad(590),
-                text=f"{i18n.tr('Only layouts costing less bone meal per fungus than this can be the best:')} "
+                text=f"{i18n.tr('Only layouts with at least this much net bone meal can be the best:')} "
                      f"{self.bm_limit:.2f}",
             ).pack(pady=(0, self.pad(6)))
         boards = tk.Frame(self.body, bg=colours.bg)
@@ -234,7 +234,7 @@ class LiveViewWindow:
         if self.bm_limit is None:
             keys = [(tried, "\u25aa", "Dots: layouts being tried")]
         else:
-            keys = [(tried, "\u25aa", "Tried, within the limit"), (OVER, "\u25aa", "Tried, over the limit")]
+            keys = [(tried, "\u25aa", "Tried, within the limit"), (OVER, "\u25aa", "Tried, below the limit")]
         keys.append((GOLD, "\u2501", "Best so far"))
         self.legend, self._trend_keys = legend, []
         for colour, mark, text in keys:
@@ -674,7 +674,7 @@ class LiveViewWindow:
         return self.trace.over(cost)
 
     def _say_cost(self, board, cost: float):
-        text = "" if math.isnan(cost) else f"{i18n.tr('Bone meal per fungus:')} {cost:.2f}"
+        text = "" if math.isnan(cost) else f"{i18n.tr('Net bone meal:')} {cost:.2f}"
         self._say(board.cost, text)
         colour = MUTED_FG if math.isnan(cost) else OVER if self._over(cost) else WITHIN
         if self._said.get((board, "colour")) != colour:
@@ -694,8 +694,8 @@ class LiveViewWindow:
         self._say(self.now.score, f"{score:.5f}")
         if self._over(cost):
             more = best is not None and score > best[0] + 5e-6
-            self._say(self.now.note, "More fungi than the best, but over the bone meal limit" if more
-                      else "Over the bone meal limit, so it doesn't count")
+            self._say(self.now.note, "More fungi than the best, but below the net bone meal minimum" if more
+                      else "Below the net bone meal minimum, so it doesn't count")
         elif best is None or score >= best[0] - 5e-6:
             self._say(self.now.note, "Matches the best")
         else:

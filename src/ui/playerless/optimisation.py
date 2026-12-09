@@ -42,7 +42,7 @@ from src.optimiser.bnb import (
     optimise_bnb,
 )
 from src.optimiser import gpu_scoring
-from src.model.foliage import calculate_fungus_distribution
+from src.model.foliage import calc_net_bm, calculate_fungus_distribution
 from src.optimiser.discovery import collect_viable_coords, output_viable_coords
 from src.optimiser.symmetry import filter_unique_d4_layouts
 from tkinter import messagebox
@@ -354,11 +354,13 @@ class OptimisationMixin:
 
         # Sync latest scalar slider/input state before freezing
         if self._disable_bm_check or bool(self.disable_bm_check_var.get()):
-            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+            self.L.min_net_bm = None
         else:
-            slider_bm = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
-            if abs(slider_bm - self._wb_to_bm(self.L.wb_per_fungus)) >= 0.025 or float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD:
-                self.L.wb_per_fungus = self._bm_to_wb(slider_bm)
+            slider_net = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
+            if self.L.min_net_bm is None:
+                self.L.min_net_bm = slider_net
+            elif abs(slider_net - self._quantize_bm_step(self.L.min_net_bm)) >= 0.025:
+                self.L.min_net_bm = slider_net
 
         # Brute Force reuses the Branch-and-Bound pipeline (same progress/results plumbing) with pruning off.
         mode = self._effective_optimiser()
@@ -380,6 +382,7 @@ class OptimisationMixin:
             additional_property=False,
             solver_type=eff_solver,
             optimiser_mode=chosen_mode,
+            min_net_bm=self.L.min_net_bm,
         )
         # Locks and the dispenser range only count with the v1.1.0 features on
         active_range = self._active_range()
@@ -468,16 +471,15 @@ class OptimisationMixin:
             "cycles": int(L_opt.cycles), "solver": eff_solver, "blocked": list(L_opt.blocked_blocks),
             "start": [(d.row, d.col, d.cleared == CLEARED) for d in self.L.disp_coords],
             "locks": {(d.row, d.col): int(d.pin) for d in L_opt.disp_coords if d.pin},
-            "bm_limit": None if float(L_opt.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
-            else float(L_opt.wb_per_fungus) / WARTS_PER_BM,
+            "bm_limit": L_opt.min_net_bm,
         }
-        # a starting layout over the bone meal limit isn't a fair thing to compare the result with
+        # a starting layout below the Net Bone Meal minimum isn't a fair thing to compare the result with
         limit = job.view_info["bm_limit"]
         if limit is not None and job.view_info["start"]:
-            start = calculate_fungus_distribution(replace(L_opt, disp_coords=list(self.L.disp_coords),
-                                                          num_disps=len(self.L.disp_coords)))
+            start_core = replace(L_opt, disp_coords=list(self.L.disp_coords), num_disps=len(self.L.disp_coords))
+            start = calculate_fungus_distribution(start_core)
             fungi = float(start.total_des_fungi)
-            if fungi <= 1e-12 or not float(start.bm_for_prod) / fungi + AVG_BM_TO_GROW_FUNG < limit:
+            if fungi <= 1e-12 or calc_net_bm(start_core, start) < float(limit):
                 job.view_info["start"] = []
         job.trace = SearchTrace(limit, L_opt.size.length * L_opt.size.width)
         self._close_live_view()

@@ -61,11 +61,14 @@ def _make_widget_factory():
 
 
 def _patch_headless_tk(monkeypatch):
+    # the developer's own saved preferences (e.g. opening the Live View automatically) must not change a test
+    from src.core import settings as _settings
+    monkeypatch.setattr(_settings, "get_preference", lambda key, default=None: default)
     wf = _make_widget_factory()
-    monkeypatch.setattr(pct_ui.tk, "StringVar", lambda value="": _FakeVar(value))
-    monkeypatch.setattr(pct_ui.tk, "DoubleVar", lambda value=0.0: _FakeVar(value))
-    monkeypatch.setattr(pct_ui.tk, "IntVar", lambda value=0: _FakeVar(value))
-    monkeypatch.setattr(pct_ui.tk, "BooleanVar", lambda value=False: _FakeVar(bool(value)))
+    monkeypatch.setattr(pct_ui.tk, "StringVar", lambda master=None, value="": _FakeVar(value))
+    monkeypatch.setattr(pct_ui.tk, "DoubleVar", lambda master=None, value=0.0: _FakeVar(value))
+    monkeypatch.setattr(pct_ui.tk, "IntVar", lambda master=None, value=0: _FakeVar(value))
+    monkeypatch.setattr(pct_ui.tk, "BooleanVar", lambda master=None, value=False: _FakeVar(bool(value)))
     monkeypatch.setattr(pct_ui.tk, "Frame", wf)
     monkeypatch.setattr(pct_ui.tk, "Label", wf)
     monkeypatch.setattr(pct_ui.tk, "Button", wf)
@@ -212,9 +215,9 @@ def test_running_ui_state_locks_menus_slider_radios_and_exports(monkeypatch):
         assert app.optimiser_key_var.get() == orig_mode
 
         # Slider & heatmap export must not mutate or open dialogs while optimising
-        orig_wb = app.L.wb_per_fungus
-        app._on_wb_slider_change("45.0")
-        assert app.L.wb_per_fungus == orig_wb
+        orig_net = app.L.min_net_bm
+        app._on_wb_slider_change("4.5")
+        assert app.L.min_net_bm == orig_net
         app.export_heatmaps()
         asksave.assert_not_called()
 
@@ -453,7 +456,7 @@ def test_state_persistence_get_state_and_saved_state_roundtrip(monkeypatch):
         app1.add_dispenser(1, 2, cleared=True)
         app1.add_dispenser(3, 4, cleared=False)
         app1.set_cleared_or_blocked(2, 5)  # asymmetric: catches row/col swaps
-        app1.L.wb_per_fungus = 88.5
+        app1.L.min_net_bm = 2.35
         app1.set_bce(0.85)
         app1.select_optimiser_mode(OPTIMISER_SA)
         app1.select_solver(SOLVER_LIGHT)
@@ -478,7 +481,7 @@ def test_state_persistence_get_state_and_saved_state_roundtrip(monkeypatch):
         assert app2.L.num_disps == 2
         assert [(d.row, d.col, d.cleared) for d in app2.L.disp_coords] == [(1, 2, CLEARED), (3, 4, pct_ui.UNCLEARED)]
         assert app2.L.blocked_blocks == [(2, 5)]
-        assert app2.L.wb_per_fungus == pytest.approx(88.5)
+        assert app2.L.min_net_bm == pytest.approx(2.35)
         assert app2.L.blast_chamber_effic == pytest.approx(0.85)
         assert app2.L.run_time == 120
         assert app2.L.solver_type == SOLVER_LIGHT
@@ -927,3 +930,122 @@ def test_a_run_time_the_user_picked_is_kept_and_the_recommendation_shown(monkeyp
     finally:
         view["cleanup"]()
 
+
+
+def test_min_net_bm_entry_slider_state_and_yaml_roundtrip(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    host = _host()
+    view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        assert app.L.min_net_bm == pytest.approx(pct_ui.constants.NET_BM_DEFAULT)
+        assert app.wb_readout_var.get() == "1.00"
+
+        # typed values are kept as typed, negative or past the slider's ends
+        for typed, expected in (("-2", -2.0), ("30", 30.0), ("2.345", 2.35), ("0", 0.0)):
+            app.wb_readout_var.set(typed)
+            app._commit_wb_entry()
+            assert app.L.min_net_bm == pytest.approx(expected) and not app._disable_bm_check
+        # ... and 'Off' removes the minimum, keeping the last one for the checkbox to bring back
+        app.wb_readout_var.set("2.5")
+        app._commit_wb_entry()
+        app.wb_readout_var.set("Off")
+        app._commit_wb_entry()
+        assert app.L.min_net_bm is None and app._disable_bm_check and app.disable_bm_check_var.get()
+        app.disable_bm_check_var.set(False)
+        app._on_disable_bm_check_toggle()
+        assert app.L.min_net_bm is not None and not app._disable_bm_check
+        # a typo changes nothing
+        before = app.L.min_net_bm
+        app.wb_readout_var.set("abc")
+        app._commit_wb_entry()
+        assert app.L.min_net_bm == before
+        # double-click resets to the default
+        app._reset_wb_slider()
+        assert app.L.min_net_bm == pytest.approx(pct_ui.constants.NET_BM_DEFAULT)
+
+        saved_values = []
+        for value in (-4.25, 31.0, None):
+            app.L.min_net_bm = value
+            app._disable_bm_check = value is None
+            saved_values.append((value, view["get_state"]()))
+    finally:
+        view["cleanup"]()
+
+    for value, saved in saved_values:
+        assert saved["min_net_bm"] == value
+        view2 = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None,
+                             saved_state=saved)
+        try:
+            app2 = view2["app"]
+            assert app2.L.min_net_bm == value
+            assert app2._disable_bm_check == (value is None)
+            assert app2.wb_readout_var.get() == ("Off" if value is None else f"{value:.2f}")
+            # exported / imported layout files carry it too
+            loaded = PlayerlessCore.from_yaml_str(app2.L.to_yaml_str())
+            assert loaded.min_net_bm == value
+        finally:
+            view2["cleanup"]()
+
+
+def test_default_blast_chamber_follows_platform_size_until_the_user_sets_it(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    view = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.recalculate_all()
+        assert app.L.blast_chamber_effic == pytest.approx(0.65) and not app._bce_manual  # 5x5
+        for (length, width), expected in (((2, 7), 0.75), ((9, 1), 0.75), ((2, 2), 0.75), ((3, 3), 0.65), ((4, 8), 0.65)):
+            app.L.size = Dimensions(length, width)
+            app.rebuild_grid()
+            app.recalculate_all()
+            assert app.L.blast_chamber_effic == pytest.approx(expected), (length, width)
+            assert app.bc_effic_label_var.get() == f"{int(expected * 100)}%"
+        assert not app._bce_manual
+
+        # once set by hand (slider, typed or set_bce) it is left alone, whatever the size
+        app.set_bce(0.9)
+        assert app._bce_manual
+        app.L.size = Dimensions(2, 2)
+        app.rebuild_grid()
+        app.recalculate_all()
+        assert app.L.blast_chamber_effic == pytest.approx(0.9)
+        saved = view["get_state"]()
+        assert saved["bc_effic_manual"] is True
+
+        # a reset starts following the size again
+        app.reset_all()
+        assert not app._bce_manual and app.L.blast_chamber_effic == pytest.approx(0.65)
+        # typing a value counts as touching it, even the default one
+        app.bc_effic_label_var.set("65")
+        app._commit_bc_entry()
+        assert app._bce_manual
+    finally:
+        view["cleanup"]()
+
+    # the choice is remembered with the saved state, as is leaving it alone
+    for manual, effic, expected in ((True, 0.9, 0.9), (False, 0.65, 0.75)):
+        state = dict(saved, blast_chamber_effic=effic, bc_effic_manual=manual, size=(2, 6))
+        view2 = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None,
+                             saved_state=state)
+        try:
+            view2["app"].recalculate_all()
+            assert view2["app"].L.blast_chamber_effic == pytest.approx(expected)
+        finally:
+            view2["cleanup"]()
+
+
+def test_net_zero_line_sits_a_quarter_along_the_net_bone_meal_slider(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    view = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.wb_per_fungus_slider.winfo_width.return_value = 218
+        app._place_net_zero_bar()
+        kwargs = app.net_zero_bar.place.call_args.kwargs
+        # 0 is a quarter of the way from -5 to 15, within the 1 px border and the 18 px thumb
+        assert kwargs["x"] == round(1 + 9 + 0.25 * (218 - 2 - 18))
+        assert kwargs["relheight"] == 1.0 and kwargs["width"] == 1
+    finally:
+        view["cleanup"]()

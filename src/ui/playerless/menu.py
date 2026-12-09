@@ -117,6 +117,11 @@ class MenuMixin:
             )
 
         config_menu.add_command(label="Foliage Collected...", command=self._prompt_foliage_collection)
+        config_menu.add_checkbutton(
+            label="Use Linear Wart Blocks for Net BM",
+            variable=self.use_linear_net_bm_var,
+            command=self._toggle_use_linear_net_bm_pref,
+        )
 
         dp_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Decimal Places", menu=dp_menu)

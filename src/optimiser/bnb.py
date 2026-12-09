@@ -29,7 +29,7 @@ import numpy as np
 
 from src.optimiser import gpu_scoring
 from src.core import settings
-from src.core.settings import get_foliage_collection_effic
+from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.model.batch_orders import MAX_BATCH_DISPENSERS, clear_pairs, score_all_orders
 from src.optimiser.live_feed import SLOTS, LiveFeed, process_context
 from src.core.constants import (
@@ -49,9 +49,11 @@ from src.core.constants import (
     WARTS_PER_BM,
 )
 from src.core.data_classes import Dispenser, PlayerlessCore
+from src.model.foliage import calculate_fungus_distribution, linear_beta_eff, linear_net_bm
 from src.model.foliage_grid import (
     calc_crimson_grid, cleared_growth_chance, crimson_fungus_chances, warped_calc_fung_dist,
 )
+from src.model.heatmaps import calc_3d_wart_blocks
 from src.optimiser.annealing import meets_bm_requirement
 
 # [Heuristic — non-paper] cap on canonical subsets (not used by the search itself)
@@ -610,8 +612,8 @@ class _GridEngineBase:
     order: ``cells[i]`` is the grid index (row * width + col) of cell ``i``."""
 
     has_pair_state: bool = False
-    # [P2 Thm. 9.1(2) (thm:bm_filter)] (beta_BM, eta_col / (133/13)) when the O(1) pruner is on
-    bm_prune: Optional[Tuple[float, float]] = None  # (beta_BM, collection efficiency / foliage per bone meal), or off
+    # (beta_eff, eta_col / (133/13), min_net_bm) when the O(1) Net BM pruner is on
+    bm_prune: Optional[Tuple[float, float, float]] = None
 
     def __init__(self, length: int, width: int, blocked=()):
         self.length = length
@@ -647,22 +649,37 @@ class _GridEngineBase:
         self.cleared_growth = np.array(
             [cleared_growth_chance(int(r), int(c), length, width) for r, c in zip(rows, cols)])
 
-    def _totals(self, q, order, cleared_cells, unjammed, items, bm, return_compost):
-        """(fungi, bone meal[, foliage for composting]) from what's empty at the end."""
+    def _totals(self, q, order, cleared_cells, unjammed, items, bm, return_compost, return_grid=False):
+        """(fungi, bone meal[, foliage for composting][, des_fungi_grid]) from what's empty at the end."""
         # [P1 Eq. 13 (eq:final)] F = (1/9) sum over blocks of (1 - Q_N); standing foliage = 1 - Q_N
         occupancy = 1.0 - q
         total = float(np.sum(occupancy))
         fungi = total / 9.0
+        des_grid = None
+        if return_grid:
+            fungi_vec = occupancy / 9.0
         for d, td in enumerate(order):
             if td in cleared_cells:  # counts everything it had, not what's left standing
                 # [P1 Eq. 21 (eq:conservation)] G_tot of a cleared block = foliage cleared each cycle + final standing (a - Q_N)
                 had = items[d] + max(0.0, unjammed[d] - float(q[td]))
                 total += had - float(occupancy[td])
                 # [P1 Eq. 24 (eq:freal), P2 Prop. 10.2(3) (prop:jam_box)] a cleared block grows lambda_d of what it had, replacing its standing (1 - Q_N)/9
-                fungi += had * self.cleared_growth[td] - float(occupancy[td]) / 9.0
+                grown_here = had * self.cleared_growth[td]
+                fungi += grown_here - float(occupancy[td]) / 9.0
+                if return_grid:
+                    fungi_vec[td] = grown_here
         fungi = float(fungi)
+        if return_grid:
+            des_grid = np.zeros((self.length, self.width), dtype=np.float64)
+            des_grid.reshape(-1)[self.cells] = fungi_vec
         # [P1 Eq. 22 (eq:compost)] compost foliage C_comp = G_tot - F_real (theta = 1); bm = B_raw [P1 Eq. 13 (eq:final), P2 Eq. 10 (eq:bm_feas)]
-        return (fungi, bm, float(total) - fungi) if return_compost else (fungi, bm)
+        if return_compost and return_grid:
+            return fungi, bm, float(total) - fungi, des_grid
+        if return_compost:
+            return fungi, bm, float(total) - fungi
+        if return_grid:
+            return fungi, bm, des_grid
+        return fungi, bm
 
     @staticmethod
     def eval_box_fungi(st: Any) -> float:
@@ -725,20 +742,16 @@ class _GridEngineBase:
                 total += (max(plain, grown) if inflated else grown) - plain
         return total
 
-    # [P2 Thm. 9.1(2) (thm:bm_filter), Eq. 10-11 (eq:bm_feas, eq:bm_pred)] O(1) pruner: B_raw^L - eta_col/(133/13) * C_comp^U >= beta_BM * F^U
     def bm_infeasible(self, st: Any, s_order: List[int], m: int, clear: Any, fungi_ub: float) -> bool:
-        """Whether no completion of this box can meet the bone meal cap (Paper 02 Thm 9.1(2)).
+        """Whether no completion of this box can meet the per-harvest Net Bone Meal buffer.
 
-        Net bone meal per fungus is ``(raw - eta * C_comp / (133/13)) / F`` and must be under ``beta_BM``,
-        and ``raw >= bm_lb``, ``C_comp <= compost_ub``, ``F <= fungi_ub``."""
-        # [P2 Eq. 10 (eq:bm_feas)] beta_BM = wb/(137/17) - 2.5; eta_col/(133/13) turns compost foliage into bone meal
-        beta, eta_per_foliage = self.bm_prune
-        # beta_BM <= 0 never gets here: optimise_bnb returns no layout at once, as none can meet the cap
-        if beta <= 0.0:
-            return False
-        # [P2 Thm. 9.1(2) (thm:bm_filter)] prune iff B_raw^L - eta_col/(133/13) C_comp^U >= beta_BM U
-        # [Heuristic — non-paper] +1e-12 float slack (prunes slightly less)
-        return st.bm_lb - eta_per_foliage * self.compost_ub(st, s_order, m, clear) >= beta * fungi_ub + 1e-12
+        Since 3D overlapping wart blocks never exceed ``AVG_WARTS * eta_blast * F``,
+        ``max(0, beta_eff) * F^U - (B_raw^L - eta_col/(133/13) * C_comp^U)`` is a sound upper
+        bound on Net Bone Meal in both linear and exact 3D heatmap modes."""
+        beta_eff, eta_per_foliage, min_net_bm = self.bm_prune
+        bm_prod_lb = st.bm_lb - eta_per_foliage * self.compost_ub(st, s_order, m, clear)
+        net_ub = max(0.0, beta_eff) * fungi_ub - bm_prod_lb
+        return net_ub < min_net_bm - 1e-12
 
     def eval_box(self, st: Any, s_order: List[int], m: int, clear: Any = None) -> float:
         """Fungi upper bound of the box, or -inf when it can't meet the bone meal cap either."""
@@ -1087,6 +1100,7 @@ class _LightGridEngine(_GridEngineBase):
         cycles: int,
         cleared_cells: Tuple[int, ...] = (),
         return_compost: bool = False,
+        return_grid: bool = False,
     ) -> tuple:
         """Exact Light model evaluation matching foliage_grid._crimson_foliage_grid."""
         # [P1 Eq. 2 (eq:stem)] Light: Q'(x) = Q(x) (1 - s_d(x) Q(t_d)), the product standing in for P(A_x and A_t); Q_0 = 1
@@ -1112,11 +1126,11 @@ class _LightGridEngine(_GridEngineBase):
                         unjammed[d] = float(q[td]) + (1.0 - self.cleared_growth[td]) * occupied
                         items[d] += occupied
                         q[td] = unjammed[d]
-        return self._totals(q, order, cleared_cells, unjammed, items, bm, return_compost)
+        return self._totals(q, order, cleared_cells, unjammed, items, bm, return_compost, return_grid)
 
     def eval_1cycle_leaf(
-        self, cur_order: List[int], m: int, st: _LightBoxState, pref_bm: float
-    ) -> Tuple[float, float]:
+        self, cur_order: List[int], m: int, st: _LightBoxState, pref_bm: float, return_grid: bool = False
+    ) -> tuple:
         td_last = cur_order[m - 1]
         q_td = float(st.q_lb[td_last])
         # [P1 Eq. 13 (eq:final)] B_raw += Q(t_d) for the last firing
@@ -1127,7 +1141,12 @@ class _LightGridEngine(_GridEngineBase):
         q_fin[win_last] *= 1.0 - self.s_win[td_last] * q_td
         q_fin[td_last] = q_td * self.one_m_sdiag
         # [P1 Eq. 13 (eq:final)] F = (1/9) sum (1 - Q_N)
-        return float(np.sum(1.0 - q_fin)) / 9.0, raw_bm
+        fungi = float(np.sum(1.0 - q_fin)) / 9.0
+        if not return_grid:
+            return fungi, raw_bm
+        des_grid = np.zeros((self.length, self.width), dtype=np.float64)
+        des_grid.reshape(-1)[self.cells] = (1.0 - q_fin) / 9.0
+        return fungi, raw_bm, des_grid
 
     def exact_step_box(self, s_order: List[int], m: int, d: int, st: _LightBoxState) -> None:
         td = s_order[d]
@@ -1252,6 +1271,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         cycles: int,
         cleared_cells: Tuple[int, ...] = (),
         return_compost: bool = False,
+        return_grid: bool = False,
     ) -> tuple:
         """Exact Pairs + Kirkwood evaluation for a concrete firing order (fungi, raw_bm)."""
         # [P1 Eq. 8-12 (eq:c1, eq:kirk), P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] Pairs + Kirkwood: Q_0 = P_0 = 1, one step per firing
@@ -1316,13 +1336,13 @@ class _KirkwoodGridEngine(_GridEngineBase):
                         unjammed[d] = new_a[0]
                         items[d] += occupied[0]
 
-        return self._totals(q, order, cleared_cells, unjammed, items, bm, return_compost)
+        return self._totals(q, order, cleared_cells, unjammed, items, bm, return_compost, return_grid)
 
     eval_kirkwood = eval_order
 
     def eval_1cycle_leaf(
-        self, cur_order: List[int], m: int, st: _BoxState, pref_bm: float
-    ) -> Tuple[float, float]:
+        self, cur_order: List[int], m: int, st: _BoxState, pref_bm: float, return_grid: bool = False
+    ) -> tuple:
         td_last = cur_order[m - 1]
         # [P2 Eq. 10 (eq:bm_feas)] B_raw += Q(t_d) for the last firing
         raw_bm = pref_bm + float(st.q_lb[td_last])
@@ -1331,7 +1351,12 @@ class _KirkwoodGridEngine(_GridEngineBase):
         # [P2 Eq. 1 (eq:kirk_Q)] Q'(x) = Q(x) - s_d(x) P_d(x) for the last firing of the single cycle
         q_fin[win_last] -= self.s_win[td_last] * st.p_lb[m - 1, win_last]
         # [P1 Eq. 13 (eq:final)] F = (1/9) sum (1 - Q_N)
-        return float(np.sum(1.0 - q_fin)) / 9.0, raw_bm
+        fungi = float(np.sum(1.0 - q_fin)) / 9.0
+        if not return_grid:
+            return fungi, raw_bm
+        des_grid = np.zeros((self.length, self.width), dtype=np.float64)
+        des_grid.reshape(-1)[self.cells] = (1.0 - q_fin) / 9.0
+        return fungi, raw_bm, des_grid
 
     def exact_step_box(self, s_order: List[int], m: int, d: int, st: _BoxState) -> None:
         """Advance interval box state across one fixed dispenser firing."""
@@ -1670,24 +1695,39 @@ class _KirkwoodGridEngine(_GridEngineBase):
         st.p_lb, st.p_ub = p_lb, p_ub
 
 
-def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float, compost: Optional[float] = None) -> bool:
-    """Check per-fungus bone meal sustainability with compost collection efficiency.
+def _meets_bm(
+    L: PlayerlessCore,
+    fungi: float,
+    raw_bm: float,
+    compost: Optional[float] = None,
+    *,
+    des_fungi_grid: Optional[np.ndarray] = None,
+    use_linear: Optional[bool] = None,
+) -> bool:
+    """Check per-harvest Net Bone Meal constraint with compost collection efficiency.
 
-    ``compost`` is the foliage left over for composting, 8 per fungus unless dispensers are cleared."""
-    # [P2 Eq. 11 (eq:bm_pred)] F > 0
-    # [Heuristic — non-paper] 1e-12 float floor
+    ``compost`` is the foliage left over for composting, 8 per fungus unless dispensers are cleared.
+    When ``use_linear`` is False (default) and ``des_fungi_grid`` is provided, checks exact 3D wart blocks
+    after first fast-rejecting with the sound linear upper bound.
+    """
     if fungi <= 1e-12:
         return False
-    # [Heuristic — non-paper] wb_per_fungus >= 10000 means no bone meal cap, so only F > 0 is needed
-    if float(L.wb_per_fungus) >= 10_000.0:
+    if L.min_net_bm is None:
         return True
     # [P2 Eq. 10 (eq:bm_feas)] C_comp = 8 F_stand in Basic clearing
     compost = 8.0 * fungi if compost is None else compost
     # [P1 Eq. 23 (eq:bprod), P2 Eq. 10 (eq:bm_feas)] B_comp = eta_col C_comp / (133/13); B_prod = B_raw - B_comp
     bm_from_compost = (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
-    bm_net = raw_bm - bm_from_compost
-    # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred), P1 Eq. 25 (eq:wald)] B_prod / F < beta_BM = wb/(137/17) - 2.5, the 2.5 being B_grow / F
-    return bool((bm_net / fungi) < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
+    bm_prod = raw_bm - bm_from_compost
+    min_net = float(L.min_net_bm)
+    if linear_net_bm(fungi, bm_prod, L.blast_chamber_effic) < min_net:
+        return False
+    linear_mode = get_net_bm_use_linear() if use_linear is None else bool(use_linear)
+    if linear_mode or des_fungi_grid is None:
+        return True
+    total_wb = calc_3d_wart_blocks(L.size.length, L.size.width, des_fungi_grid) * float(L.blast_chamber_effic)
+    net_3d = total_wb / WARTS_PER_BM - (bm_prod + AVG_BM_TO_GROW_FUNG * fungi)
+    return bool(net_3d >= min_net)
 
 
 def _to_dispensers(
@@ -1790,16 +1830,14 @@ def _warm_start_subsets(
 def _meets_bm_many(
     L: PlayerlessCore, fungi: np.ndarray, raw_bm: np.ndarray, compost: Optional[np.ndarray] = None
 ) -> np.ndarray:
-    """``_meets_bm`` for arrays of results."""
-    # [P2 Eq. 11 (eq:bm_pred)] F > 0 (1e-12 float floor)
-    # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred), P1 Eq. 23 (eq:bprod)] the same test as _meets_bm: B_prod / F < beta_BM, C_comp = 8 F if not given
+    """Vectorized linear upper-bound Net Bone Meal filter for arrays of results."""
     grew = fungi > 1e-12
-    if float(L.wb_per_fungus) >= 10_000.0:
+    if L.min_net_bm is None:
         return grew
     compost = 8.0 * fungi if compost is None else compost
-    net = raw_bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
-    budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
-    return grew & (net / np.where(grew, fungi, 1.0) < budget)
+    bm_prod = raw_bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
+    net_lin = linear_beta_eff(L.blast_chamber_effic) * fungi - bm_prod
+    return grew & (net_lin >= float(L.min_net_bm))
 
 
 _worker_setup: Optional[tuple] = None  # set in each worker process
@@ -1812,10 +1850,11 @@ def _init_search_worker(*setup: Any) -> None:
 
 def _search_part(part: int):
     """One process's share of a search."""
-    (L, include_cleared, brute_force, collect, parts, effic, shared_best, counters,
+    (L, include_cleared, brute_force, collect, parts, effic, use_linear, shared_best, counters,
      cancel_event, pause_event, live, shared_order) = _worker_setup
-    # [Heuristic — non-paper] each process takes the parent's foliage collection setting
+    # Each process takes the parent's foliage collection and Net BM model settings
     settings._foliage_collection_effic = effic
+    settings._net_bm_use_linear = use_linear
     ordered = None
     if shared_order is not None:
         ordered = np.frombuffer(shared_order, dtype=np.int32).reshape(-1, L.num_disps)
@@ -1866,7 +1905,7 @@ def _search_in_parallel(
 
     _forward_controls()
     setup = (L, include_cleared, brute_force, collect, parts, get_foliage_collection_effic(),
-             shared_best, counters, stop, hold, live, shared_order)
+             get_net_bm_use_linear(), shared_best, counters, stop, hold, live, shared_order)
     with ProcessPoolExecutor(max_workers=parts, mp_context=context,
                              initializer=_init_search_worker, initargs=setup) as pool:
         try:
@@ -2007,9 +2046,9 @@ def optimise_bnb(
     if not feasible:
         raise ValueError(reason)
 
-    # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred)] with beta_BM <= 0 no layout can meet the cap: a firing places at most
-    # 9 foliage, so C_comp <= 9 B_raw and B_comp <= 9 eta_col / (133/13) B_raw < B_raw, leaving B_prod / F > 0
-    if float(L.wb_per_fungus) < 10_000.0 and L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG <= 0.0:
+    # If linear beta_eff <= 0 and min_net_bm >= 0, no layout with F > 0 can ever achieve non-negative Net BM
+    # because production BM net of composting is strictly positive (C_comp <= 9 B_raw => B_comp < B_raw).
+    if L.min_net_bm is not None and linear_beta_eff(L.blast_chamber_effic) <= 0.0 and float(L.min_net_bm) >= 0.0:
         if progress_callback is not None:
             progress_callback(0, 0, 0.0, 0)
         return [], 0.0, 0
@@ -2064,12 +2103,15 @@ def optimise_bnb(
     score_in_batches = not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
     slot = _part[0] if _part else 0
 
-    # [P2 Thm. 9.1 (thm:bm_filter)] the O(1) pruner (part 2) is only used with the Crimson boxes; Exact/Warped/Brute Force filter at the leaves only (part 1)
-    if BM_PRUNE and not brute_force and not full_eval and float(L.wb_per_fungus) < 10_000.0:
-        # Paper 02 Thm 9.1(2): beta_BM = wb / (137/17) - 2.5, and composting is worth eta / (133/13) bone meal a foliage
-        # [P2 Eq. 10 (eq:bm_feas), P1 Eq. 25 (eq:wald)] beta_BM = wb_per_fungus/(137/17) - 2.5 ; eta_col/(133/13) converts foliage to bone meal [P1 Eq. 23 (eq:bprod)]
-        engine.bm_prune = (L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG,
-                           get_foliage_collection_effic() / FOLIAGE_PER_BM)
+    use_linear = get_net_bm_use_linear()
+    exact_3d = L.min_net_bm is not None and not use_linear
+    # O(1) Net BM pruner (sound for both linear and exact 3D modes because 3D warts <= AVG_WARTS * eta_blast * F)
+    if BM_PRUNE and not brute_force and not full_eval and L.min_net_bm is not None:
+        engine.bm_prune = (
+            linear_beta_eff(L.blast_chamber_effic),
+            get_foliage_collection_effic() / FOLIAGE_PER_BM,
+            float(L.min_net_bm),
+        )
     # [P2 Thm. 9.1 (thm:bm_filter), Cor. 9.1 (cor:m_range)] F_inc starts at 0 (or the shared value across M) and moves only at BM-feasible leaves
     best_fungi = _start_best
     best_order: Optional[Tuple[int, ...]] = None
@@ -2083,21 +2125,53 @@ def optimise_bnb(
     last_beat = last_cb_time = 0.0
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
 
-    def _meets(fungi: float, bm: float, compost: Optional[float] = None) -> bool:
-        # [P2 Eq. 11 (eq:bm_pred)] BM-feasible: F > 0 and B_prod / F < beta_BM
-        # [Warped v1.2.0 — unpapered] Warped checks the bone meal already net of composting
-        return meets_bm_requirement(L, bm, fungi) if warped else _meets_bm(L, fungi, bm, compost)
-
-    def _cost(fungi: float, bm: float, compost: Optional[float] = None) -> float:
-        """Bone meal per fungus, as the efficiency limit counts it."""
+    def _net_bm_of(
+        fungi: float, bm: float, compost: Optional[float] = None, grid: Optional[np.ndarray] = None
+    ) -> float:
+        """Per-harvest Net Bone Meal for a leaf (exact 3D when ``grid`` is supplied, else linear)."""
         if fungi <= 1e-12:
             return math.nan
+        bm_prod = bm
         if not warped:  # Warped scores are already net of composting
             compost = 8.0 * fungi if compost is None else compost
-            # [P1 Eq. 23 (eq:bprod)] B_prod = B_raw - eta_col C_comp / (133/13)
-            bm -= (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
-        # [P1 Eq. 25 (eq:wald), P2 Eq. 10 (eq:bm_feas)] (B_prod + 2.5 F) / F: net bone meal per fungus including growth attempts
-        return bm / fungi + AVG_BM_TO_GROW_FUNG
+            bm_prod = bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
+        if grid is not None and not use_linear:
+            total_wb = calc_3d_wart_blocks(length, width, grid) * float(L.blast_chamber_effic)
+            return total_wb / WARTS_PER_BM - (bm_prod + AVG_BM_TO_GROW_FUNG * fungi)
+        return linear_net_bm(fungi, bm_prod, L.blast_chamber_effic)
+
+    def _grid_for(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> np.ndarray:
+        if not full_eval:
+            return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=bool(cl_t), return_grid=True)[-1]
+        disps = _to_dispensers(grid_cells(order), width, set(grid_cells(cl_t)))
+        if warped:
+            dist = calculate_fungus_distribution(
+                replace(L, disp_coords=disps, num_disps=len(disps), solver_type=full_solver)
+            )
+            return np.sum(dist.disp_des_fungi_grids, axis=(0, 1))
+        fg, _ = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver)
+        return fg * crimson_fungus_chances(length, width, disps)
+
+    def _meets(
+        fungi: float,
+        bm: float,
+        compost: Optional[float] = None,
+        grid: Optional[np.ndarray] = None,
+    ) -> bool:
+        if fungi <= 1e-12:
+            return False
+        if L.min_net_bm is None:
+            return True
+        if warped:
+            net_val = _net_bm_of(fungi, bm, compost, grid)
+            return bool(net_val >= float(L.min_net_bm))
+        return _meets_bm(L, fungi, bm, compost, des_fungi_grid=grid, use_linear=use_linear)
+
+    def _cost(
+        fungi: float, bm: float, compost: Optional[float] = None, grid: Optional[np.ndarray] = None
+    ) -> float:
+        """Net Bone Meal reported to LiveView."""
+        return _net_bm_of(fungi, bm, compost, grid)
 
     def to_beat() -> float:
         # [P2 Thm. 8.2 (thm:global_opt_ext)] pruning cutoff: F_inc, or the relative margin when collecting ties
@@ -2151,41 +2225,55 @@ def optimise_bnb(
             progress_callback(*_progress(), best_fungi, pruned_count)
             last_cb_time = now
 
-    def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float]]:
-        """Return (fungi, raw_bm, compost) for one firing order."""
+    def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float], Optional[np.ndarray]]:
+        """Return (fungi, raw_bm, compost, des_fungi_grid_or_None) for one firing order."""
         nonlocal shown
-        fungi, bm, compost = _score(order, cl_t)
+        fungi, bm, compost, grid = _score(order, cl_t)
         if shown is None or fungi > shown[0]:
-            shown = (fungi, order, _cost(fungi, bm, compost), cl_t)
+            shown = (fungi, order, _cost(fungi, bm, compost, grid), cl_t)
         _beat()
-        return fungi, bm, compost
+        return fungi, bm, compost, grid
 
-    def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float]]:
+    def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float], Optional[np.ndarray]]:
         # [P1 Eq. 13 (eq:final), P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] Light/Kirkwood point model of the engine
         if not full_eval:
             if cl_t:
-                return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=True)
-            return (*engine.eval_order(order, m, cycles), None)
+                if exact_3d:
+                    return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=True, return_grid=True)
+                fungi, bm, compost = engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=True)
+                return fungi, bm, compost, None
+            if exact_3d:
+                fungi, bm, grid = engine.eval_order(order, m, cycles, return_grid=True)
+                return fungi, bm, None, grid
+            fungi, bm = engine.eval_order(order, m, cycles)
+            return fungi, bm, None, None
         # [P1 Eq. 7 (eq:master)] Exact scored through calc_crimson_grid with the chosen solver
         disps = _to_dispensers(grid_cells(order), width, set(grid_cells(cl_t)))
         # [Warped v1.2.0 — unpapered] Warped fungi and net bone meal
         if warped:  # returns bone meal already net of composting
+            if exact_3d:
+                dist = calculate_fungus_distribution(
+                    replace(L, disp_coords=disps, num_disps=len(disps), solver_type=full_solver)
+                )
+                return float(dist.total_des_fungi), float(dist.bm_for_prod), None, np.sum(dist.disp_des_fungi_grids, axis=(0, 1))
             fungi, net_bm = warped_calc_fung_dist(
                 length, width, disps, cycles, L.blocked_blocks, get_foliage_collection_effic()
             )
-            return float(fungi), float(net_bm), None
+            return float(fungi), float(net_bm), None, None
         fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver)
         # [P1 Eq. 24 (eq:freal), Eq. 22 (eq:compost)] fungi = foliage x grown chance; compost = G_tot - F_real
-        fungi = float(np.sum(fg * crimson_fungus_chances(length, width, disps)))
-        return fungi, raw_bm, float(np.sum(fg)) - fungi
+        des_grid = fg * crimson_fungus_chances(length, width, disps)
+        fungi = float(np.sum(des_grid))
+        return fungi, raw_bm, float(np.sum(fg)) - fungi, des_grid if exact_3d else None
 
     def _try(order: Tuple[int, ...], cl_t: Tuple[int, ...], only_better: bool = False) -> bool:
         """Score one firing order and keep it if it's allowed. Returns whether it was."""
-        fungi, bm, compost = _evaluate(order, cl_t)
-        # [P2 Thm. 9.1 (thm:bm_filter), part 1] leaf-only bone meal filter; only_better is the 2-opt polish (warm start)
-        if not _meets(fungi, bm, compost) or (only_better and fungi <= best_fungi):
+        fungi, bm, compost, grid = _evaluate(order, cl_t)
+        if only_better and fungi <= best_fungi:
             return False
-        _record_cand(fungi, order, cl_t, _cost(fungi, bm, compost))
+        if not _meets(fungi, bm, compost, grid):
+            return False
+        _record_cand(fungi, order, cl_t, _cost(fungi, bm, compost, grid))
         return True
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
@@ -2291,12 +2379,29 @@ def optimise_bnb(
             if shown is None or fungi[top] > shown[0]:
                 shown = (float(fungi[top]), tuple(orders[top].tolist()),
                          _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])), cl_t)
-            # [P2 Thm. 9.1 (thm:bm_filter), part 1] bone meal feasibility checked at the leaves
+            # Leaf Net Bone Meal filter (linear upper bound first, then exact 3D on incumbent-beating leaves)
             allowed = _meets_bm_many(L, fungi, raw_bm, compost)
             if allowed.any():
-                top = int(np.argmax(np.where(allowed, fungi, -np.inf)))
-                _record_cand(float(fungi[top]), tuple(orders[top].tolist()), cl_t,
-                             _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])))
+                if not exact_3d:
+                    top = int(np.argmax(np.where(allowed, fungi, -np.inf)))
+                    _record_cand(float(fungi[top]), tuple(orders[top].tolist()), cl_t,
+                                 _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])))
+                else:
+                    cutoff = 0.0 if best_order is None else (to_beat() - 1e-12)
+                    cands = np.flatnonzero(allowed & (fungi >= cutoff))
+                    if cands.size:
+                        cands = cands[np.argsort(-fungi[cands], kind="stable")]
+                        for idx_c in cands.tolist():
+                            f_val = float(fungi[idx_c])
+                            if best_order is not None and f_val < to_beat() - 1e-12:
+                                break
+                            ord_t = tuple(orders[idx_c].tolist())
+                            grid = _grid_for(ord_t, cl_t)
+                            net_val = _net_bm_of(f_val, float(raw_bm[idx_c]), float(compost[idx_c]), grid)
+                            if net_val >= float(L.min_net_bm):
+                                _record_cand(f_val, ord_t, cl_t, net_val)
+                                if not collect_cands:
+                                    break
             return False
 
         # [P2 Prop. 8.2 (prop:exact_bounds), part 2] Exact: decay_bound (U_dec) is the only prune; every first slot in F_1 is enumerated ([P2 Thm. 7.1 (thm:sym_blocked)], part 4)
@@ -2339,12 +2444,16 @@ def optimise_bnb(
                 nonlocal shown
                 # [P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] K = 1 with an exact prefix: the last firing is evaluated in closed form
                 if cycles == 1 and st.is_exact:
-                    f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
+                    if exact_3d:
+                        f, raw_bm, grid = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm, return_grid=True)
+                    else:
+                        f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
+                        grid = None
                     if shown is None or f > shown[0]:
-                        shown = (f, leaf_order, _cost(f, raw_bm), cl_t)
+                        shown = (f, leaf_order, _cost(f, raw_bm, None, grid), cl_t)
                     _beat()
-                    if _meets(f, raw_bm):
-                        _record_cand(f, leaf_order, cl_t, _cost(f, raw_bm))
+                    if (best_order is None or f >= to_beat() - 1e-12) and _meets(f, raw_bm, None, grid):
+                        _record_cand(f, leaf_order, cl_t, _cost(f, raw_bm, None, grid))
                 else:
                     _try(leaf_order, cl_t)
                 return
@@ -2474,15 +2583,33 @@ def optimise_bnb(
                 _search_fixed_mask(sub, (), first_choices)
                 return
             positions = _narrow_on_gpu(sub, positions)
-        found = None
+        if not exact_3d:
+            found = None
+            for row in positions.tolist():
+                order = tuple(sub[k] for k in row)
+                fungi, raw_bm = engine.eval_order(order, m, cycles)
+                if _meets(fungi, raw_bm) and (found is None or fungi > found[0]):
+                    found = (fungi, order, raw_bm)
+            if found is not None:
+                _record_cand(found[0], found[1], (), _cost(found[0], found[2]))
+            return
+
+        # In exact 3D mode: score candidates, sort descending by fungi, and check 3D until a winner is found
+        scored = []
         for row in positions.tolist():
             order = tuple(sub[k] for k in row)
-            fungi, raw_bm = engine.eval_order(order, m, cycles)
-            # [P2 Thm. 9.1 (thm:bm_filter), part 1] leaf bone meal filter
-            if _meets(fungi, raw_bm) and (found is None or fungi > found[0]):
-                found = (fungi, order, raw_bm)
-        if found is not None:
-            _record_cand(found[0], found[1], (), _cost(found[0], found[2]))
+            fungi, raw_bm, grid = engine.eval_order(order, m, cycles, return_grid=True)
+            if _meets_bm(L, fungi, raw_bm, use_linear=True):
+                scored.append((fungi, order, raw_bm, grid))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        for fungi, order, raw_bm, grid in scored:
+            if best_order is not None and fungi < to_beat() - 1e-12:
+                break
+            net_val = _net_bm_of(fungi, raw_bm, None, grid)
+            if net_val >= float(L.min_net_bm):
+                _record_cand(fungi, order, (), net_val)
+                if not collect_cands:
+                    break
 
     def _narrow_on_gpu(sub: Tuple[int, ...], positions: np.ndarray) -> np.ndarray:
         """Too many orders to score one by one, and too many dispensers for the CPU to score them all at
@@ -2492,10 +2619,11 @@ def optimise_bnb(
         )
         base = m ** np.arange(m)
         wanted = np.flatnonzero(np.isin(final_orders @ base, positions @ base))
-        # [Heuristic — non-paper] GPU narrowing of too many orders; the bone meal test is the leaf filter [P2 Thm. 9.1 (thm:bm_filter)], part 1
         wanted = wanted[_meets_bm_many(L, fungi[0, wanted], raw_bm[0, wanted])]
-        best = np.argsort(-fungi[0, wanted], kind="stable")[:gpu_scoring.MAX_KEPT]
-        return final_orders[np.sort(wanted[best])]
+        order_idx = np.argsort(-fungi[0, wanted], kind="stable")
+        if not exact_3d:
+            order_idx = order_idx[:gpu_scoring.MAX_KEPT]
+        return final_orders[wanted[order_idx]]
 
     def _every_position() -> Iterator[Tuple[int, ...]]:
         """Every position to search, in grid order: the locked cells and each placement of the others."""
@@ -2544,11 +2672,8 @@ def optimise_bnb(
         nonlocal checked_subsets, checked_layouts
         # [P2 Eq. 10 (eq:bm_feas)] compost credit of Basic clearing per fungus: eta_col 8 / (133/13)
         compost = get_foliage_collection_effic() * 8.0 / FOLIAGE_PER_BM
-        # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred)] beta_BM = wb/(137/17) - 2.5; no cap when wb_per_fungus >= 10000
-        budget = (
-            math.inf if float(L.wb_per_fungus) >= 10_000.0
-            else L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
-        )
+        beta_eff = linear_beta_eff(L.blast_chamber_effic)
+        min_net_bm = L.min_net_bm
         try:
             if brute_force:
                 subsets = iter_canonical_subsets(length, width, m)
@@ -2576,7 +2701,9 @@ def optimise_bnb(
 
                 floor = 0.0 if brute_force else to_beat()
                 # [Heuristic — non-paper] float32 screen against the incumbent (relative margin when collecting ties, [P2 Thm. 8.2 (thm:global_opt_ext)])
-                keep = gpu_scoring.screen_orders(fungi, raw_bm, floor, collect_cands, compost, budget)
+                keep = gpu_scoring.screen_orders(
+                    fungi, raw_bm, floor, collect_cands, compost, beta_eff, min_net_bm, exact_3d=exact_3d
+                )
                 for row in np.flatnonzero(keep.any(axis=1)):
                     if _wait_if_paused(pause_event, cancel_event):
                         return True

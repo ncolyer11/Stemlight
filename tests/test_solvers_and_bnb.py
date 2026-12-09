@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from src.core.constants import (
+    AVG_WARTS,
     CLEARED,
     CRIMSON,
     FOLIAGE_COLLECTION_EFFIC,
@@ -54,6 +55,7 @@ from src.model.foliage import (
     calculate_distribution,
     calculate_fungus_distribution,
 )
+from src.model.heatmaps import compute_custom_heatmap_grids
 from src.optimiser.discovery import collect_viable_coords, output_viable_coords
 from src.optimiser.estimates import estimate_optimiser_compute_info, estimate_solver_compute_info
 from src.optimiser.symmetry import filter_unique_d4_layouts
@@ -245,7 +247,7 @@ def _make_core(
     nylium=CRIMSON,
     cycles=1,
     blocked=None,
-    wb_per_fungus=120,
+    min_net_bm=None,
     solver_type=SOLVER_KIRKWOOD,
 ):
     return PlayerlessCore(
@@ -255,11 +257,12 @@ def _make_core(
         nylium_type=nylium,
         cycles=cycles,
         blocked_blocks=blocked or [],
-        wb_per_fungus=wb_per_fungus,
+        wb_per_fungus=1_000_000.0,
         blast_chamber_effic=1.0,
         run_time=1,
         additional_property=False,
         solver_type=solver_type,
+        min_net_bm=min_net_bm,
     )
 
 
@@ -461,41 +464,51 @@ def test_estimate_optimiser_compute_info_properties():
 # 3. Exact Branch-and-Bound optimiser
 # ---------------------------------------------------------------------------
 
-def _sustainable(wb_per_fungus, fungi, raw_bm):
-    """Independent bone-meal oracle: net BM per fungus (82.5% compost refund) under the budget."""
+def _net_bm_ok(length, width, fungi, raw_bm, grid, min_net_bm, use_linear=False):
+    """Independent Net Bone Meal oracle (uncleared layouts, 100% blast chamber, 82.5% compost refund).
+
+    Net BM = wart blocks / (137/17) - (B_prod + 2.5 F), with wart blocks from the full overlapping 3D heatmap
+    (or 63.0252 per fungus when ``use_linear``) and B_prod = B_raw - eta 8 F / (133/13)."""
     if fungi <= 1e-12:
         return False
-    net_per_fungus = (raw_bm - FOLIAGE_COLLECTION_EFFIC * 8.0 * fungi / FOLIAGE_PER_BM) / fungi
-    return net_per_fungus < wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+    if min_net_bm is None:
+        return True
+    b_prod = raw_bm - FOLIAGE_COLLECTION_EFFIC * 8.0 * fungi / FOLIAGE_PER_BM
+    if use_linear:
+        warts = AVG_WARTS * fungi
+    else:
+        warts = float(np.sum(compute_custom_heatmap_grids(length, width, grid)[2]))
+    return warts / WARTS_PER_BM - (b_prod + AVG_BM_TO_GROW_FUNG * fungi) >= min_net_bm
 
 
-def _brute_force_canonical_kirkwood(length, width, m, cycles, wb_per_fungus=120):
+def _brute_force_canonical_kirkwood(length, width, m, cycles, min_net_bm=None, use_linear=False):
     subs = generate_canonical_subsets(length, width, m)
     engine = _KirkwoodGridEngine(length, width)
     best_f = 0.0
     for sub in subs:
         for perm in itertools.permutations(sub):
-            f, raw_bm = engine.eval_kirkwood(perm, m, cycles)
-            if _sustainable(wb_per_fungus, f, raw_bm) and f > best_f:
+            f, raw_bm, grid = engine.eval_order(perm, m, cycles, return_grid=True)
+            if f > best_f and _net_bm_ok(length, width, f, raw_bm, grid, min_net_bm, use_linear):
                 best_f = f
     return best_f
 
 
 @pytest.mark.parametrize(
-    "length, width, m, cycles, wb",
+    "length, width, m, cycles, min_net",
     [
-        (4, 3, 3, 1, 120), (3, 3, 4, 1, 120), (3, 3, 3, 4, 45),
+        (4, 3, 3, 1, None), (3, 3, 4, 1, None), (3, 3, 3, 4, 1.0),
         # Near-tie cases: the optimum beats the incumbent by only a few hundredths, so these catch
         # DFS pruning that is even slightly too aggressive (found by mutation testing: +0.05 / +0.3).
-        (3, 3, 5, 1, 45), (3, 3, 4, 2, 45),
+        (3, 3, 5, 1, 1.3), (3, 3, 4, 2, 1.1),
     ],
     ids=["4x3_m3_c1", "3x3_m4_c1", "3x3_m3_c4_tight_bm_budget",
          "3x3_m5_c1_tight_bm_nearTie", "3x3_m4_c2_tight_bm_nearTie"],
 )
-def test_bnb_matches_brute_force(length, width, m, cycles, wb):
-    # wb=45 makes the bone-meal budget bind: the unconstrained best layout is NOT sustainable
-    core = _make_core(m, length, width, cycles=cycles, wb_per_fungus=wb, solver_type=SOLVER_KIRKWOOD)
-    expected_f = _brute_force_canonical_kirkwood(length, width, m, cycles, wb)
+def test_bnb_matches_brute_force(length, width, m, cycles, min_net):
+    # a Net Bone Meal minimum above the unconstrained best layout's net makes the constraint bind
+    core = _make_core(m, length, width, cycles=cycles, min_net_bm=min_net, solver_type=SOLVER_KIRKWOOD)
+    expected_f = _brute_force_canonical_kirkwood(length, width, m, cycles, min_net)
+    assert expected_f > 0.0
     log = []
     sol, best_f, checked = optimise_bnb(core, progress_callback=lambda c, t, b, p: log.append((c, t, b, p)))
 
@@ -537,7 +550,7 @@ def test_bnb_light_engine_parity_and_bound_soundness():
             assert f_eng == pytest.approx(f_ref, rel=1e-12, abs=1e-12)
             assert bm_eng == pytest.approx(bm_ref, rel=1e-12, abs=1e-12)
             assert f_eng <= ub0 + 1e-12 and f_eng <= ub1_by_first[perm[0]] + 1e-12
-            if _sustainable(120, f_ref, bm_ref) and f_ref > bf_best:
+            if f_ref > bf_best:
                 bf_best = f_ref
     assert checked == len(generate_canonical_subsets(length, width, m))
     assert best_f == pytest.approx(bf_best, rel=1e-12, abs=1e-12)
@@ -593,7 +606,7 @@ def test_cleared_dispenser_known_values(monkeypatch, solver, edge_growth, fungi,
 )
 def test_bnb_include_cleared_matches_brute_force(solver, length, width, m, cycles):
     """Brute force over every subset x firing order x cleared mask."""
-    core = _make_core(m, length, width, cycles=cycles, solver_type=solver, wb_per_fungus=120_000)
+    core = _make_core(m, length, width, cycles=cycles, solver_type=solver)
     sol_cl, best_cl, checked = optimise_bnb(core, include_cleared=True)
     assert checked == len(generate_canonical_subsets(length, width, m))
 
@@ -619,8 +632,8 @@ def test_bnb_with_blocked_and_cleared_matches_brute_force(solver, force_depth_fi
     if force_depth_first:
         monkeypatch.setattr(bnb_mod, "MAX_BATCH_DISPENSERS", 1)
     blocked = [(0, 1), (2, 2)]
-    for wb in (120_000, 60):
-        core = _make_core(3, 4, 3, cycles=3, blocked=blocked, solver_type=solver, wb_per_fungus=wb)
+    for min_net in (None, 0.0):
+        core = _make_core(3, 4, 3, cycles=3, blocked=blocked, solver_type=solver, min_net_bm=min_net)
         sol, value, checked = optimise_bnb(core, include_cleared=True)
         _, expected, _ = optimise_bnb(core, include_cleared=True, brute_force=True)
         assert value == pytest.approx(expected, abs=1e-12)
@@ -669,11 +682,12 @@ def test_bnb_feasibility_and_infeasible_budget():
     assert check_bnb_feasibility(_make_core(1, 4, 4, disp_coords=[Dispenser(0, 0, 0, CLEARED)]))[0] is True
     assert check_bnb_feasibility(_make_core(5, 11, 11))[0] is True  # never refused on subset count
 
-    # A budget under growth's 2.5 bone meal a fungus can't be met at all, so nothing is searched
-    sol, best_f, checked = optimise_bnb(_make_core(2, 4, 3, wb_per_fungus=1))
+    # With no wart blocks recovered (blast chamber 0%) growth's 2.5 bone meal a fungus is never repaid, so a
+    # minimum of 0 or more can't be met at all and nothing is searched
+    sol, best_f, checked = optimise_bnb(replace(_make_core(2, 4, 3, min_net_bm=0.0), blast_chamber_effic=0.0))
     assert sol == [] and best_f == 0.0 and checked == 0
-    # One just over it could be, so it's searched, but no layout gets there
-    sol, best_f, checked = optimise_bnb(_make_core(2, 4, 3, wb_per_fungus=21))
+    # An unreachably high minimum is searched, but no layout gets there
+    sol, best_f, checked = optimise_bnb(_make_core(2, 4, 3, min_net_bm=100.0))
     assert sol == [] and best_f == 0.0 and checked > 0
 
 
@@ -750,7 +764,7 @@ def test_bnb_bounds_sound_for_tiny_denominators_and_exact_bm_filter(monkeypatch)
         return fg, bm + 1e6
 
     monkeypatch.setattr(bnb_mod, "calc_crimson_grid", _infeasible)
-    sol, f, checked = optimise_bnb(_make_core(2, 3, 3, cycles=2, solver_type=SOLVER_EXACT))
+    sol, f, checked = optimise_bnb(_make_core(2, 3, 3, cycles=2, min_net_bm=0.0, solver_type=SOLVER_EXACT))
     assert calls and sol == [] and f == 0.0 and checked > 0
 
 
@@ -854,33 +868,35 @@ def test_sa_kirkwood_energy_is_real_and_warped_uses_crimson_override():
 
 
 def test_bone_meal_sustainability_checks():
-    core = _make_core(4, 4, 4, cycles=3, wb_per_fungus=120.0, solver_type=SOLVER_KIRKWOOD)
+    core = _make_core(4, 4, 4, cycles=3, min_net_bm=0.0, solver_type=SOLVER_KIRKWOOD)
     sol, energy, _ = start_optimisation(core, seed=1, max_iterations=60, restarts=1, solver_type=SOLVER_KIRKWOOD)
     f, bm = fast_calc_fung_dist(4, 4, CRIMSON, sol, 3, [], solver_type=SOLVER_KIRKWOOD)
     assert len(sol) == 4 and energy > 0.0 and meets_bm_requirement(core, bm, f) is True
 
-    # 144 widely spaced dispensers are sustainable at 120 wb; zero fungi must fail safely (no ZeroDivision)
+    # 144 widely spaced dispensers repay their bone meal; zero fungi must fail safely (no ZeroDivision)
     disps = [Dispenser(r * 2, c * 2, r * 12 + c, UNCLEARED) for r in range(12) for c in range(12)]
-    big = _make_core(144, 24, 24, disp_coords=disps, cycles=2, solver_type=SOLVER_LIGHT)
+    big = _make_core(144, 24, 24, disp_coords=disps, cycles=2, min_net_bm=0.0, solver_type=SOLVER_LIGHT)
     f_big, bm_big = fast_calc_fung_dist(24, 24, CRIMSON, disps, 2, [], solver_type=SOLVER_LIGHT)
     raw_bm = calc_crimson_grid(24, 24, disps, 2, [], solver_type=SOLVER_LIGHT)[1]
-    assert f_big > 30.0 and meets_bm_requirement(big, bm_big, f_big) and _meets_bm(big, f_big, raw_bm)
+    assert f_big > 30.0 and meets_bm_requirement(big, bm_big, f_big) and _meets_bm(big, f_big, raw_bm, use_linear=True)
     assert not meets_bm_requirement(big, 0.0, 0.0) and not _meets_bm(big, 0.0, 0.0)
 
-    # wb_per_fungus=1 can never be sustained
-    tight = _make_core(4, 4, 4, cycles=3, wb_per_fungus=1.0)
-    assert not meets_bm_requirement(tight, bm, f) and not _meets_bm(tight, f, raw_bm)
+    # a minimum no layout can reach is never met
+    tight = _make_core(4, 4, 4, cycles=3, min_net_bm=1000.0)
+    assert not meets_bm_requirement(tight, bm, f) and not _meets_bm(tight, f, raw_bm, use_linear=True)
+    # and with no minimum ("Off") only F > 0 counts
+    assert _meets_bm(_make_core(2, 5, 5), 0.5, 1e6) and not _meets_bm(_make_core(2, 5, 5), 0.0, 1.0)
 
-    # both checks agree with the independent oracle over random inputs
+    # both linear checks agree with the independent oracle over random inputs (compost = 8 F, 100% blast chamber)
     rnd = np.random.default_rng(0)
-    for wb in (45.0, 80.0, 120.0):
-        core = _make_core(2, 5, 5, wb_per_fungus=wb)
-        budget = wb / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+    for min_net in (-2.0, 0.0, 1.0, 3.0):
+        core = _make_core(2, 5, 5, min_net_bm=min_net)
         for fungi, bm in zip(rnd.uniform(0.1, 3.0, 200), rnd.uniform(0.5, 30.0, 200)):
-            assert _meets_bm(core, fungi, bm) == _sustainable(wb, fungi, bm)
-            # the SA check has no compost refund: it is a plain per-fungus comparison
-            assert meets_bm_requirement(core, bm, fungi) == (bm / fungi < budget)
-    assert _meets_bm(_make_core(2, 5, 5, wb_per_fungus=10_000.0), 0.5, 1e6)  # "no limit" setting
+            expected = _net_bm_ok(5, 5, fungi, bm, None, min_net, use_linear=True)
+            assert _meets_bm(core, fungi, bm, use_linear=True) == expected
+            # the SA check takes B_prod already net of composting
+            b_prod = bm - FOLIAGE_COLLECTION_EFFIC * 8.0 * fungi / FOLIAGE_PER_BM
+            assert meets_bm_requirement(core, b_prod, fungi) == expected
 
 
 def test_sa_include_cleared_uses_cleared_dispensers():
@@ -1012,7 +1028,7 @@ def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
 
     # Discovery on a roomy board: every returned layout ties with the optimum, and each
     # spatial geometry is reported once (not once per firing order)
-    core_3 = _make_core(3, 11, 11, cycles=1, wb_per_fungus=50.0, solver_type=SOLVER_KIRKWOOD)
+    core_3 = _make_core(3, 11, 11, cycles=1, solver_type=SOLVER_KIRKWOOD)
     seed = [Dispenser(2, 2, 0, UNCLEARED), Dispenser(2, 8, 0, UNCLEARED), Dispenser(8, 2, 0, UNCLEARED)]
     core_3.disp_coords = seed
     opt_3 = calculate_fungus_distribution(core_3).total_des_fungi
@@ -1086,7 +1102,6 @@ def test_brute_force_with_exact_model_scores_every_layout_with_exact(monkeypatch
     monkeypatch.setattr(bnb._KirkwoodGridEngine, "eval_order", _no_kirkwood)
     monkeypatch.setattr(bnb._KirkwoodGridEngine, "eval_1cycle_leaf", _no_kirkwood)
     L = _make_core(3, 3, 3, cycles=2, solver_type=SOLVER_EXACT)
-    L.wb_per_fungus = 120_000.0
     _, fungi, _ = bnb.optimise_bnb(L, brute_force=True)
 
     best = 0.0
@@ -1203,12 +1218,12 @@ def test_locks_ranges_and_bone_meal_pruner_match_brute_force():
 
     # bone meal pruner and locks, at caps that bind, with and without a position locked and a fully locked dispenser
     locked = [Dispenser(0, 0, 0, CLEARED, 2), Dispenser(3, 2, 1, UNCLEARED, 1)]
-    for wb, coords in ((40.0, []), (50.0, []), (60.0, []), (50.0, locked), (40.0, locked)):
+    for min_net, coords in ((0.5, []), (1.0, []), (1.5, []), (0.0, locked), (-1.0, locked)):
         core = _make_core(3, 4, 3, disp_coords=[d.copy() for d in coords], cycles=4, blocked=[(1, 1)],
-                          wb_per_fungus=wb)
+                          min_net_bm=min_net)
         sol, value, _ = optimise_bnb(core, include_cleared=True, workers=1, use_gpu=False)
         _, expected, _ = optimise_bnb(core, include_cleared=True, brute_force=True, workers=1)
-        assert value == pytest.approx(expected, abs=1e-12), (wb, bool(coords))
+        assert value == pytest.approx(expected, abs=1e-12), (min_net, bool(coords))
         assert bool(sol) == (expected > 0)
         for pin in coords if sol else []:
             kept = [d for d in sol if (d.row, d.col) == (pin.row, pin.col)]
@@ -1216,9 +1231,10 @@ def test_locks_ranges_and_bone_meal_pruner_match_brute_force():
             if pin.pin == 2:
                 assert kept[0].cleared == pin.cleared
 
-    # a range of 1 to 3 dispensers gives the best fixed count: only 1 meets a cap of 35, while 40 favours all 3
-    for wb, best_count in ((35.0, 1), (40.0, 3)):
-        core = _make_core(3, 3, 4, cycles=2, blocked=[(2, 1)], wb_per_fungus=wb)
+    # a range of 1 to 3 dispensers gives the best fixed count: more dispensers repay more bone meal here, so at 2.2
+    # a single one can't meet the minimum at all, and the range is won by 3 either way
+    for min_net, best_count in ((0.5, 3), (2.2, 3)):
+        core = _make_core(3, 3, 4, cycles=2, blocked=[(2, 1)], min_net_bm=min_net)
         singles = [
             optimise_bnb(replace(core, num_disps=m), include_cleared=True, workers=1, use_gpu=False)[1]
             for m in (1, 2, 3)
@@ -1229,6 +1245,7 @@ def test_locks_ranges_and_bone_meal_pruner_match_brute_force():
         assert value == pytest.approx(max(singles), abs=1e-12)
         assert value == pytest.approx(expected, abs=1e-12)
         assert len(sol) == best_count
+        assert (singles[0] == 0.0) == (min_net > 2.0)
 
     # annealing moves keep locked dispensers and the count range
     locked = [Dispenser(0, 0, 0, CLEARED, 2), Dispenser(2, 2, 1, UNCLEARED, 1)]

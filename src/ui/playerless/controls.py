@@ -22,6 +22,8 @@ from src.core.data_classes import (
     PlayerlessCoreOutput,
 )
 from typing import Optional
+from src.core.settings import get_net_bm_use_linear
+from src.model.foliage import calc_net_bm
 from src.optimiser import estimates as _estimates_mod
 from src import i18n as _i18n
 from src.ui.common import colours
@@ -35,15 +37,15 @@ from .constants import (
     CLEARED_SUMMARY,
     _OPTIMISER_KEY_ORDER,
     _SOLVER_KEY_ORDER,
-    BM_SLIDER_MAX,
-    BM_SLIDER_MIN,
     BTN_DARK_FG,
     DISABLED_FG,
     MAX_RT_SLIDER,
     MAX_SIDE_LEN,
     MUTED_FG,
+    NET_BM_DEFAULT,
+    NET_BM_SLIDER_MAX,
+    NET_BM_SLIDER_MIN,
     SLIDER_MAX_CYCLES,
-    UNCONSTRAINED_WB_THRESHOLD,
     _BNB_FAMILY,
     _OPTIMISER_LABEL_TO_KEY,
     _RT_UNIT_SECONDS,
@@ -65,13 +67,13 @@ class ControlsMixin:
             self.length_var.set(str(self.L.size.length))
             self.width_var.set(str(self.L.size.width))
             self.cycles_var.set(str(self.L.cycles))
-            self._disable_bm_check = float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
+            self._disable_bm_check = self.L.min_net_bm is None
             self.disable_bm_check_var.set(self._disable_bm_check)
-            bm_slider_val = self._last_bm_cap if self._disable_bm_check else self._wb_to_bm(self.L.wb_per_fungus)
-            self._last_bm_cap = bm_slider_val
-            self._programmatic_wb_val = self._quantize_bm_step(bm_slider_val)
+            net_val = self._last_bm_cap if self._disable_bm_check else float(self.L.min_net_bm)
+            self._last_bm_cap = net_val
+            self._programmatic_wb_val = self._quantize_bm_step(net_val)
             self.wb_per_fungus_slider.set(self._programmatic_wb_val)
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{bm_slider_val:.2f}")
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{net_val:.2f}")
 
             self.nylium_switch.assign(self.L.nylium_type)
             self._refresh_nylium_labels_and_notice()
@@ -399,19 +401,19 @@ class ControlsMixin:
             self.recalculate_all()
 
     def _on_wb_slider_change(self, val_str):
-        bm_val = self._quantize_bm_step(float(val_str))
-        if self._programmatic_wb_val is not None and abs(bm_val - self._programmatic_wb_val) < 0.015:
+        net_val = self._quantize_bm_step(float(val_str))
+        if self._programmatic_wb_val is not None and abs(net_val - self._programmatic_wb_val) < 0.015:
             self._programmatic_wb_val = None
             return
         self._programmatic_wb_val = None
         if self._is_optimising:
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.2f}")
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{float(self.L.min_net_bm):.2f}")
             return
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
-        self._last_bm_cap = bm_val
-        self.wb_readout_var.set(f"{bm_val:.2f}")
-        self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+        self._last_bm_cap = net_val
+        self.wb_readout_var.set(f"{net_val:.2f}")
+        self.L.min_net_bm = net_val
         self._redraw_bm_band_canvas()
 
     def _on_disable_bm_check_toggle(self):
@@ -422,12 +424,12 @@ class ControlsMixin:
         self._disable_bm_check = disabled
         if disabled:
             self.wb_readout_var.set("Off")
-            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+            self.L.min_net_bm = None
         else:
-            bm_val = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
-            self._last_bm_cap = bm_val
-            self.wb_readout_var.set(f"{bm_val:.2f}")
-            self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+            net_val = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
+            self._last_bm_cap = net_val
+            self.wb_readout_var.set(f"{net_val:.2f}")
+            self.L.min_net_bm = net_val
         self._redraw_bm_band_canvas()
 
     def _reset_wb_slider(self, _event=None):
@@ -435,11 +437,11 @@ class ControlsMixin:
             return
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
-        self._last_bm_cap = BM_SLIDER_MAX
-        self._programmatic_wb_val = self._quantize_bm_step(BM_SLIDER_MAX)
-        self.wb_per_fungus_slider.set(BM_SLIDER_MAX)
-        self.wb_readout_var.set(f"{BM_SLIDER_MAX:.2f}")
-        self.L.wb_per_fungus = self._bm_to_wb(BM_SLIDER_MAX)
+        self._last_bm_cap = NET_BM_DEFAULT
+        self._programmatic_wb_val = self._quantize_bm_step(NET_BM_DEFAULT)
+        self.wb_per_fungus_slider.set(NET_BM_DEFAULT)
+        self.wb_readout_var.set(f"{NET_BM_DEFAULT:.2f}")
+        self.L.min_net_bm = NET_BM_DEFAULT
         self._redraw_bm_band_canvas()
 
     def _commit_wb_entry(self, _event=None):
@@ -450,7 +452,7 @@ class ControlsMixin:
             self._disable_bm_check = True
             self.disable_bm_check_var.set(True)
             self.wb_readout_var.set("Off")
-            self.L.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
+            self.L.min_net_bm = None
             self._redraw_bm_band_canvas()
             return
         try:
@@ -458,14 +460,14 @@ class ControlsMixin:
         except (TypeError, ValueError):
             self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
             return
-        bm_val = max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(parsed, 2)))
+        net_val = round(parsed, 2)
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
-        self._last_bm_cap = bm_val
-        self._programmatic_wb_val = self._quantize_bm_step(bm_val)
+        self._last_bm_cap = net_val
+        self._programmatic_wb_val = self._quantize_bm_step(net_val)
         self.wb_per_fungus_slider.set(self._programmatic_wb_val)
-        self.wb_readout_var.set(f"{bm_val:.2f}")
-        self.L.wb_per_fungus = self._bm_to_wb(bm_val)
+        self.wb_readout_var.set(f"{net_val:.2f}")
+        self.L.min_net_bm = net_val
         self._redraw_bm_band_canvas()
 
     def _commit_bc_entry(self, _event=None):
@@ -479,6 +481,7 @@ class ControlsMixin:
             return
         effic = max(0.0, min(1.0, pct / 100.0))
         prev_effic = float(self.L.blast_chamber_effic)
+        self._bce_manual = True
         self._cancel_bc_recalc_job()
         self.L.blast_chamber_effic = effic
         self.bc_effic_label_var.set(format_efficiency_label(effic))
@@ -503,15 +506,15 @@ class ControlsMixin:
         x0_tr = float(pad_x)
         x1_tr = float(max(pad_x + 20, w - pad_x))
         frac = max(0.0, min(1.0, (x_click - x0_tr) / max(1.0, x1_tr - x0_tr)))
-        target_bm = self._quantize_bm_step(BM_SLIDER_MIN + frac * (BM_SLIDER_MAX - BM_SLIDER_MIN))
-        self.wb_per_fungus_slider.set(target_bm)
-        self._on_wb_slider_change(str(target_bm))
+        target_net = self._quantize_bm_step(NET_BM_SLIDER_MIN + frac * (NET_BM_SLIDER_MAX - NET_BM_SLIDER_MIN))
+        self.wb_per_fungus_slider.set(target_net)
+        self._on_wb_slider_change(str(target_net))
 
     def _refresh_bm_efficiency_band(self, dist_data: Optional[PlayerlessCoreOutput] = None):
-        current_bm = None
+        current_net = None
         ref = dist_data if dist_data is not None else self._last_dist_data
         if ref is not None and getattr(ref, "total_des_fungi", 0.0) > 1e-12:
-            current_bm = float(ref.bm_for_prod) / float(ref.total_des_fungi) + AVG_BM_TO_GROW_FUNG
+            current_net = calc_net_bm(self.L, ref)
 
         est_fn = getattr(_estimates_mod, "estimate_bm_efficiency_window", None) or estimate_bm_efficiency_window
         info = est_fn(
@@ -522,17 +525,19 @@ class ControlsMixin:
             nylium_type=self.L.nylium_type,
             blocked_blocks=self.L.blocked_blocks,
             include_cleared=self._search_cleared(),
-            current_bm_per_fungus=current_bm,
+            current_net_bm=current_net,
+            blast_chamber_effic=self.L.blast_chamber_effic,
+            use_linear=get_net_bm_use_linear(),
         )
         self._bm_band_info = info
         bm_min = info.get("bm_min")
         bm_max = info.get("bm_max")
         if not info.get("feasible") or bm_min is None or bm_max is None:
-            self.bm_band_var.set("Place \u22651 dispenser to highlight active BM range")
+            self.bm_band_var.set("Place \u22651 dispenser to highlight active Net BM range")
         elif bm_max - bm_min < 0.08:
-            self.bm_band_var.set(f"Active threshold: ~{bm_min:.2f} (efficient \u25c0 \u25b6 max fungi)")
+            self.bm_band_var.set(f"Active threshold: ~{bm_min:.2f} (max fungi \u25c0 \u25b6 efficient)")
         else:
-            self.bm_band_var.set(f"Active range: {bm_min:.2f}\u2013{bm_max:.2f} (efficient \u25c0 \u25b6 max fungi)")
+            self.bm_band_var.set(f"Active range: {bm_min:.2f}\u2013{bm_max:.2f} (max fungi \u25c0 \u25b6 efficient)")
         self._redraw_bm_band_canvas()
 
     def _redraw_bm_band_canvas(self, _event=None):
@@ -564,10 +569,10 @@ class ControlsMixin:
         x1_tr = max(pad_x + 20, w - pad_x)
         track_w = x1_tr - x0_tr
         y0, y1 = 2, max(6, h - 2)
-        span = max(1e-6, BM_SLIDER_MAX - BM_SLIDER_MIN)
+        span = max(1e-6, NET_BM_SLIDER_MAX - NET_BM_SLIDER_MIN)
 
         def _val_to_x(v: float) -> float:
-            frac = max(0.0, min(1.0, (float(v) - BM_SLIDER_MIN) / span))
+            frac = max(0.0, min(1.0, (float(v) - NET_BM_SLIDER_MIN) / span))
             return x0_tr + frac * track_w
 
         canvas.create_rectangle(x0_tr, y0, x1_tr, y1, fill="#232322", outline="#383836", width=1)
@@ -585,8 +590,8 @@ class ControlsMixin:
                 gx1 = min(float(x1_tr), gx0 + min_vis_w)
                 gx0 = max(float(x0_tr), gx1 - min_vis_w)
 
-            # Green (higher BM eff.) -> orange -> red (max fungi / lower BM eff.)
-            stops = ((74, 132, 93), (168, 108, 56), (142, 72, 69))
+            # Red (max fungi / lower surplus) -> orange -> green (higher Net BM surplus / more efficient)
+            stops = ((142, 72, 69), (168, 108, 56), (74, 132, 93))
             steps = 21
             seg_w = (gx1 - gx0) / steps
             for idx in range(steps):
@@ -604,20 +609,20 @@ class ControlsMixin:
                 sx1 = gx1 if idx == steps - 1 else (sx0 + seg_w + 0.5)
                 canvas.create_rectangle(sx0, y0, sx1, y1, fill=f"#{r:02X}{g:02X}{b:02X}", outline="")
 
-            canvas.create_line(gx0, y0 - 1, gx0, y1 + 1, fill="#6FA680", width=1)
-            canvas.create_line(gx1, y0 - 1, gx1, y1 + 1, fill="#B06A66", width=1)
+            canvas.create_line(gx0, y0 - 1, gx0, y1 + 1, fill="#B06A66", width=1)
+            canvas.create_line(gx1, y0 - 1, gx1, y1 + 1, fill="#6FA680", width=1)
 
         cur_bm = info.get("current_bm")
-        if cur_bm is not None and BM_SLIDER_MIN - 0.05 <= cur_bm <= BM_SLIDER_MAX + 0.05:
+        if cur_bm is not None and NET_BM_SLIDER_MIN - 0.05 <= cur_bm <= NET_BM_SLIDER_MAX + 0.05:
             cx = _val_to_x(cur_bm)
             canvas.create_line(cx, 0, cx, y0 + 2, fill="#9EC1D6", width=2)
 
-        if not getattr(self, "_disable_bm_check", False):
+        if not getattr(self, "_disable_bm_check", False) and self.L.min_net_bm is not None:
             try:
-                slider_bm = self._wb_to_bm(self.L.wb_per_fungus)
+                slider_net = float(self.L.min_net_bm)
             except Exception:
-                slider_bm = BM_SLIDER_MAX
-            tx = _val_to_x(slider_bm)
+                slider_net = NET_BM_DEFAULT
+            tx = _val_to_x(slider_net)
             canvas.create_line(tx, max(0, y0 - 1), tx, min(h, y1 + 1), fill="#E6E6E4", width=2)
 
     def _cancel_bc_recalc_job(self):
@@ -654,6 +659,7 @@ class ControlsMixin:
             self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
             return
         clamped = max(0.0, min(1.0, pct / 100.0))
+        self._bce_manual = True
         self.L.blast_chamber_effic = clamped
         self.bc_effic_label_var.set(format_efficiency_label(clamped))
         self._cancel_bc_recalc_job()
@@ -828,11 +834,52 @@ class ControlsMixin:
         self._update_optimiser_controls_state()
         self.update_compute_estimate()
 
+    def _place_net_zero_bar(self, _event=None):
+        """Put the faint break-even line on the Net Bone Meal slider, over where 0 sits between its ends."""
+        bar = getattr(self, "net_zero_bar", None)
+        slider = getattr(self, "wb_per_fungus_slider", None)
+        if bar is None or slider is None:
+            return
+        try:
+            width = int(slider.winfo_width())
+            if width <= 2:
+                width = int(slider.winfo_reqwidth())
+            border, thumb = 1, 18  # the slider's border and thumb length, as built in _make_scale
+            frac = (0.0 - NET_BM_SLIDER_MIN) / (NET_BM_SLIDER_MAX - NET_BM_SLIDER_MIN)
+            x = int(round(border + thumb / 2 + frac * (width - 2 * border - thumb)))
+            bar.place(x=x, y=border, relheight=1.0, height=-2 * border, width=1)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _default_bce_for(length: int, width: int) -> float:
+        """The blast chamber efficiency to start from: 75% for platforms 2 wide or less, else 65%."""
+        return 0.75 if min(int(length), int(width)) <= 2 else 0.65
+
+    def _apply_default_bce(self):
+        """Follow the platform size with the default blast chamber efficiency, until the user has set one."""
+        if self._bce_manual or self._is_optimising:
+            return
+        default = self._default_bce_for(self.L.size.length, self.L.size.width)
+        if abs(float(self.L.blast_chamber_effic) - default) < 1e-9:
+            return
+        self.L.blast_chamber_effic = default
+        self.bc_effic_label_var.set(format_efficiency_label(default))
+        pct = int(round(default * 100.0))
+        self._programmatic_bc_val = pct
+        prev_sync = self._syncing_controls
+        self._syncing_controls = True
+        try:
+            self.bc_effic_slider.set(pct)
+        finally:
+            self._syncing_controls = prev_sync
+
     def set_bce(self, effic: float, *, sync_slider: bool = True, defer_recalc: bool = False):
         """Update blast chamber efficiency and refresh outputs."""
         if self._is_optimising:
             self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
             return
+        self._bce_manual = True
         self._cancel_bc_recalc_job()
         clamped = max(0.0, min(1.0, float(effic)))
         self.L.blast_chamber_effic = clamped

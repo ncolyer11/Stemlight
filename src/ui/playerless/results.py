@@ -42,6 +42,7 @@ class ResultsMixin:
     def recalculate_all(self):
         """Compute outputs, block stats, and compute-time estimate."""
         self.update_job = None
+        self._apply_default_bce()
         self.update_compute_estimate()
         eval_layout = self.L
         if self._unsupported_model_reason():

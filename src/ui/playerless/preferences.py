@@ -245,6 +245,22 @@ class PreferencesMixin:
         self._last_dist_data = None
         self.recalculate_all()
 
+    def _apply_use_linear_net_bm(self, use_linear: bool, *, refresh_ui: bool = True):
+        try:
+            self.use_linear_net_bm_var.set(bool(use_linear))
+        except Exception:
+            pass
+        if refresh_ui and not self._cleaned_up:
+            try:
+                self._refresh_bm_efficiency_band(self._last_dist_data)
+            except Exception:
+                pass
+
+    def _toggle_use_linear_net_bm_pref(self):
+        use_linear = bool(self.use_linear_net_bm_var.get())
+        _settings_mod.set_net_bm_use_linear(use_linear)
+        self._apply_use_linear_net_bm(use_linear, refresh_ui=True)
+
     def _prompt_foliage_collection(self):
         """Config dialog: how much of the excess foliage actually gets collected (0-100%)."""
         if self._is_optimising or get_optimiser_manager().is_running():
@@ -318,6 +334,9 @@ class PreferencesMixin:
             return
         if key == _settings_mod.FOLIAGE_COLLECTION_PREF:
             self._apply_foliage_collection()
+            return
+        if key == _settings_mod.NET_BM_USE_LINEAR_PREF:
+            self._apply_use_linear_net_bm(bool(value), refresh_ui=True)
             return
         if key == "hide_wb_in_outputs":
             self._apply_hide_wb_in_outputs(bool(value), refresh_ui=True)

@@ -101,7 +101,7 @@ class SearchTrace:
         self._every = 1  # readings between dots; grows so the dots always cover the whole run
 
     def over(self, cost: float) -> bool:
-        return self.bone_meal_limit is not None and not cost < self.bone_meal_limit
+        return self.bone_meal_limit is not None and not cost >= self.bone_meal_limit
 
     def record(self, feed: LiveFeed, seconds: float, dots: bool = True) -> None:
         currents, best = feed.read()

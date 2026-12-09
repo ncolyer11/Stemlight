@@ -359,23 +359,34 @@ def release() -> None:
 
 
 def screen_orders(
-    fungi: np.ndarray, raw_bm: np.ndarray, floor: float, collect: bool, compost: float, budget: float
+    fungi: np.ndarray,
+    raw_bm: np.ndarray,
+    floor: float,
+    collect: bool,
+    compost: float,
+    beta_eff: float,
+    min_net_bm: Optional[float],
+    exact_3d: bool = False,
 ) -> np.ndarray:
     """Which float32 results (sets, orders) have to be scored again exactly.
 
-    ``compost`` is the bone meal composted per fungus and ``budget`` the bone meal each may cost
-    (infinite for no limit). An order is kept if it might be allowed and might be the best of its
-    set, as long as that could reach ``floor``. The floor rises to what is surely allowed here, so
-    this stays selective when nothing allowed has been found yet.
+    ``compost`` is the bone meal composted per fungus, ``beta_eff`` is the linear net bone meal
+    surplus per fungus before production bone meal, and ``min_net_bm`` is the required minimum
+    per-harvest Net Bone Meal (None for no limit). In exact 3D mode (``exact_3d=True``), linear
+    Net BM is a sound upper bound so ``strict`` cannot raise ``floor`` before 3D verification.
     """
     fungi = fungi.astype(np.float64)
-    if math.isinf(budget):
+    if min_net_bm is None:
         loose = strict = fungi > 1e-12
     else:
-        # [P2 Eq. 11 (eq:bm_pred)] uncleared (C_comp = 8F): allowed iff B_raw < (beta_BM + 8 eta / (133/13)) F
-        over = raw_bm - (compost + budget) * fungi  # negative when allowed
-        loose = (fungi > 1e-12 - EPS_F) & (over < EPS_BM)
-        strict = (fungi > EPS_F) & (over < -EPS_BM)
+        # Linear upper bound on Net BM: (beta_eff + compost) * F - B_raw >= min_net_bm
+        net = (beta_eff + compost) * fungi - raw_bm
+        loose = (fungi > 1e-12 - EPS_F) & (net >= min_net_bm - EPS_BM)
+        if exact_3d:
+            # 3D canopy overlap can lower Net BM below linear, so never tighten floor from GPU linear check
+            strict = np.zeros_like(loose)
+        else:
+            strict = (fungi > EPS_F) & (net >= min_net_bm + EPS_BM)
     surest = np.where(strict, fungi, -np.inf).max(axis=1)
     top = float(surest.max(initial=-np.inf))
     if top > -np.inf:

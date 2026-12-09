@@ -13,6 +13,45 @@ _HEATMAP_KERNEL_XZY = np.ascontiguousarray(
     np.transpose(heatmap_array_xyz[: len(BLOCK_TYPES), ::-1, :, :], (0, 3, 2, 1)),
     dtype=np.float64,
 )
+_HEATMAP_ALL_KERNEL_XZY = np.ascontiguousarray(np.sum(_HEATMAP_KERNEL_XZY, axis=0), dtype=np.float64)
+_HEATMAP_WB_KERNEL_XZY = np.ascontiguousarray(_HEATMAP_KERNEL_XZY[2], dtype=np.float64)
+
+
+def calc_3d_wart_blocks(
+    length: int,
+    width: int,
+    des_fungi_grid: np.ndarray,
+) -> float:
+    """Fast scalar total expected wart blocks from the 3D overlapping heatmap (unscaled by blast chamber eff.).
+
+    Algebraically identical to ``float(np.sum(compute_custom_heatmap_grids(length, width, des_fungi_grid)[2]))``,
+    avoiding the three per-block-type 3D output arrays.
+    """
+    p_length = int(length)
+    p_width = int(width)
+    if p_length <= 0 or p_width <= 0 or des_fungi_grid is None:
+        return 0.0
+
+    grid = np.asarray(des_fungi_grid, dtype=np.float64)
+    occ = np.zeros(
+        (NT_MAX_RAD + p_length + NT_MAX_RAD, NT_MAX_RAD + p_width + NT_MAX_RAD, NT_MAX_HT),
+        dtype=np.float64,
+    )
+    total_wb = 0.0
+    k_all = _HEATMAP_ALL_KERNEL_XZY
+    k_wb = _HEATMAP_WB_KERNEL_XZY
+    rows = min(p_length, grid.shape[0])
+    cols = min(p_width, grid.shape[1])
+    for nylium_x in range(rows):
+        for nylium_z in range(cols):
+            fungus_chance = float(grid[nylium_x, nylium_z])
+            if fungus_chance == 0.0:
+                continue
+            occ_sl = occ[nylium_x : nylium_x + NT_MAX_WD, nylium_z : nylium_z + NT_MAX_WD, :]
+            free = 1.0 - occ_sl
+            total_wb += fungus_chance * float(np.sum(free * k_wb))
+            occ_sl += fungus_chance * (free * k_all)
+    return total_wb
 
 
 def compute_custom_heatmap_grids(

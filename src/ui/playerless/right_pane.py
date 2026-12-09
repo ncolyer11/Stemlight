@@ -16,14 +16,15 @@ from src.ui.common import colours
 from tkinter import ttk
 from .constants import (
     right_pane_width,
-    BM_SLIDER_MAX,
-    BM_SLIDER_MIN,
-    BM_SLIDER_STEP,
     CARD_BG,
     CARD_BORDER,
     DISABLED_FG,
     MAX_RT_SLIDER,
     MUTED_FG,
+    NET_BM_DEFAULT,
+    NET_BM_SLIDER_MAX,
+    NET_BM_SLIDER_MIN,
+    NET_BM_SLIDER_STEP,
     _OPTIMISER_KEY_ORDER,
     _RT_UNITS,
     _SOLVER_KEY_ORDER,
@@ -66,12 +67,12 @@ class RightPaneMixin:
         _, params_body = self._build_and_place_card(self.right_pane, "Parameters & Model", row=0)
         params_body.grid_columnconfigure(1, weight=1)
 
-        # Bone Meal (WB ÷ 8.06) / Fungus slider + live numerical readout
+        # Minimum Net Bone Meal slider + live numerical readout
         wb_head = tk.Frame(params_body, bg=CARD_BG)
         wb_head.grid(row=0, column=0, columnspan=2, sticky="ew")
         wb_lbl = tk.Label(
             wb_head,
-            text=f"Bone Meal (WB \u00f7 {WARTS_PER_BM:.2f}) / Fungus",
+            text="Min. Net Bone Meal",
             bg=CARD_BG,
             fg=colours.fg,
             font=self._scaled_font("Segoe UI Semibold", 9),
@@ -79,27 +80,32 @@ class RightPaneMixin:
         wb_lbl.pack(side=tk.LEFT)
         ToolTip(
             wb_lbl,
-            "Restrict optimal layouts to meet a bone meal self-sustainability threshold.\n"
-            f"Double-click the slider to reset to {BM_SLIDER_MAX:.1f}.",
+            "Minimum per-harvest Net Bone Meal surplus required for optimal layouts\n"
+            "(0 = self-sustaining, 1–3 = safety buffer for blast chamber & collection losses).\n"
+            f"Double-click the slider to reset to {NET_BM_DEFAULT:.1f}.",
         )
         self.wb_readout_entry = self._make_readout_entry(
             wb_head,
             self.wb_readout_var,
             self._commit_wb_entry,
-            tooltip_text="Type a Bone Meal / Fungus threshold (2.5–10.0) or 'Off', then press Enter.",
+            tooltip_text="Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.",
         )
         self.wb_readout_entry.pack(side=tk.RIGHT)
 
         self.wb_per_fungus_slider = self._make_scale(
             params_body,
-            from_=BM_SLIDER_MIN,
-            to=BM_SLIDER_MAX,
-            resolution=BM_SLIDER_STEP,
+            from_=NET_BM_SLIDER_MIN,
+            to=NET_BM_SLIDER_MAX,
+            resolution=NET_BM_SLIDER_STEP,
             command=self._on_wb_slider_change,
         )
         self.wb_per_fungus_slider.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(1)))
         self.wb_per_fungus_slider.bind("<ButtonPress-1>", lambda _e: setattr(self, "_programmatic_wb_val", None), add="+")
         self.wb_per_fungus_slider.bind("<Double-Button-1>", self._reset_wb_slider)
+        # a faint line down the slider at 0 net bone meal (break-even), kept in place as the slider resizes
+        self.net_zero_bar = tk.Frame(self.wb_per_fungus_slider, bg="#7C7C7A", width=1, bd=0, highlightthickness=0)
+        self.wb_per_fungus_slider.bind("<Configure>", self._place_net_zero_bar, add="+")
+        self._place_net_zero_bar()
 
         self.bm_band_canvas = tk.Canvas(
             params_body,
@@ -114,10 +120,10 @@ class RightPaneMixin:
         self.bm_band_canvas.bind("<Button-1>", self._on_bm_band_click, add="+")
         ToolTip(
             self.bm_band_canvas,
-            "Highlighted band shows where changing Bone Meal / Fungus actually affects layouts:\n"
-            "  • Left (green): higher bone-meal efficiency\n"
+            "Highlighted band shows where changing Min. Net Bone Meal actually affects layouts:\n"
+            "  • Left (red): higher fungi yield / lower net bone meal surplus\n"
             "  • Middle (orange): balanced efficiency vs yield\n"
-            "  • Right (red): higher fungi yield / lower bone-meal efficiency\n"
+            "  • Right (green): higher net bone meal surplus / more efficient\n"
             "  • Blue tick: current grid layout",
         )
 
@@ -133,7 +139,7 @@ class RightPaneMixin:
 
         self.disable_bm_check_chk = tk.Checkbutton(
             params_body,
-            text="Disable BM efficiency check",
+            text="Disable Net BM check",
             variable=self.disable_bm_check_var,
             command=self._on_disable_bm_check_toggle,
             bg=CARD_BG,
@@ -164,7 +170,8 @@ class RightPaneMixin:
         ToolTip(
             bc_lbl,
             "Percentage of wart blocks recovered by the blast chamber (0-100%).\n"
-            "Double-click the slider to reset to 100%.",
+            "Double-click the slider to reset to 100%.\n"
+            "Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.",
         )
         self.bc_readout_entry = self._make_readout_entry(
             bc_head,

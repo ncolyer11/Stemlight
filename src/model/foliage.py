@@ -1,7 +1,8 @@
 import numpy as np
-from src.core.settings import get_foliage_collection_effic
+from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.core.constants import (
     AVG_BM_TO_GROW_FUNG,
+    AVG_WARTS,
     CLEARED,
     DEFAULT_SOLVER,
     FOLIAGE_PER_BM,
@@ -9,15 +10,16 @@ from src.core.constants import (
     TWISTING_SEL_CHANCE,
     WARPED,
     WARP_FUNG_CHANCE,
+    WARTS_PER_BM,
 )
 from src.core.data_classes import (
     PlayerlessCore,
     PlayerlessCoreDistOutput,
     PlayerlessCoreOutput,
 )
-from typing import Tuple
+from typing import Optional, Tuple
 from src.model.foliage_grid import _check_not_blocked, calc_crimson_grid, crimson_fungus_chances
-from .heatmaps import compute_custom_heatmap_grids
+from .heatmaps import calc_3d_wart_blocks, compute_custom_heatmap_grids
 
 
 def selection_chance(x1, y1):
@@ -227,3 +229,33 @@ def calc_huge_fungus_distribution(
     hf_grids = compute_custom_heatmap_grids(L.size.length, L.size.width, des_fungi_grid)
     total_wb = float(np.sum(hf_grids[2])) * L.blast_chamber_effic
     return total_wb, bm_for_prod
+
+
+def linear_beta_eff(blast_chamber_effic: float) -> float:
+    """Linear net bone meal surplus per grown fungus before production bone meal: AVG_WARTS * eta_blast / (137/17) - 2.5."""
+    return (AVG_WARTS * float(blast_chamber_effic)) / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+
+
+def linear_net_bm(fungi: float, bm_for_prod: float, blast_chamber_effic: float) -> float:
+    """Per-harvest Net Bone Meal under the linear AVG_WARTS approximation (also an exact upper bound on 3D Net BM)."""
+    return linear_beta_eff(blast_chamber_effic) * float(fungi) - float(bm_for_prod)
+
+
+def calc_net_bm(
+    L: PlayerlessCore,
+    dist_data: Optional[PlayerlessCoreOutput] = None,
+    *,
+    use_linear: Optional[bool] = None,
+) -> float:
+    """Per-harvest Net Bone Meal for layout ``L`` (exact 3D heatmap by default, or linear AVG_WARTS if configured)."""
+    if len(L.disp_coords) == 0 or L.num_disps == 0:
+        return 0.0
+    if dist_data is None:
+        dist_data = calculate_fungus_distribution(L)
+    fungi = float(dist_data.total_des_fungi)
+    bm_for_prod = float(dist_data.bm_for_prod)
+    if get_net_bm_use_linear() if use_linear is None else bool(use_linear):
+        return linear_net_bm(fungi, bm_for_prod, L.blast_chamber_effic)
+    des_fungi_grid = np.sum(dist_data.disp_des_fungi_grids, axis=(0, 1))
+    total_wb = calc_3d_wart_blocks(L.size.length, L.size.width, des_fungi_grid) * float(L.blast_chamber_effic)
+    return total_wb / WARTS_PER_BM - float(dist_data.bm_total)

@@ -27,9 +27,8 @@ from src.core.constants import (
 from src import i18n as _i18n
 from src.ui.common.helpers import all_program_instances, get_ui_scale
 from .constants import (
-    BM_SLIDER_MAX,
     DEFAULT_DP,
-    UNCONSTRAINED_WB_THRESHOLD,
+    NET_BM_DEFAULT,
 )
 from .utils import (
     decompose_run_time,
@@ -120,12 +119,13 @@ class PlayerlessCoreToolsApp(
         self._last_dist_data: Optional[PlayerlessCoreOutput] = None
         self._warped_notice_hidden = bool(self._get_pref("hide_warped_notice", False))
         self._show_wb_in_outputs = not bool(self._get_pref("hide_wb_in_outputs", False))
-        self._disable_bm_check: bool = float(self.L.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD
+        self._disable_bm_check: bool = self.L.min_net_bm is None
         self._last_bm_cap: float = (
-            BM_SLIDER_MAX if self._disable_bm_check else self._wb_to_bm(self.L.wb_per_fungus)
+            NET_BM_DEFAULT if self._disable_bm_check else float(self.L.min_net_bm)
         )
         self._programmatic_wb_val: Optional[float] = None
         self._programmatic_bc_val: Optional[int] = None
+        self._bce_manual: bool = False  # set once the user picks a blast chamber efficiency of their own
         self._grid_zoom: float = 1.0
         self._dp_value: int = DEFAULT_DP
         self._include_cleared: bool = False
@@ -169,9 +169,10 @@ class PlayerlessCoreToolsApp(
         self.width_var = tk.StringVar(value=str(self.L.size.width))
         self.cycles_var = tk.StringVar(value=str(self.L.cycles))
         self.wb_readout_var = tk.StringVar(
-            value="Off" if self._disable_bm_check else f"{self._wb_to_bm(self.L.wb_per_fungus):.2f}"
+            value="Off" if self._disable_bm_check else f"{float(self.L.min_net_bm):.2f}"
         )
         self.disable_bm_check_var = tk.BooleanVar(value=bool(self._disable_bm_check))
+        self.use_linear_net_bm_var = tk.BooleanVar(value=bool(_settings_mod.get_net_bm_use_linear()))
         self.dp_var = tk.IntVar(value=self._dp_value)
         self.font_size_var = tk.StringVar(value=self._current_font_preset_title())
         self.language_var = tk.StringVar(value=_i18n.get_language())

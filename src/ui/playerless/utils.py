@@ -4,7 +4,7 @@ from src.core.constants import (
     CRIMSON,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
-    WARTS_PER_BM,
+    UNCONSTRAINED_WB_PER_FUNGUS,
 )
 from src.core.data_classes import (
     Dimensions,
@@ -18,10 +18,10 @@ from PIL import (
 from typing import Tuple
 from src.core.settings import resource_path
 from .constants import (
-    BM_SLIDER_MAX,
     DEFAULT_RUN_TIME,
     DEFAULT_SIDE_LEN,
     MAX_RT_SLIDER,
+    NET_BM_DEFAULT,
     _PKG_ROOT,
 )
 
@@ -87,12 +87,13 @@ def build_default_core() -> PlayerlessCore:
         nylium_type=CRIMSON,
         cycles=1,
         blocked_blocks=[],
-        wb_per_fungus=round(BM_SLIDER_MAX * WARTS_PER_BM, 2),
-        blast_chamber_effic=1.0,
+        wb_per_fungus=UNCONSTRAINED_WB_PER_FUNGUS,
+        blast_chamber_effic=0.65,  # the default for platforms wider than 2
         run_time=DEFAULT_RUN_TIME,
         additional_property=False,
         solver_type=DEFAULT_SOLVER,
         optimiser_mode=DEFAULT_OPTIMISER,
+        min_net_bm=NET_BM_DEFAULT,
     )
 
 

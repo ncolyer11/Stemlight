@@ -338,6 +338,7 @@ class GridInteractionMixin:
         if self._is_optimising:
             return "break"
         self.L = build_default_core()
+        self._bce_manual = False
         self._rt_manual = False
         self.D.selected_block = ()
         self._sync_controls_from_layout()

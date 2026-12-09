@@ -62,6 +62,7 @@ class PlayerlessCore:
     include_cleared: Optional[bool] = None  # "Include cleared in search"; only set in YAML
     min_disps: Optional[int] = None  # dispenser count range searched (None: just ``num_disps``)
     max_disps: Optional[int] = None
+    min_net_bm: Optional[float] = None  # minimum per-harvest Net Bone Meal buffer (None = unconstrained)
         
     def to_payload(self) -> dict:
         payload = asdict(self)
@@ -74,6 +75,7 @@ class PlayerlessCore:
                 del payload[key]
             else:
                 payload[key] = int(payload[key])
+        payload["min_net_bm"] = None if self.min_net_bm is None else float(self.min_net_bm)
         payload["num_disps"] = int(self.num_disps)
         payload["cycles"] = int(self.cycles)
         payload["nylium_type"] = int(self.nylium_type)
@@ -120,8 +122,17 @@ class PlayerlessCore:
     @classmethod
     def from_dict(cls, data):
         # Convert nested dictionaries if needed
+        data = dict(data)
         data['disp_coords'] = [Dispenser(**disp) for disp in data['disp_coords']]
         data['size'] = Dimensions(**data['size'])
+        if 'wb_per_fungus' not in data:
+            data['wb_per_fungus'] = 1_000_000.0
+        if 'min_net_bm' in data:
+            if data['min_net_bm'] is not None:
+                data['min_net_bm'] = float(data['min_net_bm'])
+        else:
+            wb = float(data['wb_per_fungus'])
+            data['min_net_bm'] = None if (wb >= 10_000.0 or abs(wb - 120.0) < 0.5) else 1.0
         return cls(**data)
     
     def print_types(self):

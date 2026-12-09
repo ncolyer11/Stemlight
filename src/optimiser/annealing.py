@@ -17,7 +17,8 @@ from typing import Any, Callable, List, Optional, Tuple
 import numpy as np
 
 from src.optimiser.live_feed import LiveFeed, process_context
-from src.core.settings import get_foliage_collection_effic
+from src.core import settings as _settings
+from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.core.constants import (
     OPTIMAL_TOL_ANNEAL,
     AVG_BM_TO_GROW_FUNG,
@@ -35,7 +36,9 @@ from src.core.constants import (
 from src.core.data_classes import (
     ClearedStatus, Dimensions, Dispenser, PlayerlessCore, SimAnnealingParams
 )
+from src.model.foliage import calc_net_bm, calculate_fungus_distribution, linear_net_bm
 from src.model.foliage_grid import fast_calc_fung_dist
+from src.model.heatmaps import calc_3d_wart_blocks
 
 NULL_TIME = 0
 
@@ -116,6 +119,43 @@ def _call_optimise_func(
         L.cycles,
         L.blocked_blocks,
     )
+
+
+def _eval_with_net_bm(
+    optimise_func: Callable,
+    L: PlayerlessCore,
+    solution: List[Dispenser],
+    solver_type: str,
+) -> Tuple[float, float, float]:
+    """Evaluate (fungi, bm_for_prod, net_bm) using exact 3D wart blocks by default or linear if configured."""
+    need_3d = L.min_net_bm is not None and not get_net_bm_use_linear() and optimise_func is fast_calc_fung_dist
+    if not need_3d:
+        fungi, bm_for_prod = _call_optimise_func(optimise_func, L, solution, solver_type)
+        return fungi, bm_for_prod, linear_net_bm(fungi, bm_for_prod, L.blast_chamber_effic)
+
+    engine = _engine_for(L, solver_type)
+    if engine is not None:
+        cells = tuple(engine.raw_to_act[d.row * L.size.width + d.col] for d in solution)
+        cleared = tuple(cell for cell, d in zip(cells, solution) if d.cleared == CLEARED)
+        fungi, raw_bm, compost, des_grid = engine.eval_order(
+            cells, len(cells), L.cycles, cleared, return_compost=True, return_grid=True
+        )
+        bm_for_prod = raw_bm - get_foliage_collection_effic() * compost / FOLIAGE_PER_BM
+        total_wb = calc_3d_wart_blocks(L.size.length, L.size.width, des_grid) * float(L.blast_chamber_effic)
+        net_bm = total_wb / WARTS_PER_BM - (bm_for_prod + AVG_BM_TO_GROW_FUNG * fungi)
+        return fungi, bm_for_prod, net_bm
+
+    # Warped or Exact: use calculate_fungus_distribution (falling back to Kirkwood on Exact limit)
+    eval_core = replace(L, disp_coords=list(solution), num_disps=len(solution), solver_type=solver_type)
+    try:
+        dist = calculate_fungus_distribution(eval_core)
+    except ValueError:
+        eval_core = replace(eval_core, solver_type="kirkwood")
+        dist = calculate_fungus_distribution(eval_core)
+    fungi = float(dist.total_des_fungi)
+    bm_for_prod = float(dist.bm_for_prod)
+    net_bm = calc_net_bm(eval_core, dist, use_linear=False)
+    return fungi, bm_for_prod, net_bm
 
 
 _ENGINES: dict = {}  # (length, width, blocked, solver) -> engine, one platform's worth kept per process
@@ -301,7 +341,9 @@ def _init_worker(*channels: Any) -> None:
 def _run_job(job: Tuple[Any, ...]) -> Tuple[List[Dispenser], float, int]:
     """Picklable worker so each restart can run in its own process."""
     worker_id, L, seed, max_iterations, solver_type, include_cleared = job
-    progress_queue, cancel_event, pause_event, live = _worker_channels
+    progress_queue, cancel_event, pause_event, live, effic, use_linear = _worker_channels
+    _settings._foliage_collection_effic = effic
+    _settings._net_bm_use_linear = use_linear
 
     def _report(checked: int, estimate: int, best: float) -> None:
         progress_queue.put((worker_id, checked, estimate, best))
@@ -359,8 +401,19 @@ def _run_side_by_side(
             progress_callback(sum(checked), max(sum(checked), sum(estimates)), max(best))
 
     _forward_controls()
-    with ProcessPoolExecutor(max_workers=len(jobs), mp_context=context,
-                             initializer=_init_worker, initargs=(progress_queue, stop, hold, live)) as pool:
+    with ProcessPoolExecutor(
+        max_workers=len(jobs),
+        mp_context=context,
+        initializer=_init_worker,
+        initargs=(
+            progress_queue,
+            stop,
+            hold,
+            live,
+            get_foliage_collection_effic(),
+            get_net_bm_use_linear(),
+        ),
+    ) as pool:
         try:
             futures = [pool.submit(_run_job, job) for job in jobs]
             while any(not future.done() for future in futures):
@@ -421,14 +474,14 @@ def _single_run(
     ]
     if locked:  # the firing order is free, so shuffle them in
         init_sol = [init_sol[i] for i in rng.permutation(len(init_sol))]
-    init_energy, init_bm = _call_optimise_func(optimise_func, L, init_sol, solver_type)
+    init_energy, init_bm, init_net = _eval_with_net_bm(optimise_func, L, init_sol, solver_type)
     S = SimAnnealingParams(
         optimise_func=optimise_func,
         current_energy=init_energy,
         optimal_energy=0,
         initial_solution=init_sol,
         current_solution=init_sol,
-        # An empty list means no layout meeting the wart block efficiency has been found
+        # An empty list means no layout meeting the Net Bone Meal requirement has been found
         best_solution=[],
         start_temp=START_TEMP_FACTOR,
         end_temp=END_TEMP_FACTOR,
@@ -436,8 +489,8 @@ def _single_run(
         max_iterations=max_iterations,
         solver_type=solver_type,
     )
-    # [P2 Eq. 11 (eq:bm_pred)] only a bone meal feasible layout (F > 0) can be the best
-    if meets_bm_requirement(L, init_bm, init_energy) and init_energy > 0:
+    # Only a Net Bone Meal feasible layout (F > 0) can be the best
+    if meets_bm_requirement(L, init_bm, init_energy, net_bm=init_net) and init_energy > 0:
         S.best_solution = init_sol
         S.optimal_energy = init_energy
     start_time = time.perf_counter()
@@ -513,17 +566,24 @@ def simulated_annealing(
     last_shown_time, shown_best = start_time, 0.0
     count_range = dispenser_count_range(L) if (L.min_disps is not None or L.max_disps is not None) else None
 
-    # [P1 Eq. 25 (eq:wald), P2 Eq. 10 (eq:bm_feas)] (B_prod + 2.5 F) / F: net bone meal per fungus including growth attempts
-    def _cost(bm: float, fungi: float) -> float:  # bone meal per fungus, as the efficiency limit counts it
-        return bm / fungi + AVG_BM_TO_GROW_FUNG if fungi > 1e-12 else math.nan
+    # Net Bone Meal value reported to LiveView
+    def _cost(net_bm: float, fungi: float) -> float:
+        return float(net_bm) if fungi > 1e-12 else math.nan
 
-    # [Heuristic — non-paper] layouts over the limit walk with a scaled-down score (_over_limit_score)
-    def _score(fungi: float, bm: float, within_limit: bool) -> float:
-        return fungi if within_limit else _over_limit_score(L, bm, fungi)
+    # [Heuristic — non-paper] layouts below the Net BM buffer walk with a scaled-down score (_over_limit_score)
+    def _score(fungi: float, bm: float, net_bm: float, within_limit: bool) -> float:
+        return fungi if within_limit else _over_limit_score(L, bm, fungi, net_bm=net_bm)
 
-    S.current_energy, current_bm = _call_optimise_func(S.optimise_func, L, S.current_solution, solver_type)
-    current_score = _score(S.current_energy, current_bm, meets_bm_requirement(L, current_bm, S.current_energy))
-    current_cost, best_cost = _cost(current_bm, S.current_energy), math.nan
+    S.current_energy, current_bm, current_net = _eval_with_net_bm(
+        S.optimise_func, L, S.current_solution, solver_type
+    )
+    current_score = _score(
+        S.current_energy,
+        current_bm,
+        current_net,
+        meets_bm_requirement(L, current_bm, S.current_energy, net_bm=current_net),
+    )
+    current_cost, best_cost = _cost(current_net, S.current_energy), math.nan
     typical_drop = 0.0
     while True:
         cancelled, dt_paused = _wait_if_paused(pause_event, cancel_event)
@@ -546,11 +606,11 @@ def simulated_annealing(
             S.current_solution, L.size, has_cleared, L.blocked_blocks, rng, count_range
         )
         # Either desired fungi produced, or potential wart blocks generated
-        neighbour_energy, bm_for_prod = _call_optimise_func(
+        neighbour_energy, bm_for_prod, neighbour_net = _eval_with_net_bm(
             S.optimise_func, L, neighbour_sol, solver_type
         )
-        bm_req = meets_bm_requirement(L, bm_for_prod, neighbour_energy)
-        neighbour_score = _score(neighbour_energy, bm_for_prod, bm_req)
+        bm_req = meets_bm_requirement(L, bm_for_prod, neighbour_energy, net_bm=neighbour_net)
+        neighbour_score = _score(neighbour_energy, bm_for_prod, neighbour_net, bm_req)
         drop = current_score - neighbour_score
         # [Heuristic — non-paper] moving average of the score drops (weight DROP_AVERAGE_WEIGHT)
         if drop > 1e-12:
@@ -560,12 +620,12 @@ def simulated_annealing(
             S.current_solution = neighbour_sol
             S.current_energy = neighbour_energy
             current_score = neighbour_score
-            current_cost = _cost(bm_for_prod, neighbour_energy)
-            # [P2 Eq. 11 (eq:bm_pred)] the best layout only moves at bone meal feasible layouts, as F_inc does at feasible leaves in [P2 Thm. 9.1 (thm:bm_filter)], part 1
+            current_cost = _cost(neighbour_net, neighbour_energy)
+            # Only Net BM feasible layouts can update the best
             if bm_req and neighbour_energy > S.optimal_energy:
                 S.best_solution = neighbour_sol
                 S.optimal_energy = neighbour_energy
-                best_cost = _cost(bm_for_prod, neighbour_energy)
+                best_cost = _cost(neighbour_net, neighbour_energy)
 
         S.iterations += 1
         if live is not None:
@@ -605,36 +665,41 @@ def simulated_annealing(
         progress_callback(S.iterations, max(S.iterations, final_total), float(S.optimal_energy))
     return S
 
-def meets_bm_requirement(L: PlayerlessCore, bm_for_prod: float, fungi: float) -> bool:
-    """Whether a layout uses little enough bone meal per fungus to meet the wart block efficiency.
+def meets_bm_requirement(
+    L: PlayerlessCore,
+    bm_for_prod: float,
+    fungi: float,
+    *,
+    net_bm: Optional[float] = None,
+) -> bool:
+    """Whether a layout produces enough per-harvest Net Bone Meal to meet ``L.min_net_bm``.
 
     ``bm_for_prod`` is already net of composting at the user's foliage collection percentage.
+    If ``net_bm`` is not supplied, falls back to the linear ``AVG_WARTS`` formula.
     """
-    # [P2 Eq. 11 (eq:bm_pred)] F > 0
-    # [Heuristic — non-paper] 1e-12 float floor
     if fungi <= 1e-12:
         return False
-    # [Heuristic — non-paper] wb_per_fungus >= 10000 means no bone meal cap, so only F > 0 is needed ([P2 Eq. 11 (eq:bm_pred)])
-    if float(L.wb_per_fungus) >= 10_000.0:
+    if L.min_net_bm is None:
         return True
-    # [P2 Eq. 10 (eq:bm_feas)] beta_BM = wb/(137/17) - 2.5; the 2.5 is B_grow / F ([P1 Eq. 25 (eq:wald)])
-    budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
-    # [P2 Eq. 11 (eq:bm_pred), P1 Eq. 23 (eq:bprod)] B_prod / F < beta_BM, bm_for_prod being B_prod = B_raw - B_comp
-    return bool((bm_for_prod / fungi) < budget)
+    actual_net = linear_net_bm(fungi, bm_for_prod, L.blast_chamber_effic) if net_bm is None else float(net_bm)
+    return bool(actual_net >= float(L.min_net_bm))
 
-def _over_limit_score(L: PlayerlessCore, bm_for_prod: float, fungi: float) -> float:
-    """Walk score of a layout over the bone meal limit: its fungi, scaled down the further over it is."""
-    # [P2 Eq. 10 (eq:bm_feas)] beta_BM = wb/(137/17) - 2.5
-    budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
-    # [P2 Thm. 9.1 (thm:bm_filter), part 2] beta_BM <= 0 leaves no feasible layout (the proof's case split), so the walk score is 0
-    # [Heuristic — non-paper] 1e-12 float floor
-    if fungi <= 1e-12 or budget <= 0:
+
+def _over_limit_score(
+    L: PlayerlessCore,
+    bm_for_prod: float,
+    fungi: float,
+    *,
+    net_bm: Optional[float] = None,
+) -> float:
+    """Walk score of a layout below ``L.min_net_bm``: fungi scaled down smoothly with the Net BM deficit."""
+    if fungi <= 1e-12:
         return 0.0
-    # [Heuristic — non-paper] no bone meal used: the fungi count as they are
-    if bm_for_prod <= 0:
+    if L.min_net_bm is None:
         return fungi
-    # [Heuristic — non-paper] penalty (budget F / B_prod)^8 for B_prod / F over beta_BM
-    return fungi * min(1.0, budget * fungi / bm_for_prod) ** BM_PENALTY_EXPONENT
+    actual_net = linear_net_bm(fungi, bm_for_prod, L.blast_chamber_effic) if net_bm is None else float(net_bm)
+    deficit = max(0.0, float(L.min_net_bm) - actual_net)
+    return fungi / ((1.0 + deficit) ** 2)
 
 def random_free_cells(
     size: Dimensions,

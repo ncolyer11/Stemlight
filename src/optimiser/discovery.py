@@ -32,7 +32,7 @@ from .symmetry import (
     filter_unique_d4_layouts,
     generate_transformations,
 )
-from src.model.foliage import calculate_fungus_distribution
+from src.model.foliage import calc_net_bm, calculate_fungus_distribution
 
 
 def compute_fixed_firing_prefix(
@@ -88,6 +88,7 @@ def compute_fixed_firing_prefix(
         additional_property=False,
         solver_type=eval_solver,
         optimiser_mode=getattr(L, "optimiser_mode", DEFAULT_OPTIMISER),
+        min_net_bm=L.min_net_bm,
     )
 
     ref_out = calculate_fungus_distribution(eval_core)
@@ -96,18 +97,19 @@ def compute_fixed_firing_prefix(
         exact = getattr(L, "optimiser_mode", DEFAULT_OPTIMISER) != OPTIMISER_SA
         tol_rel = OPTIMAL_TOL_EXACT if exact else 1e-6
     tol_abs = max(1e-3 * tol_rel, abs(ref_fungi) * tol_rel)
-    unconstrained_bm = float(eval_core.wb_per_fungus) >= 10_000.0
-    budget = float("inf") if unconstrained_bm else (eval_core.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
+    min_net_bm = eval_core.min_net_bm
 
     def _matches(cand_pts: List[Tuple[int, int, int]]) -> bool:
         eval_core.disp_coords = [Dispenser(r, c, NULL_TIME, cs) for r, c, cs in cand_pts]
         out = calculate_fungus_distribution(eval_core)
         f = float(out.total_des_fungi)
-        bm = float(out.bm_for_prod)
         if abs(f - ref_fungi) > tol_abs:
             return False
-        if ref_fungi > 1e-12 and (f <= 1e-12 or (bm / f) >= budget):
-            return False
+        if ref_fungi > 1e-12:
+            if f <= 1e-12:
+                return False
+            if min_net_bm is not None and calc_net_bm(eval_core, out) < float(min_net_bm):
+                return False
         return True
 
     rng = np.random.default_rng(42)
@@ -193,7 +195,7 @@ def collect_viable_coords(
     org_disp_coords = L.disp_coords
     worst_value = float(optimal_value)
     coords_list_metrics: List[Tuple[float, float, list]] = []
-    budget = float("inf") if float(L.wb_per_fungus) >= 10_000.0 else (L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
+    min_net_bm = L.min_net_bm
     transforms = generate_transformations(optimal_coords, L.size, L.blocked_blocks)
     total_transforms = len(transforms)
     emit_step = max(1, total_transforms // 32) if total_transforms > 0 else 1
@@ -212,7 +214,9 @@ def collect_viable_coords(
             total_des_fungi = float(dist_data.total_des_fungi)
             bm_for_prod = float(dist_data.bm_for_prod)
 
-            bm_req = total_des_fungi > 1e-12 and (bm_for_prod / total_des_fungi) < budget
+            bm_req = total_des_fungi > 1e-12 and (
+                min_net_bm is None or calc_net_bm(L, dist_data) >= float(min_net_bm)
+            )
             if total_des_fungi < worst_value and bm_req:
                 worst_value = total_des_fungi
             if (
@@ -295,7 +299,7 @@ def discover_optimal_layouts(
         )
     )
 
-    budget = float("inf") if float(L.wb_per_fungus) >= 10_000.0 else (L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
+    min_net_bm = L.min_net_bm
     min_fungi = float(optimal_value) * (1.0 - tol) - 1e-12
     eval_core = PlayerlessCore(
         num_disps=m,
@@ -310,6 +314,7 @@ def discover_optimal_layouts(
         additional_property=False,
         solver_type=getattr(L, "solver_type", DEFAULT_SOLVER),
         optimiser_mode=getattr(L, "optimiser_mode", DEFAULT_OPTIMISER),
+        min_net_bm=L.min_net_bm,
     )
 
     def _eval_pts(pts: List[Tuple[int, int, int]]) -> Optional[Tuple[float, float]]:
@@ -317,7 +322,9 @@ def discover_optimal_layouts(
         dist_data = calculate_fungus_distribution(eval_core)
         fungi = float(dist_data.total_des_fungi)
         bm = float(dist_data.bm_for_prod)
-        if fungi <= 1e-12 or (bm / fungi) >= budget:
+        if fungi <= 1e-12:
+            return None
+        if min_net_bm is not None and calc_net_bm(eval_core, dist_data) < float(min_net_bm):
             return None
         if fungi < min_fungi:
             return None
