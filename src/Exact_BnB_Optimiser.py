@@ -1750,8 +1750,10 @@ def optimise_bnb(
         first_choices, _ = _stabilizer_first_choices(sub, set())
         positions = positions[np.isin(positions[:, 0], first_choices)]  # the rest are mirror images
         if len(positions) > Gpu_Scoring.MAX_KEPT:
-            _search_fixed_mask(sub, (), first_choices)
-            return
+            if m <= MAX_BATCH_DISPENSERS:
+                _search_fixed_mask(sub, (), first_choices)
+                return
+            positions = _narrow_on_gpu(sub, positions)
         found = None
         for row in positions.tolist():
             order = tuple(sub[k] for k in row)
@@ -1760,6 +1762,18 @@ def optimise_bnb(
                 found = (fungi, order, raw_bm)
         if found is not None:
             _record_cand(found[0], found[1], (), _cost(found[0], found[2]))
+
+    def _narrow_on_gpu(sub: Tuple[int, ...], positions: np.ndarray) -> np.ndarray:
+        """Too many orders to score one by one, and too many dispensers for the CPU to score them all at
+        once: pick out the best allowed ones with the GPU at full precision."""
+        fungi, raw_bm, final_orders = Gpu_Scoring.score_sets(
+            np.array([sub], dtype=np.int32), m, (length, width), cycles, np.float64
+        )
+        base = m ** np.arange(m)
+        wanted = np.flatnonzero(np.isin(final_orders @ base, positions @ base))
+        wanted = wanted[_meets_bm_many(L, fungi[0, wanted], raw_bm[0, wanted])]
+        best = np.argsort(-fungi[0, wanted], kind="stable")[:Gpu_Scoring.MAX_KEPT]
+        return final_orders[np.sort(wanted[best])]
 
     def _in_order() -> Iterator[Tuple[int, ...]]:
         """The positions for Branch-and-Bound to search, most spread out first (sorted once)."""
@@ -1784,6 +1798,8 @@ def optimise_bnb(
                 subsets = _in_order()
             most = Gpu_Scoring.max_chunk_sets(m, engine.n)
             size = min(64, most)
+            # in passes there's a large fixed cost per chunk, so small chunks would waste most of it
+            quick, slow = (0.6, 1.5) if m > Gpu_Scoring.PASS_DISPENSERS else (0.08, 0.2)
             while not _wait_if_paused(pause_event, cancel_event):
                 chunk = list(itertools.islice(subsets, size))
                 if not chunk:
@@ -1794,9 +1810,9 @@ def optimise_bnb(
                 )
                 taken = time.perf_counter() - start
                 # chunks short enough to pause or cancel promptly (and for Windows not to reset the GPU)
-                if taken < 0.08:
+                if taken < quick:
                     size = min(size * 2, most)
-                elif taken > 0.2:
+                elif taken > slow:
                     size = max(1, size // 2)
 
                 floor = 0.0 if brute_force else best_fungi * (1.0 - OPTIMAL_TOL_EXACT if collect_cands else 1.0)
@@ -1834,7 +1850,8 @@ def optimise_bnb(
         )
     done_on_gpu = False
     # The GPU search stays in this thread, so this comes before anything that starts processes
-    if (gpu_wanted and _part is None and score_in_batches and engine.has_pair_state
+    if (gpu_wanted and _part is None and not full_eval and 2 <= m <= Gpu_Scoring.GPU_MAX_DISPENSERS
+            and engine.has_pair_state
             and not search_cleared and not blocked and not warped):
         status = Gpu_Scoring.gpu_status()
         if status.available:

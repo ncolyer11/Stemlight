@@ -1,9 +1,11 @@
 """Optional NVIDIA GPU scoring of Kirkwood firing orders, for the research version.
 
 Same maths as ``src/Batch_Orders.py`` (no cleared cells or blocked blocks), with an extra axis so one
-call scores every firing order of many position sets. CuPy is only imported once the GPU is asked
+call scores every firing order of many position sets. 8 and 9 dispensers are done in passes, one for
+each way the order can start. CuPy is only imported once the GPU is asked
 for in research mode, so nothing else needs it.
 """
+import itertools
 import math
 import os
 import sys
@@ -13,7 +15,6 @@ from typing import NamedTuple, Optional, Tuple
 import numpy as np
 
 from src.assets.constants import OPTIMAL_TOL_EXACT, SOLVER_EXACT, SOLVER_LIGHT, WARPED
-from src.Batch_Orders import MAX_BATCH_DISPENSERS
 
 RESEARCH = os.environ.get("STEMLIGHT_RESEARCH") == "1"
 GPU_DISABLED = os.environ.get("STEMLIGHT_GPU") == "0"
@@ -21,6 +22,9 @@ GPU_DISABLED = os.environ.get("STEMLIGHT_GPU") == "0"
 EPS_F = 1e-5  # float32 fungi can be out by about 4e-7 with one cycle, 2e-6 with more
 EPS_BM = 1e-4  # and the bone meal test below by about 2e-6
 MAX_KEPT = 64  # orders of one set to score again one by one, before scoring the whole set is cheaper
+GPU_MAX_DISPENSERS = 9
+PASS_DISPENSERS = 7  # more than this and their orders don't fit in GPU memory at once
+MAX_CHUNK_ORDERS = 25_000_000  # most scores to bring back at once, so they don't fill the computer's memory
 
 
 class GpuStatus(NamedTuple):
@@ -130,7 +134,7 @@ def gpu_eligible(
     return (
         solver_type not in (SOLVER_LIGHT, SOLVER_EXACT)  # any other model is Kirkwood
         and not (brute_force and nylium_type == WARPED)
-        and 2 <= num_disps <= MAX_BATCH_DISPENSERS
+        and 2 <= num_disps <= GPU_MAX_DISPENSERS
         and not has_blocked
         and not (include_cleared and cycles >= 2)
         and positions * min(math.factorial(num_disps), 5040) * KIRKWOOD_WEIGHT >= PARALLEL_FROM_WORK
@@ -143,7 +147,8 @@ def gpu_eligible(
 
 _kernel = None
 _engines: dict = {}  # (length, width, dtype) -> arrays on the GPU
-_trees: dict = {}  # dispensers -> (levels on the GPU, later steps on the GPU, final orders)
+_trees: dict = {}  # dispensers -> (levels on the GPU, later steps on the GPU, final orders of one pass)
+_orders: dict = {}  # dispensers -> every final order, over all the passes
 
 # One pair row's update: block x, and the dispenser at ``te``'s block, both empty after ``td`` fires
 _PAIR_ARGS = (
@@ -188,6 +193,8 @@ def _firing_tree(cp, m: int) -> tuple:
 
     ``levels[h]`` is (parent row, position firing, positions still to fire after it, all other positions)
     for firing h of the first cycle, and ``later[h]`` the last three for every order in later cycles.
+    Above ``PASS_DISPENSERS`` the tree only holds the orders that start 0, 1, ... for the extra firings;
+    reordering the positions then covers every other start (see ``_passes``).
     """
     if m not in _trees:
         def _table(rows, width):
@@ -200,7 +207,7 @@ def _firing_tree(cp, m: int) -> tuple:
         for h in range(m):
             parent, fires, remain, nxt = [], [], [], []
             for row, prefix in enumerate(prefixes):
-                for k in range(m):
+                for k in (h,) if h < m - PASS_DISPENSERS else range(m):
                     if k not in prefix:
                         parent.append(row)
                         fires.append(k)
@@ -221,6 +228,22 @@ def _firing_tree(cp, m: int) -> tuple:
         ]
         _trees[m] = (levels, later, final)
     return _trees[m]
+
+
+def _passes(m: int) -> list:
+    """The orders to put each set's positions in, one per pass: every start, then the rest as they were."""
+    return [
+        list(start) + [k for k in range(m) if k not in start]
+        for start in itertools.permutations(range(m), max(0, m - PASS_DISPENSERS))
+    ]
+
+
+def _all_orders(cp, m: int) -> np.ndarray:
+    """Every firing order, in itertools.permutations order."""
+    if m not in _orders:
+        final = _firing_tree(cp, m)[2]
+        _orders[m] = np.concatenate([np.array(arrangement, dtype=np.intp)[final] for arrangement in _passes(m)])
+    return _orders[m]
 
 
 def _fire(cp, engine, cells, q0, p, parent, fires, others, keep_own):
@@ -298,7 +321,8 @@ def score_sets(
     cells = np.asarray(cells, dtype=np.int32).reshape(-1, m)
     out_of_memory = False
     try:
-        fungi, raw_bm = _score_on_device(cp, cells, tuple(n_width_len), cycles, dtype)
+        parts = [_score_on_device(cp, cells[:, a], tuple(n_width_len), cycles, dtype) for a in _passes(m)]
+        fungi, raw_bm = (np.concatenate([part[i] for part in parts], axis=1) for i in (0, 1))
     except cp.cuda.memory.OutOfMemoryError:
         out_of_memory = True  # dealt with out here, once the arrays held by the traceback are gone
     if out_of_memory:
@@ -308,7 +332,7 @@ def score_sets(
         half = len(cells) // 2
         parts = [score_sets(c, m, n_width_len, cycles, dtype) for c in (cells[:half], cells[half:])]
         fungi, raw_bm = (np.concatenate([part[i] for part in parts]) for i in (0, 1))
-    return fungi, raw_bm, _firing_tree(cp, m)[2]
+    return fungi, raw_bm, _all_orders(cp, m)
 
 
 def max_chunk_sets(m: int, cells_on_platform: int, dtype=np.float32) -> int:
@@ -316,8 +340,9 @@ def max_chunk_sets(m: int, cells_on_platform: int, dtype=np.float32) -> int:
     import cupy as cp
 
     free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
-    per_set = math.factorial(m) * m * cells_on_platform * np.dtype(dtype).itemsize * 6
-    return max(1, int(free * 0.4 / per_set))
+    per_pass = math.factorial(min(m, PASS_DISPENSERS))
+    per_set = per_pass * m * cells_on_platform * np.dtype(dtype).itemsize * 6
+    return max(1, min(int(free * 0.4 / per_set), MAX_CHUNK_ORDERS // math.factorial(m)))
 
 
 def release() -> None:

@@ -48,6 +48,16 @@ def test_gpu_scores_match_cpu_batch_scoring(research_gpu):
             np.testing.assert_allclose(raw_bm[row], expected[:, 1], rtol=0, atol=1e-12)
 
 
+def test_gpu_passes_for_nine_dispensers_cover_every_order(research_gpu):
+    engine = _KirkwoodGridEngine(5, 5)
+    cells = np.array([[0, 2, 4, 6, 12, 18, 20, 22, 24]], dtype=np.int32)
+    fungi, raw_bm, final_orders = Gpu_Scoring.score_sets(cells, 9, (5, 5), 2, np.float64)
+    assert len(np.unique(final_orders, axis=0)) == fungi.shape[1] == 362880
+    for column in range(0, 362880, 12007):
+        expected = engine.eval_order(tuple(cells[0][final_orders[column]].tolist()), 9, 2)
+        assert (fungi[0, column], raw_bm[0, column]) == pytest.approx(expected, abs=1e-12)
+
+
 def test_bnb_on_gpu_returns_the_cpu_result(research_gpu):
     def _same_shape(disps):
         """The firing order as cells, the same for every rotation and mirror image of a layout."""
@@ -111,5 +121,5 @@ def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path
 
     assert _eligible() and _eligible(brute_force=False, nylium_type=WARPED)
     for changed in (dict(solver_type=SOLVER_LIGHT), dict(has_blocked=True), dict(include_cleared=True),
-                    dict(nylium_type=WARPED), dict(num_disps=8), dict(positions=2)):
+                    dict(nylium_type=WARPED), dict(num_disps=10), dict(positions=2)):
         assert not _eligible(**changed)

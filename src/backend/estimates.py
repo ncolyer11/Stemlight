@@ -270,8 +270,8 @@ def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, includ
 
 
 # milliseconds per set of positions on a 5x5 with one cycle, measured on an RTX 2070: {dispensers: ms}
-GPU_SET_MS = {2: 0.008, 3: 0.008, 4: 0.01, 5: 0.012, 6: 0.042, 7: 0.34}
-GPU_CYCLE_COST = {5: 2.5, 6: 3.7, 7: 3.8}  # each further cycle, next to the first (else 1.5)
+GPU_SET_MS = {2: 0.008, 3: 0.008, 4: 0.01, 5: 0.012, 6: 0.042, 7: 0.34, 8: 3.3, 9: 28.4}
+GPU_CYCLE_COST = {5: 2.5, 6: 3.7, 7: 3.8, 8: 4.1, 9: 4.3}  # each further cycle, next to the first (else 1.5)
 
 
 def _gpu_search_seconds(positions: int, num_disps: int, cycles: int, cells: int) -> float:
