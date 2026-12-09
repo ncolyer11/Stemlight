@@ -22,7 +22,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install numpy pandas openpyxl XlsxWriter pillow PyYAML matplotlib plotly questionary psutil pytest
+          python -m pip install numpy XlsxWriter pillow PyYAML matplotlib pytest
           # litemapy is only published as a pre-release (^0.10.0b0), so it needs --pre
           python -m pip install --pre litemapy
 

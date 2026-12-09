@@ -757,7 +757,7 @@ def test_ui_scaling_brings_windows_and_linux_together():
 def test_language_change_rebuilds_separate_tool_windows_and_keeps_their_state():
     import tkinter as tk
 
-    from src import Trunk_Distribution_Calculator as trunk
+    from src import Nether_Tree_Farm_Rates_Calculator as rates
     from src.assets import helpers, i18n
 
     try:
@@ -770,7 +770,7 @@ def test_language_change_rebuilds_separate_tool_windows_and_keeps_their_state():
         helpers.set_ui_reload_handler(None)
         assert helpers.request_ui_reload() is False
         i18n.set_language("en")
-        window = trunk.start(root)
+        window = rates.start(root)
         entry = next(w for w in _walk(window) if w.winfo_class() == "Entry")
         entry.delete(0, "end")
         entry.insert(0, "5")

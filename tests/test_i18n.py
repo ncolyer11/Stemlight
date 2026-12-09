@@ -1,6 +1,7 @@
 """Translation layer: catalogues are well-formed, kept names survive and lookups fall back safely."""
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -70,6 +71,15 @@ def test_jargon_model_and_optimiser_names_are_never_translated():
         assert not lost, (code, lost[:5])
         assert not [en for en, tr in entries.items() if len(hat.findall(tr)) < len(hat.findall(en))], code
         assert not [tr for tr in entries.values() if "分支定界" in tr], code
+
+
+def test_both_build_scripts_bundle_the_catalogues():
+    """They're imported by name at run time, so a built app would silently stay English without this."""
+    root = Path(__file__).resolve().parent.parent
+    package = re.search(r'import_module\(f"([\w.]+)\.\{code\}"\)', Path(i18n.__file__).read_text("utf-8")).group(1)
+    assert (root / package.replace(".", "/") / "es.py").is_file()
+    for script in ("build.sh", "build.bat"):
+        assert f"--collect-submodules {package}" in (root / script).read_text("utf-8"), script
 
 
 def test_menu_cards_dropdowns_and_tooltips_are_translated():

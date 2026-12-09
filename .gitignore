@@ -11,7 +11,6 @@ env/
 build/
 dist/
 *.spec
-!Stemlight_Linux.spec
 Stemlight*.zip
 
 # editors / os

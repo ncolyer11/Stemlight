@@ -50,6 +50,7 @@ pyinstaller ^
 --icon="src/assets/icon.ico" ^
 --name "%NAME%" ^
 --windowed ^
+--collect-submodules src.assets.locales ^
 %EXTRA% ^
 stemlight.py
 
