@@ -109,6 +109,9 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - [ ] Split the very long `mount()` functions and `MainMenuApp`.
 - [ ] Declare `nbtlib` in `pyproject.toml` (used directly, only installed because `litemapy` needs it).
 - [ ] Warped rules for cleared dispensers.
+- [ ] v1.x: bone meal pruner for Kirkwood with 7 or fewer dispensers (P2 Thm. 9.1(2)). Those sets are scored in one
+  batch (`score_all_orders`), so the box pruner rarely runs and gives no speed-up there (0.92x-1.00x on 5x5 ranges,
+  against 3x-5x for Light and 6.6x+ for Kirkwood 7-9 ranges). Add the same bone meal check inside the batch scorer.
 - [ ] v1.x: 3D wart-block replacement from fungi that grow during the harvest (P1 §12.3, Eq. 26 `eq:dyn_block`,
   P2 §10). Only edge cleared dispensers grow fungi between cycles. Not modelled yet:
   - the wart blocks and stem a grown fungus places on the layer above the nylium, which replace the foliage there
