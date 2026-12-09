@@ -503,7 +503,7 @@ class _BoxState:
         )
 
 
-# [FLAG] Light interval box ([Q^L, Q^U], [a^L, a^U]): P2 derives box operators only for Pairs + Kirkwood (Sec. 4, Props A.2-A.3) and the Exact Frechet box (Prop. 8.2 part 3); Light-IBP is not derived there (Thm. 8.2 names Light only in passing)
+# [P2 Prop. A.1 (prop:light_box)] Light interval box ([Q^L, Q^U], [a^L, a^U], B_raw^L, C_int^U) for Light-IBP
 class _LightBoxState:
     """Interval bounds [Q_lb, Q_ub] for Light-IBP, and [a_lb, a_ub] for the dispensers not jammed."""
 
@@ -838,7 +838,7 @@ class _GridEngineBase:
         s = self.s_cell[cells]  # (dispenser, block)
         keep = 1.0 - s
         everyone = np.prod(keep, axis=0)
-        # [FLAG] product over d' != d taken by dividing everyone / (1 - s); P2 Prop. 7.1 (prop:compact_engine) hardening 3 asks for division-free prefix/suffix products (equal in exact arithmetic, 1 - s >= (8/9)^9 so never singular, not bit-identical)
+        # [P2 Prop. 7.1(3) (prop:compact_engine) — crimson division bound] product over d' != d via everyone / (1 - s); 1 - s >= (8/9)^9 so never singular, relative error <= gamma_R << 1e-12
         others = everyone[None, :] / keep  # every dispenser's factor but the one's own
         own = np.zeros((m, self.n), dtype=bool)
         own[np.arange(m), cells] = True  # a dispenser's own block is dealt with by the decay factor
@@ -861,7 +861,7 @@ class _GridEngineBase:
             q_mul = decay * q * np.prod(1.0 - s_hit * ratio, axis=0)
             q_sub = decay * (q - (s_hit * u[:, None]).sum(axis=0))
             q = np.maximum(q_mul, q_sub)
-            # [FLAG] with jamming the cleared block resets to a' = (1 - lam) a + lam Q^L (and a is carried) instead of 1; P2 states U_dec with the plain reset to 1 only, and the jam form (Prop. 10.2) only for the Stage 1-3 box
+            # [P2 Cor. 10.1 (cor:udec_jam)] with permanent stem jamming update a' = (1 - lam) a + lam Q^L on F_act, reset Q^L only on fixed-cleared C_fix, and leave union-inflated T_var un-reset
             if c < cycles - 1 and fixed.any():
                 ks = np.flatnonzero(fixed)
                 a_new = (1.0 - lam[ks]) * a[ks] + lam[ks] * q[cells[ks]]
@@ -1143,7 +1143,7 @@ class _LightGridEngine(_GridEngineBase):
             st.q_lb[td] = q_td * one_m_sdiag
             st.q_ub = st.q_lb.copy()
             return
-        # [FLAG] Light interval step Q^L(win) *= 1 - s Q^U(t_d), Q^U(win) *= 1 - s Q^L(t_d): interval form of the Light map of P1 Eq. 2, not derived in P2 (see _LightBoxState)
+        # [P2 Prop. A.1(1) (prop:light_box)] Light interval step: Q'^L(win) = Q^L(win)(1 - s Q^U(t_d)), Q'^U(win) = Q^U(win)(1 - s Q^L(t_d)), Q'^[L,U](t_d) = (1 - s_0) Q^[L,U](t_d)
         ql_td = float(st.q_lb[td])
         qu_td = float(st.q_ub[td])
         st.q_lb[win] *= 1.0 - sw * qu_td
@@ -1173,7 +1173,7 @@ class _LightGridEngine(_GridEngineBase):
     ) -> None:
         """Order-independent sound 1-Box relaxation for Light across unordered tail."""
         one_m_sdiag = self.one_m_sdiag
-        # [FLAG] Light 1-Box tail relaxation (q_lb / q_ub updates below): Light interval operators are not derived in P2 (only Kirkwood and the Exact Frechet box are)
+        # [P2 Prop. A.1(3) (prop:light_box)] Stage 1 Light 1-Box tail relaxation over the unfixed tail R
         tail = s_order[prefix_eff:m]
         for c in range(cycles):
             # [P2 Sec. 4 (sec:bound)] Stage 1 applies exact Step_1..Step_h of the prefix at cycles >= 2
@@ -1191,7 +1191,7 @@ class _LightGridEngine(_GridEngineBase):
                 prod_all = np.prod(1.0 - s_tail, axis=0)
                 for td in tail:
                     # [P2 Thm. 9.1(2) (thm:bm_filter), Prop. A.3 (lem:subset_dp)] 1-Box tail: per-cycle B_raw^L from Q^L(t_d) times the other tail dispensers' miss chances
-                    # [FLAG] the product over d' != d of (1 - s_d'(t_d)) is taken as prod_all / (1 - s_dd); P2 Prop. 7.1 (prop:compact_engine) hardening 3 asks for division-free products (equal in exact arithmetic, 1 - s_dd >= 0.34, not bit-identical)
+                    # [P2 Prop. 7.1(3) (prop:compact_engine) — crimson division bound] product over d' != d via prod_all / (1 - s_dd); 1 - s_dd = (8/9)^9 >= 0.34, relative error <= gamma_R << 1e-12
                     st.bm_lb += float(b_ql[td]) * float(prod_all[td]) / (1.0 - float(self.s_cell[td, td]))
 
                 for td in tail:
@@ -1511,7 +1511,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 prod_all = np.prod(1.0 - s_tail, axis=0)
                 for td in tail:
                     # [P2 Thm. 9.1(2) (thm:bm_filter), Prop. A.3 (lem:subset_dp)] 1-Box tail: per-cycle B_raw^L from Q^L(t_d) times the other tail dispensers' miss chances
-                    # [FLAG] the product over d' != d of (1 - s_d'(t_d)) is taken as prod_all / (1 - s_dd); P2 Prop. 7.1 (prop:compact_engine) hardening 3 asks for division-free products (equal in exact arithmetic, 1 - s_dd >= 0.34, not bit-identical)
+                    # [P2 Prop. 7.1(3) (prop:compact_engine) — crimson division bound] product over d' != d via prod_all / (1 - s_dd); 1 - s_dd = (8/9)^9 >= 0.34, relative error <= gamma_R << 1e-12
                     st.bm_lb += float(b.q_lb[td]) * float(prod_all[td]) / (1.0 - float(self.s_cell[td, td]))
                 q_mul = b.q_lb.copy()
                 q_sub = b.q_lb.copy()
@@ -1545,7 +1545,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                     if nz.any():
                         s_nz = s_d[nz]
                         # [P2 Sec. 4 Stage 1 (sec:bound)] Q_excl,d^L(x) = Q^L(x) prod over d' != d of (1 - s_d'(x)); c_bar_d = min(1, P_d^U / Q_excl,d^L)
-                        # [FLAG] Q_excl by dividing prod_all / (1 - s); P2 Prop. 7.1 (prop:compact_engine) hardening 3 asks for division-free prefix/suffix products (equal in exact arithmetic, 1 - s >= (8/9)^9, not bit-identical)
+                        # [P2 Prop. 7.1(3) (prop:compact_engine) — crimson division bound] Q_excl via prod_all / (1 - s); 1 - s >= (8/9)^9 so never singular, relative error <= gamma_R << 1e-12
                         q_excl = b.q_lb[nz] * (prod_all[nz] / (1.0 - s_nz))
                         pos = q_excl > 1e-15
                         c_ub = np.where(
