@@ -92,19 +92,28 @@ _INFO_MESSAGE = (
     "to maximise fungus production while satisfying a bone meal efficiency threshold."
 )
 CLEARED_SUMMARY = (
-    "Cleared dispensers on Crimson:\n"
-    "Inside the platform: pure production. Nothing grows on it and it never jams.\n"
-    "On the edge: a growth dispenser beside it (40% per cycle). A grown stem jams it for the rest of the harvest."
+    "A piston clears the foliage off a cleared dispenser's nylium between cycles.\n"
+    'On the edge (a side touching the border), a growth dispenser fits beside it. A fungus that '
+    'generates there has a 40% chance to grow, and its stem then jams the clearing piston until the core '
+    'resets.\n'
+    "Inside the platform there's no room for one, so it never jams, but its fungi never grow."
 )
 _CLEARING_NOTE = (
-    "Cleared dispensers (Crimson nylium)\n\n"
-    "Inside the platform (not touching its outer border): pure production. There is no room for a growth "
-    "dispenser, so fungi on it do not grow, all its foliage is composted and it never jams.\n\n"
-    "On the edge (the outer border): a growth dispenser beside it is assumed, with a 40% growth chance each "
-    "cycle. If a fungus grows there before the last cycle, the downward piston can't push the stem into the "
-    "dispenser underneath, so that dispenser stays jammed for the rest of the harvest.\n\n"
-    "Not modelled yet: wart blocks from grown fungi can fill nearby air gaps and block later foliage, and "
-    "blocked blocks beside a cleared dispenser are ignored. Warped nylium doesn't use these rules yet."
+    'Cleared dispensers\n'
+    '\n'
+    "A piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce "
+    'again.\n'
+    '\n'
+    "On the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus "
+    'that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing '
+    'piston, so that dispenser produces nothing more until the core resets after the last cycle.\n'
+    '\n'
+    "Inside the platform there's no room for a growth dispenser, so it never jams, but its fungi never "
+    'grow either. Everything it produces is composted.\n'
+    '\n'
+    'Not modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a '
+    'cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth '
+    "dispenser isn't modelled yet."
 )
 # Dropdown labels are shown translated; accept both English and translated text when mapping back.
 _SOLVER_LABEL_TO_KEY.update({_i18n.tr(SOLVER_DISPLAY_NAMES[k]): k for k in _SOLVER_KEY_ORDER})
