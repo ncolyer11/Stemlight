@@ -22,7 +22,9 @@ from .heatmaps import compute_custom_heatmap_grids
 
 def selection_chance(x1, y1):
     """Calculates the probability of a block being selected for 
-    foliage generation given its offset from a dispenser"""
+    foliage generation given its offset from a dispenser
+
+    [P1 Eq. 1 (eq:p)] s = 1 - (1 - (3-|i|)(3-|j|)/81)^9 inside the 5x5 window, 0 outside."""
     x1 = np.abs(x1).astype(int)
     y1 = np.abs(y1).astype(int)
     # Need to take min of x1 and y1 to avoid index out of bounds as numpy evaluates both branches
@@ -45,6 +47,7 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             return_per_step=True,
             return_disp_bm=True,
         )
+        # [P1 Eq. 24 (eq:freal)] fungi per block = G_tot x gamma / 9 (see crimson_fungus_chances)
         chances = crimson_fungus_chances(L.size.length, L.size.width, disps)
         total_des_fungi_grid = total_foliage_grid * chances
         disp_des_fungi_grids = disp_foliage_grids * chances
@@ -60,6 +63,7 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             disp_bm_used=disp_bm_used,
         )
 
+    # [Warped v1.2.0 — unpapered] sprouts, twisting vines and plain clearing below
     n_disps = len(disps)
     n_cycles = max(0, L.cycles)
     valid_blocked = {
@@ -159,10 +163,12 @@ def generate_foliage(disp_coords, foliage_grid, bm_for_prod, disp_n, row,
 def get_totals(D: PlayerlessCoreDistOutput) -> Tuple[float, float, float]:
     """Calculates the total amount of foliage, fungi and bone meal required to grow the fungi"""
     total_fungi = np.sum(D.total_des_fungi_grid)
+    # [P1 Eq. 22 (eq:compost)] Crimson, theta = 1: C_comp = G_tot - F_real
+    # [Warped v1.2.0 — unpapered] the sprout and twisting vine terms (zero on Crimson)
     # Total foliage EXCLUDES desired fungi and sprouts, and 2 / 3 of twisting vines don't drop
     total_foliage = np.sum(D.total_foliage_grid - D.sprouts_grid
                            - 2 * D.twisting_grid / 3) - total_fungi
-    bm_for_grow = AVG_BM_TO_GROW_FUNG * total_fungi
+    bm_for_grow = AVG_BM_TO_GROW_FUNG * total_fungi  # [P1 Prop. 10, Eq. 25 (eq:wald)] B_grow = 2.5 F_real
 
     return total_fungi, total_foliage, bm_for_grow
 
@@ -176,9 +182,11 @@ def calculate_fungus_distribution(L: PlayerlessCore) -> PlayerlessCoreOutput:
     total_des_fungi, total_foliage, bm_for_grow = get_totals(out)
 
     # Subtract the bit of bone meal retrieved from composting the collected excess foliage
+    # [P1 Eq. 23 (eq:bprod)] B_comp = eta_col C_comp / (133/13), B_prod = B_raw - B_comp
     bm_from_compost = (get_foliage_collection_effic() * total_foliage) / FOLIAGE_PER_BM
     bm_for_prod = out.bm_for_prod - bm_from_compost
     # The total is what production and growth cost once composting is paid back
+    # [P1 Eq. 25 (eq:wald)] B_net = B_prod + B_grow
     bm_total = bm_for_prod + bm_for_grow
 
     return PlayerlessCoreOutput(
@@ -199,6 +207,8 @@ def calc_huge_fungus_distribution(
 ) -> Tuple[float, float]:
     """
     Approximately calculates huge fungi generation based off desired fungus distribution
+
+    [Heuristic — non-paper] wart blocks from the measured huge fungus heatmap, times blast chamber efficiency.
     """
     # Only approximately as calculating the expected wart block distribution given an expected 
     # warped fungi distribution relies on a heap of interacting variables and also that's not even

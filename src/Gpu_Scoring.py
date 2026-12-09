@@ -19,6 +19,7 @@ from src.assets.constants import OPTIMAL_TOL_EXACT, SOLVER_EXACT, SOLVER_LIGHT, 
 RESEARCH = os.environ.get("STEMLIGHT_RESEARCH") == "1"
 GPU_DISABLED = os.environ.get("STEMLIGHT_GPU") == "0"
 
+# [Heuristic — non-paper] float32 error margins, measured; orders kept are scored again in float64
 EPS_F = 1e-5  # float32 fungi can be out by about 4e-7 with one cycle, 2e-6 with more
 EPS_BM = 1e-4  # and the bone meal test below by about 2e-6
 MAX_KEPT = 64  # orders of one set to score again one by one, before scoring the whole set is cheaper
@@ -151,6 +152,8 @@ _trees: dict = {}  # dispensers -> (levels on the GPU, later steps on the GPU, f
 _orders: dict = {}  # dispensers -> every final order, over all the passes
 
 # One pair row's update: block x, and the dispenser at ``te``'s block, both empty after ``td`` fires
+# [P1 Eq. 10-12 (eq:c3, eq:c4, eq:kirk), P2 Eq. 3-5 (eq:kirk_Petd, eq:kirk_Pe, eq:kappa)], as in Batch_Orders._step;
+# [Heuristic — non-paper] 0/0 guard drops kappa to its Frechet floor
 _PAIR_ARGS = (
     "T qxe, T qxd, T qed, T qte, T qtd, T qx, T q1te, int64 td, int64 te, int64 x, int64 n, "
     "raw T alpha, raw T m9ps"
@@ -257,8 +260,8 @@ def _fire(cp, engine, cells, q0, p, parent, fires, others, keep_own):
     n = q0.shape[2]
     td = cells[:, fires]
     own = p[:, rows if parent is None else parent, fires]
-    qtd = cp.take_along_axis(q0, td[:, :, None], axis=2)
-    q1 = q0 - s_cell[td] * own
+    qtd = cp.take_along_axis(q0, td[:, :, None], axis=2)  # [P1 Eq. 13 (eq:final)] B_raw += Q(t_d)
+    q1 = q0 - s_cell[td] * own  # [P1 Eq. 8 (eq:c1), P2 Eq. 1 (eq:kirk_Q)]
     count = others.shape[1]
     if not count and not keep_own:
         return q1, None, qtd[:, :, 0]
@@ -266,7 +269,7 @@ def _fire(cp, engine, cells, q0, p, parent, fires, others, keep_own):
     p1 = p if parent is None else p[:, parent]
     if keep_own:
         q1td = cp.take_along_axis(q1, td[:, :, None], axis=2)
-        p1[:, rows, fires] = cp.where(cp.arange(n) == td[:, :, None], q1td, m9_self[td] * own)
+        p1[:, rows, fires] = cp.where(cp.arange(n) == td[:, :, None], q1td, m9_self[td] * own)  # [P1 Eq. 9 (eq:c2)]
     if count:
         te = cells[:, others]
         qxe = p1[:, rows[:, None], others]
@@ -301,7 +304,7 @@ def _score_on_device(cp, cells, size, cycles, dtype):
             q, p1, used = _fire(cp, engine, cells, q, p, None, fires, remain if last else others, not last)
             p = p if p1 is None else p1
             bm = bm + used
-    return cp.asnumpy((1.0 - q).sum(axis=2) / 9.0), cp.asnumpy(bm)
+    return cp.asnumpy((1.0 - q).sum(axis=2) / 9.0), cp.asnumpy(bm)  # [P1 Eq. 13 (eq:final)]
 
 
 def score_sets(
@@ -369,6 +372,7 @@ def screen_orders(
     if math.isinf(budget):
         loose = strict = fungi > 1e-12
     else:
+        # [P2 Eq. 11 (eq:bm_pred)] uncleared (C_comp = 8F): allowed iff B_raw < (beta_BM + 8 eta / (133/13)) F
         over = raw_bm - (compost + budget) * fungi  # negative when allowed
         loose = (fungi > 1e-12 - EPS_F) & (over < EPS_BM)
         strict = (fungi > EPS_F) & (over < -EPS_BM)

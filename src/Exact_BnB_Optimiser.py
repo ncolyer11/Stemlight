@@ -9,6 +9,12 @@ operators of Paper 02 sections 8 and 10).
 
 A ``clear`` argument to the bound functions is ``(cleared cells, union)``: ``union`` bounds every
 choice of which dispensers are cleared at once. ``None`` is no clearing.
+
+Paper citations (P1 = dispenser_correlation_error, P2 = firing_order_pruning):
+[P2 Thm. A.1 (thm:opt)] global optimality of the pruned search, [P2 Thm. 8.2 (thm:global_opt_ext)] with blocked
+blocks and cleared masks, [P2 Thm. 9.1 (thm:bm_filter)] bone meal filter and O(1) pruner, [P2 Cor. 9.1 (cor:m_range)]
+dispenser-count range. Q = chance a block is empty, P_e = pair emptiness, [Q^L, Q^U] and [P^L, P^U] = interval box
+[P2 Eq. 6-7 (eq:box_qlb, eq:box_qub)].
 """
 
 import itertools
@@ -48,17 +54,23 @@ from src.Fast_Dispenser_Distribution import (
 )
 from src.Stochastic_Optimisation import meets_bm_requirement
 
+# [Heuristic — non-paper] cap on canonical subsets (not used by the search itself)
 MAX_BNB_SUBSETS = 250000
+# [P2 Thm. 9.1(2) (thm:bm_filter)] switch for the optional O(1) bone meal pruner; off = leaf-only filtering, Thm. 9.1(1)
 BM_PRUNE = True  # prune boxes that can't meet the bone meal cap (Paper 02 Thm 9.1(2)); off leaves it to the leaves
+# [P2 Thm. 8.1 (thm:union_clear)] filter over every cleared choice at once; u1box = Stage 1 only, full = Stages 1-3 (modes benchmarked in [P2 Table 5 (tab:bnb_cleared_blocked)])
 UNION_FILTER = "u1box"  # the filter over every cleared choice at once: "u1box" (Stage 1 only), "full" (all stages) or "off"
+# [Heuristic — non-paper] work-sharing, ordering and parallel-start thresholds (speed only, never change the bounds)
 PARALLEL_CHUNK = 16  # positions handed to a process at a time (1 for Brute Force, where each is slow)
 MOST_ORDERED = 12_000_000  # positions; beyond this they aren't sorted, to save memory
 PARALLEL_FROM_WORK = 2_000_000  # roughly positions x firing orders x how dear the model is
 NULL_TIME = 0
 
 
+# [Heuristic — non-paper] relative cost per model, only used to decide when to go parallel
 PARALLEL_WEIGHT = {SOLVER_LIGHT: 1, SOLVER_EXACT: 100}  # any other model is Kirkwood
 KIRKWOOD_WEIGHT = 6
+# [Warped v1.2.0 — unpapered] Warped is only scored (Brute Force), cost weight for the parallel decision
 WARPED_WEIGHT = 100  # Warped is scored a layout at a time
 
 
@@ -66,11 +78,13 @@ def score_to_beat(best: float, keep_ties: bool) -> float:
     """The score a placement must still be able to reach to matter, bounds being pruned 1e-12 under it.
 
     That's ``best``, or with the layouts tying with it wanted too, the lowest score that counts as a tie."""
+    # [P2 Thm. 8.2 (thm:global_opt_ext)] relative-margin cutoff (1 - delta) F_inc for collecting every near-optimal layout; callers prune 1e-12 under it
     return best * (1.0 - OPTIMAL_TOL_EXACT) if keep_ties else best
 
 
 def search_processes(solver_type: str, positions: int, num_disps: int, warped: bool = False) -> int:
     """How many processes Branch-and-Bound uses: more than one only for searches that take a while."""
+    # [Heuristic — non-paper] go parallel only past a work estimate (positions x orders x model cost)
     weight = WARPED_WEIGHT if warped else PARALLEL_WEIGHT.get(solver_type, KIRKWOOD_WEIGHT)
     work = positions * min(math.factorial(num_disps), 5040) * weight
     return min(os.cpu_count() or 1, SLOTS) if work >= PARALLEL_FROM_WORK else 1
@@ -79,6 +93,7 @@ def search_processes(solver_type: str, positions: int, num_disps: int, warped: b
 def _build_symmetry_maps(length: int, width: int) -> List[List[int]]:
     """Build D4 (square) or D2 (rectangular) cell-index symmetry maps."""
     n = length * width
+    # [P2 Thm. 7.1 (thm:sym_blocked)] G_sym: D4 (8 maps) for L = W, D2 (4 maps) for L != W; row-major idx(r, c) = r*W + c
     nsym = 8 if length == width else 4
     smap = [[0] * n for _ in range(nsym)]
     for r in range(length):
@@ -99,6 +114,7 @@ def _build_symmetry_maps(length: int, width: int) -> List[List[int]]:
 def _fixed_m_subsets(c1: int, c2: int, c4: int, target: int) -> int:
     """Count subsets of size ``target`` invariant under a permutation with (c1, c2, c4) cycles."""
     total = 0
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] |Fix(tau)|: the M-subsets that are unions of whole cycles of tau, [z^M] prod (1 + z^|cycle|)
     for k4 in range(min(c4, target // 4) + 1):
         w4 = math.comb(c4, k4)
         rem4 = target - 4 * k4
@@ -116,11 +132,13 @@ def count_canonical_subsets(length: int, width: int, m: int) -> int:
     n = length * width
     if m > n:
         return 0
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] Burnside count of T_can; a set is fixed iff its complement is, so counting size min(m, n - m) gives the same number
     target = min(m, n - m)
     if target == 0:
         return 1
 
     # Cycle counts (c1, c2, c4) for each symmetry element in D2 (or D4 when square).
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] cycle counts (c1, c2, c4) of each map of G_sym (identity, two flips, 180 rotation; diagonal flips and 90/270 rotations when square)
     cycle_structs: List[Tuple[int, int, int]] = [
         (n, 0, 0),  # identity
         (c1_v := (width if length % 2 else 0), (n - c1_v) // 2, 0),  # vertical flip
@@ -139,6 +157,7 @@ def count_canonical_subsets(length: int, width: int, m: int) -> int:
         ])
 
     total_fixed = sum(_fixed_m_subsets(c1, c2, c4, target) for c1, c2, c4 in cycle_structs)
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] Burnside: |T_can| = (1/|G|) sum over tau of |Fix(tau)|
     return total_fixed // len(cycle_structs)
 
 
@@ -146,6 +165,7 @@ def _iter_canonical(n: int, m: int, smap: List[List[int]]) -> Iterator[Tuple[int
     """Lazily yield the M-element subsets of ``range(n)`` that are lexicographically first under ``smap``."""
     if n <= 0 or m <= 0 or m > n:
         return
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] T_can: keep T only if sort(tau(T)) >=_lex sort(T) for every tau in the group
     non_id_maps = smap[1:]
     comb = [0] * m
 
@@ -170,11 +190,13 @@ def iter_canonical_subsets(length: int, width: int, m: int) -> Iterator[Tuple[in
     """Lazily yield all D4/D2 canonical M-element dispenser subsets on an L x W grid."""
     if length <= 0 or width <= 0:
         return
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] canonical M-subsets under D4/D2, no blocked blocks
     yield from _iter_canonical(length * width, m, _build_symmetry_maps(length, width))
 
 
 def _index_combinations(k: int, r: int) -> np.ndarray:
     """Every way of choosing ``r`` of ``range(k)``, one per row, in lexicographic order."""
+    # [Heuristic — non-paper] numpy helper listing the r-subsets of range(k) (speed only)
     rows = np.zeros((1, 0), dtype=np.int16)
     for depth in range(r):
         last = rows[:, -1].astype(np.int64) if depth else np.full(1, -1)
@@ -190,6 +212,7 @@ def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]
 
     ``smap`` is (symmetries, cells), the identity first."""
     n = smap.shape[1]
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] the same T_can as _iter_canonical, vectorised: kept iff no image is lexicographically smaller (a bigger bit number)
     lowest = smap.min(axis=0)  # the lowest block each can be mirrored or rotated onto
     # A set as a number, block 0 the highest bit: of two sets, the lexicographically first is bigger
     bit = n - 1 - np.arange(n)
@@ -236,6 +259,7 @@ def _spread_order(engine: "_GridEngineBase", smap: np.ndarray, m: int, cycles: i
     Good layouts are spread out, so the best score rises early and more can be pruned after it.
     None if stopped, or if there are too many to hold at once (they're then searched in grid order).
     """
+    # [Heuristic — non-paper] most-reach-first order so the incumbent rises early; the optimum does not depend on the order
     if total > MOST_ORDERED:
         return None
     subsets = _canonical_array(smap, m, stop)
@@ -249,11 +273,13 @@ def _spread_order(engine: "_GridEngineBase", smap: np.ndarray, m: int, cycles: i
 
 
 def _rows(subsets: np.ndarray) -> Iterator[Tuple[int, ...]]:
+    # [Heuristic — non-paper] hand out rows in chunks of 4096 (memory)
     for start in range(0, len(subsets), 4096):
         yield from map(tuple, subsets[start:start + 4096].tolist())
 
 
 def _blocked_indices(length: int, width: int, blocked_blocks) -> set[int]:
+    # [P2 Thm. 7.1 (thm:sym_blocked)] blocked set B as row-major idx(r, c) = r*W + c; blocks off the grid are ignored
     return {
         int(r) * width + int(c)
         for r, c in blocked_blocks
@@ -263,6 +289,7 @@ def _blocked_indices(length: int, width: int, blocked_blocks) -> set[int]:
 
 def _blocked_symmetry_maps(length: int, width: int, blocked: set[int]) -> List[List[int]]:
     """The rotations/mirrors that map the blocked blocks onto themselves (identity first)."""
+    # [P2 Thm. 7.1 (thm:sym_blocked)] G_B = {tau in G_sym : tau(B) = B} (a bijection with tau(B) inside B maps B onto B)
     return [
         sym for sym in _build_symmetry_maps(length, width)
         if all(sym[idx] in blocked for idx in blocked)
@@ -273,6 +300,7 @@ def count_blocked_subsets(length: int, width: int, m: int, blocked_blocks) -> in
     """Number of symmetry-unique M-element placements on the unblocked cells (Burnside)."""
     blocked = _blocked_indices(length, width, blocked_blocks)
     maps = _blocked_symmetry_maps(length, width, blocked)
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] Burnside over G_B: fixed M-sets = [z^M] prod over the cycles of tau on Active of (1 + z^|cycle|)
     total = 0
     for sym in maps:
         # a placement is unchanged by `sym` when it is made of whole cycles of `sym`
@@ -293,6 +321,7 @@ def count_blocked_subsets(length: int, width: int, m: int, blocked_blocks) -> in
 
 def _compact_symmetry_maps(length: int, width: int, blocked: set[int]) -> List[List[int]]:
     """``_blocked_symmetry_maps`` on the active cells only, numbered in grid order (identity first)."""
+    # [P2 Prop. 7.1 (prop:compact_engine)] state compacted onto Active, cells numbered in grid order (so idx order is kept)
     active = [idx for idx in range(length * width) if idx not in blocked]
     number = {idx: pos for pos, idx in enumerate(active)}
     return [[number[sym[idx]] for idx in active] for sym in _blocked_symmetry_maps(length, width, blocked)]
@@ -300,6 +329,8 @@ def _compact_symmetry_maps(length: int, width: int, blocked: set[int]) -> List[L
 
 def dispenser_range(L: PlayerlessCore) -> Tuple[int, int]:
     """The dispenser counts to search, ``(M_min, M_max)``: just ``num_disps`` unless a range is set."""
+    # [P2 Cor. 9.1 (cor:m_range)] M in [M_min, M_max]
+    # [Heuristic — non-paper] a reversed range is swapped
     low = L.num_disps if getattr(L, "min_disps", None) is None else int(L.min_disps)
     high = L.num_disps if getattr(L, "max_disps", None) is None else int(L.max_disps)
     return (low, high) if low <= high else (high, low)
@@ -308,6 +339,7 @@ def dispenser_range(L: PlayerlessCore) -> Tuple[int, int]:
 def locked_dispensers(L: PlayerlessCore) -> dict:
     """The locked dispensers on the platform: ``{grid index: (lock, cleared)}``."""
     length, width = L.size.length, L.size.width
+    # [P2 Cor. 7.1 (cor:pinned)] T_pin: pinned targets on the grid with their lock and cleared state (Fully Locked = unclr/clr, Position Locked = pos)
     found = {}
     for d in L.disp_coords:
         idx = int(d.row) * width + int(d.col)
@@ -319,6 +351,7 @@ def locked_dispensers(L: PlayerlessCore) -> dict:
 def _lock_groups(locks: dict, search_cleared: bool) -> List[set]:
     """The sets of locked cells a symmetry has to map onto themselves (Paper 02 Cor. 7.1): fully locked
     uncleared, fully locked cleared, and position locked, which also keep their type apart when it isn't searched."""
+    # [P2 Cor. 7.1 (cor:pinned)] classes T_pin^unclr, T_pin^clr, T_pin^pos; with cleared states not searched every type is fixed, so each class splits by type, as for a single fixed mask in [P2 Thm. 8.2 (thm:global_opt_ext)]
     groups = {}
     for idx, (pin, cleared) in locks.items():
         key = (pin, cleared if pin == PIN_FULL or not search_cleared else None)
@@ -340,6 +373,7 @@ def _count_subsets_under(maps: List[List[int]], n: int, m: int) -> int:
     """Number of symmetry-unique M-element subsets of ``range(n)`` under ``maps`` (Burnside, identity first)."""
     if m < 0 or m > n:
         return 0
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] Burnside count under the given maps; with Cor. 7.1 (cor:pinned) they are G_B,pin on Active_free
     total = 0
     for sym in maps:
         ways = [1] + [0] * m
@@ -359,6 +393,7 @@ def _count_subsets_under(maps: List[List[int]], n: int, m: int) -> int:
 
 def iter_blocked_subsets(length: int, width: int, m: int, blocked_blocks) -> Iterator[Tuple[int, ...]]:
     """Lazily yield the symmetry-unique M-element placements on the unblocked cells."""
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] T_can(B): canonical sets of unblocked cells under G_B, enumerated on the compacted Active cells [P2 Prop. 7.1 (prop:compact_engine)]
     blocked = _blocked_indices(length, width, blocked_blocks)
     active = [idx for idx in range(length * width) if idx not in blocked]
     for sub in _iter_canonical(len(active), m, _compact_symmetry_maps(length, width, blocked)):
@@ -367,6 +402,7 @@ def iter_blocked_subsets(length: int, width: int, m: int, blocked_blocks) -> Ite
 
 def generate_canonical_subsets(length: int, width: int, m: int) -> List[Tuple[int, ...]]:
     """Generate all D4/D2 canonical M-element dispenser subsets on an L x W grid."""
+    # [P2 Thm. 7.1 (thm:sym_blocked), part 2] all canonical M-subsets (T_can)
     return list(iter_canonical_subsets(length, width, m))
 
 
@@ -376,6 +412,7 @@ def _subset_count(L: PlayerlessCore, m: int, search_cleared: bool = True) -> int
     length, width = L.size.length, L.size.width
     blocked = _blocked_indices(length, width, L.blocked_blocks)
     locks = locked_dispensers(L)
+    # [P2 Cor. 7.1 (cor:pinned)] pinned cells stay put: Burnside count of the M_free = M - M_pin free targets on Active_free under G_B,pin
     if locks:
         maps = _locked_symmetry_maps(length, width, blocked, _lock_groups(locks, search_cleared))
         free = [idx for idx in range(length * width) if idx not in blocked and idx not in locks]
@@ -391,16 +428,19 @@ def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple
     """Check whether Exact Branch-and-Bound (or Brute Force) can safely run on ``L``."""
     if L.num_disps < 1:
         return False, "Exact Branch-and-Bound requires at least 1 dispenser."
+    # [P2 Thm. 8.2 (thm:global_opt_ext)] K >= 1
     if L.cycles < 1:
         return False, "Cycles must be at least 1."
     if L.size.length < 1 or L.size.width < 1:
         return False, "Platform dimensions must be positive."
     blocked = _blocked_indices(L.size.length, L.size.width, L.blocked_blocks)
     n_cells = L.size.length * L.size.width - len(blocked)
+    # [P2 Thm. 7.1 (thm:sym_blocked)] N_cell >= M
     if L.num_disps > n_cells:
         return False, "More dispensers than available platform cells."
     locks = locked_dispensers(L)
     low, high = dispenser_range(L)
+    # [P2 Cor. 9.1 (cor:m_range)] M_pin <= M_min <= M_max <= N_cell
     if len(locks) > low:
         return False, "More locked dispensers than the fewest dispensers searched."
     if high > n_cells:
@@ -410,6 +450,8 @@ def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple
     return True, f"Feasible ({canon_count:,} canonical {sub_word})."
 
 
+# [P2 Eq. 6-7 (eq:box_qlb, eq:box_qub)] interval box B = ([Q^L, Q^U], [P^L, P^U]); [a^L, a^U] = unjammed survival intervals [P2 Prop. 10.2 (prop:jam_box)];
+# bm_lb = B_raw^L [P2 Thm. 9.1(2) (thm:bm_filter)]; c_int = C_int^U(d), interior-only compost accumulator [P2 Prop. 10.1 (prop:l2a_box), Prop. 10.2 (prop:jam_box)]
 class _BoxState:
     """Interval bounds [Q_lb, Q_ub] and [P_lb, P_ub] for Kirkwood-IBP.
 
@@ -434,11 +476,14 @@ class _BoxState:
         self.p_lb = p_lb
         self.p_ub = p_ub
         self.is_exact = is_exact
+        # [P2 Prop. 10.2 (prop:jam_box)] survival intervals start at [1, 1] (a_d at cycle 0 is 1)
         self.a_lb = np.ones(len(p_lb)) if a_lb is None else a_lb
         self.a_ub = self.a_lb.copy() if a_ub is None else a_ub
         self.bm_lb = bm_lb  # lower bound on the bone meal fired so far (Paper 02 Thm 9.1(2))
+        # [P2 Prop. 10.2 (prop:jam_box)] C_int^U(d) starts at 0
         self.c_int = np.zeros(len(p_lb)) if c_int is None else c_int  # upper bound on foliage cleared off interior cleared blocks
 
+    # [Heuristic — non-paper] is_exact marks a zero-width (point) box, so the cheaper point update can be used
     def copy(self) -> "_BoxState":
         if self.is_exact:
             ql = self.q_lb.copy()
@@ -458,6 +503,7 @@ class _BoxState:
         )
 
 
+# [FLAG] Light interval box ([Q^L, Q^U], [a^L, a^U]): P2 derives box operators only for Pairs + Kirkwood (Sec. 4, Props A.2-A.3) and the Exact Frechet box (Prop. 8.2 part 3); Light-IBP is not derived there (Thm. 8.2 names Light only in passing)
 class _LightBoxState:
     """Interval bounds [Q_lb, Q_ub] for Light-IBP, and [a_lb, a_ub] for the dispensers not jammed."""
 
@@ -492,11 +538,13 @@ def _eval_g_vec(
     qtd: float,
 ) -> np.ndarray:
     """Evaluate Frechet-clipped Kirkwood step function g(qxe, ...)."""
+    # [P2 Eq. 5 (eq:kappa), Prop. 7.1 (prop:compact_engine), part 2] kappa = clip(P_e(x) P_d(x) P_e(t_d) / (Q(x) Q(t_e) Q(t_d)), lo, hi); zero-floor (kappa_raw = 0, so kappa = lo) when a marginal is <= 1e-15
     denom = qx * (qte * qtd)
     pos_d = denom > 1e-15
     safe_denom = np.where(pos_d, denom, 1.0)
     raw = (qxe * qxd * qed) / safe_denom
     kap = np.where(pos_d, raw, 0.0)
+    # [P2 Eq. 5 (eq:kappa)] Frechet floor lo = max(0, P_e(x)+P_d(x)-Q(x), P_e(x)+P_e(t_d)-Q(t_e), P_d(x)+P_e(t_d)-Q(t_d))
     lo = np.maximum(
         0.0,
         np.maximum(
@@ -504,7 +552,9 @@ def _eval_g_vec(
             np.maximum(qxe + qed - qte, qxd + qed - qtd),
         ),
     )
+    # [P2 Eq. 5 (eq:kappa)] Frechet ceiling hi = min(P_e(x), P_d(x), P_e(t_d))
     hi = np.minimum(qxe, np.minimum(qxd, qed))
+    # [P2 Eq. 4 (eq:kirk_Pe)] g = P_e(x) - alpha * kappa, alpha = 1 - m_d({x, t_e})
     return qxe - alpha * np.maximum(lo, np.minimum(hi, kap))
 
 
@@ -527,10 +577,12 @@ def _pe_step_bounds_vec(
 
     g is non-decreasing in qxe (its slope is in [1 - alpha, 1], Paper 02 Prop. A.2), so the largest
     value is at qxe_u and the smallest at qxe_l, with the other arguments at their worst ends."""
+    # [P2 Prop. A.2 (lem:pe_bounds)] max of g at (q_xd^L, q_ed^L, q_x^U, q_te^U, q_td^U) with q_xe^U; min at the opposite corner with q_xe^L (g is non-decreasing in q_xe)
     hi_b = _eval_g_vec(alpha, qxe_u, qxd_l, qed_l, qx_u, qte_u, qtd_u)
     lo_b = _eval_g_vec(alpha, qxe_l, qxd_u, qed_u, qx_l, qte_l, qtd_l)
     denom_l = qx_l * (qte_l * qtd_l)
     denom_u = qx_u * (qte_u * qtd_u)
+    # [P2 Prop. 7.1 (prop:compact_engine), part 2] two-branch straddle guard: a denominator box straddling 1e-15 takes the envelope of the kappa_raw = 0 branch and the ratio branch
     straddle = (denom_l <= 1e-15) & (denom_u > 1e-15)
     if straddle.any():
         lo_zero = np.maximum(
@@ -544,11 +596,13 @@ def _pe_step_bounds_vec(
         lo_hi = qxe_l - alpha * np.minimum(qxe_l, np.minimum(qxd_u, qed_u))
         hi_b = np.where(straddle, np.maximum(hi_b, hi_zero), hi_b)
         lo_b = np.where(straddle, np.minimum(lo_b, lo_hi), lo_b)
+    # [P2 Prop. A.1 (lem:inv), Lem. C.1 (lem:box_valid)] P >= 0 and non-increasing, so P'^U <= P^U and the box stays ordered
     lo_b = np.maximum(0.0, lo_b)
     hi_b = np.minimum(qxe_u, hi_b)
     return np.minimum(lo_b, hi_b), hi_b
 
 
+# [P2 Sec. 4 (sec:bound)] shared Stage 0-3 cascade: 1-Box -> Subset-DP -> Pair-Split, each sound by [P2 Prop. A.3 (lem:subset_dp)]
 class _GridEngineBase:
     """Shared geometry and multi-stage BnB upper-bound scaffolding.
 
@@ -556,6 +610,7 @@ class _GridEngineBase:
     order: ``cells[i]`` is the grid index (row * width + col) of cell ``i``."""
 
     has_pair_state: bool = False
+    # [P2 Thm. 9.1(2) (thm:bm_filter)] (beta_BM, eta_col / (133/13)) when the O(1) pruner is on
     bm_prune: Optional[Tuple[float, float]] = None  # (beta_BM, collection efficiency / foliage per bone meal), or off
 
     def __init__(self, length: int, width: int, blocked=()):
@@ -571,12 +626,16 @@ class _GridEngineBase:
         cols = raw % width
         dr = np.abs(rows[:, None] - rows[None, :])
         dc = np.abs(cols[:, None] - cols[None, :])
+        # [P1 Eq. 1 (eq:p)] 5x5 window, p = (3-|dr|)(3-|dc|)/81 inside it and 0 outside; blocked blocks are left out of the grid [P1 Eq. 14 (eq:p_blocked)]
         in_win = (dr <= 2) & (dc <= 2)
         p_cell = np.where(in_win, ((3 - dr) * (3 - dc)) / 81.0, 0.0)
 
         self.p_cell = p_cell
+        # s_d(x) = 1 - (1 - p_d(x))^9, nine draws per firing [P2 Sec. 11 (sec:glossary)]
         self.s_cell = np.where(in_win, 1.0 - (1.0 - p_cell) ** 9, 0.0)
+        # [P1 Eq. 1 (eq:p)] p at the target = 9/81 = 1/9
         self.p_diag = 1.0 / 9.0  # 9/81
+        # s_0 = 1 - (8/9)^9, the chance a firing hits its own target [P1 Prop. 7 (prop:single_clr)]
         self.s_diag = float(1.0 - (1.0 - self.p_diag) ** 9)
 
         self.win_cells = [np.flatnonzero(in_win[d]) for d in range(self.n)]
@@ -584,24 +643,30 @@ class _GridEngineBase:
         self.win_centre_pos = [int(np.searchsorted(self.win_cells[d], d)) for d in range(self.n)]
         self.all_cells = np.arange(self.n, dtype=np.intp)
         # for each block, the chance a cleared dispenser there is jammed by what's on it after a cycle
+        # [P2 Prop. 10.2 (prop:jam_box)] lambda_d = gamma(t_d)/9: chance a cleared dispenser's block is jammed by a stem (gamma = 0.4 on the border, 0 inside, [P1 Eq. 24 (eq:freal)])
         self.cleared_growth = np.array(
             [cleared_growth_chance(int(r), int(c), length, width) for r, c in zip(rows, cols)])
 
     def _totals(self, q, order, cleared_cells, unjammed, items, bm, return_compost):
         """(fungi, bone meal[, foliage for composting]) from what's empty at the end."""
+        # [P1 Eq. 13 (eq:final)] F = (1/9) sum over blocks of (1 - Q_N); standing foliage = 1 - Q_N
         occupancy = 1.0 - q
         total = float(np.sum(occupancy))
         fungi = total / 9.0
         for d, td in enumerate(order):
             if td in cleared_cells:  # counts everything it had, not what's left standing
+                # [P1 Eq. 21 (eq:conservation)] G_tot of a cleared block = foliage cleared each cycle + final standing (a - Q_N)
                 had = items[d] + max(0.0, unjammed[d] - float(q[td]))
                 total += had - float(occupancy[td])
+                # [P1 Eq. 24 (eq:freal), P2 Prop. 10.2(3) (prop:jam_box)] a cleared block grows lambda_d of what it had, replacing its standing (1 - Q_N)/9
                 fungi += had * self.cleared_growth[td] - float(occupancy[td]) / 9.0
         fungi = float(fungi)
+        # [P1 Eq. 22 (eq:compost)] compost foliage C_comp = G_tot - F_real (theta = 1); bm = B_raw [P1 Eq. 13 (eq:final), P2 Eq. 10 (eq:bm_feas)]
         return (fungi, bm, float(total) - fungi) if return_compost else (fungi, bm)
 
     @staticmethod
     def eval_box_fungi(st: Any) -> float:
+        # [P2 Sec. 4 (sec:bound)] U(B) = (1/9) sum over Active of (1 - Q^L)
         return float(np.sum(1.0 - st.q_lb)) / 9.0
 
     def fungi_ub(self, q_lb: np.ndarray, a_lb: np.ndarray, s_order: List[int], m: int, clear: Any) -> float:
@@ -611,6 +676,7 @@ class _GridEngineBase:
         a is the chance it was never jammed and q the chance it's empty at the end. Both only fall
         as the bounds on them do, so the lower bounds give an upper bound. With ``union`` each
         dispenser may be either, so the larger of the two counts."""
+        # [P2 Sec. 4 (sec:bound)] U(B) = (1/9) sum (1 - Q^L); cleared blocks follow [P2 Prop. 10.2(3) (prop:jam_box)] below
         total = float(np.sum(1.0 - q_lb)) / 9.0
         if clear is None:
             return total
@@ -619,20 +685,24 @@ class _GridEngineBase:
             return total
         for k in range(m):
             t = s_order[k]
+            # [P2 Thm. 8.1 (thm:union_clear), Prop. 10.2 (prop:jam_box), part 2] inflated = the dispenser may or may not be cleared (T_var under union_clear)
             inflated = union is True or (bool(union) and t in union)
             if inflated or t in cleared:
                 lam = float(self.cleared_growth[t])
                 plain = (1.0 - float(q_lb[t])) / 9.0
+                # [P2 Prop. 10.2(3) (prop:jam_box)] fungi of a cleared block (1 - lam_fin)(1 - a) + lam_fin (1 - Q^L), with lam_fin = lam (gamma_fin = gamma)
                 grown = (1.0 - lam) * (1.0 - float(a_lb[k])) + lam * (1.0 - float(q_lb[t]))
+                # [P2 Prop. 10.2(3) (prop:jam_box)] under union_clear take the max against the uncleared (1 - Q^L)/9; swap the plain term for the cleared one
                 total += (max(plain, grown) if inflated else grown) - plain
         return total
 
-        # [P2 Prop. 10.2 (prop:jam_box)] telescoped upper bound on C_comp (compost) from the box state
+    # [P2 Prop. 10.2 (prop:jam_box)] telescoped upper bound on C_comp (compost) from the box state
     def compost_ub(self, st: Any, s_order: List[int], m: int, clear: Any) -> float:
         """Upper bound on the foliage left for composting (Paper 02 Prop. 10.2(3)), the same way ``fungi_ub``
         bounds the fungi: 8/9 of what's on the blocks, but a cleared dispenser's block counts all it ever had
         (less what was grown), and ``union`` takes the larger of the two."""
         q_lb = st.q_lb
+        # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred)] C_comp = 8 F_stand = (8/9) sum (1 - Q^L) without clearing; cleared blocks follow [P2 Prop. 10.2 (prop:jam_box)] below
         total = 8.0 * float(np.sum(1.0 - q_lb)) / 9.0
         if clear is None:
             return total
@@ -645,27 +715,34 @@ class _GridEngineBase:
             if inflated or t in cleared:
                 lam = float(self.cleared_growth[t])
                 plain = 8.0 * (1.0 - float(q_lb[t])) / 9.0
+                # [P2 Prop. 10.2(3) (prop:jam_box)] C_comp of a jammable cleared block: phi/lam (1 - a) + phi_fin (a - Q^L), phi = 1 - lam (theta = 1, [P1 Eq. 22 (eq:compost)])
                 if lam > 0.0:  # telescoped: everything it ever had, less what grew
                     a = float(st.a_lb[k])
                     grown = (1.0 - lam) * ((1.0 - a) / lam + (a - float(q_lb[t])))
                 else:
+                    # [P2 Prop. 10.1 (prop:l2a_box), Prop. 10.2 (prop:jam_box)] lam = 0: foliage cleared before each clear (c_int, phi = 1) + final standing (phi_fin = 1)
                     grown = float(st.c_int[k]) + (1.0 - float(q_lb[t]))
                 total += (max(plain, grown) if inflated else grown) - plain
         return total
 
-        # [P2 Thm. 9.1(2) (thm:bm_filter), Eq. 10-11 (eq:bm_feas, eq:bm_pred)] O(1) pruner: B_raw^L - eta_col/(133/13) * C_comp^U >= beta_BM * F^U
+    # [P2 Thm. 9.1(2) (thm:bm_filter), Eq. 10-11 (eq:bm_feas, eq:bm_pred)] O(1) pruner: B_raw^L - eta_col/(133/13) * C_comp^U >= beta_BM * F^U
     def bm_infeasible(self, st: Any, s_order: List[int], m: int, clear: Any, fungi_ub: float) -> bool:
         """Whether no completion of this box can meet the bone meal cap (Paper 02 Thm 9.1(2)).
 
         Net bone meal per fungus is ``(raw - eta * C_comp / (133/13)) / F`` and must be under ``beta_BM``,
         and ``raw >= bm_lb``, ``C_comp <= compost_ub``, ``F <= fungi_ub``."""
+        # [P2 Eq. 10 (eq:bm_feas)] beta_BM = wb/(137/17) - 2.5; eta_col/(133/13) turns compost foliage into bone meal
         beta, eta_per_foliage = self.bm_prune
+        # [Heuristic — non-paper] never prunes when beta_BM <= 0 (the proof of P2 Thm. 9.1 (thm:bm_filter) treats beta_BM > 0; there it leaves F_BM empty), so this only prunes less
         if beta <= 0.0:
             return False
+        # [P2 Thm. 9.1(2) (thm:bm_filter)] prune iff B_raw^L - eta_col/(133/13) C_comp^U >= beta_BM U
+        # [Heuristic — non-paper] +1e-12 float slack (prunes slightly less)
         return st.bm_lb - eta_per_foliage * self.compost_ub(st, s_order, m, clear) >= beta * fungi_ub + 1e-12
 
     def eval_box(self, st: Any, s_order: List[int], m: int, clear: Any = None) -> float:
         """Fungi upper bound of the box, or -inf when it can't meet the bone meal cap either."""
+        # [P2 Thm. 9.1(2) (thm:bm_filter)] a box that can't meet the bone meal cap is dropped (-inf)
         fungi = self.fungi_ub(st.q_lb, st.a_lb, s_order, m, clear)
         if self.bm_prune is not None and self.bm_infeasible(st, s_order, m, clear, fungi):
             return -math.inf
@@ -674,6 +751,7 @@ class _GridEngineBase:
     @staticmethod
     def swap_rows(st: Any, i: int, j: int) -> None:
         """Swap the per-dispenser rows of ``st`` for firing positions ``i`` and ``j``."""
+        # [P2 Sec. 4 (sec:bound)] dispensers are re-indexed in firing order, so the per-dispenser rows follow the swap
         if i != j:
             st.a_lb[[i, j]] = st.a_lb[[j, i]]
             st.a_ub[[i, j]] = st.a_ub[[j, i]]
@@ -687,6 +765,7 @@ class _GridEngineBase:
         bounds."""
         cleared, union = clear
         cells = np.asarray(s_order[:m], dtype=np.intp)
+        # [P2 Prop. 10.2 (prop:jam_box)] lambda_d = gamma(t_d)/9 for each of the first m dispensers
         lam = self.cleared_growth[cells]
         # ``union`` is True (every dispenser may be cleared) or the cells that may be: the rest are fixed by
         # ``cleared`` or not cleared at all (the partial ``union_clear`` of Prop. 10.2(2), for pinned dispensers)
@@ -697,29 +776,34 @@ class _GridEngineBase:
         else:
             inflate = np.zeros(m, dtype=bool)
         fixed = np.fromiter((c in cleared for c in s_order[:m]), dtype=bool, count=m) & ~inflate
+        # [P2 Prop. 10.1 (prop:l2a_box), part 3] lambda_d = 0 (interior): pre-clear 1 - Q^L is added to C_int^U(d) before the reset
         interior = (fixed | inflate) & (lam == 0.0)
         if interior.any():  # what's cleared off an interior block, for the compost bound
             st.c_int[interior] += 1.0 - st.q_lb[cells[interior]]
+        # [P2 Prop. 8.1 (prop:fixed_clear_box), Prop. 10.2 (prop:jam_box), part 1] the fixed set is cleared exactly first; then T_var is inflated ([P2 Thm. 8.1 (thm:union_clear)], part 3)
+        # [P2 Thm. 9.1(2) (thm:bm_filter)] B_raw^L is left unchanged across a clear (nothing here touches bm_lb)
         if fixed.any():
             self._clear_fixed(st, cells, lam, fixed)
         if inflate.any():
             self._clear_union(st, cells, lam, inflate)
 
-        # [P2 Thm. 8.1 (thm:union_clear, eq:union_clear)] union clear, partial over the free set T_var when dispensers are locked [P2 Cor. 7.1 (cor:pinned)]
+    # [P2 Thm. 8.1 (thm:union_clear), Eq. 9 (eq:union_clear)] union clear, partial over the free set T_var when dispensers are locked [P2 Cor. 7.1 (cor:pinned)]
     def _clear_union(self, st: Any, cells: np.ndarray, lam: np.ndarray, inflate: np.ndarray) -> None:
         ks = np.flatnonzero(inflate)
         at = cells[ks]
+        # [P2 Prop. 10.2 (prop:jam_box), part 2] a'^L = (1 - lam) a^L + lam Q^L, a'^U = 1, Q'^U = 1 - lam (1 - Q^U), Q^L unchanged; lam = 0 gives Eq. 9 (eq:union_clear)
         st.a_lb[ks] = (1.0 - lam[ks]) * st.a_lb[ks] + lam[ks] * st.q_lb[at]
         st.a_ub[ks] = 1.0
         st.q_ub[at] = 1.0 - lam[ks] * (1.0 - st.q_ub[at])
         st.is_exact = False
 
-        # [P2 Prop. 8.1 (prop:fixed_clear_box), Eq. 8 (eq:clear_point)] fixed-mask clear; jam interval [a^L, a^U] [P2 Prop. 10.2 (prop:jam_box), Eq. 12 (eq:jam_pair_clear)]
+    # [P2 Prop. 8.1 (prop:fixed_clear_box), Eq. 8 (eq:clear_point)] fixed-mask clear; jam interval [a^L, a^U] [P2 Prop. 10.2 (prop:jam_box), Eq. 12 (eq:jam_pair_clear)]
     def _clear_fixed(self, st: Any, cells: np.ndarray, lam: np.ndarray, fixed: np.ndarray) -> None:
         ks = np.flatnonzero(fixed)
         at = cells[ks]
         old_ql, old_qu = st.q_lb.copy(), st.q_ub.copy()
         old_al, old_au = st.a_lb.copy(), st.a_ub.copy()
+        # [P2 Prop. 10.2 (prop:jam_box), part 1] a' = (1 - lam) a + lam Q on the lower and upper bounds separately (exact, no inflation); Q'(t_d) = a'_d
         st.a_lb[ks] = (1.0 - lam[ks]) * old_al[ks] + lam[ks] * old_ql[at]
         st.a_ub[ks] = (1.0 - lam[ks]) * old_au[ks] + lam[ks] * old_qu[at]
         st.q_lb[at] = st.a_lb[ks]
@@ -754,6 +838,7 @@ class _GridEngineBase:
         s = self.s_cell[cells]  # (dispenser, block)
         keep = 1.0 - s
         everyone = np.prod(keep, axis=0)
+        # [FLAG] product over d' != d taken by dividing everyone / (1 - s); P2 Prop. 7.1 (prop:compact_engine) hardening 3 asks for division-free prefix/suffix products (equal in exact arithmetic, 1 - s >= (8/9)^9 so never singular, not bit-identical)
         others = everyone[None, :] / keep  # every dispenser's factor but the one's own
         own = np.zeros((m, self.n), dtype=bool)
         own[np.arange(m), cells] = True  # a dispenser's own block is dealt with by the decay factor
@@ -763,20 +848,27 @@ class _GridEngineBase:
         q = np.ones(self.n)
         a = np.ones(m)
         for c in range(cycles):
+            # [P2 Prop. 8.2 (prop:exact_bounds), part 2] u_d^(c) = 1 if cleared (or under union_clear), else (1 - s_0)^c: an upper bound on Q(t_d)
             u = np.where(fixed, 1.0, (1.0 - self.s_diag) ** c)
+            # [P2 Prop. 8.2 (prop:exact_bounds), part 2] q_excl,d(x) = Q^L_c(x) prod over d' != d of (1 - s_d'(x)); c_bar_d = min(1, u_d / q_excl), 1 if q_excl = 0
             q_excl = q[None, :] * others
+            # [Heuristic — non-paper] 1e-15 floor stands for q_excl > 0
             positive = q_excl > 1e-15
             ratio = np.where(positive, np.minimum(1.0, u[:, None] / np.where(positive, q_excl, 1.0)), 1.0)
+            # [P2 Prop. 8.2 (prop:exact_bounds), part 2] factor (1 - s_0)^I_x on the target cells
             decay = (1.0 - self.s_diag) ** on_target
+            # [P2 Prop. 8.2 (prop:exact_bounds), part 2] q_mul = (1-s_0)^I Q^L prod (1 - s_d c_bar_d), q_sub = (1-s_0)^I (Q^L - sum s_d u_d), Q^L_{c+1} = max(q_mul, q_sub)
             q_mul = decay * q * np.prod(1.0 - s_hit * ratio, axis=0)
             q_sub = decay * (q - (s_hit * u[:, None]).sum(axis=0))
             q = np.maximum(q_mul, q_sub)
+            # [FLAG] with jamming the cleared block resets to a' = (1 - lam) a + lam Q^L (and a is carried) instead of 1; P2 states U_dec with the plain reset to 1 only, and the jam form (Prop. 10.2) only for the Stage 1-3 box
             if c < cycles - 1 and fixed.any():
                 ks = np.flatnonzero(fixed)
                 a_new = (1.0 - lam[ks]) * a[ks] + lam[ks] * q[cells[ks]]
                 exact = ~inflate[ks]  # a block that may or may not be cleared isn't set to the new value
                 q[cells[ks[exact]]] = a_new[exact]
                 a[ks] = a_new
+        # [P2 Prop. 8.2 (prop:exact_bounds), part 2] U_dec = (1/9) sum (1 - Q^L_K); cleared blocks are turned into fungi in fungi_ub
         return self.fungi_ub(q, a, order, m, (cleared, union))
 
     def run_1box_ub(
@@ -788,6 +880,7 @@ class _GridEngineBase:
         cycles: int,
         clear: Any = None,
     ) -> float:
+        # [P2 Sec. 4 (sec:bound)] Stage 1 applies for R >= 2 remaining dispensers; otherwise Subset-DP (Stage 2)
         if m - h <= 1:
             return self.run_subset_dp(
                 pref_st,
@@ -797,6 +890,7 @@ class _GridEngineBase:
                 cycles,
                 clear=clear,
             )
+        # [P2 Prop. A.3 (lem:subset_dp)] the Stage 1 box encloses every completion; U = (1/9) sum (1 - Q^L) of its end state
         s1 = pref_st.copy()
         self.fast_1box_tail_tight(
             s1, s_order, m, h, cycles, clear
@@ -817,15 +911,18 @@ class _GridEngineBase:
         clear: Any = None,
     ) -> float:
         """2^R Subset-DP upper bound over remaining R = M - h dispensers."""
+        # [P2 Sec. 4 (sec:bound), Prop. A.3 (lem:subset_dp)] Stage 2: a 2^R subset lattice per cycle; Join = componentwise hull
         r_len = m - h
         st = pref_st.copy()
         n_mask = 1 << r_len
+        # [P2 Sec. 4 (sec:bound)] Stage 3: req_u/req_v forbid v before u in every cycle (the Pair-Split constraint)
         bu1 = (1 << (req_u1 - h)) if req_u1 >= h else -1
         bv1 = (1 << (req_v1 - h)) if req_v1 >= h else -1
         bu2 = (1 << (req_u2 - h)) if req_u2 >= h else -1
         bv2 = (1 << (req_v2 - h)) if req_v2 >= h else -1
 
         for c in range(cycles):
+            # [P2 Sec. 4 (sec:bound)] exact Step_1..Step_h of the prefix at cycles >= 2
             if c > 0:
                 for d in range(h):
                     self.exact_step_box(s_order, m, d, st)
@@ -844,6 +941,7 @@ class _GridEngineBase:
                             continue
                         if bu2 > 0 and bv2 > 0 and nj_bit == bv2 and not (mask & bu2):
                             continue
+                        # [P2 Prop. A.3 (lem:subset_dp)] step each dispenser out of the subset, Join paths that arrive at the same subset
                         nxt = cur.copy()
                         self.exact_step_box(s_order, m, h + j, nxt)
                         nmask = mask | nj_bit
@@ -852,6 +950,7 @@ class _GridEngineBase:
                         else:
                             self.join_box(dp[nmask], nxt)
                 st = dp[n_mask - 1]
+            # [P2 Thm. 8.2 (thm:global_opt_ext)] clear between cycles c = 0..K-2 only: Clear^box ([P2 Prop. 8.1 (prop:fixed_clear_box)]) or union_clear ([P2 Thm. 8.1 (thm:union_clear)])
             if clear is not None and c < cycles - 1:
                 self.clear_box(st, s_order, m, clear)
 
@@ -869,6 +968,7 @@ class _GridEngineBase:
         clear: Any = None,
     ) -> float:
         """Multi-stage upper bound: 1-Box -> 2^R Subset-DP -> 1-Pair Split -> 2-Pair Split."""
+        # [P2 Sec. 4 (sec:bound)] cascade Stage 1 -> 2 -> 3, stopping as soon as a stage is below F_inc
         r_len = m - h
         if r_len >= 2:
             f1 = self.run_1box_ub(
@@ -879,6 +979,8 @@ class _GridEngineBase:
                 cycles,
                 clear,
             )
+            # [P2 Thm. 8.2 (thm:global_opt_ext)] prune under F_inc - 1e-12
+            # [Heuristic — non-paper] Stages 2-3 only at the root with R <= 4; elsewhere the looser (still sound) Stage 1 bound is returned
             if f1 < best_so_far - 1e-12 or r_len > 4 or h > 0:
                 return f1
 
@@ -890,9 +992,12 @@ class _GridEngineBase:
             cycles,
             clear=clear,
         )
+        # [P2 Sec. 4 (sec:bound)] Stage 3 (Pair-Split) needs R >= 3
+        # [Heuristic — non-paper] allow_split also caps it (R <= 4 during the tree search)
         if not allow_split or ub < best_so_far - 1e-12 or r_len <= 2:
             return ub
 
+        # [P2 Sec. 4 (sec:bound), Prop. 7.1 (prop:compact_engine), part 4] interfering pairs ranked by s_uv > 0 (s_cell is symmetric, so s_uv = s_vu = the symmetric score)
         pe = []
         for u in range(h, m):
             su = s_order[u]
@@ -904,6 +1009,7 @@ class _GridEngineBase:
             return ub
         pe.sort(key=lambda item: item[0], reverse=True)
 
+        # [P2 Sec. 4 (sec:bound)] Stage 3: U_(u<v) and U_(v<u) from Subset-DP with v-before-u, then u-before-v, forbidden; the bound is their max
         _, u0, v0 = pe[0]
         u1 = self.run_subset_dp(
             pref_st,
@@ -915,6 +1021,7 @@ class _GridEngineBase:
             v0,
             clear=clear,
         )
+        # [Heuristic — non-paper] early exit: the max of the two runs is already at least the incumbent, so the node can't be pruned
         if u1 >= best_so_far - 1e-12:
             return ub
         u2 = self.run_subset_dp(
@@ -931,12 +1038,14 @@ class _GridEngineBase:
         if b1 < best_so_far - 1e-12 or len(pe) < 2 or r_len < 4 or h > 0:
             return b1
 
+        # [P2 Sec. 4 (sec:bound)] at the root (h = 0, R >= 4) the top two pairs are split: up to 4 runs
         _, u1p, v1p = pe[1]
         b2 = 0.0
         for s1 in (0, 1):
             a1, b1p = (v0, u0) if s1 else (u0, v0)
             for s2 in (0, 1):
                 a2, b2p = (v1p, u1p) if s2 else (u1p, v1p)
+                # [P2 Prop. A.3 (lem:subset_dp)] Pair-Split partitions the orderings; two contradictory constraints (a before b and b before a) are an empty part
                 if a1 == b2p and b1p == a2:
                     continue
                 v2 = self.run_subset_dp(
@@ -967,6 +1076,7 @@ class _LightGridEngine(_GridEngineBase):
         self.one_m_sdiag = 1.0 - self.s_diag
 
     def fresh_box(self, m: int) -> _LightBoxState:
+        # [P2 Lem. C.1 (lem:box_valid), part 2] fresh_box = all ones (nothing has fired), a point box
         ql = np.ones(self.n, dtype=np.float64)
         return _LightBoxState(ql, ql.copy(), is_exact=True, m=m)
 
@@ -979,6 +1089,7 @@ class _LightGridEngine(_GridEngineBase):
         return_compost: bool = False,
     ) -> tuple:
         """Exact Light model evaluation matching Fast_Dispenser_Distribution._crimson_foliage_grid."""
+        # [P1 Eq. 2 (eq:stem)] Light: Q'(x) = Q(x) (1 - s_d(x) Q(t_d)), the product standing in for P(A_x and A_t); Q_0 = 1
         q = np.ones(self.n, dtype=np.float64)
         bm = 0.0
         one_m_sdiag = self.one_m_sdiag
@@ -986,10 +1097,14 @@ class _LightGridEngine(_GridEngineBase):
         for c in range(cycles):
             for td in order:
                 q_td = float(q[td])
+                # [P1 Eq. 13 (eq:final), P2 Eq. 10 (eq:bm_feas)] B_raw += Q(t_d) before each firing
                 bm += q_td
                 win = self.win_cells[td]
+                # [P1 Eq. 2 (eq:stem)] Light firing step on the window
                 q[win] *= 1.0 - self.s_win[td] * q_td
+                # [P2 Eq. 1 (eq:kirk_Q)] Q'(t_d) = (1 - s_0) Q(t_d)
                 q[td] = q_td * one_m_sdiag
+            # [P1 Eq. 19 (eq:clear_kw), P2 Prop. 10.2 (prop:jam_box)] between cycles c = 0..K-2 a cleared block gets Q' = a' = Q + (1 - lam)(a - Q); the foliage cleared goes to items [P1 Eq. 21 (eq:conservation)]
             if c < cycles - 1 and cleared_cells:
                 for d, td in enumerate(order):
                     if td in cleared_cells:
@@ -1004,11 +1119,14 @@ class _LightGridEngine(_GridEngineBase):
     ) -> Tuple[float, float]:
         td_last = cur_order[m - 1]
         q_td = float(st.q_lb[td_last])
+        # [P1 Eq. 13 (eq:final)] B_raw += Q(t_d) for the last firing
         raw_bm = pref_bm + q_td
         win_last = self.win_cells[td_last]
         q_fin = st.q_lb.copy()
+        # [P1 Eq. 2 (eq:stem)] the last firing of the single cycle, applied in closed form
         q_fin[win_last] *= 1.0 - self.s_win[td_last] * q_td
         q_fin[td_last] = q_td * self.one_m_sdiag
+        # [P1 Eq. 13 (eq:final)] F = (1/9) sum (1 - Q_N)
         return float(np.sum(1.0 - q_fin)) / 9.0, raw_bm
 
     def exact_step_box(self, s_order: List[int], m: int, d: int, st: _LightBoxState) -> None:
@@ -1019,11 +1137,13 @@ class _LightGridEngine(_GridEngineBase):
         # [P2 Thm. 9.1(2) (thm:bm_filter)] B_raw^L accumulates the old Q^L(t_d) before the step
         st.bm_lb += float(st.q_lb[td])  # the bone meal this firing uses is at least what was empty before it
         if st.is_exact:
+            # [P1 Eq. 2 (eq:stem), P2 Eq. 1 (eq:kirk_Q)] point box: the exact Light step
             q_td = float(st.q_lb[td])
             st.q_lb[win] *= 1.0 - sw * q_td
             st.q_lb[td] = q_td * one_m_sdiag
             st.q_ub = st.q_lb.copy()
             return
+        # [FLAG] Light interval step Q^L(win) *= 1 - s Q^U(t_d), Q^U(win) *= 1 - s Q^L(t_d): interval form of the Light map of P1 Eq. 2, not derived in P2 (see _LightBoxState)
         ql_td = float(st.q_lb[td])
         qu_td = float(st.q_ub[td])
         st.q_lb[win] *= 1.0 - sw * qu_td
@@ -1033,10 +1153,12 @@ class _LightGridEngine(_GridEngineBase):
 
     @staticmethod
     def join_box(dst: _LightBoxState, src: _LightBoxState) -> None:
+        # [P2 Prop. A.3 (lem:subset_dp)] Join = componentwise hull: min of the lower bounds, max of the upper bounds
         np.minimum(dst.q_lb, src.q_lb, out=dst.q_lb)
         np.maximum(dst.q_ub, src.q_ub, out=dst.q_ub)
         # [P2 Thm. 9.1(2) (thm:bm_filter)] box join keeps the smaller B_raw^L
         dst.bm_lb = min(dst.bm_lb, src.bm_lb)
+        # [P2 Prop. 10.1 (prop:l2a_box), part 2] accumulators merge by max; a^L/a^U are equal on both sides within a cycle (P2 Prop. 10.2 (prop:jam_box): unchanged within cycles)
         np.maximum(dst.c_int, src.c_int, out=dst.c_int)
         dst.is_exact = False
 
@@ -1051,8 +1173,10 @@ class _LightGridEngine(_GridEngineBase):
     ) -> None:
         """Order-independent sound 1-Box relaxation for Light across unordered tail."""
         one_m_sdiag = self.one_m_sdiag
+        # [FLAG] Light 1-Box tail relaxation (q_lb / q_ub updates below): Light interval operators are not derived in P2 (only Kirkwood and the Exact Frechet box are)
         tail = s_order[prefix_eff:m]
         for c in range(cycles):
+            # [P2 Sec. 4 (sec:bound)] Stage 1 applies exact Step_1..Step_h of the prefix at cycles >= 2
             if c > 0:
                 for d in range(prefix_eff):
                     self.exact_step_box(s_order, m, d, st)
@@ -1067,6 +1191,7 @@ class _LightGridEngine(_GridEngineBase):
                 prod_all = np.prod(1.0 - s_tail, axis=0)
                 for td in tail:
                     # [P2 Thm. 9.1(2) (thm:bm_filter), Prop. A.3 (lem:subset_dp)] 1-Box tail: per-cycle B_raw^L from Q^L(t_d) times the other tail dispensers' miss chances
+                    # [FLAG] the product over d' != d of (1 - s_d'(t_d)) is taken as prod_all / (1 - s_dd); P2 Prop. 7.1 (prop:compact_engine) hardening 3 asks for division-free products (equal in exact arithmetic, 1 - s_dd >= 0.34, not bit-identical)
                     st.bm_lb += float(b_ql[td]) * float(prod_all[td]) / (1.0 - float(self.s_cell[td, td]))
 
                 for td in tail:
@@ -1082,6 +1207,7 @@ class _LightGridEngine(_GridEngineBase):
                         fac_u = 1.0 - self.s_win[td] * q_min_td
                         fac_u[self.win_centre_pos[td]] = one_m_sdiag
                         st.q_ub[win] *= fac_u
+            # [P2 Prop. 8.1 (prop:fixed_clear_box)] Stage 1 is unchanged by clearing (monotone within a cycle); Clear^box between cycles
             if clear is not None and not last_cycle:
                 self.clear_box(st, s_order, m, clear)
 
@@ -1094,14 +1220,19 @@ class _KirkwoodGridEngine(_GridEngineBase):
 
     def __init__(self, length: int, width: int, blocked=()):
         super().__init__(length, width, blocked)
+        # [P1 Prop. 1 (prop:joint)] m_d({x, t_d}) = (1 - p_d(x) - p_d(t_d))^9: the nine draws share one budget
         self.m9_self = (1.0 - self.p_cell - self.p_diag) ** 9
         # Precomputed (td, te, x) tensors for fast vectorized Kirkwood and 1-Box steps
+        # [P2 Eq. 4 (eq:kirk_Pe)] alpha = 1 - m_d({x, t_e}) = 1 - (1 - p_d(x) - p_d(t_e))^9, indexed (t_d, t_e, x)
         self.alpha_all = 1.0 - (1.0 - (self.p_cell[:, None, :] + self.p_cell[:, :, None])) ** 9
+        # [P2 Eq. 3 (eq:kirk_Petd)] m_d({t_d, t_e}) = (1 - p_d(t_d) - p_d(t_e))^9
         self.m9_pair_scalar = (1.0 - self.p_diag - self.p_cell) ** 9
+        # [P2 Sec. 4 Stage 1 (sec:bound)] m_d({x, t_e}) for every tail dispenser, for the P_end^L products
         self.m9_pair_vec = (1.0 - self.p_cell[:, None, :] - self.p_cell[:, :, None]) ** 9
         self._other_cache: dict[int, List[np.ndarray]] = {}
 
     def _other_indices(self, m: int) -> List[np.ndarray]:
+        # [Heuristic — non-paper] cache of the other dispensers' rows
         cached = self._other_cache.get(m)
         if cached is None:
             cached = [np.array([e for e in range(m) if e != d], dtype=np.intp) for d in range(m)]
@@ -1109,6 +1240,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         return cached
 
     def fresh_box(self, m: int) -> _BoxState:
+        # [P2 Lem. C.1 (lem:box_valid), part 2] fresh_box = all ones (Q = P = 1 before any firing), a point box
         ql = np.ones(self.n, dtype=np.float64)
         pl = np.ones((m, self.n), dtype=np.float64)
         return _BoxState(ql, ql.copy(), pl, pl.copy(), is_exact=True)
@@ -1122,6 +1254,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         return_compost: bool = False,
     ) -> tuple:
         """Exact Pairs + Kirkwood evaluation for a concrete firing order (fungi, raw_bm)."""
+        # [P1 Eq. 8-12 (eq:c1, eq:kirk), P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] Pairs + Kirkwood: Q_0 = P_0 = 1, one step per firing
         q = np.ones(self.n, dtype=np.float64)
         p_mat = np.ones((m, self.n), dtype=np.float64)
         bm = 0.0
@@ -1136,7 +1269,9 @@ class _KirkwoodGridEngine(_GridEngineBase):
         for c in range(cycles):
             for d in range(m):
                 td = int(ord_arr[d])
+                # [P1 Eq. 13 (eq:final), P2 Eq. 10 (eq:bm_feas)] B_raw += Q(t_d) before each firing
                 bm += float(q[td])
+                # [P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe), Eq. 5 (eq:kappa)] firing d: Q', P_d', P_e'(t_d), P_e'(x) from the values before the firing; kappa is the Kirkwood closure clipped to its Frechet range
                 q0 = q.copy()
                 p0 = p_mat.copy()
 
@@ -1156,6 +1291,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                     qtd = float(q0[td])
                     qx = q0[None, :]
 
+                    # [P2 Eq. 5 (eq:kappa), Prop. 7.1 (prop:compact_engine), part 2] kappa_raw = P_e(x) P_d(x) P_e(t_d) / (Q(x) Q(t_e) Q(t_d)); zero-floor (kappa = lo) when the denominator is <= 1e-15
                     denom = qx * (qte * qtd)
                     pos = denom > 1e-15
                     raw = np.where(pos, (qxe * qxd * qed) / np.where(pos, denom, 1.0), 0.0)
@@ -1174,6 +1310,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                     td = int(ord_arr[d])
                     if td in cleared_cells:
                         oi = other_list[d]
+                        # [P1 §12.2 Remark (stem jamming)] pair rows cleared with stem jamming (Batch_Orders.clear_pairs); the box form is [P2 Eq. 12 (eq:jam_pair_clear)]
                         occupied, new_a = clear_pairs(q[None], p_mat[None], d, td, oi, ord_arr[oi],
                                                       unjammed[d:d + 1].copy(), self.cleared_growth[td])
                         unjammed[d] = new_a[0]
@@ -1187,10 +1324,13 @@ class _KirkwoodGridEngine(_GridEngineBase):
         self, cur_order: List[int], m: int, st: _BoxState, pref_bm: float
     ) -> Tuple[float, float]:
         td_last = cur_order[m - 1]
+        # [P2 Eq. 10 (eq:bm_feas)] B_raw += Q(t_d) for the last firing
         raw_bm = pref_bm + float(st.q_lb[td_last])
         win_last = self.win_cells[td_last]
         q_fin = st.q_lb.copy()
+        # [P2 Eq. 1 (eq:kirk_Q)] Q'(x) = Q(x) - s_d(x) P_d(x) for the last firing of the single cycle
         q_fin[win_last] -= self.s_win[td_last] * st.p_lb[m - 1, win_last]
+        # [P1 Eq. 13 (eq:final)] F = (1/9) sum (1 - Q_N)
         return float(np.sum(1.0 - q_fin)) / 9.0, raw_bm
 
     def exact_step_box(self, s_order: List[int], m: int, d: int, st: _BoxState) -> None:
@@ -1201,6 +1341,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         # [P2 Thm. 9.1(2) (thm:bm_filter)] B_raw^L accumulates the old Q^L(t_d) before the step
         st.bm_lb += float(st.q_lb[td])  # the bone meal this firing uses is at least what was empty before it
         if st.is_exact:
+            # [P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe), Eq. 5 (eq:kappa)] point box: the exact single-firing update, as in eval_order
             q0 = st.q_lb.copy()
             p0 = st.p_lb.copy()
             st.q_lb[win] = q0[win] - self.s_win[td] * p0[d, win]
@@ -1217,6 +1358,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 qtd = float(q0[td])
                 qx = q0[None, :]
 
+                # [P2 Eq. 5 (eq:kappa), Prop. 7.1 (prop:compact_engine), part 2] zero-floor guard as in eval_order
                 denom = qx * (qte * qtd)
                 pos = denom > 1e-15
                 raw = np.where(pos, (qxe * qxd * qed) / np.where(pos, denom, 1.0), 0.0)
@@ -1234,6 +1376,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
             st.p_ub = st.p_lb.copy()
             return
 
+        # [P2 Sec. 4 Step_d (sec:bound), Prop. A.2 (lem:pe_bounds)] interval step: Q'^L, Q'^U by Eq. 6-7, self and target pairs by exact constants, neighbour pairs by g at the box corners
         old = st.copy()
         s_w = self.s_win[td]
 
@@ -1242,15 +1385,19 @@ class _KirkwoodGridEngine(_GridEngineBase):
         op_l = old.p_lb[d, win]
         op_u = old.p_ub[d, win]
 
+        # [P2 Eq. 6-7 (eq:box_qlb, eq:box_qub)] c_bar = min(1, P_d^U / Q^L) (1 if Q^L = 0), c_underbar = min(1, P_d^L / Q^U) (0 if Q^U = 0)
+        # [Heuristic — non-paper] the 1e-15 test stands for Q > 0
         pos_l = oq_l > 1e-15
         pos_u = oq_u > 1e-15
         c_ub = np.where(pos_l, np.minimum(1.0, op_u / np.where(pos_l, oq_l, 1.0)), 1.0)
         c_lb = np.where(pos_u, np.minimum(1.0, op_l / np.where(pos_u, oq_u, 1.0)), 0.0)
 
+        # [P2 Eq. 6 (eq:box_qlb)] Q'^L = max((1 - s) Q^L, Q^L - s P_d^U, Q^L (1 - s c_bar))
         q_lb_w = np.maximum(
             (1.0 - s_w) * oq_l,
             np.maximum(oq_l - s_w * op_u, oq_l * (1.0 - s_w * c_ub)),
         )
+        # [P2 Eq. 7 (eq:box_qub)] Q'^U = max(Q'^L, min(Q^U - s P_d^L, Q^U (1 - s c_underbar)))
         q_ub_w = np.maximum(
             q_lb_w,
             np.minimum(oq_u - s_w * op_l, oq_u * (1.0 - s_w * c_lb)),
@@ -1258,10 +1405,12 @@ class _KirkwoodGridEngine(_GridEngineBase):
         st.q_lb[win] = q_lb_w
         st.q_ub[win] = q_ub_w
 
+        # [P2 Sec. 4 Step_d (sec:bound), part 1] Q'^[L,U](t_d) = (1 - s_0) Q^[L,U](t_d)
         s_td = float(self.s_cell[td, td])
         st.q_lb[td] = (1.0 - s_td) * float(old.q_lb[td])
         st.q_ub[td] = (1.0 - s_td) * float(old.q_ub[td])
 
+        # [P2 Eq. 2 (eq:kirk_Pd), Sec. 4 Step_d part 2] self-pairs scale by the exact m_d({x, t_d}); P_d(t_d) = Q(t_d)
         m9 = self.m9_self[td]
         st.p_lb[d] = m9 * old.p_lb[d]
         st.p_ub[d] = m9 * old.p_ub[d]
@@ -1273,6 +1422,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
             te_arr = np.asarray([s_order[e] for e in oi], dtype=np.intp)
             n_cells = self.n
             m1 = m - 1
+            # [P2 Sec. 4 Step_d (sec:bound), part 3, Prop. A.2 (lem:pe_bounds)] neighbour pairs: g(alpha, ...) at the box corners (_pe_step_bounds_vec)
             alpha_b = self.alpha_all[td, te_arr].ravel()
             qxe_l_b = old.p_lb[oi].ravel()
             qxe_u_b = old.p_ub[oi].ravel()
@@ -1300,6 +1450,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 float(old.q_lb[td]),
                 float(old.q_ub[td]),
             )
+            # [P2 Lem. C.1 (lem:box_valid)] off-diagonal rows clamp P'^U <= min(Q'^U(x), Q'^U(t_e)); P'^L <= P'^U
             ub = np.minimum(
                 ub_flat.reshape(m1, n_cells),
                 np.minimum(st.q_ub[None, :], st.q_ub[te_arr][:, None]),
@@ -1308,6 +1459,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
             st.p_lb[oi] = lb
             st.p_ub[oi] = ub
 
+            # [P2 Eq. 3 (eq:kirk_Petd)] P_e'(t_d) = m_d({t_d, t_e}) P_e(t_d), an exact constant scaling
             m_td_te = self.m9_pair_scalar[td, te_arr]
             p_td_lb = m_td_te * old.p_lb[oi, td]
             p_td_ub = np.minimum(
@@ -1316,6 +1468,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
             )
             st.p_lb[oi, td] = np.minimum(p_td_lb, p_td_ub)
             st.p_ub[oi, td] = p_td_ub
+            # [P2 Sec. 3 (sec:reform)] diagonal P_e(t_e) = Q(t_e)
             st.p_lb[oi, te_arr] = st.q_lb[te_arr]
             st.p_ub[oi, te_arr] = st.q_ub[te_arr]
 
@@ -1323,10 +1476,12 @@ class _KirkwoodGridEngine(_GridEngineBase):
     def join_box(dst: _BoxState, src: _BoxState) -> None:
         np.minimum(dst.q_lb, src.q_lb, out=dst.q_lb)
         np.maximum(dst.q_ub, src.q_ub, out=dst.q_ub)
+        # [P2 Prop. A.3 (lem:subset_dp)] Join = componentwise hull on Q and P: min of the lower bounds, max of the upper bounds
         np.minimum(dst.p_lb, src.p_lb, out=dst.p_lb)
         np.maximum(dst.p_ub, src.p_ub, out=dst.p_ub)
         # [P2 Thm. 9.1(2) (thm:bm_filter)] box join keeps the smaller B_raw^L
         dst.bm_lb = min(dst.bm_lb, src.bm_lb)
+        # [P2 Prop. 10.1 (prop:l2a_box), part 2] accumulators merge by max; a^L/a^U are equal on both sides within a cycle (P2 Prop. 10.2 (prop:jam_box): unchanged within cycles)
         np.maximum(dst.c_int, src.c_int, out=dst.c_int)
         dst.is_exact = False
 
@@ -1340,8 +1495,10 @@ class _KirkwoodGridEngine(_GridEngineBase):
         clear: Any = None,
     ) -> None:
         """Order-independent 1-Box interval relaxation across the tail dispensers."""
+        # [P2 Sec. 4 Stage 1 (sec:bound), Prop. A.3 (lem:subset_dp)] one box over the unordered tail, O(M^2 K N_cell)
         tail = s_order[prefix_eff:m]
         for c in range(cycles):
+            # [P2 Sec. 4 (sec:bound)] Stage 1 applies exact Step_1..Step_h of the prefix at cycles >= 2
             if c > 0:
                 for d in range(prefix_eff):
                     self.exact_step_box(s_order, m, d, st)
@@ -1350,9 +1507,11 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 st.is_exact = False
                 b = st.copy()
                 s_tail = self.s_cell[tail]
+                # [P2 Sec. 4 Stage 1 (sec:bound)] prod_all(x) = prod over the tail of (1 - s_d(x))
                 prod_all = np.prod(1.0 - s_tail, axis=0)
                 for td in tail:
                     # [P2 Thm. 9.1(2) (thm:bm_filter), Prop. A.3 (lem:subset_dp)] 1-Box tail: per-cycle B_raw^L from Q^L(t_d) times the other tail dispensers' miss chances
+                    # [FLAG] the product over d' != d of (1 - s_d'(t_d)) is taken as prod_all / (1 - s_dd); P2 Prop. 7.1 (prop:compact_engine) hardening 3 asks for division-free products (equal in exact arithmetic, 1 - s_dd >= 0.34, not bit-identical)
                     st.bm_lb += float(b.q_lb[td]) * float(prod_all[td]) / (1.0 - float(self.s_cell[td, td]))
                 q_mul = b.q_lb.copy()
                 q_sub = b.q_lb.copy()
@@ -1361,6 +1520,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 if not last_cycle:
                     s_arr = np.asarray(s_order, dtype=np.intp)
                     tail_arr = s_arr[prefix_eff:m]
+                    # [P2 Sec. 4 Stage 1 (sec:bound)] P_end,e^L(x) = P_e^L(x) prod over the tail of m_d({x, t_e})
                     p_end_all_lb = b.p_lb.copy() * np.prod(
                         self.m9_pair_vec[np.ix_(tail_arr, s_arr)], axis=0
                     )
@@ -1368,6 +1528,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 # A dispenser's own block is emptied by its own firing whenever it comes in the tail. Taking
                 # that into the upper bound first, and into the lower bound after the others have been taken
                 # off it, is what makes both the same for every order of the tail
+                # [P2 Prop. A.3 (lem:subset_dp)] (1 - s_0) is applied once to a tail dispenser's own block
                 if not last_cycle:
                     for d in range(prefix_eff, m):
                         sd = s_order[d]
@@ -1378,10 +1539,13 @@ class _KirkwoodGridEngine(_GridEngineBase):
                     s_d = self.s_cell[sd]
                     q_mul[sd] *= 1.0 - float(self.s_cell[sd, sd])
 
+                    # [P2 Sec. 4 Stage 1 (sec:bound), Prop. A.3 (lem:subset_dp)] Q'^L = max(q_mul, q_sub): quotient-bounded scaling and worst-case unordered subtraction against Q_excl^L; Q'^U subtracts s_d(x) P_end,d^L(x)
                     nz = s_d > 0.0
                     nz[sd] = False
                     if nz.any():
                         s_nz = s_d[nz]
+                        # [P2 Sec. 4 Stage 1 (sec:bound)] Q_excl,d^L(x) = Q^L(x) prod over d' != d of (1 - s_d'(x)); c_bar_d = min(1, P_d^U / Q_excl,d^L)
+                        # [FLAG] Q_excl by dividing prod_all / (1 - s); P2 Prop. 7.1 (prop:compact_engine) hardening 3 asks for division-free prefix/suffix products (equal in exact arithmetic, 1 - s >= (8/9)^9, not bit-identical)
                         q_excl = b.q_lb[nz] * (prod_all[nz] / (1.0 - s_nz))
                         pos = q_excl > 1e-15
                         c_ub = np.where(
@@ -1412,6 +1576,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                             if d == e:
                                 continue
                             td = s_order[d]
+                            # [P2 Sec. 4 Stage 1 (sec:bound), Prop. 7.1 (prop:compact_engine), part 1] P_e^U(x) contracts by max(1 - alpha, 1 - alpha rho_safe), rho_safe = min(rho_min, 1/alpha), rho_min = P_end,d^L(x) P_end,e^L(t_d) / (Q^U(x) Q^U(t_e) Q^U(t_d)); gated on the end-of-tail LOWER bounds being > 1e-15
                             p_s = self.p_cell[td] + float(self.p_cell[td, te])
                             nz = p_s > 0.0
                             nz[td] = False
@@ -1438,16 +1603,20 @@ class _KirkwoodGridEngine(_GridEngineBase):
                                     pu[nz] * np.maximum(1.0 - alpha, 1.0 - alpha * r_safe),
                                     pu[nz],
                                 )
+                            # [P2 Eq. 3 (eq:kirk_Petd)] P_e'(t_d) scales by the exact m_d({t_d, t_e})
                             pu[td] *= (1.0 - self.p_diag - float(self.p_cell[td, te])) ** 9
 
                         if e >= prefix_eff:
+                            # [P2 Eq. 2 (eq:kirk_Pd)] self-row P_e'(x) = m_e({x, t_e}) P_e(x) when e is in the tail
                             pu *= (1.0 - self.p_cell[te] - self.p_diag) ** 9
 
+                        # [P2 Lem. C.1 (lem:box_valid)] box-valid clamp P^U <= min(Q^U(x), Q^U(t_e)); P^L <= P^U
                         pu_cap = np.minimum(pu, np.minimum(st.q_ub, float(st.q_ub[te])))
                         st.p_ub[e] = pu_cap
                         st.p_lb[e] = np.minimum(pl, pu_cap)
                         st.p_lb[e, te] = st.q_lb[te]
                         st.p_ub[e, te] = st.q_ub[te]
+            # [P2 Prop. 8.1 (prop:fixed_clear_box)] Stage 1 is unchanged by clearing (monotone within a cycle); Clear^box between cycles
             if clear is not None and not last_cycle:
                 self.clear_box(st, s_order, m, clear)
 
@@ -1462,6 +1631,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
     def _clear_union(self, st: _BoxState, cells: np.ndarray, lam: np.ndarray, inflate: np.ndarray) -> None:
         super()._clear_union(st, cells, lam, inflate)
         # a pair involving a dispenser that may or may not be cleared is only known to be under what's empty
+        # [P2 Thm. 8.1 (thm:union_clear), Prop. 10.2 (prop:jam_box), part 2] P'^U = min(Q'^U(x), Q'^U(t_k)) when t_k or x is in T_var; P^L left as it is (no clamp)
         loose = np.zeros(st.p_ub.shape, dtype=bool)
         loose[inflate, :] = True
         loose[:, cells[inflate]] = True
@@ -1473,6 +1643,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         For dispenser e (row) and block x, the cleared dispenser at x (if any) is d, and each of the two is
         jammed with chance ``lam`` if cleared; one that isn't cleared counts as jammed for sure, which
         leaves ``P_e(x)`` as it was."""
+        # [P2 Eq. 12 (eq:jam_pair_clear)] P_e'(x) = (1-lam_d)(1-lam_e) max(P, a_d a_e) + (1-lam_d) lam_e max(P, a_d Q(t_e)) + lam_d (1-lam_e) max(P, a_e Q(x)) + lam_d lam_e P
         m = len(cells)
         le = np.where(fixed, lam, 1.0)
         ld = np.ones(self.n)
@@ -1487,6 +1658,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
                    + keep_d * le[:, None] * np.maximum(p, a_at_x[None, :] * q_te)
                    + ld[None, :] * keep_e * np.maximum(p, a_e * q_old[None, :])
                    + ld[None, :] * le[:, None] * p)
+            # [P2 Eq. 12 (eq:jam_pair_clear)] diagonal P_e'(t_e) = Q'(t_e)
             new[rows, cells] = q_new[cells]
             return new
 
@@ -1502,13 +1674,19 @@ def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float, compost: Optional[
     """Check per-fungus bone meal sustainability with compost collection efficiency.
 
     ``compost`` is the foliage left over for composting, 8 per fungus unless dispensers are cleared."""
+    # [P2 Eq. 11 (eq:bm_pred)] F > 0
+    # [Heuristic — non-paper] 1e-12 float floor
     if fungi <= 1e-12:
         return False
+    # [Heuristic — non-paper] wb_per_fungus >= 10000 means no bone meal cap, so only F > 0 is needed
     if float(L.wb_per_fungus) >= 10_000.0:
         return True
+    # [P2 Eq. 10 (eq:bm_feas)] C_comp = 8 F_stand in Basic clearing
     compost = 8.0 * fungi if compost is None else compost
+    # [P1 Eq. 23 (eq:bprod), P2 Eq. 10 (eq:bm_feas)] B_comp = eta_col C_comp / (133/13); B_prod = B_raw - B_comp
     bm_from_compost = (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
     bm_net = raw_bm - bm_from_compost
+    # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred), P1 Eq. 25 (eq:wald)] B_prod / F < beta_BM = wb/(137/17) - 2.5, the 2.5 being B_grow / F
     return bool((bm_net / fungi) < L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
 
 
@@ -1529,6 +1707,7 @@ def _to_dispensers(
 
 def _wait_if_paused(pause_event: Any, cancel_event: Any) -> bool:
     """Sleep in 50 ms increments while ``pause_event`` is set; return True if cancelled."""
+    # [Heuristic — non-paper] pause/cancel polling (50 ms)
     if cancel_event is not None and cancel_event.is_set():
         return True
     while pause_event is not None and pause_event.is_set():
@@ -1544,6 +1723,8 @@ def _warm_start_subsets(
     """Build up to 8 spread-out canonical placements (grid indices) for fast initial BnB pruning.
 
     ``smap`` is the symmetries that keep the ``blocked`` grid indices where they are; nothing is placed on them."""
+    # [Heuristic — non-paper] warm start: spread-out seeds (farthest-point fill)
+    # [P2 Cor. 9.1 (cor:m_range)] a warm start only asks that its seeds be BM-feasible, which _try checks
     n = length * width
     blocked = set(blocked)
     pinned = sorted(pinned)
@@ -1598,6 +1779,7 @@ def _warm_start_subsets(
                     best_idx = idx
             chosen.append(best_idx)
             chosen_set.add(best_idx)
+        # [P2 Thm. 7.1 (thm:sym_blocked), part 2] canonical form = the lexicographically smallest image under the maps
         canon = min(tuple(sorted(sym[idx] for idx in chosen)) for sym in smap)
         if canon not in seen_warm:
             seen_warm.add(canon)
@@ -1609,6 +1791,8 @@ def _meets_bm_many(
     L: PlayerlessCore, fungi: np.ndarray, raw_bm: np.ndarray, compost: Optional[np.ndarray] = None
 ) -> np.ndarray:
     """``_meets_bm`` for arrays of results."""
+    # [P2 Eq. 11 (eq:bm_pred)] F > 0 (1e-12 float floor)
+    # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred), P1 Eq. 23 (eq:bprod)] the same test as _meets_bm: B_prod / F < beta_BM, C_comp = 8 F if not given
     grew = fungi > 1e-12
     if float(L.wb_per_fungus) >= 10_000.0:
         return grew
@@ -1630,6 +1814,7 @@ def _search_part(part: int):
     """One process's share of a search."""
     (L, include_cleared, brute_force, collect, parts, effic, shared_best, counters,
      cancel_event, pause_event, live, shared_order) = _worker_setup
+    # [Heuristic — non-paper] each process takes the parent's foliage collection setting
     helpers._foliage_collection_effic = effic
     ordered = None
     if shared_order is not None:
@@ -1646,6 +1831,7 @@ def _search_in_parallel(
     pause_event, live, ordered=None,
 ) -> list:
     """Share the positions out between processes, which tell each other the best score found."""
+    # [Heuristic — non-paper] positions shared out between processes that tell each other the best score found
     context = process_context()
     shared_best = context.RawValue("d", best_so_far)
     counters = context.RawArray("q", 4 * parts)  # per process: positions, pruned, layouts, of those in finished positions
@@ -1705,13 +1891,16 @@ def _optimise_range(L, progress_callback, cancel_event, pause_event, include_cle
     meets the cap, and every count's search prunes against it, so a good layout at one count lets the others
     skip whatever can't beat it. Brute Force prunes nothing, so there each count is just searched whole."""
     low, high = dispenser_range(L)
+    # [P2 Cor. 9.1 (cor:m_range)] M_pin <= M_min
     low = max(low, len(locked_dispensers(L)), 1)
+    # [Heuristic — non-paper] the placed count is searched first
     counts = sorted(range(low, high + 1), key=lambda k: (abs(k - L.num_disps), k))  # the placed count first
     search_cleared = bool(include_cleared) and L.cycles >= 2
 
     def work(k: int) -> int:
         """Positions to search with ``k`` dispensers, or layouts for Brute Force."""
         here = replace(L, num_disps=k, min_disps=None, max_disps=None)
+        # [Heuristic — non-paper] progress totals only: positions, or layouts for Brute Force (positions x k! x 2^k masks)
         positions = _subset_count(here, k, search_cleared)
         if not brute_force:
             return positions
@@ -1736,12 +1925,14 @@ def _optimise_range(L, progress_callback, cancel_event, pause_event, include_cle
                 progress_callback(base + checked, base + max(checked, total) + later, max(best, best_value), pruned)
 
         cands: List[List[Dispenser]] = []
+        # [P2 Cor. 9.1 (cor:m_range)] _start_best = the shared incumbent F_inc, carried across every dispenser count
         found, value, checked = optimise_bnb(
             here, report, cancel_event, pause_event, include_cleared,
             candidate_out=cands if candidate_out is not None else None, brute_force=brute_force, live=live,
             workers=workers, own_process=own_process, use_gpu=use_gpu, device_callback=device_callback,
             _start_best=best_value)
         done += checked
+        # [P2 Cor. 9.1 (cor:m_range)] F_inc,final = max over M of the best BM-feasible layout
         if found and value > best_value:
             best_disps, best_value, best_cands = found, value, cands
     if candidate_out is not None:
@@ -1801,6 +1992,11 @@ def optimise_bnb(
     indices are only used where positions leave or enter (the model, the live feed, the layouts).
     In the research version ``device_callback`` is told "GPU: <name>" or "CPU", whichever is in use.
     Returns ``(best_dispensers, best_fungi, checked)``: positions checked, or layouts with ``brute_force``.
+
+    Paper basis: [P2 Thm. A.1 (thm:opt)] pruning a node whose bound is under the incumbent keeps the global optimum,
+    [P2 Thm. 8.2 (thm:global_opt_ext)] with blocked blocks, cleared masks and the union_clear root filter,
+    [P2 Thm. 9.1 (thm:bm_filter)] bone meal feasibility at the leaves (and the optional pruner),
+    [P2 Cor. 9.1 (cor:m_range)] one shared incumbent across dispenser counts, [P2 Cor. 7.1 (cor:pinned)] locks.
     """
     if L.num_disps == 0:
         if progress_callback is not None:
@@ -1822,20 +2018,25 @@ def optimise_bnb(
     use_light = solver_type == SOLVER_LIGHT
     exact_search = solver_type == SOLVER_EXACT
     engine: _GridEngineBase = (_LightGridEngine if use_light else _KirkwoodGridEngine)(length, width, blocked)
+    # [P2 Eq. 8 (eq:clear_point), Thm. 8.2 (thm:global_opt_ext)] clears happen strictly between cycles c = 0..K-2, so cleared states only matter for K >= 2
     search_cleared = bool(include_cleared) and cycles >= 2
     locks = locked_dispensers(L)
     m_pin = len(locks)
     total_subsets = _subset_count(L, m, search_cleared)
+    # [P2 Cor. 7.1 (cor:pinned), Thm. 7.1 (thm:sym_blocked)] G_B,pin when dispensers are locked, else G_B
     grid_maps = (_locked_symmetry_maps(length, width, blocked, _lock_groups(locks, search_cleared)) if locks
                  else _blocked_symmetry_maps(length, width, blocked))
+    # [P2 Prop. 7.1 (prop:compact_engine)] the maps renumbered onto the active cells
     smap = [[engine.raw_to_act[sym[idx]] for idx in engine.cells] for sym in grid_maps]  # in the engine's numbering
     grid_cell = engine.cells
     # Which cells are locked, which of them are cleared whatever is searched, and which can't change type
+    # [P2 Cor. 7.1 (cor:pinned)] T_pin; type_fixed = T_pin^unclr and T_pin^clr (T_pin^pos too when cleared states aren't searched); fixed_clear = T_pin^clr
     pin_cells = sorted(engine.raw_to_act[idx] for idx in locks)
     type_fixed = frozenset(engine.raw_to_act[idx] for idx, (pin, _) in locks.items()
                            if pin == PIN_FULL or not search_cleared)
     fixed_clear = tuple(sorted(engine.raw_to_act[idx] for idx, (_, cl) in locks.items()
                                if cl and engine.raw_to_act[idx] in type_fixed))
+    # [P2 Cor. 7.1 (cor:pinned)] Active_free = Active minus T_pin, with the maps compacted onto it
     free_cells = [c for c in range(engine.n) if c not in set(pin_cells)]
     free_maps = [[free_cells.index(sym[c]) for c in free_cells] for sym in smap] if locks else []
 
@@ -1844,20 +2045,25 @@ def optimise_bnb(
         return tuple(grid_cell[c] for c in cells)
 
     # The engines' own bounds only hold for Light and Kirkwood maths
+    # [Warped v1.2.0 — unpapered] Brute Force on Warped uses the Warped maths; no Warped bounds exist
     warped = brute_force and L.nylium_type == WARPED
+    # [P2 Prop. 8.2 (prop:exact_bounds), part 2] Exact is scored with the Exact model and pruned only by decay_bound (U_dec)
     full_eval = exact_search or warped  # score with the same maths as the outputs
     full_solver = solver_type if solver_type in (SOLVER_LIGHT, SOLVER_EXACT) else SOLVER_KIRKWOOD
     collect_cands = candidate_out is not None
     # Kirkwood is dear enough per order that scoring a set's orders all at once beats pruning them one by one.
     # Light's bounds are cheap and tight, so only Brute Force (which prunes nothing) gains there
+    # [Heuristic — non-paper] all firing orders of a set scored at once; with one cycle partial orders are dropped by the U_ind bound in Batch_Orders ([P2 Prop. 8.2 (prop:exact_bounds)], part 1)
     score_in_batches = not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
     slot = _part[0] if _part else 0
 
+    # [P2 Thm. 9.1 (thm:bm_filter)] the O(1) pruner (part 2) is only used with the Crimson boxes; Exact/Warped/Brute Force filter at the leaves only (part 1)
     if BM_PRUNE and not brute_force and not full_eval and float(L.wb_per_fungus) < 10_000.0:
         # Paper 02 Thm 9.1(2): beta_BM = wb / (137/17) - 2.5, and composting is worth eta / (133/13) bone meal a foliage
         # [P2 Eq. 10 (eq:bm_feas), P1 Eq. 25 (eq:wald)] beta_BM = wb_per_fungus/(137/17) - 2.5 ; eta_col/(133/13) converts foliage to bone meal [P1 Eq. 23 (eq:bprod)]
         engine.bm_prune = (L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG,
                            get_foliage_collection_effic() / FOLIAGE_PER_BM)
+    # [P2 Thm. 9.1 (thm:bm_filter), Cor. 9.1 (cor:m_range)] F_inc starts at 0 (or the shared value across M) and moves only at BM-feasible leaves
     best_fungi = _start_best
     best_order: Optional[Tuple[int, ...]] = None
     best_cleared: Tuple[int, ...] = ()
@@ -1871,6 +2077,8 @@ def optimise_bnb(
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
 
     def _meets(fungi: float, bm: float, compost: Optional[float] = None) -> bool:
+        # [P2 Eq. 11 (eq:bm_pred)] BM-feasible: F > 0 and B_prod / F < beta_BM
+        # [Warped v1.2.0 — unpapered] Warped checks the bone meal already net of composting
         return meets_bm_requirement(L, bm, fungi) if warped else _meets_bm(L, fungi, bm, compost)
 
     def _cost(fungi: float, bm: float, compost: Optional[float] = None) -> float:
@@ -1879,22 +2087,28 @@ def optimise_bnb(
             return math.nan
         if not warped:  # Warped scores are already net of composting
             compost = 8.0 * fungi if compost is None else compost
+            # [P1 Eq. 23 (eq:bprod)] B_prod = B_raw - eta_col C_comp / (133/13)
             bm -= (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
+        # [P1 Eq. 25 (eq:wald), P2 Eq. 10 (eq:bm_feas)] (B_prod + 2.5 F) / F: net bone meal per fungus including growth attempts
         return bm / fungi + AVG_BM_TO_GROW_FUNG
 
     def to_beat() -> float:
+        # [P2 Thm. 8.2 (thm:global_opt_ext)] pruning cutoff: F_inc, or the relative margin when collecting ties
         return score_to_beat(best_fungi, collect_cands)
 
     def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...], cost: float) -> None:
         nonlocal best_fungi, best_order, best_cleared, candidate_orders, own_best
+        # [P2 Thm. 9.1 (thm:bm_filter), part 1] F_inc only moves at BM-feasible leaves (callers check _meets first)
         if f_val > best_fungi:
             best_fungi = own_best = f_val
             best_order = ord_t
             best_cleared = cl_t
             if live is not None:
                 live.best(slot, grid_cells(ord_t), f_val, grid_cells(cl_t), cost)
+        # [P2 Thm. 8.2 (thm:global_opt_ext)] near-optima kept within the relative margin (1 - delta) F_inc - 1e-12
         if collect_cands and f_val >= score_to_beat(best_fungi, True) - 1e-12:
             candidate_orders.append((f_val, ord_t, cl_t))
+            # [Heuristic — non-paper] memory cap on kept candidates (4000, cut to 2000)
             if len(candidate_orders) > 4000:
                 cutoff = score_to_beat(best_fungi, True) - 1e-12
                 candidate_orders = [c for c in candidate_orders if c[0] >= cutoff]
@@ -1916,6 +2130,7 @@ def optimise_bnb(
         """Show where the search is part way through a position, which can take many seconds."""
         nonlocal last_beat, last_cb_time
         now = time.perf_counter()
+        # [Heuristic — non-paper] progress/live-view throttle (0.1 s)
         if now - last_beat < 0.1:
             return
         last_beat = now
@@ -1939,29 +2154,35 @@ def optimise_bnb(
         return fungi, bm, compost
 
     def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float]]:
+        # [P1 Eq. 13 (eq:final), P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] Light/Kirkwood point model of the engine
         if not full_eval:
             if cl_t:
                 return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=True)
             return (*engine.eval_order(order, m, cycles), None)
+        # [P1 Eq. 7 (eq:master)] Exact scored through calc_crimson_grid with the chosen solver
         disps = _to_dispensers(grid_cells(order), width, set(grid_cells(cl_t)))
+        # [Warped v1.2.0 — unpapered] Warped fungi and net bone meal
         if warped:  # returns bone meal already net of composting
             fungi, net_bm = warped_calc_fung_dist(
                 length, width, disps, cycles, L.blocked_blocks, get_foliage_collection_effic()
             )
             return float(fungi), float(net_bm), None
         fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver)
+        # [P1 Eq. 24 (eq:freal), Eq. 22 (eq:compost)] fungi = foliage x grown chance; compost = G_tot - F_real
         fungi = float(np.sum(fg * crimson_fungus_chances(length, width, disps)))
         return fungi, raw_bm, float(np.sum(fg)) - fungi
 
     def _try(order: Tuple[int, ...], cl_t: Tuple[int, ...], only_better: bool = False) -> bool:
         """Score one firing order and keep it if it's allowed. Returns whether it was."""
         fungi, bm, compost = _evaluate(order, cl_t)
+        # [P2 Thm. 9.1 (thm:bm_filter), part 1] leaf-only bone meal filter; only_better is the 2-opt polish (warm start)
         if not _meets(fungi, bm, compost) or (only_better and fungi <= best_fungi):
             return False
         _record_cand(fungi, order, cl_t, _cost(fungi, bm, compost))
         return True
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
+    # [Heuristic — non-paper] seeds and 2-opt swaps; [P2 Cor. 9.1 (cor:m_range)] only BM-feasible seeds count (_try checks)
     if total_subsets > 1 and _part is None:
         warm_list = [
             tuple(engine.raw_to_act[idx] for idx in grid_sub)
@@ -1991,6 +2212,7 @@ def optimise_bnb(
         sub: Tuple[int, ...], c_set: set[int]
     ) -> Tuple[List[int], List[List[int]]]:
         """Return (first_choices, sub_stab_maps) preserving sub AND cleared mask."""
+        # [P2 Thm. 7.1 (thm:sym_blocked), parts 3-4] Stab(T) and Stab(T, C): the maps that keep T (and the cleared set) in place
         sub_set = set(sub)
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
         mask_stab = (
@@ -2000,6 +2222,7 @@ def optimise_bnb(
         )
         if not mask_stab:
             return list(range(m)), all_stab
+        # [P2 Thm. 7.1 (thm:sym_blocked), part 4] F_1(T, C) = the cells t with idx(tau(t)) >= idx(t) for every tau in Stab(T, C): the only first firing slots needed
         choices = [
             idx_pos
             for idx_pos, cell in enumerate(sub)
@@ -2007,7 +2230,7 @@ def optimise_bnb(
         ]
         return choices, all_stab
 
-        # [P2 Thm. 8.2 (thm:global_opt_ext), Cor. 7.1 (cor:pinned)] cleared masks enumerated over T_clr_free = T_pin^pos + T_free only; T_pin^clr fixed cleared, T_pin^unclr fixed uncleared
+    # [P2 Thm. 8.2 (thm:global_opt_ext), Cor. 7.1 (cor:pinned)] cleared masks enumerated over T_clr_free = T_pin^pos + T_free only; T_pin^clr fixed cleared, T_pin^unclr fixed uncleared
     def _canonical_cleared_masks(
         sub: Tuple[int, ...], all_stab: List[List[int]]
     ) -> List[Tuple[int, ...]]:
@@ -2016,6 +2239,7 @@ def optimise_bnb(
         Locked cells with a fixed type are cleared or not whatever the mask; only the rest are searched."""
         if not search_cleared:
             return [fixed_clear]
+        # [P2 Cor. 7.1 (cor:pinned)] only T_var (position locked + free dispensers) have a searchable cleared state
         searched = [c for c in sub if c not in type_fixed]
         count = len(searched)
         seen_masks: List[Tuple[int, ...]] = [fixed_clear]
@@ -2025,6 +2249,7 @@ def optimise_bnb(
             if mk == 0:
                 continue
             cl = tuple(sorted(fixed_clear + tuple(searched[i] for i in range(count) if (mk >> i) & 1)))
+            # [P2 Thm. 7.1 (thm:sym_blocked), part 3] C_can(T): keep C only if sort(tau(C)) >=_lex sort(C) for every tau in Stab(T)
             if all_stab and any(tuple(sorted(sym[idx] for idx in cl)) < cl for sym in all_stab):
                 continue
             seen_masks.append(cl)
@@ -2037,9 +2262,11 @@ def optimise_bnb(
     ) -> bool:
         """Search all permutations of `sub` for a fixed cleared cell set `cl_t`."""
         nonlocal shown
+        # [P2 Prop. 8.1 (prop:fixed_clear_box)] one fixed cleared set: Clear^box with no union
         clear = (frozenset(cl_t), False) if cl_t else None
         if score_in_batches:
             if not brute_force:
+                # [P2 Sec. 4 Stage 1 (sec:bound), Thm. 8.2 (thm:global_opt_ext)] root 1-Box bound; prune under F_inc - 1e-12
                 bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, clear)
                 if bound < to_beat() - 1e-12:
                     return True
@@ -2047,6 +2274,7 @@ def optimise_bnb(
                 return False
             # layouts tying with the best are kept as candidates
             floor = 0.0 if brute_force else to_beat()
+            # [Heuristic — non-paper] every firing order of the set scored at once (see Batch_Orders); no bound below the root
             orders, fungi, raw_bm, compost = score_all_orders(
                 engine, sub, cycles, cl_t, first_choices=first_choices, beat=floor, return_compost=True
             )
@@ -2056,6 +2284,7 @@ def optimise_bnb(
             if shown is None or fungi[top] > shown[0]:
                 shown = (float(fungi[top]), tuple(orders[top].tolist()),
                          _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])), cl_t)
+            # [P2 Thm. 9.1 (thm:bm_filter), part 1] bone meal feasibility checked at the leaves
             allowed = _meets_bm_many(L, fungi, raw_bm, compost)
             if allowed.any():
                 top = int(np.argmax(np.where(allowed, fungi, -np.inf)))
@@ -2063,6 +2292,7 @@ def optimise_bnb(
                              _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])))
             return False
 
+        # [P2 Prop. 8.2 (prop:exact_bounds), part 2] Exact: decay_bound (U_dec) is the only prune; every first slot in F_1 is enumerated ([P2 Thm. 7.1 (thm:sym_blocked)], part 4)
         if full_eval or (cl_t and brute_force):
             if not brute_force and engine.decay_bound(sub, cycles, clear) < to_beat() - 1e-12:
                 return True
@@ -2074,6 +2304,7 @@ def optimise_bnb(
                     _try((sub[first],) + rest, cl_t)
             return False
 
+        # [P2 Lem. C.1 (lem:box_valid), part 2] start from the all-ones box
         fresh = engine.fresh_box(m)
         s_list = list(sub)
         if m == 1:
@@ -2082,6 +2313,7 @@ def optimise_bnb(
 
         if not brute_force:
             threshold = to_beat()
+            # [P2 Sec. 4 (sec:bound), Thm. 8.2 (thm:global_opt_ext)] root cascade (h = 0, with Pair-Split); prune when U < F_inc - 1e-12
             root_ub = engine.upper_bound_fast(
                 fresh, s_list, m, 0, cycles, threshold, allow_split=True, clear=clear
             )
@@ -2094,9 +2326,11 @@ def optimise_bnb(
             if _wait_if_paused(pause_event, cancel_event):
                 return
 
+            # [P2 Sec. 4 (sec:bound)] with R = 1 left the order is complete: a leaf
             if h >= m - 1:
                 leaf_order = tuple(cur_order)
                 nonlocal shown
+                # [P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] K = 1 with an exact prefix: the last firing is evaluated in closed form
                 if cycles == 1 and st.is_exact:
                     f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                     if shown is None or f > shown[0]:
@@ -2108,6 +2342,8 @@ def optimise_bnb(
                     _try(leaf_order, cl_t)
                 return
 
+            # [P2 Thm. A.1 (thm:opt), Prop. A.3 (lem:subset_dp)] prune a prefix node when U(pi_1:h, R) < F_inc - 1e-12
+            # [Heuristic — non-paper] Pair-Split only while R <= 4 (allow_split)
             if not brute_force and h > 0 and m - h > 2:
                 thr = to_beat()
                 ub = engine.upper_bound_fast(
@@ -2123,6 +2359,7 @@ def optimise_bnb(
                 if ub < thr - 1e-12:
                     return
 
+            # [P2 Thm. 7.1 (thm:sym_blocked), part 4] the first slot is restricted to F_1(T, C)
             pos_candidates = first_choices if h == 0 else range(h, m)
             if h < m - 2:
                 children = []
@@ -2130,18 +2367,22 @@ def optimise_bnb(
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
                     nxt_st = st.copy()
                     engine.swap_rows(nxt_st, h, idx)
+                    # [P2 Eq. 10 (eq:bm_feas)] B_raw += Q(t_d) (the prefix part of B_raw)
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
                     thr = to_beat()
+                    # [P2 Sec. 4 Stage 1 (sec:bound), Prop. A.3 (lem:subset_dp)] child bound with the prefix extended by one dispenser
                     c_ub = engine.run_1box_ub(nxt_st, cur_order, m, h + 1, cycles, clear)
                     if brute_force or c_ub >= thr - 1e-12:
                         children.append((c_ub, cur_order[h], nxt_st, nxt_bm))
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
 
+                # [Heuristic — non-paper] best bound first, so the incumbent rises early
                 children.sort(key=lambda item: item[0], reverse=True)
                 for c_ub, picked_cell, nxt_st, nxt_bm in children:
                     if _wait_if_paused(pause_event, cancel_event):
                         return
+                    # [P2 Thm. 8.2 (thm:global_opt_ext)] children are sorted by bound, so every later one is under F_inc too
                     if not brute_force and c_ub < to_beat() - 1e-12:
                         break
                     swap_i = cur_order.index(picked_cell, h)
@@ -2149,12 +2390,14 @@ def optimise_bnb(
                     dfs(h + 1, nxt_st, nxt_bm)
                     cur_order[h], cur_order[swap_i] = cur_order[swap_i], cur_order[h]
             else:
+                # [Heuristic — non-paper] the last two slots are expanded to leaves without a bound
                 for idx in pos_candidates:
                     if _wait_if_paused(pause_event, cancel_event):
                         return
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
                     nxt_st = st.copy()
                     engine.swap_rows(nxt_st, h, idx)
+                    # [P2 Eq. 10 (eq:bm_feas)] B_raw += Q(t_d) (the prefix part of B_raw)
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
                     dfs(h + 1, nxt_st, nxt_bm)
@@ -2163,19 +2406,24 @@ def optimise_bnb(
         dfs(0, fresh, 0.0)
         return False
 
-        # [P2 Thm. 8.1 (thm:union_clear)] union-clear upper bound used as the pre-filter for cleared searches
+    # [P2 Thm. 8.1 (thm:union_clear)] union-clear upper bound used as the pre-filter for cleared searches
     def _union_filter(sub: Tuple[int, ...]) -> bool:
         """Whether one bound over every choice of cleared dispensers at once rules out ``sub``."""
         # the dispensers whose type is searched may be cleared, the others are as they are (Prop. 10.2(2))
+        # [P2 Thm. 8.1 (thm:union_clear), part 3] pinned partial union_clear: T_pin^clr cleared exactly, T_pin^unclr not inflated, only T_var inflated
         union = (frozenset(fixed_clear), frozenset(c for c in sub if c not in type_fixed)) if locks \
             else (frozenset(), True)
+        # [P2 Prop. 8.2 (prop:exact_bounds), part 2] Exact: under union_clear u_d = 1 for all, so U_dec reduces to U_ind(T, empty)
         if full_eval:
             bound = engine.decay_bound(sub, cycles, union)
         elif UNION_FILTER == "full":
+            # [P2 Table 5 (tab:bnb_cleared_blocked)] ufull: Stages 1-3 on the union box
             bound = engine.upper_bound_fast(engine.fresh_box(m), list(sub), m, 0, cycles, to_beat(),
                                             allow_split=True, clear=union)
         else:
+            # [P2 Table 5 (tab:bnb_cleared_blocked)] u1box: Stage 1 only
             bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, union)
+        # [P2 Thm. 8.2 (thm:global_opt_ext)] root filter: skip T when U_union(T) < F_inc (K >= 2)
         return bound < to_beat() - 1e-12
 
     def _search_subset(sub: Tuple[int, ...]) -> bool:
@@ -2184,12 +2432,14 @@ def optimise_bnb(
         sub_set = set(sub)
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
 
+        # [P2 Thm. 8.2 (thm:global_opt_ext)] (ii) optional union_clear root filter, K >= 2; m >= 2 because Stage 1 needs R >= 2 ([P2 Sec. 4 (sec:bound)])
         if search_cleared and not brute_force and m >= 2 and UNION_FILTER != "off" and _union_filter(sub):
             return True  # no choice of cleared dispensers could do it
         all_pruned = True
         for cl_t in _canonical_cleared_masks(sub, all_stab):
             if _wait_if_paused(pause_event, cancel_event):
                 break
+            # [P2 Thm. 8.2 (thm:global_opt_ext)] (iii) every canonical cleared mask C in C_can(T) (or the single fixed mask), (iv) first slot in F_1(T, C)
             c_set = set(cl_t)
             first_choices, _ = _stabilizer_first_choices(sub, c_set)
             # with many dispensers, one first dispenser at a time so there's something to report sooner
@@ -2209,6 +2459,8 @@ def optimise_bnb(
     def _record_kept(sub: Tuple[int, ...], positions: np.ndarray) -> None:
         """Score exactly the orders of ``sub`` that the GPU's float32 results couldn't rule out."""
         first_choices, _ = _stabilizer_first_choices(sub, set())
+        # [Heuristic — non-paper] GPU float32 screening, then exact float64 rescoring of what can't be ruled out
+        # [P2 Thm. 7.1 (thm:sym_blocked), part 4] first slot in F_1: the rest are mirror images
         positions = positions[np.isin(positions[:, 0], first_choices)]  # the rest are mirror images
         if len(positions) > Gpu_Scoring.MAX_KEPT:
             if m <= MAX_BATCH_DISPENSERS:
@@ -2219,6 +2471,7 @@ def optimise_bnb(
         for row in positions.tolist():
             order = tuple(sub[k] for k in row)
             fungi, raw_bm = engine.eval_order(order, m, cycles)
+            # [P2 Thm. 9.1 (thm:bm_filter), part 1] leaf bone meal filter
             if _meets(fungi, raw_bm) and (found is None or fungi > found[0]):
                 found = (fungi, order, raw_bm)
         if found is not None:
@@ -2232,12 +2485,14 @@ def optimise_bnb(
         )
         base = m ** np.arange(m)
         wanted = np.flatnonzero(np.isin(final_orders @ base, positions @ base))
+        # [Heuristic — non-paper] GPU narrowing of too many orders; the bone meal test is the leaf filter [P2 Thm. 9.1 (thm:bm_filter)], part 1
         wanted = wanted[_meets_bm_many(L, fungi[0, wanted], raw_bm[0, wanted])]
         best = np.argsort(-fungi[0, wanted], kind="stable")[:Gpu_Scoring.MAX_KEPT]
         return final_orders[np.sort(wanted[best])]
 
     def _every_position() -> Iterator[Tuple[int, ...]]:
         """Every position to search, in grid order: the locked cells and each placement of the others."""
+        # [P2 Thm. 7.1 (thm:sym_blocked), part 2] T_can positions; with pins, canonical free subsets under G_B,pin plus the pinned cells ([P2 Cor. 7.1 (cor:pinned)])
         if not locks:
             yield from _iter_canonical(engine.n, m, smap)
         elif m == m_pin:
@@ -2248,6 +2503,7 @@ def optimise_bnb(
 
     def _locked_spread_order() -> Optional[np.ndarray]:
         """``_spread_order`` with the locked cells in every position."""
+        # [Heuristic — non-paper] most-reach-first order with the pinned cells in every set
         if total_subsets > MOST_ORDERED:
             return None
         if m == m_pin:
@@ -2266,6 +2522,7 @@ def optimise_bnb(
 
     def _in_order() -> Iterator[Tuple[int, ...]]:
         """The positions for Branch-and-Bound to search, most spread out first (sorted once)."""
+        # [Heuristic — non-paper] positions sorted once and shared with the processes
         nonlocal _ordered
         if _ordered is None and _part is None:
             if locks:
@@ -2278,7 +2535,9 @@ def optimise_bnb(
     def _search_on_gpu() -> bool:
         """Score every set of positions on the GPU. False if it couldn't, leaving it to the CPU."""
         nonlocal checked_subsets, checked_layouts
+        # [P2 Eq. 10 (eq:bm_feas)] compost credit of Basic clearing per fungus: eta_col 8 / (133/13)
         compost = get_foliage_collection_effic() * 8.0 / FOLIAGE_PER_BM
+        # [P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred)] beta_BM = wb/(137/17) - 2.5; no cap when wb_per_fungus >= 10000
         budget = (
             math.inf if float(L.wb_per_fungus) >= 10_000.0
             else L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
@@ -2288,6 +2547,7 @@ def optimise_bnb(
                 subsets = iter_canonical_subsets(length, width, m)
             else:
                 subsets = _in_order()
+            # [Heuristic — non-paper] GPU chunk sizing by timing (pause/cancel latency, Windows driver reset)
             most = Gpu_Scoring.max_chunk_sets(m, engine.n)
             size = min(64, most)
             # in passes there's a large fixed cost per chunk, so small chunks would waste most of it
@@ -2308,6 +2568,7 @@ def optimise_bnb(
                     size = max(1, size // 2)
 
                 floor = 0.0 if brute_force else to_beat()
+                # [Heuristic — non-paper] float32 screen against the incumbent (relative margin when collecting ties, [P2 Thm. 8.2 (thm:global_opt_ext)])
                 keep = Gpu_Scoring.screen_orders(fungi, raw_bm, floor, collect_cands, compost, budget)
                 for row in np.flatnonzero(keep.any(axis=1)):
                     if _wait_if_paused(pause_event, cancel_event):
@@ -2342,6 +2603,7 @@ def optimise_bnb(
         )
     done_on_gpu = False
     # The GPU search stays in this thread, so this comes before anything that starts processes
+    # [Heuristic — non-paper] the GPU path only covers Kirkwood with no blocked blocks, cleared search or locks
     if (gpu_wanted and _part is None and not full_eval and 2 <= m <= Gpu_Scoring.GPU_MAX_DISPENSERS
             and engine.has_pair_state
             and not search_cleared and not blocked and not warped and not locks):
@@ -2354,6 +2616,7 @@ def optimise_bnb(
     if not done_on_gpu:
         _report_device("CPU")
 
+    # [Heuristic — non-paper] process count from the work estimate
     if workers is None:
         layouts_each = 2 ** m if brute_force and search_cleared else 1
         workers = 1 if _part else search_processes(solver_type, total_subsets * layouts_each, m, warped)
@@ -2376,6 +2639,8 @@ def optimise_bnb(
             # couldn't start (or lost) the processes, so search here instead
             print(f"Parallel search unavailable ({type(err).__name__}), searching in one process")
 
+    # [P2 Thm. 9.1 (thm:bm_filter)] best BM-feasible leaf over all processes
+    # [Heuristic — non-paper] incumbent shared between processes without a lock (losing a race only prunes a little less)
     if results is not None:
         for order, score, cleared, checked, pruned, cands, layouts in results:
             checked_layouts += layouts
@@ -2387,12 +2652,14 @@ def optimise_bnb(
         best_fungi = max(own_best, _start_best)
     elif not done_on_gpu:
         if brute_force:  # prunes nothing, so any order will do
+            # [P2 Sec. 8.2 (subsec:cleared_blocked_bench)] Brute Force = the symmetry-reduced exhaustive baseline, no bounds
             subsets = _every_position()
         else:
             subsets = _in_order()
         for index, sub in enumerate(subsets):
             if _part is not None:
                 me, parts, shared_best, counters = _part
+                # [Heuristic — non-paper] positions dealt out to the processes in chunks
                 if (index // (1 if brute_force else PARALLEL_CHUNK)) % parts != me:
                     continue
                 best_fungi = max(best_fungi, shared_best.value)
@@ -2428,6 +2695,7 @@ def optimise_bnb(
                 checked_layouts)
 
     if candidate_out is not None and best_order is not None:
+        # [P2 Thm. 8.2 (thm:global_opt_ext)] post-filter against (1 - delta) F_inc,final - 1e-12
         tol_floor = score_to_beat(best_fungi, True) - 1e-12
         seen_geom: set[Tuple[Tuple[int, int], ...]] = set()
         for f_k, ord_t, cl_t in sorted(candidate_orders, key=lambda x: x[0], reverse=True):
@@ -2435,6 +2703,7 @@ def optimise_bnb(
                 break
             cl_set = set(grid_cells(cl_t))
             ord_t = grid_cells(ord_t)
+            # [Heuristic — non-paper] one candidate per geometry (positions + cleared states), at most 400
             geom_key = tuple(sorted((cell, 1 if cell in cl_set else 0) for cell in ord_t))
             if geom_key in seen_geom:
                 continue

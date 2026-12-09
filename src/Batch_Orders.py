@@ -20,8 +20,11 @@ def clear_pairs(q, p, d, td, others, te, a, lam):
     which jams it. Returns (chance something was on the block, the new ``a``).
     """
     own = p[:, d]
+    # [P1 §12.2 Remark (stem jamming)] occupancy a_d - Q(t_d); a'_d = Q'(t_d) = (1 - lambda_d) a_d + lambda_d Q(t_d)
     occupied = np.maximum(0.0, a - q[:, td])
     new_a = q[:, td] + (1.0 - lam) * occupied
+    # [P1 §12.2 Remark (stem jamming)] P'_d(x) = clip(P + (1 - lambda)(clip(a Q(x), P, Q(x)) - P), 0, min(Q(x), a'_d)),
+    # the first case of [P2 Prop. 10.2, Eq. 12 (eq:jam_pair_clear)] with P1's clips; lambda = 0 is [P1 Eq. 19 (eq:clear_kw)]
     # block x empty and the dispenser not jammed, only known exactly before any jamming
     unjammed = np.minimum(np.maximum(a[:, None] * q, own), q)
     row = np.maximum(0.0, np.minimum(own + (1.0 - lam) * (unjammed - own),
@@ -60,6 +63,7 @@ def score_all_orders(
     order = np.zeros((1, 0), dtype=np.intp)  # positions in `cells`, in firing order so far
     fired = np.zeros((1, m), dtype=bool)
     # what's left empty if every dispenser still to fire got to: no order can do better than this
+    # [P2 Prop. 8.2 (prop:exact_bounds)(1)] U_ind on the prefix state, sound as Q' >= (1 - s_d) Q [P2 Prop. A.1 (lem:inv)]
     misses = 1.0 - engine.s_cell[cells]
 
     if cleared_cells:
@@ -75,7 +79,7 @@ def score_all_orders(
             q0 = q[rows]
             now_fired = fired[rows]  # a copy, as rows is an index array
             now_fired[:, k] = True
-            new_bm = bm[rows] + q0[:, td]
+            new_bm = bm[rows] + q0[:, td]  # [P1 Eq. 13 (eq:final)] B_raw += Q(t_d)
             p0 = p[rows] if pairs else None
             # the pair rows still needed afterwards: with one cycle, only those yet to fire
             if not pairs or last_firing:
@@ -95,7 +99,7 @@ def score_all_orders(
 
         if one_cycle and beat > 0.0 and 0 < h < m - 2:
             left = np.where(fired[:, :, None], 1.0, misses[None]).prod(axis=1)
-            keep = (1.0 - q * left).sum(axis=1) / 9.0 >= beat - 1e-9
+            keep = (1.0 - q * left).sum(axis=1) / 9.0 >= beat - 1e-9  # [Heuristic — non-paper] float slack, keeps more
             if not keep.all():
                 q, bm, order, fired = q[keep], bm[keep], order[keep], fired[keep]
                 p = p[keep] if pairs else None
@@ -108,6 +112,8 @@ def score_all_orders(
     a = np.ones((len(q), m))
     items = np.zeros((len(q), m))
     for _ in range(1, cycles):
+        # [P1 §11, Prop. 6 (prop:clear_kw); §12.2 Remark (stem jamming)] clear between cycles only
+        # [P2 Prop. 10.2 (prop:jam_box)] applied one at a time, in firing order; on reachable states this equals its simultaneous clear (measured: order changes nothing)
         # one at a time in firing order, as each changes what the next one sees
         for h in range(m if clearing else 0):
             for k in clearing:
@@ -143,6 +149,8 @@ def score_all_orders(
     if len(order) and order.shape[1] < m:  # everything was dropped part way
         order = np.zeros((0, m), dtype=np.intp)
         q, bm, a, items = q[:0], bm[:0], a[:0], items[:0]
+    # [P1 Eq. 13 (eq:final), Eq. 24 (eq:freal)] F; on cleared targets G_tot [P1 Eq. 21 (eq:conservation)] times lambda
+    # [P1 Eq. 22 (eq:compost)] theta = 1: compost = G_tot - F_real
     occupancy = 1.0 - q
     fungi = occupancy.sum(axis=1) / 9.0
     total = occupancy.sum(axis=1)
@@ -159,17 +167,18 @@ def score_all_orders(
 def _step(engine, cells, td, k, q0, p0, others):
     """Fire the dispenser at cell ``td`` (position ``k``) in every state. Returns the new (q, p)."""
     if p0 is None and not engine.has_pair_state:  # Light
+        # [P1 Eq. 2 (eq:stem)] Q'(x) = Q(x)(1 - s_d(x) Q(t_d)); the target Q'(t_d) = (1 - s_0) Q(t_d)
         at_td = q0[:, td]
         q1 = q0 * (1.0 - engine.s_cell[td] * at_td[:, None])
         q1[:, td] = at_td * engine.one_m_sdiag
         return q1, None
 
     own = p0[:, k]
-    q1 = q0 - engine.s_cell[td] * own
+    q1 = q0 - engine.s_cell[td] * own  # [P1 Eq. 8 (eq:c1), P2 Eq. 1 (eq:kirk_Q)]
     if others is None:
         return q1, None
     p1 = p0.copy()
-    p1[:, k] = engine.m9_self[td] * own
+    p1[:, k] = engine.m9_self[td] * own  # [P1 Eq. 9 (eq:c2), P2 Eq. 2 (eq:kirk_Pd)]
     p1[:, k, td] = q1[:, td]
     if others.shape[1] == 0:
         return q1, p1
@@ -184,6 +193,7 @@ def _step(engine, cells, td, k, q0, p0, others):
     qx = q0[:, None, :]
 
     # Kirkwood's estimate of all three being empty, held within what the pairs allow
+    # [P1 Eq. 12 (eq:kirk), P2 Eq. 5 (eq:kappa)]; [Heuristic — non-paper] 0/0 guard drops kappa to its floor
     denom = qx * (qte * qtd)
     positive = denom > 1e-15
     raw = np.where(positive, (qxe * qxd * qed) / np.where(positive, denom, 1.0), 0.0)
@@ -191,8 +201,8 @@ def _step(engine, cells, td, k, q0, p0, others):
         0.0, np.maximum(qxe + qxd - qx, np.maximum(qxe + qed - qte, qxd + qed - qtd))
     )
     kappa = np.clip(raw, low, np.minimum(qxe, np.minimum(qxd, qed)))
-    new = qxe - engine.alpha_all[td][te] * kappa
-    new[:, :, td] = engine.m9_pair_scalar[td, te] * qed[:, :, 0]
+    new = qxe - engine.alpha_all[td][te] * kappa  # [P1 Eq. 11 (eq:c4), P2 Eq. 4 (eq:kirk_Pe)]
+    new[:, :, td] = engine.m9_pair_scalar[td, te] * qed[:, :, 0]  # [P1 Eq. 10 (eq:c3), P2 Eq. 3 (eq:kirk_Petd)]
     column = np.arange(te.shape[1])[None, :]
     new[row, column, te] = q1[row, te]
     p1[row, others] = new

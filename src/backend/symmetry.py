@@ -27,7 +27,7 @@ def generate_transformations(coords, s: Dimensions, blocked=()):
     placements = [[list(pt) for pt in view]
                   for view in _symmetric_views(_normalize_placements(coords), s.length, s.width, blocked)]
 
-    # Skip if there are more than 8 dispensers as the number of permutations is too high
+    # [Heuristic — non-paper] Skip if there are more than 8 dispensers as the number of permutations is too high
     if len(coords) > 8:
         return remove_duplicates(placements)
 
@@ -52,6 +52,9 @@ def _normalize_placements(placements) -> List[Tuple[int, int, int]]:
 
 def _symmetric_views(pts, length: int, width: int, blocked=()) -> list:
     """``pts`` under each rotation and reflection that leaves the platform as it was, identity first.
+
+    [P2 Thm. 7.1 (thm:sym_blocked)] G_B: the D4 (square) or D2 symmetries with tau(B) = B. Cleared state moves
+    with each cell, so equal views share F and B_raw (equivariance, part 1).
 
     A blocked block is part of the platform, so a symmetry only counts if it maps the blocked blocks
     onto each other: otherwise the mirrored layout is a different one with a different score.
@@ -136,7 +139,7 @@ def filter_unique_d4_layouts(
     size: Dimensions,
     blocked=(),
 ) -> List[Tuple[float, float, list]]:
-    """Remove symmetry duplicates from layout metrics.
+    """Remove symmetry duplicates from layout metrics, one per G_B orbit [P2 Thm. 7.1 (thm:sym_blocked)].
 
     Aligns layouts sharing the same physical block geometry (up to symmetry) to one canonical
     board orientation so entries differing only in firing order orient identically, while

@@ -1,5 +1,9 @@
 """
 Simulated annealing algorithm for optimising the distribution of dispensers on a nylium platform.
+
+The search itself is [Heuristic — non-paper]; the papers' optimiser is Branch-and-Bound
+([P2 Thm. A.1 (thm:opt)], in Exact_BnB_Optimiser). The objective and the bone meal limit follow
+[P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred)], with [P1 Eq. 25 (eq:wald)] growth bone meal.
 """
 import math
 import multiprocessing
@@ -35,6 +39,7 @@ NULL_TIME = 0
 # Each step makes one change, so a good part of a layout stays put while the rest is tried: swap two
 # dispensers in the firing order, flip one's cleared state (when those are searched), or move one to a
 # free block, usually a block next to it
+# [Heuristic — non-paper] neighbour move probabilities (swap 0.2, cleared flip 0.15, local move 0.8)
 SWAP_CHANCE = 0.2
 CLEARED_FLIP_CHANCE = 0.15
 LOCAL_MOVE_CHANCE = 0.8
@@ -45,14 +50,17 @@ COUNT_CHANGE_CHANCE = 0.1
 # The temperature is the typical drop in score of a worse step (a moving average of the real drops),
 # times a factor that falls geometrically from START_TEMP_FACTOR to END_TEMP_FACTOR over the run. So it
 # fits any model, platform, number of dispensers and cycles
+# [Heuristic — non-paper] cooling: geometric from START_TEMP_FACTOR to END_TEMP_FACTOR, scaled by a moving average of score drops
 START_TEMP_FACTOR = 1.0
 END_TEMP_FACTOR = 0.02
 DROP_AVERAGE_WEIGHT = 0.01
 
 # A layout over the bone meal limit scores its fungi times (limit / its bone meal per fungus) to this
 # power, so the walk can pass through such layouts but is pulled back under the limit
+# [Heuristic — non-paper] soft penalty for layouts over the bone meal limit (the limit itself is [P2 Eq. 11 (eq:bm_pred)])
 BM_PENALTY_EXPONENT = 8
 
+# [Heuristic — non-paper] at most 8 independent annealing restarts
 MAX_RESTARTS = 8
 
 def _call_optimise_func(
@@ -62,6 +70,8 @@ def _call_optimise_func(
     solver_type: str,
 ) -> Tuple[float, float]:
     """Invoke optimise_func, falling back cleanly if Exact component limit is exceeded."""
+    # [Heuristic — non-paper] score with the chosen model (Light, Kirkwood or Exact); on Exact's component limit fall back to Kirkwood
+    # [P1 Eq. 23 (eq:bprod)] the bone meal returned is net of composting at the user's collection efficiency
     if optimise_func is fast_calc_fung_dist:
         try:
             return optimise_func(
@@ -97,6 +107,7 @@ def _call_optimise_func(
 
 def _wait_if_paused(pause_event: Any, cancel_event: Any) -> Tuple[bool, float]:
     """Sleep in 50 ms increments while ``pause_event`` is set; return ``(cancelled, paused_seconds)``."""
+    # [Heuristic — non-paper] pause/cancel polling (50 ms)
     if cancel_event is not None and cancel_event.is_set():
         return True, 0.0
     if pause_event is None or not pause_event.is_set():
@@ -149,6 +160,7 @@ def start_optimisation(
     eff_solver = SOLVER_LIGHT if solver_type is None else solver_type
     L_eval = replace(L, nylium_type=eval_nylium_type) if eval_nylium_type is not None else L
 
+    # [Heuristic — non-paper] one restart per core, up to MAX_RESTARTS, each with its own seed (seed + i)
     if restarts is None:
         restarts = min(os.cpu_count() or 1, MAX_RESTARTS)
     restarts = max(1, restarts)
@@ -180,6 +192,7 @@ def start_optimisation(
             ]
         else:
             # Split the time budget so the total wall time is still about run_time
+            # [Heuristic — non-paper] run serially: the time budget is split so the total is still about run_time
             L_serial = replace(L_eval, run_time=L_eval.run_time / restarts)
             results = []
             cum_checked = 0
@@ -224,8 +237,10 @@ def start_optimisation(
         return [], 0, 0
 
     # Keep the highest energy result (the first one on ties so it stays deterministic)
+    # [Heuristic — non-paper] the best restart wins (the first on ties)
     best_solution, best_energy, _ = max(results, key=lambda r: r[1])
     if candidate_out is not None and best_energy > 0:
+        # [Heuristic — non-paper] near-ties within OPTIMAL_TOL_ANNEAL are kept as candidates (the exact analogue is the margin of [P2 Thm. 8.2 (thm:global_opt_ext)])
         tol_floor = best_energy * (1.0 - OPTIMAL_TOL_ANNEAL) - 1e-12
         for r_sol, r_energy, _ in results:
             if r_sol and r_energy >= tol_floor:
@@ -282,6 +297,7 @@ def _run_side_by_side(
     live: Optional[LiveFeed] = None,
 ) -> List[Tuple[List[Dispenser], float, int]]:
     """Run each job in its own process, passing cancel and pause on to them and their progress back."""
+    # [Heuristic — non-paper] each restart runs in its own process
     context = process_context()
     # Shared memory events, as every iteration checks them
     progress_queue, stop, hold = context.Queue(), context.Event(), context.Event()
@@ -343,14 +359,17 @@ def _single_run(
     rng = np.random.default_rng(seed)
     has_cleared = bool(include_cleared)
     optimise_func = fast_calc_fung_dist
+    # [P2 Cor. 9.1 (cor:m_range)] M_max <= N_cell
     free_cells = L.size.length * L.size.width - len(set(map(tuple, L.blocked_blocks)))
     low, high = dispenser_count_range(L)
     if high > free_cells or L.num_disps > free_cells:
         # Not enough room to place every dispenser on its own free block
         return [], 0, 0
+    # [P2 Cor. 7.1 (cor:pinned)] T_pin: pinned dispensers on the grid and off blocked blocks (T is inside Active, [P1 Prop. 4 (prop:blocked_inv)])
     locked = [d for d in L.disp_coords if d.pin
               and 0 <= d.row < L.size.length and 0 <= d.col < L.size.width
               and (d.row, d.col) not in set(map(tuple, L.blocked_blocks))]
+    # [P2 Cor. 9.1 (cor:m_range)] M_pin <= M_min
     if len(locked) > low:
         return [], 0, 0
     cancelled, _ = _wait_if_paused(pause_event, cancel_event)
@@ -358,8 +377,11 @@ def _single_run(
         return [], 0, 0
     # Start from a random valid layout (in bounds, no overlaps, nothing on a blocked block)
     # Locked dispensers start where they are (a fully locked one as cleared as it was placed)
+    # [P2 Cor. 7.1 (cor:pinned)] Fully Locked keep their cleared state; Position Locked start uncleared (their type is free when cleared states are searched)
     init_sol = [Dispenser(d.row, d.col, NULL_TIME, d.cleared if (d.pin == PIN_FULL or not has_cleared) else UNCLEARED,
                           d.pin) for d in locked]
+    # [Heuristic — non-paper] random start layout
+    # [P2 Cor. 9.1 (cor:m_range)] M starts at the placed count inside [M_min, M_max], never under M_pin
     start_count = max(len(locked), low, min(high, L.num_disps))
     init_sol += [
         Dispenser(row, col, NULL_TIME, UNCLEARED)
@@ -383,6 +405,7 @@ def _single_run(
         max_iterations=max_iterations,
         solver_type=solver_type,
     )
+    # [P2 Eq. 11 (eq:bm_pred)] only a bone meal feasible layout (F > 0) can be the best
     if meets_bm_requirement(L, init_bm, init_energy) and init_energy > 0:
         S.best_solution = init_sol
         S.optimal_energy = init_energy
@@ -405,6 +428,8 @@ def _single_run(
 # [P2 Cor. 9.1 (cor:m_range)] M_min..M_max clamped so it never drops below the locked dispensers [P2 Cor. 7.1 (cor:pinned)]
 def dispenser_count_range(L: PlayerlessCore) -> Tuple[int, int]:
     """The dispenser counts to search, ``(M_min, M_max)``: just ``num_disps`` unless a range is set."""
+    # [P2 Cor. 9.1 (cor:m_range)] M in [M_min, M_max]
+    # [Heuristic — non-paper] a reversed range is swapped
     low = L.num_disps if L.min_disps is None else int(L.min_disps)
     high = L.num_disps if L.max_disps is None else int(L.max_disps)
     return (low, high) if low <= high else (high, low)
@@ -443,6 +468,7 @@ def simulated_annealing(
     S.iterations = 0
     last_report_time = start_time
     solver_type = getattr(S, "solver_type", SOLVER_LIGHT) or SOLVER_LIGHT
+    # [Heuristic — non-paper] progress reporting cadence
     iter_step_report = max(1, S.max_iterations // 25) if S.max_iterations is not None else 50
     init_est_total = (
         S.max_iterations
@@ -456,9 +482,11 @@ def simulated_annealing(
     last_shown_time, shown_best = start_time, 0.0
     count_range = dispenser_count_range(L) if (L.min_disps is not None or L.max_disps is not None) else None
 
+    # [P1 Eq. 25 (eq:wald), P2 Eq. 10 (eq:bm_feas)] (B_prod + 2.5 F) / F: net bone meal per fungus including growth attempts
     def _cost(bm: float, fungi: float) -> float:  # bone meal per fungus, as the efficiency limit counts it
         return bm / fungi + AVG_BM_TO_GROW_FUNG if fungi > 1e-12 else math.nan
 
+    # [Heuristic — non-paper] layouts over the limit walk with a scaled-down score (_over_limit_score)
     def _score(fungi: float, bm: float, within_limit: bool) -> float:
         return fungi if within_limit else _over_limit_score(L, bm, fungi)
 
@@ -480,6 +508,7 @@ def simulated_annealing(
             if elapsed >= S.time_budget:
                 break
             progress = elapsed / S.time_budget
+        # [Heuristic — non-paper] T = typical drop x a factor falling geometrically from start_temp to end_temp
         temperature = typical_drop * S.start_temp * (S.end_temp / S.start_temp) ** progress
 
         neighbour_sol = generate_neighbour(
@@ -492,13 +521,16 @@ def simulated_annealing(
         bm_req = meets_bm_requirement(L, bm_for_prod, neighbour_energy)
         neighbour_score = _score(neighbour_energy, bm_for_prod, bm_req)
         drop = current_score - neighbour_score
+        # [Heuristic — non-paper] moving average of the score drops (weight DROP_AVERAGE_WEIGHT)
         if drop > 1e-12:
             typical_drop = drop if typical_drop == 0.0 else typical_drop + DROP_AVERAGE_WEIGHT * (drop - typical_drop)
+        # [Heuristic — non-paper] Metropolis acceptance of a worse neighbour
         if drop <= 0 or rng.random() < acceptance_probability(current_score, neighbour_score, temperature):
             S.current_solution = neighbour_sol
             S.current_energy = neighbour_energy
             current_score = neighbour_score
             current_cost = _cost(bm_for_prod, neighbour_energy)
+            # [P2 Eq. 11 (eq:bm_pred)] the best layout only moves at bone meal feasible layouts, as F_inc does at feasible leaves in [P2 Thm. 9.1 (thm:bm_filter)], part 1
             if bm_req and neighbour_energy > S.optimal_energy:
                 S.best_solution = neighbour_sol
                 S.optimal_energy = neighbour_energy
@@ -509,6 +541,7 @@ def simulated_annealing(
             live.walk(slot, progress, float(current_score))
 
         if live is not None and not math.isnan(current_cost):
+            # [Heuristic — non-paper] live view refresh (30 ms)
             now = time.perf_counter()
             if now - last_shown_time >= 0.03:
                 last_shown_time = now
@@ -548,22 +581,33 @@ def meets_bm_requirement(
 
     ``bm_for_prod`` is already net of composting at the user's foliage collection percentage.
     """
+    # [Heuristic — non-paper] wb_per_fungus >= 10000 means no bone meal cap, so only F > 0 is needed ([P2 Eq. 11 (eq:bm_pred)])
     if float(L.wb_per_fungus) >= 10_000.0:
         return True if fungi is None else bool(fungi > 1e-12)
+    # [P2 Eq. 10 (eq:bm_feas)] beta_BM = wb/(137/17) - 2.5; the 2.5 is B_grow / F ([P1 Eq. 25 (eq:wald)])
     budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
     if fungi is not None:
+        # [P2 Eq. 11 (eq:bm_pred)] F > 0
+        # [Heuristic — non-paper] 1e-12 float floor
         if fungi <= 1e-12:
             return False
+        # [P2 Eq. 11 (eq:bm_pred), P1 Eq. 23 (eq:bprod)] B_prod / F < beta_BM, bm_for_prod being B_prod = B_raw - B_comp
         return bool((bm_for_prod / fungi) < budget)
+    # [FLAG] with no fungi count the test is B_prod < beta_BM, not the B_prod / F < beta_BM that P2 states (only the tests call it this way)
     return bool(bm_for_prod < budget)
 
 def _over_limit_score(L: PlayerlessCore, bm_for_prod: float, fungi: float) -> float:
     """Walk score of a layout over the bone meal limit: its fungi, scaled down the further over it is."""
+    # [P2 Eq. 10 (eq:bm_feas)] beta_BM = wb/(137/17) - 2.5
     budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
+    # [P2 Thm. 9.1 (thm:bm_filter), part 2] beta_BM <= 0 leaves no feasible layout (the proof's case split), so the walk score is 0
+    # [Heuristic — non-paper] 1e-12 float floor
     if fungi <= 1e-12 or budget <= 0:
         return 0.0
+    # [Heuristic — non-paper] no bone meal used: the fungi count as they are
     if bm_for_prod <= 0:
         return fungi
+    # [Heuristic — non-paper] penalty (budget F / B_prod)^8 for B_prod / F over beta_BM
     return fungi * min(1.0, budget * fungi / bm_for_prod) ** BM_PENALTY_EXPONENT
 
 def random_free_cells(
@@ -574,6 +618,8 @@ def random_free_cells(
     rng: np.random.Generator
 ) -> List[Tuple[int, int]]:
     """Pick count distinct random in-bounds cells that aren't blocked or already occupied."""
+    # [P1 Prop. 4 (prop:blocked_inv)] no dispenser on a blocked block (T inside Active)
+    # [Heuristic — non-paper] uniform random pick among the free cells
     taken = set(map(tuple, blocked_blocks)) | set(map(tuple, occupied))
     free = [(r, c) for r in range(size.length) for c in range(size.width) if (r, c) not in taken]
     if not free:
@@ -585,6 +631,7 @@ def acceptance_probability(current_energy, neighbour_energy, temperature):
     """Calculate the probability of accepting a worse solution."""
     if neighbour_energy > current_energy:
         return 1.0
+    # [Heuristic — non-paper] Metropolis rule: exp((neighbour - current) / T) for a worse neighbour
     if temperature <= 1e-12:
         return 0.0
     return np.exp((neighbour_energy - current_energy) / temperature)
@@ -605,6 +652,7 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
     count = len(neighbour)
     if count == 0:
         return neighbour
+    # [P2 Cor. 9.1 (cor:m_range)] stays inside [M_min, M_max]; a locked dispenser is never removed ([P2 Cor. 7.1 (cor:pinned)])
     if count_range is not None and count_range[0] < count_range[1] and rng.random() < COUNT_CHANGE_CHANCE:
         removable = [i for i, d in enumerate(neighbour) if not d.pin]
         can_add = count < count_range[1]
@@ -619,6 +667,7 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
         elif can_remove:
             del neighbour[removable[rng.integers(len(removable))]]
             return neighbour
+    # [Heuristic — non-paper] one change per step: swap in the firing order, cleared flip, or move
     choice = rng.random()
     if count >= 2 and choice < SWAP_CHANCE:
         i, j = rng.choice(count, 2, replace=False)
@@ -631,13 +680,16 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
             disp = neighbour[flippable[rng.integers(len(flippable))]]
             disp.cleared = UNCLEARED if disp.cleared == CLEARED else CLEARED
         return neighbour
+    # [P2 Cor. 7.1 (cor:pinned)] locked dispensers keep their cells (the firing order stays free)
     movable = [i for i, d in enumerate(neighbour) if not d.pin]
     if not movable:
         return neighbour
     disp = neighbour[movable[rng.integers(len(movable))]]
     # Rows run along the length and columns along the width
+    # [P1 Prop. 4 (prop:blocked_inv)] moves never land on a blocked block or another dispenser
     taken = set(map(tuple, blocked_blocks)) | {(d.row, d.col) for d in neighbour}
     spots = []
+    # [Heuristic — non-paper] mostly a step to a neighbouring free block, else anywhere free
     if rng.random() < LOCAL_MOVE_CHANCE:
         spots = [(disp.row + dr, disp.col + dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)
                  if 0 <= disp.row + dr < size.length and 0 <= disp.col + dc < size.width
