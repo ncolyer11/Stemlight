@@ -45,7 +45,7 @@ def brute_force_best(L):
         disps = [Dispenser(r, c, 0, UNCLEARED) for r, c in layout]
         energy, bm = fast_calc_fung_dist(L.size.length, L.size.width, L.nylium_type, disps,
                                          L.cycles, L.blocked_blocks)
-        if meets_bm_requirement(L, bm) and energy > best:
+        if meets_bm_requirement(L, bm, energy) and energy > best:
             best = energy
     return best
 

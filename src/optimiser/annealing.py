@@ -605,27 +605,22 @@ def simulated_annealing(
         progress_callback(S.iterations, max(S.iterations, final_total), float(S.optimal_energy))
     return S
 
-def meets_bm_requirement(
-    L: PlayerlessCore, bm_for_prod: float, fungi: Optional[float] = None
-) -> bool:
+def meets_bm_requirement(L: PlayerlessCore, bm_for_prod: float, fungi: float) -> bool:
     """Whether a layout uses little enough bone meal per fungus to meet the wart block efficiency.
 
     ``bm_for_prod`` is already net of composting at the user's foliage collection percentage.
     """
+    # [P2 Eq. 11 (eq:bm_pred)] F > 0
+    # [Heuristic — non-paper] 1e-12 float floor
+    if fungi <= 1e-12:
+        return False
     # [Heuristic — non-paper] wb_per_fungus >= 10000 means no bone meal cap, so only F > 0 is needed ([P2 Eq. 11 (eq:bm_pred)])
     if float(L.wb_per_fungus) >= 10_000.0:
-        return True if fungi is None else bool(fungi > 1e-12)
+        return True
     # [P2 Eq. 10 (eq:bm_feas)] beta_BM = wb/(137/17) - 2.5; the 2.5 is B_grow / F ([P1 Eq. 25 (eq:wald)])
     budget = L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
-    if fungi is not None:
-        # [P2 Eq. 11 (eq:bm_pred)] F > 0
-        # [Heuristic — non-paper] 1e-12 float floor
-        if fungi <= 1e-12:
-            return False
-        # [P2 Eq. 11 (eq:bm_pred), P1 Eq. 23 (eq:bprod)] B_prod / F < beta_BM, bm_for_prod being B_prod = B_raw - B_comp
-        return bool((bm_for_prod / fungi) < budget)
-    # [FLAG] with no fungi count the test is B_prod < beta_BM, not the B_prod / F < beta_BM that P2 states (only the tests call it this way)
-    return bool(bm_for_prod < budget)
+    # [P2 Eq. 11 (eq:bm_pred), P1 Eq. 23 (eq:bprod)] B_prod / F < beta_BM, bm_for_prod being B_prod = B_raw - B_comp
+    return bool((bm_for_prod / fungi) < budget)
 
 def _over_limit_score(L: PlayerlessCore, bm_for_prod: float, fungi: float) -> float:
     """Walk score of a layout over the bone meal limit: its fungi, scaled down the further over it is."""
