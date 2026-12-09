@@ -109,4 +109,11 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - [ ] Split the very long `mount()` functions and `MainMenuApp`.
 - [ ] Declare `nbtlib` in `pyproject.toml` (used directly, only installed because `litemapy` needs it).
 - [ ] Warped rules for cleared dispensers.
+- [ ] v1.x: 3D wart-block replacement from fungi that grow during the harvest (P1 §12.3, Eq. 26 `eq:dyn_block`,
+  P2 §10). Only edge cleared dispensers grow fungi between cycles. Not modelled yet:
+  - the wart blocks and stem a grown fungus places on the layer above the nylium, which replace the foliage there
+    (what that does to the foliage and compost counts) and block those spots for the later cycles
+  - one of them landing above another dispenser's target, which shuts that dispenser off for the rest of the
+    harvest, and jams a cleared dispenser's piston the same way its own stem does
+  Today only a cleared dispenser's own stem jams its own piston (P2 Prop. 10.2).
 - [ ] README: update screenshots and the line count.
