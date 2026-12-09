@@ -62,11 +62,11 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
 
     n_disps = len(disps)
     n_cycles = max(0, L.cycles)
-    valid_blocked = [
+    valid_blocked = {
         (int(r), int(c))
         for r, c in L.blocked_blocks
         if 0 <= int(r) < L.size.length and 0 <= int(c) < L.size.width
-    ]
+    }
     fungi_weight = WARP_FUNG_CHANCE
     sprouts_grid = np.zeros((L.size.length, L.size.width))
     twisting_grid = np.zeros((L.size.length, L.size.width))
@@ -87,6 +87,8 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
     for cycle in range(n_cycles):
         for disp_n in range(n_disps):
             disp_row, disp_col = disps[disp_n].row, disps[disp_n].col
+            if (disp_row, disp_col) in valid_blocked:  # can't bone meal anything from a blocked block
+                continue
             disp_bm_used[disp_n] += float(1.0 - total_foliage_grid[disp_row, disp_col])
             foliage_chance, bm_for_prod = generate_foliage(
                 disps, total_foliage_grid, bm_for_prod, disp_n, row, col
@@ -175,13 +177,17 @@ def calculate_fungus_distribution(L: PlayerlessCore) -> PlayerlessCoreOutput:
 
     # Subtract the bit of bone meal retrieved from composting the collected excess foliage
     bm_from_compost = (get_foliage_collection_effic() * total_foliage) / FOLIAGE_PER_BM
-    
+    bm_for_prod = out.bm_for_prod - bm_from_compost
+    # The total is what production and growth cost once composting is paid back. Warped's is still
+    # worked out from the bone meal spent before that
+    bm_total = (out.bm_for_prod if L.nylium_type == WARPED else bm_for_prod) + bm_for_grow
+
     return PlayerlessCoreOutput(
         total_foliage=total_foliage,
         total_des_fungi=total_des_fungi,
-        bm_for_prod=out.bm_for_prod - bm_from_compost,
+        bm_for_prod=bm_for_prod,
         bm_for_grow=bm_for_grow,
-        bm_total=out.bm_for_prod + bm_for_grow,
+        bm_total=bm_total,
         disp_foliage_grids=out.disp_foliage_grids,
         disp_des_fungi_grids=out.disp_des_fungi_grids,
         disp_bm_used=out.disp_bm_used,

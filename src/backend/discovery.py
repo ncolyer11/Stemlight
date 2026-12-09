@@ -8,6 +8,7 @@ from src.assets.constants import (
     CLEARED,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
+    OPTIMISER_SA,
     UNCLEARED,
     WARTS_PER_BM,
 )
@@ -38,13 +39,16 @@ def compute_fixed_firing_prefix(
     L: PlayerlessCore,
     placements,
     *,
-    tol_rel: float = 1e-6,
+    tol_rel: Optional[float] = None,
 ) -> int:
     """Find the smallest ``k`` (``0 <= k <= M``) such that sorting ``placements[k:]`` does not matter.
 
     - ``k == 0``: Firing order of all ``M`` dispensers is interchangeable (unlabelled).
     - ``0 < k < M - 1``: First ``k`` dispensers require order ``1..k``; remaining ``M - k`` share ``k + 1``.
     - ``k >= M - 1``: Every position matters (labelled ``1..M``).
+
+    Orders count as interchangeable when they score within ``tol_rel`` of each other (relative): by default
+    only true ties for the exact searches, and a little looser for Simulated Annealing's near-optima.
     """
     pts = _normalize_placements(placements)
     m = len(pts)
@@ -88,7 +92,10 @@ def compute_fixed_firing_prefix(
 
     ref_out = calculate_fungus_distribution(eval_core)
     ref_fungi = float(ref_out.total_des_fungi)
-    tol_abs = max(1e-9, abs(ref_fungi) * tol_rel)
+    if tol_rel is None:
+        exact = getattr(L, "optimiser_mode", DEFAULT_OPTIMISER) != OPTIMISER_SA
+        tol_rel = OPTIMAL_TOL_EXACT if exact else 1e-6
+    tol_abs = max(1e-3 * tol_rel, abs(ref_fungi) * tol_rel)
     unconstrained_bm = float(eval_core.wb_per_fungus) >= 10_000.0
     budget = float("inf") if unconstrained_bm else (eval_core.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
 
@@ -187,7 +194,7 @@ def collect_viable_coords(
     worst_value = float(optimal_value)
     coords_list_metrics: List[Tuple[float, float, list]] = []
     budget = float("inf") if float(L.wb_per_fungus) >= 10_000.0 else (L.wb_per_fungus / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG)
-    transforms = generate_transformations(optimal_coords, L.size)
+    transforms = generate_transformations(optimal_coords, L.size, L.blocked_blocks)
     total_transforms = len(transforms)
     emit_step = max(1, total_transforms // 32) if total_transforms > 0 else 1
     if progress_callback is not None:

@@ -17,49 +17,24 @@ def remove_duplicates(nested_list):
     return unique_list
 
 
-def generate_transformations(coords, s: Dimensions):
-    """Generate all reflections, rotations, and permutations of the optimal coordinates"""
+def generate_transformations(coords, s: Dimensions, blocked=()):
+    """Generate all reflections, rotations, and permutations of the optimal coordinates
+
+    Only the rotations and reflections that leave the blocked blocks where they were are used: any
+    other would move dispensers onto them, or to a layout on a different platform."""
     if not coords:
         return []
-    alt_coords = []
-    l = s.length
-    w = s.width
-    coords = [[coord.row, coord.col, coord.cleared] for coord in coords]
-    for coord in coords:
-        transformed_coords = [coord]
-        # cs: cleared status
-        row, col, cs = coord
-        # 180deg rotation
-        transformed_coords.append([l-1-row, w-1-col, cs])
-        # 90deg ccw and cw rotations are only equivalent for square grids
-        if l == w:
-            transformed_coords.append([col, l-1-row, cs])
-            transformed_coords.append([w-1-col, row, cs])
-        for i, sub_coord in enumerate(transformed_coords):
-            if i > 3:
-                break
-            row1 = sub_coord[0]
-            col1 = sub_coord[1]
-            # Up/down reflection
-            transformed_coords.append([row1, w-1-col1, cs])
-            # Right/left reflection
-            transformed_coords.append([l-1-row1, col1, cs])
-        alt_coords.append(transformed_coords)
-    alt_placements = []
-    # Grab equally transformed sets of coords to group into consecutive sets of alternate optimal coords
-    for i in range(len(alt_coords[0])):
-        alt_placements.append([coords[i] for coords in alt_coords])
+    placements = [[list(pt) for pt in view]
+                  for view in _symmetric_views(_normalize_placements(coords), s.length, s.width, blocked)]
 
     # Skip if there are more than 8 dispensers as the number of permutations is too high
     if len(coords) > 8:
-        return remove_duplicates(alt_placements)
-    
+        return remove_duplicates(placements)
+
     # Generate all permutations of dispenser order including new reflections and rotations
     perms = []
-    for placement in alt_placements:
-        sub_perms = list(itertools.permutations(placement))
-        sub_perms_list = [list(perm) for perm in sub_perms]
-        perms.extend(sub_perms_list)
+    for placement in placements:
+        perms.extend(list(perm) for perm in itertools.permutations(placement))
     # Remove duplicate permutations to lower computation time
     return remove_duplicates(perms)
 

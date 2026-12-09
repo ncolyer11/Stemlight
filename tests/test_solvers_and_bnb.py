@@ -15,6 +15,7 @@ from src.assets.constants import (
     AVG_BM_TO_GROW_FUNG,
     WARTS_PER_BM,
     MAX_EXACT_COMPONENT_M,
+    OPTIMAL_TOL_EXACT,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
     OPTIMISER_SA,
@@ -670,6 +671,36 @@ def test_bnb_bounds_sound_for_tiny_denominators_and_exact_bm_filter(monkeypatch)
         g_pt = _eval_g_vec(alpha, qxe_s, qxd_s, np.array([qed_s]), np.array([qx_pt]), qte_s, qtd_s)
         assert lo_s[0] <= g_pt[0] + 1e-15 and hi_s[0] >= g_pt[0] - 1e-15
 
+    # Stage 1 on a box whose upper bounds clear 1e-15 but whose lower bounds, a cycle later, can't
+    eng = _KirkwoodGridEngine(3, 3)
+    order = [0, 1]
+    box = eng.fresh_box(2)
+    box.is_exact = False
+    box.q_lb[:], box.q_ub[:] = 9e-6, 1e-4
+    for d, cell in enumerate(order):
+        box.p_lb[d, :] = box.p_ub[d, :] = 1e-6
+        box.p_lb[d, cell], box.p_ub[d, cell] = box.q_lb[cell], box.q_ub[cell]
+    after = box.copy()
+    eng.fast_1box_tail_tight(after, order, 2, 0, 2)
+    for swap in (False, True):
+        point = box.copy()
+        point.is_exact = True
+        point.q_ub, point.p_ub = point.q_lb.copy(), point.p_lb.copy()
+        fired = order[::-1] if swap else order
+        if swap:
+            point.p_lb = point.p_lb[::-1].copy()
+        for d in range(2):
+            eng.exact_step_box(fired, 2, d, point)
+        assert np.all((point.p_lb[::-1] if swap else point.p_lb) <= after.p_ub + 1e-18)
+
+    # and what Stage 1 says shouldn't depend on the order the tail is written in
+    seen = []
+    for tail in itertools.permutations([0, 2, 4, 8]):
+        box = _KirkwoodGridEngine(3, 3).fresh_box(4)
+        eng.fast_1box_tail_tight(box, list(tail), 4, 0, 3)
+        seen.append(eng.eval_box_fungi(box))
+    assert max(seen) - min(seen) < 1e-12
+
     # With the Exact model, no layout may be returned when every one fails Exact's bone meal check
     import src.Exact_BnB_Optimiser as bnb_mod
 
@@ -897,6 +928,28 @@ def test_filter_unique_d4_layouts():
 
 
 
+def test_transformations_keep_blocked_blocks_where_they_were():
+    from src.backend import generate_transformations
+
+    spots = [Dispenser(0, 0, 0, UNCLEARED), Dispenser(1, 2, 1, CLEARED)]
+    size = Dimensions(4, 5)
+    every = generate_transformations(spots, size)
+    assert len({tuple(map(tuple, t)) for t in every}) == len(every) == 4 * 2  # 4 symmetries, 2 orders
+    for blocked in ([(0, 4)], [(1, 1), (2, 3)]):
+        placements = generate_transformations(spots, size, blocked)
+        assert all((r, c) not in blocked for t in placements for r, c, _ in t)
+        assert len(placements) <= len(every) and placements[0] == [[0, 0, 0], [1, 2, 1]]
+    assert len(generate_transformations(spots, size, [(1, 1), (2, 3)])) == 2 * 2  # only the half turn keeps both
+
+
+def test_net_bone_meal_counts_the_compost_credit():
+    disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(1, 3, 1, UNCLEARED)]
+    out = calculate_fungus_distribution(_make_core(2, 4, 5, disp_coords=disps, cycles=3))
+    assert out.bm_for_prod < calculate_distribution(_make_core(2, 4, 5, disp_coords=disps, cycles=3)).bm_for_prod
+    assert out.bm_total == pytest.approx(out.bm_for_prod + out.bm_for_grow)
+    assert out.bm_for_grow == pytest.approx(AVG_BM_TO_GROW_FUNG * out.total_des_fungi)
+
+
 def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
     from src.backend import _align_and_key_geom_d4, discover_optimal_layouts
 
@@ -907,7 +960,7 @@ def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
     opt = calculate_fungus_distribution(core).total_des_fungi
     metrics, opt_val, worst = collect_viable_coords(core, best, opt)
     assert len(metrics) >= 1 and opt_val == pytest.approx(opt) and worst <= opt_val
-    assert all(abs(f - opt) / opt <= 1e-9 for f, _, _ in metrics)  # only placements tying with the best
+    assert all(abs(f - opt) / opt <= OPTIMAL_TOL_EXACT for f, _, _ in metrics)  # only placements tying with the best
     assert output_viable_coords(core, best, opt) == len(metrics)
     assert (tmp_path / "outputs" / "alternate_dispenser_placements.txt").exists()
 
@@ -919,7 +972,7 @@ def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
     opt_3 = calculate_fungus_distribution(core_3).total_des_fungi
     all_m, uniq = discover_optimal_layouts(core_3, seed, opt_3, time_budget_sec=0.4)
     assert len(uniq) >= 5
-    assert all(abs(f - opt_3) / opt_3 <= 1e-9 for f, _, _ in all_m)
+    assert all(abs(f - opt_3) / opt_3 <= OPTIMAL_TOL_EXACT for f, _, _ in all_m)
     geoms = [_align_and_key_geom_d4([(p[0], p[1], p[2]) for p in e[2]], 11, 11)[0] for e in uniq]
     assert len(geoms) == len(set(geoms))
 

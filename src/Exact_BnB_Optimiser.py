@@ -52,6 +52,13 @@ KIRKWOOD_WEIGHT = 6
 WARPED_WEIGHT = 100  # Warped is scored a layout at a time
 
 
+def score_to_beat(best: float, keep_ties: bool) -> float:
+    """The score a placement must still be able to reach to matter, bounds being pruned 1e-12 under it.
+
+    That's ``best``, or with the layouts tying with it wanted too, the lowest score that counts as a tie."""
+    return best * (1.0 - OPTIMAL_TOL_EXACT) if keep_ties else best
+
+
 def search_processes(solver_type: str, positions: int, num_disps: int, warped: bool = False) -> int:
     """How many processes Branch-and-Bound uses: more than one only for searches that take a while."""
     weight = WARPED_WEIGHT if warped else PARALLEL_WEIGHT.get(solver_type, KIRKWOOD_WEIGHT)
@@ -1072,14 +1079,18 @@ class _KirkwoodGridEngine(_GridEngineBase):
                         self.m9_pair_vec[np.ix_(tail_arr, s_arr)], axis=0
                     )
 
+                # A dispenser's own block is emptied by its own firing whenever it comes in the tail. Taking
+                # that into the upper bound first, and into the lower bound after the others have been taken
+                # off it, is what makes both the same for every order of the tail
+                if not last_cycle:
+                    for d in range(prefix_eff, m):
+                        sd = s_order[d]
+                        qu[sd] *= 1.0 - float(self.s_cell[sd, sd])
+
                 for d in range(prefix_eff, m):
                     sd = s_order[d]
                     s_d = self.s_cell[sd]
-                    f0 = 1.0 - float(self.s_cell[sd, sd])
-                    q_mul[sd] *= f0
-                    q_sub[sd] *= f0
-                    if not last_cycle:
-                        qu[sd] *= f0
+                    q_mul[sd] *= 1.0 - float(self.s_cell[sd, sd])
 
                     nz = s_d > 0.0
                     nz[sd] = False
@@ -1096,6 +1107,10 @@ class _KirkwoodGridEngine(_GridEngineBase):
                         q_sub[nz] -= s_nz * b.p_ub[d, nz]
                         if not last_cycle:
                             qu[nz] -= s_nz * p_end_all_lb[d, nz]
+
+                for d in range(prefix_eff, m):
+                    sd = s_order[d]
+                    q_sub[sd] *= 1.0 - float(self.s_cell[sd, sd])
 
                 st.q_lb = np.maximum(q_mul, q_sub)
                 if not last_cycle:
@@ -1117,7 +1132,10 @@ class _KirkwoodGridEngine(_GridEngineBase):
                             if np.any(nz):
                                 alpha = 1.0 - (1.0 - p_s[nz]) ** 9
                                 denom = b.q_ub[nz] * (q_te_ub * float(b.q_ub[td]))
-                                pos = denom > 1e-15
+                                # What the contraction relies on is that the exact model stays on its
+                                # ratio branch all through the tail: that's what the cycle's end-of-tail
+                                # lower bounds say, as everything only falls. The upper bounds don't
+                                pos = (st.q_lb[nz] * (float(st.q_lb[te]) * float(st.q_lb[td])) > 1e-15) & (denom > 1e-15)
                                 r_val = np.where(
                                     pos,
                                     (p_end_all_lb[d, nz] * float(p_end_all_lb[e, td]))
@@ -1447,6 +1465,9 @@ def optimise_bnb(
             bm -= (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
         return bm / fungi + AVG_BM_TO_GROW_FUNG
 
+    def to_beat() -> float:
+        return score_to_beat(best_fungi, collect_cands)
+
     def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...], cost: float) -> None:
         nonlocal best_fungi, best_order, best_cleared, candidate_orders, own_best
         if f_val > best_fungi:
@@ -1455,10 +1476,10 @@ def optimise_bnb(
             best_cleared = cl_t
             if live is not None:
                 live.best(slot, ord_t, f_val, cl_t, cost)
-        if collect_cands and f_val >= best_fungi * (1.0 - OPTIMAL_TOL_EXACT) - 1e-12:
+        if collect_cands and f_val >= score_to_beat(best_fungi, True) - 1e-12:
             candidate_orders.append((f_val, ord_t, cl_t))
             if len(candidate_orders) > 4000:
-                cutoff = best_fungi * (1.0 - OPTIMAL_TOL_EXACT) - 1e-12
+                cutoff = score_to_beat(best_fungi, True) - 1e-12
                 candidate_orders = [c for c in candidate_orders if c[0] >= cutoff]
                 if len(candidate_orders) > 4000:
                     candidate_orders.sort(key=lambda c: c[0], reverse=True)
@@ -1593,12 +1614,12 @@ def optimise_bnb(
         if score_in_batches or (cl_t and not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS):
             if not brute_force and not cl_t:
                 bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles)
-                if bound < best_fungi - 1e-12:
+                if bound < to_beat() - 1e-12:
                     return True
             if _wait_if_paused(pause_event, cancel_event):
                 return False
             # layouts tying with the best are kept as candidates
-            floor = 0.0 if brute_force else best_fungi * (1.0 - OPTIMAL_TOL_EXACT if collect_cands else 1.0)
+            floor = 0.0 if brute_force else to_beat()
             orders, fungi, raw_bm, compost = score_all_orders(
                 engine, sub, cycles, cl_t, first_choices=first_choices, beat=floor, return_compost=True
             )
@@ -1617,7 +1638,7 @@ def optimise_bnb(
 
         if full_eval or cl_t:
             if not brute_force and not cl_t:
-                if _independent_upper_bound(engine, sub, cycles) < best_fungi - 1e-12:
+                if _independent_upper_bound(engine, sub, cycles) < to_beat() - 1e-12:
                     return True
             for first in first_choices:
                 others = sub[:first] + sub[first + 1:]
@@ -1633,8 +1654,8 @@ def optimise_bnb(
             _try(sub, cl_t)
             return False
 
-        threshold = best_fungi
         if not brute_force:
+            threshold = to_beat()
             root_ub = engine.upper_bound_fast(
                 fresh, s_list, m, 0, cycles, threshold, allow_split=True
             )
@@ -1662,7 +1683,7 @@ def optimise_bnb(
                 return
 
             if not brute_force and h > 0 and m - h > 2:
-                thr = best_fungi
+                thr = to_beat()
                 ub = engine.upper_bound_fast(
                     st,
                     cur_order,
@@ -1686,7 +1707,7 @@ def optimise_bnb(
                         nxt_st.p_ub[[h, idx]] = nxt_st.p_ub[[idx, h]]
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
-                    thr = best_fungi
+                    thr = to_beat()
                     c_ub = engine.run_1box_ub(nxt_st, cur_order, m, h + 1, cycles)
                     if brute_force or c_ub >= thr - 1e-12:
                         children.append((c_ub, cur_order[h], nxt_st, nxt_bm))
@@ -1696,7 +1717,7 @@ def optimise_bnb(
                 for c_ub, picked_cell, nxt_st, nxt_bm in children:
                     if _wait_if_paused(pause_event, cancel_event):
                         return
-                    if not brute_force and c_ub < best_fungi - 1e-12:
+                    if not brute_force and c_ub < to_beat() - 1e-12:
                         break
                     swap_i = cur_order.index(picked_cell, h)
                     cur_order[h], cur_order[swap_i] = cur_order[swap_i], cur_order[h]
@@ -1815,7 +1836,7 @@ def optimise_bnb(
                 elif taken > slow:
                     size = max(1, size // 2)
 
-                floor = 0.0 if brute_force else best_fungi * (1.0 - OPTIMAL_TOL_EXACT if collect_cands else 1.0)
+                floor = 0.0 if brute_force else to_beat()
                 keep = Gpu_Scoring.screen_orders(fungi, raw_bm, floor, collect_cands, compost, budget)
                 for row in np.flatnonzero(keep.any(axis=1)):
                     if _wait_if_paused(pause_event, cancel_event):
@@ -1938,7 +1959,7 @@ def optimise_bnb(
                 checked_layouts)
 
     if candidate_out is not None and best_order is not None:
-        tol_floor = best_fungi * (1.0 - OPTIMAL_TOL_EXACT) - 1e-12
+        tol_floor = score_to_beat(best_fungi, True) - 1e-12
         seen_geom: set[Tuple[Tuple[int, int], ...]] = set()
         for f_k, ord_t, cl_t in sorted(candidate_orders, key=lambda x: x[0], reverse=True):
             if f_k < tol_floor:

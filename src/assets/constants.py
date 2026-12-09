@@ -110,5 +110,5 @@ NETHER_FOLIAGE_SEL_CACHE = np.array([
 TWISTING_SEL_CHANCE = (1 - (1 - 2 / 147) ** 9) / 8 
 
 # How far below the best (relative) a layout may score and still be listed as optimal
-OPTIMAL_TOL_EXACT = 1e-9  # exact searches: only ties, allowing for floating point error
+OPTIMAL_TOL_EXACT = 1e-12  # exact searches: only true ties, which differ by floating point error (about 4e-16)
 OPTIMAL_TOL_ANNEAL = 1e-4  # simulated annealing: within 0.01%

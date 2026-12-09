@@ -65,8 +65,10 @@ def _build_windows(length, width, disp_coords, blocked_blocks):
     A dispenser can't select anything more than 2 blocks away, so everything outside that window
     can be skipped. Blocked blocks are masked inside the window here, once per call, instead of
     once per dispenser per cycle. Each entry is (disp_row, disp_col, window slices, sel_chance
-    sub-array, dispenser's index inside the window, its own selection chance)."""
+    sub-array, dispenser's index inside the window, its own selection chance, whether it can fire).
+    A dispenser on a blocked block can't bone meal anything, so it never fires."""
     windows = []
+    blocked = {(int(row), int(col)) for row, col in blocked_blocks}
     for disp in disp_coords:
         disp_row, disp_col = disp.row, disp.col
         row0, row1 = max(0, disp_row - 2), min(length, disp_row + 3)
@@ -93,7 +95,8 @@ def _build_windows(length, width, disp_coords, blocked_blocks):
 
         centre_row, centre_col = disp_row - row0, disp_col - col0
         windows.append((disp_row, disp_col, (slice(row0, row1), slice(col0, col1)), sel_chance,
-                        centre_row, centre_col, sel_chance[centre_row, centre_col]))
+                        centre_row, centre_col, sel_chance[centre_row, centre_col],
+                        (disp_row, disp_col) not in blocked))
     return windows
 
 def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, return_disp_bm=False):
@@ -105,7 +108,9 @@ def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, re
     bm_for_prod = 0.0
     disp_bm_used = [0.0] * len(disp_coords) if return_disp_bm else None
     for cyc in range(cycles):
-        for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel) in enumerate(windows):
+        for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel, fires) in enumerate(windows):
+            if not fires:
+                continue
             disp_chance = 1 - foliage_grid[disp_row, disp_col]
             bm_for_prod += disp_chance
             if disp_bm_used is not None:
@@ -145,7 +150,9 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks):
     # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
     bm_for_prod = 0.0
     for cyc in range(cycles):
-        for disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel in windows:
+        for disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel, fires in windows:
+            if not fires:
+                continue
             disp_chance = 1 - foliage_grid[disp_row, disp_col]
             bm_for_prod += disp_chance
             # Again, don't double multiply the air chance above a selected dispenser
@@ -210,7 +217,9 @@ def _crimson_foliage_grid_per_step(
     bm_for_prod = 0.0
     disp_bm_used = [0.0] * len(disp_coords) if return_disp_bm else None
     for cyc in range(cycles):
-        for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel) in enumerate(windows):
+        for d, (disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel, fires) in enumerate(windows):
+            if not fires:
+                continue
             disp_chance = 1.0 - foliage_grid[disp_row, disp_col]
             bm_for_prod += disp_chance
             if disp_bm_used is not None:
@@ -233,9 +242,11 @@ def _crimson_foliage_grid_per_step(
 
 
 def _collect_active_cells(length, width, disp_specs, blocked_set):
-    """Collect sorted unique unblocked cells covered by at least one dispenser's 5x5 window."""
+    """Collect sorted unique unblocked cells covered by the 5x5 window of at least one dispenser that can fire."""
     act_set = set()
     for dr, dc, _ in disp_specs:
+        if (dr, dc) in blocked_set:  # can't fire
+            continue
         r0, r1 = max(0, dr - 2), min(length, dr + 3)
         c0, c1 = max(0, dc - 2), min(width, dc + 3)
         for r in range(r0, r1):
@@ -266,11 +277,8 @@ def _crimson_kirkwood_grid(
     act_cells = _collect_active_cells(length, width, disp_specs, blocked_set)
     if not act_cells:
         foliage_grid = np.zeros((length, width), dtype=np.float64)
-        bm_for_prod = float(m * cycles)
         dfg = np.zeros((m, cycles, length, width), dtype=np.float64) if return_per_step else None
-        return _format_crimson_output(
-            foliage_grid, bm_for_prod, dfg, [float(cycles)] * m, return_per_step, return_disp_bm
-        )
+        return _format_crimson_output(foliage_grid, 0.0, dfg, [0.0] * m, return_per_step, return_disp_bm)
 
     n_act = len(act_cells)
     cell_to_idx = {cell: i for i, cell in enumerate(act_cells)}
@@ -308,66 +316,48 @@ def _crimson_kirkwood_grid(
             q0 = q.copy()
             p0 = p_mat.copy()
 
-            if td_i < 0:
-                disp_bm_used[d] += 1.0
-                bm_for_prod += 1.0
-                q = q0 - s_cell[d] * q0
-                p_mat[d] = q
-                for e in range(m):
-                    if e == d:
-                        continue
-                    te_i = int(t_idx[e])
-                    if te_i < 0:
-                        p_mat[e] = q
-                    else:
-                        pte = p_cell[d, te_i]
-                        p_mat[e] = ((1.0 - p_cell[d] - pte) ** 9) * p0[e]
-                        p_mat[e, te_i] = q[te_i]
-            else:
-                step_bm = float(q0[td_i])
-                disp_bm_used[d] += step_bm
-                bm_for_prod += step_bm
-                q = q0 - s_cell[d] * p0[d]
-                p_td = float(p_cell[d, td_i])
-                p_mat[d] = ((1.0 - p_cell[d] - p_td) ** 9) * p0[d]
-                p_mat[d, td_i] = q[td_i]
+            if td_i < 0:  # on a blocked block: it can't bone meal anything
+                continue
+            step_bm = float(q0[td_i])
+            disp_bm_used[d] += step_bm
+            bm_for_prod += step_bm
+            q = q0 - s_cell[d] * p0[d]
+            p_td = float(p_cell[d, td_i])
+            p_mat[d] = ((1.0 - p_cell[d] - p_td) ** 9) * p0[d]
+            p_mat[d, td_i] = q[td_i]
 
-                other_valid = [e for e in range(m) if e != d and t_idx[e] >= 0]
-                if other_valid:
-                    ov = np.asarray(other_valid, dtype=np.intp)
-                    te_i = t_idx[ov]
-                    pte = p_cell[d, te_i][:, None]
-                    px = p_cell[d][None, :]
-                    p_sum = px + pte
-                    qx = q0[None, :]
-                    qte = q0[te_i][:, None]
-                    qtd = q0[td_i]
-                    qxe = p0[ov]
-                    qxd = p0[d][None, :]
-                    qed = p0[ov, td_i][:, None]
+            other_valid = [e for e in range(m) if e != d and t_idx[e] >= 0]
+            if other_valid:
+                ov = np.asarray(other_valid, dtype=np.intp)
+                te_i = t_idx[ov]
+                pte = p_cell[d, te_i][:, None]
+                px = p_cell[d][None, :]
+                p_sum = px + pte
+                qx = q0[None, :]
+                qte = q0[te_i][:, None]
+                qtd = q0[td_i]
+                qxe = p0[ov]
+                qxd = p0[d][None, :]
+                qed = p0[ov, td_i][:, None]
 
-                    denom = qx * qte * qtd
-                    mask_pos = denom > 1e-15
-                    raw = np.zeros_like(qxe)
-                    np.divide(qxe * qxd * qed, denom, out=raw, where=mask_pos)
-                    lo = np.maximum(
-                        0.0,
-                        np.maximum(
-                            qxe + qxd - qx,
-                            np.maximum(qxe + qed - qte, qxd + qed - qtd),
-                        ),
-                    )
-                    hi = np.minimum(qxe, np.minimum(qxd, qed))
-                    kap = np.clip(raw, lo, hi)
-                    alpha = 1.0 - (1.0 - p_sum) ** 9
-                    p_other = qxe - alpha * kap
-                    p_other[:, td_i] = ((1.0 - p_td - pte[:, 0]) ** 9) * p0[ov, td_i]
-                    p_other[np.arange(len(ov)), te_i] = q[te_i]
-                    p_mat[ov] = p_other
-
-                for e in range(m):
-                    if e != d and t_idx[e] < 0:
-                        p_mat[e] = q
+                denom = qx * qte * qtd
+                mask_pos = denom > 1e-15
+                raw = np.zeros_like(qxe)
+                np.divide(qxe * qxd * qed, denom, out=raw, where=mask_pos)
+                lo = np.maximum(
+                    0.0,
+                    np.maximum(
+                        qxe + qxd - qx,
+                        np.maximum(qxe + qed - qte, qxd + qed - qtd),
+                    ),
+                )
+                hi = np.minimum(qxe, np.minimum(qxd, qed))
+                kap = np.clip(raw, lo, hi)
+                alpha = 1.0 - (1.0 - p_sum) ** 9
+                p_other = qxe - alpha * kap
+                p_other[:, td_i] = ((1.0 - p_td - pte[:, 0]) ** 9) * p0[ov, td_i]
+                p_other[np.arange(len(ov)), te_i] = q[te_i]
+                p_mat[ov] = p_other
 
             if return_per_step:
                 disp_foliage_grids[d, cyc, act_r, act_c] = q0 - q
@@ -379,9 +369,6 @@ def _crimson_kirkwood_grid(
                                               unjammed[d:d + 1].copy(), lam)
                 unjammed[d] = new_a[0]
                 items[d] += occupied[0]
-            for e in range(m):
-                if t_idx[e] < 0:
-                    p_mat[e] = q
 
     foliage_grid = np.zeros((length, width), dtype=np.float64)
     foliage_grid[act_r, act_c] = 1.0 - q
@@ -412,6 +399,9 @@ def _partition_connected_components(length, width, disp_specs, blocked_set):
     cell_owner = {}
     win_cells = []
     for d, (dr, dc, _) in enumerate(disp_specs):
+        if (dr, dc) in blocked_set:  # can't fire, so it takes no part
+            win_cells.append([])
+            continue
         r0, r1 = max(0, dr - 2), min(length, dr + 3)
         c0, c1 = max(0, dc - 2), min(width, dc + 3)
         cells = []
@@ -452,10 +442,7 @@ def _crimson_exact_grid(
         for orig_d in comp:
             u_set.update(win_cells[orig_d])
         u_cells = sorted(u_set)
-        if not u_cells:
-            for orig_d in comp:
-                disp_bm_used[orig_d] += float(cycles)
-            bm_for_prod += float(len(comp) * cycles)
+        if not u_cells:  # every dispenser here is on a blocked block
             continue
 
         n_u = len(u_cells)
