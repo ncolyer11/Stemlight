@@ -2,9 +2,13 @@
 
 Ports the Paper 02 Pairs + Kirkwood interval-bound Branch-and-Bound algorithm
 (D4/D2 canonical symmetry deduplication, 1-Box IBP, 2^R Subset-DP, and Pair-Split
-bounds) to arbitrary rectangular (L, W) unblocked uncleared platforms.
+bounds) to arbitrary rectangular (L, W) platforms, with blocked blocks (the engines work on the
+active cells only, under the symmetries that keep the blocked blocks where they are) and cleared
+dispensers (edge growth and stem jamming, bounded with the fixed-mask and ``union_clear`` box
+operators of Paper 02 sections 8 and 10).
 
-The bounds don't hold with cleared dispensers, so those are never pruned: every order is scored.
+A ``clear`` argument to the bound functions is ``(cleared cells, union)``: ``union`` bounds every
+choice of which dispensers are cleared at once. ``None`` is no clearing.
 """
 
 import itertools
@@ -41,6 +45,7 @@ from src.Fast_Dispenser_Distribution import (
 from src.Stochastic_Optimisation import meets_bm_requirement
 
 MAX_BNB_SUBSETS = 250000
+UNION_FILTER = "u1box"  # the filter over every cleared choice at once: "u1box" (Stage 1 only), "full" (all stages) or "off"
 PARALLEL_CHUNK = 16  # positions handed to a process at a time (1 for Brute Force, where each is slow)
 MOST_ORDERED = 12_000_000  # positions; beyond this they aren't sorted, to save memory
 PARALLEL_FROM_WORK = 2_000_000  # roughly positions x firing orders x how dear the model is
@@ -132,12 +137,10 @@ def count_canonical_subsets(length: int, width: int, m: int) -> int:
     return total_fixed // len(cycle_structs)
 
 
-def iter_canonical_subsets(length: int, width: int, m: int) -> Iterator[Tuple[int, ...]]:
-    """Lazily yield all D4/D2 canonical M-element dispenser subsets on an L x W grid."""
-    n = length * width
-    if length <= 0 or width <= 0 or m <= 0 or m > n:
+def _iter_canonical(n: int, m: int, smap: List[List[int]]) -> Iterator[Tuple[int, ...]]:
+    """Lazily yield the M-element subsets of ``range(n)`` that are lexicographically first under ``smap``."""
+    if n <= 0 or m <= 0 or m > n:
         return
-    smap = _build_symmetry_maps(length, width)
     non_id_maps = smap[1:]
     comb = [0] * m
 
@@ -158,6 +161,13 @@ def iter_canonical_subsets(length: int, width: int, m: int) -> Iterator[Tuple[in
     yield from gen(0, 0)
 
 
+def iter_canonical_subsets(length: int, width: int, m: int) -> Iterator[Tuple[int, ...]]:
+    """Lazily yield all D4/D2 canonical M-element dispenser subsets on an L x W grid."""
+    if length <= 0 or width <= 0:
+        return
+    yield from _iter_canonical(length * width, m, _build_symmetry_maps(length, width))
+
+
 def _index_combinations(k: int, r: int) -> np.ndarray:
     """Every way of choosing ``r`` of ``range(k)``, one per row, in lexicographic order."""
     rows = np.zeros((1, 0), dtype=np.int16)
@@ -170,10 +180,11 @@ def _index_combinations(k: int, r: int) -> np.ndarray:
     return rows
 
 
-def _canonical_array(length: int, width: int, m: int, stop: Optional[Callable[[], bool]] = None):
-    """``iter_canonical_subsets`` as one array in the same order, many times faster (None if stopped)."""
-    n = length * width
-    smap = np.array(_build_symmetry_maps(length, width), dtype=np.int32)
+def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]] = None):
+    """``_iter_canonical`` as one array in the same order, many times faster (None if stopped).
+
+    ``smap`` is (symmetries, cells), the identity first."""
+    n = smap.shape[1]
     lowest = smap.min(axis=0)  # the lowest block each can be mirrored or rotated onto
     # A set as a number, block 0 the highest bit: of two sets, the lexicographically first is bigger
     bit = n - 1 - np.arange(n)
@@ -212,16 +223,17 @@ def _canonical_array(length: int, width: int, m: int, stop: Optional[Callable[[]
     return np.concatenate(found)
 
 
-def _spread_order(engine: "_GridEngineBase", length: int, width: int, m: int, cycles: int,
+def _spread_order(engine: "_GridEngineBase", smap: np.ndarray, m: int, cycles: int, total: int,
                   stop: Optional[Callable[[], bool]] = None) -> Optional[np.ndarray]:
-    """The canonical position sets, those whose dispensers can reach the most of the platform first.
+    """The canonical position sets (``total`` of them, in the engine's cell numbering), those whose
+    dispensers can reach the most of the platform first.
 
     Good layouts are spread out, so the best score rises early and more can be pruned after it.
     None if stopped, or if there are too many to hold at once (they're then searched in grid order).
     """
-    if count_canonical_subsets(length, width, m) > MOST_ORDERED:
+    if total > MOST_ORDERED:
         return None
-    subsets = _canonical_array(length, width, m, stop)
+    subsets = _canonical_array(smap, m, stop)
     if subsets is None or not len(subsets):
         return subsets
     reach = np.concatenate([
@@ -274,14 +286,19 @@ def count_blocked_subsets(length: int, width: int, m: int, blocked_blocks) -> in
     return total // len(maps)
 
 
+def _compact_symmetry_maps(length: int, width: int, blocked: set[int]) -> List[List[int]]:
+    """``_blocked_symmetry_maps`` on the active cells only, numbered in grid order (identity first)."""
+    active = [idx for idx in range(length * width) if idx not in blocked]
+    number = {idx: pos for pos, idx in enumerate(active)}
+    return [[number[sym[idx]] for idx in active] for sym in _blocked_symmetry_maps(length, width, blocked)]
+
+
 def iter_blocked_subsets(length: int, width: int, m: int, blocked_blocks) -> Iterator[Tuple[int, ...]]:
     """Lazily yield the symmetry-unique M-element placements on the unblocked cells."""
     blocked = _blocked_indices(length, width, blocked_blocks)
-    maps = _blocked_symmetry_maps(length, width, blocked)[1:]
-    free = [idx for idx in range(length * width) if idx not in blocked]
-    for sub in itertools.combinations(free, m):
-        if all(sub <= tuple(sorted(sym[idx] for idx in sub)) for sym in maps):
-            yield sub
+    active = [idx for idx in range(length * width) if idx not in blocked]
+    for sub in _iter_canonical(len(active), m, _compact_symmetry_maps(length, width, blocked)):
+        yield tuple(active[pos] for pos in sub)
 
 
 def generate_canonical_subsets(length: int, width: int, m: int) -> List[Tuple[int, ...]]:
@@ -301,12 +318,6 @@ def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple
     n_cells = L.size.length * L.size.width - len(blocked)
     if L.num_disps > n_cells:
         return False, "More dispensers than available platform cells."
-    if blocked and not brute_force:
-        return (
-            False,
-            "Exact Branch-and-Bound does not support blocked blocks; "
-            "please use Exact Brute Force or Simulated Annealing.",
-        )
     if blocked:
         canon_count = count_blocked_subsets(L.size.length, L.size.width, L.num_disps, L.blocked_blocks)
     else:
@@ -316,9 +327,11 @@ def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple
 
 
 class _BoxState:
-    """Interval bounds [Q_lb, Q_ub] and [P_lb, P_ub] for Kirkwood-IBP."""
+    """Interval bounds [Q_lb, Q_ub] and [P_lb, P_ub] for Kirkwood-IBP.
 
-    __slots__ = ("q_lb", "q_ub", "p_lb", "p_ub", "is_exact")
+    ``a_lb`` and ``a_ub`` bound, for each dispenser, the chance it isn't jammed (only cleared ones change)."""
+
+    __slots__ = ("q_lb", "q_ub", "p_lb", "p_ub", "a_lb", "a_ub", "is_exact")
 
     def __init__(
         self,
@@ -327,42 +340,52 @@ class _BoxState:
         p_lb: np.ndarray,
         p_ub: np.ndarray,
         is_exact: bool = False,
+        a_lb: Optional[np.ndarray] = None,
+        a_ub: Optional[np.ndarray] = None,
     ):
         self.q_lb = q_lb
         self.q_ub = q_ub
         self.p_lb = p_lb
         self.p_ub = p_ub
         self.is_exact = is_exact
+        self.a_lb = np.ones(len(p_lb)) if a_lb is None else a_lb
+        self.a_ub = self.a_lb.copy() if a_ub is None else a_ub
 
     def copy(self) -> "_BoxState":
         if self.is_exact:
             ql = self.q_lb.copy()
             pl = self.p_lb.copy()
-            return _BoxState(ql, ql.copy(), pl, pl.copy(), True)
+            al = self.a_lb.copy()
+            return _BoxState(ql, ql.copy(), pl, pl.copy(), True, al, al.copy())
         return _BoxState(
             self.q_lb.copy(),
             self.q_ub.copy(),
             self.p_lb.copy(),
             self.p_ub.copy(),
             False,
+            self.a_lb.copy(),
+            self.a_ub.copy(),
         )
 
 
 class _LightBoxState:
-    """Interval bounds [Q_lb, Q_ub] for Light-IBP."""
+    """Interval bounds [Q_lb, Q_ub] for Light-IBP, and [a_lb, a_ub] for the dispensers not jammed."""
 
-    __slots__ = ("q_lb", "q_ub", "is_exact")
+    __slots__ = ("q_lb", "q_ub", "a_lb", "a_ub", "is_exact")
 
-    def __init__(self, q_lb: np.ndarray, q_ub: np.ndarray, is_exact: bool = False):
+    def __init__(self, q_lb: np.ndarray, q_ub: np.ndarray, is_exact: bool = False,
+                 a_lb: Optional[np.ndarray] = None, a_ub: Optional[np.ndarray] = None, m: int = 0):
         self.q_lb = q_lb
         self.q_ub = q_ub
         self.is_exact = is_exact
+        self.a_lb = np.ones(m) if a_lb is None else a_lb
+        self.a_ub = self.a_lb.copy() if a_ub is None else a_ub
 
     def copy(self) -> "_LightBoxState":
         if self.is_exact:
-            ql = self.q_lb.copy()
-            return _LightBoxState(ql, ql.copy(), True)
-        return _LightBoxState(self.q_lb.copy(), self.q_ub.copy(), False)
+            ql, al = self.q_lb.copy(), self.a_lb.copy()
+            return _LightBoxState(ql, ql.copy(), True, al, al.copy())
+        return _LightBoxState(self.q_lb.copy(), self.q_ub.copy(), False, self.a_lb.copy(), self.a_ub.copy())
 
 
 def _eval_g_vec(
@@ -391,57 +414,6 @@ def _eval_g_vec(
     return qxe - alpha * np.maximum(lo, np.minimum(hi, kap))
 
 
-def _opt_over_qxe_vec(
-    alpha: np.ndarray,
-    qxe_l: np.ndarray,
-    qxe_u: np.ndarray,
-    qxd: np.ndarray,
-    qed: Any,
-    qx: np.ndarray,
-    qte: Any,
-    qtd: Any,
-    is_max: bool,
-) -> np.ndarray:
-    """Extremise g over qxe in [qxe_l, qxe_u] across all 6 breakpoint candidates in one batch."""
-    n = qxe_l.shape[0]
-    denom = qx * (qte * qtd)
-    pos_d = denom > 1e-15
-    safe_denom = np.where(pos_d, denom, 1.0)
-    rho = (qxd * qed) / safe_denom
-
-    rho_nz = pos_d & (np.abs(rho) > 1e-15)
-    safe_rho = np.where(rho_nz, rho, 1.0)
-
-    rho_n1 = pos_d & (np.abs(rho - 1.0) > 1e-12)
-    safe_rm1 = np.where(rho_n1, rho - 1.0, 1.0)
-
-    cands = np.empty((6, n), dtype=np.float64)
-    cands[0] = qxe_l
-    cands[1] = qxe_u
-    cands[2] = np.maximum(0.0, qxd + qed - qtd) / safe_rho
-    cands[3] = np.minimum(qxd, qed) / safe_rho
-    cands[4] = (qxd - qx) / safe_rm1
-    cands[5] = (qed - qte) / safe_rm1
-
-    valid = np.empty((6, n), dtype=bool)
-    valid[0] = True
-    valid[1] = True
-    valid[2] = rho_nz & (cands[2] >= qxe_l) & (cands[2] <= qxe_u)
-    valid[3] = rho_nz & (cands[3] >= qxe_l) & (cands[3] <= qxe_u)
-    valid[4] = rho_n1 & (cands[4] >= qxe_l) & (cands[4] <= qxe_u)
-    valid[5] = rho_n1 & (cands[5] >= qxe_l) & (cands[5] <= qxe_u)
-
-    qed_b = qed[None, :] if isinstance(qed, np.ndarray) else qed
-    qte_b = qte[None, :] if isinstance(qte, np.ndarray) else qte
-    qtd_b = qtd[None, :] if isinstance(qtd, np.ndarray) else qtd
-    g_vals = _eval_g_vec(alpha[None, :], cands, qxd[None, :], qed_b, qx[None, :], qte_b, qtd_b)
-    if is_max:
-        g_vals = np.where(valid, g_vals, -np.inf)
-        return np.max(g_vals, axis=0)
-    g_vals = np.where(valid, g_vals, np.inf)
-    return np.min(g_vals, axis=0)
-
-
 def _pe_step_bounds_vec(
     alpha: np.ndarray,
     qxe_l: np.ndarray,
@@ -457,9 +429,12 @@ def _pe_step_bounds_vec(
     qtd_l: Any,
     qtd_u: Any,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Sound interval bounds for P[e][x] step across vector x."""
-    hi_b = _opt_over_qxe_vec(alpha, qxe_l, qxe_u, qxd_l, qed_l, qx_u, qte_u, qtd_u, True)
-    lo_b = _opt_over_qxe_vec(alpha, qxe_l, qxe_u, qxd_u, qed_u, qx_l, qte_l, qtd_l, False)
+    """Sound interval bounds for P[e][x] step across vector x.
+
+    g is non-decreasing in qxe (its slope is in [1 - alpha, 1], Paper 02 Prop. A.2), so the largest
+    value is at qxe_u and the smallest at qxe_l, with the other arguments at their worst ends."""
+    hi_b = _eval_g_vec(alpha, qxe_u, qxd_l, qed_l, qx_u, qte_u, qtd_u)
+    lo_b = _eval_g_vec(alpha, qxe_l, qxd_u, qed_u, qx_l, qte_l, qtd_l)
     denom_l = qx_l * (qte_l * qtd_l)
     denom_u = qx_u * (qte_u * qtd_u)
     straddle = (denom_l <= 1e-15) & (denom_u > 1e-15)
@@ -481,18 +456,24 @@ def _pe_step_bounds_vec(
 
 
 class _GridEngineBase:
-    """Shared geometry and multi-stage BnB upper-bound scaffolding."""
+    """Shared geometry and multi-stage BnB upper-bound scaffolding.
+
+    Cells are numbered over the active blocks only (the platform less its blocked blocks), in grid
+    order: ``cells[i]`` is the grid index (row * width + col) of cell ``i``."""
 
     has_pair_state: bool = False
 
-    def __init__(self, length: int, width: int):
+    def __init__(self, length: int, width: int, blocked=()):
         self.length = length
         self.width = width
-        self.n = length * width
+        blocked = set(blocked)
+        self.cells = [idx for idx in range(length * width) if idx not in blocked]
+        self.raw_to_act = {raw: pos for pos, raw in enumerate(self.cells)}
+        self.n = len(self.cells)
 
-        coords = np.arange(self.n, dtype=np.intp)
-        rows = coords // width
-        cols = coords % width
+        raw = np.array(self.cells, dtype=np.intp)
+        rows = raw // width
+        cols = raw % width
         dr = np.abs(rows[:, None] - rows[None, :])
         dc = np.abs(cols[:, None] - cols[None, :])
         in_win = (dr <= 2) & (dc <= 2)
@@ -500,8 +481,8 @@ class _GridEngineBase:
 
         self.p_cell = p_cell
         self.s_cell = np.where(in_win, 1.0 - (1.0 - p_cell) ** 9, 0.0)
-        self.p_diag = p_cell[0, 0]  # 9/81 = 1/9
-        self.s_diag = float(self.s_cell[0, 0])
+        self.p_diag = 1.0 / 9.0  # 9/81
+        self.s_diag = float(1.0 - (1.0 - self.p_diag) ** 9)
 
         self.win_cells = [np.flatnonzero(in_win[d]) for d in range(self.n)]
         self.s_win = [self.s_cell[d, self.win_cells[d]] for d in range(self.n)]
@@ -509,7 +490,7 @@ class _GridEngineBase:
         self.all_cells = np.arange(self.n, dtype=np.intp)
         # for each block, the chance a cleared dispenser there is jammed by what's on it after a cycle
         self.cleared_growth = np.array(
-            [cleared_growth_chance(i // width, i % width, length, width) for i in range(self.n)])
+            [cleared_growth_chance(int(r), int(c), length, width) for r, c in zip(rows, cols)])
 
     def _totals(self, q, order, cleared_cells, unjammed, items, bm, return_compost):
         """(fungi, bone meal[, foliage for composting]) from what's empty at the end."""
@@ -528,6 +509,119 @@ class _GridEngineBase:
     def eval_box_fungi(st: Any) -> float:
         return float(np.sum(1.0 - st.q_lb)) / 9.0
 
+    def fungi_ub(self, q_lb: np.ndarray, a_lb: np.ndarray, s_order: List[int], m: int, clear: Any) -> float:
+        """Fungi bound from the lower bounds on what's empty (Paper 02 Prop. 10.2(3)).
+
+        A cleared dispenser's block grew ``(1 - lam)(1 - a) + lam (1 - q)`` fungi over the harvest,
+        a is the chance it was never jammed and q the chance it's empty at the end. Both only fall
+        as the bounds on them do, so the lower bounds give an upper bound. With ``union`` each
+        dispenser may be either, so the larger of the two counts."""
+        total = float(np.sum(1.0 - q_lb)) / 9.0
+        if clear is None:
+            return total
+        cleared, union = clear
+        if not union and not cleared:
+            return total
+        for k in range(m):
+            t = s_order[k]
+            if union or t in cleared:
+                lam = float(self.cleared_growth[t])
+                plain = (1.0 - float(q_lb[t])) / 9.0
+                grown = (1.0 - lam) * (1.0 - float(a_lb[k])) + lam * (1.0 - float(q_lb[t]))
+                total += (max(plain, grown) if union else grown) - plain
+        return total
+
+    def eval_box(self, st: Any, s_order: List[int], m: int, clear: Any = None) -> float:
+        return self.fungi_ub(st.q_lb, st.a_lb, s_order, m, clear)
+
+    @staticmethod
+    def swap_rows(st: Any, i: int, j: int) -> None:
+        """Swap the per-dispenser rows of ``st`` for firing positions ``i`` and ``j``."""
+        if i != j:
+            st.a_lb[[i, j]] = st.a_lb[[j, i]]
+            st.a_ub[[i, j]] = st.a_ub[[j, i]]
+
+    def clear_box(self, st: Any, s_order: List[int], m: int, clear: Any) -> None:
+        """Between two cycles: enclose everything the clearing the dispensers can lead to.
+
+        A fixed set of cleared dispensers is applied exactly (Paper 02 Prop. 8.1 and 10.2(1)); with
+        ``union`` the box covers every set of them at once, Theorem 8.1 with no clamping of the lower
+        bounds."""
+        cleared, union = clear
+        cells = np.asarray(s_order[:m], dtype=np.intp)
+        lam = self.cleared_growth[cells]
+        if union:
+            self._clear_union(st, cells, lam)
+            return
+        fixed = np.fromiter((c in cleared for c in s_order[:m]), dtype=bool, count=m)
+        if fixed.any():
+            self._clear_fixed(st, cells, lam, fixed)
+
+    def _clear_union(self, st: Any, cells: np.ndarray, lam: np.ndarray) -> None:
+        st.a_lb = (1.0 - lam) * st.a_lb + lam * st.q_lb[cells]
+        st.a_ub = np.ones_like(st.a_ub)
+        st.q_ub[cells] = 1.0 - lam * (1.0 - st.q_ub[cells])
+        st.is_exact = False
+
+    def _clear_fixed(self, st: Any, cells: np.ndarray, lam: np.ndarray, fixed: np.ndarray) -> None:
+        ks = np.flatnonzero(fixed)
+        at = cells[ks]
+        old_ql, old_qu = st.q_lb.copy(), st.q_ub.copy()
+        old_al, old_au = st.a_lb.copy(), st.a_ub.copy()
+        st.a_lb[ks] = (1.0 - lam[ks]) * old_al[ks] + lam[ks] * old_ql[at]
+        st.a_ub[ks] = (1.0 - lam[ks]) * old_au[ks] + lam[ks] * old_qu[at]
+        st.q_lb[at] = st.a_lb[ks]
+        st.q_ub[at] = st.a_ub[ks]
+        self._clear_fixed_pairs(st, cells, lam, fixed, old_ql, old_qu, old_al, old_au)
+
+    def _clear_fixed_pairs(self, st, cells, lam, fixed, old_ql, old_qu, old_al, old_au) -> None:
+        """Light has no pair state to clear."""
+
+    def decay_bound(self, cells: Tuple[int, ...], cycles: int, clear: Any = None) -> float:
+        """Fungi upper bound for a placement, valid for every firing order, with the Exact model (and Light).
+
+        Paper 02 Prop. 8.2(2), the target-decay bound. A block's chance of being empty falls by at
+        least a factor ``1 - s`` for each dispenser that reaches it, and a dispenser that isn't cleared
+        is itself empty with chance at most ``(1 - s0) ** cycle`` at the start of a cycle, which limits
+        how often it fires into the others. A cleared dispenser is taken to be always empty and may
+        jam, as in ``clear_box``. No looser than assuming every dispenser always fires.
+        """
+        m = len(cells)
+        cells = np.asarray(cells, dtype=np.intp)
+        order = cells.tolist()
+        cleared, union = clear if clear is not None else (frozenset(), False)
+        fixed = np.fromiter((c in cleared for c in order), dtype=bool, count=m)
+        if union:
+            fixed = np.ones(m, dtype=bool)
+        lam = self.cleared_growth[cells]
+        s = self.s_cell[cells]  # (dispenser, block)
+        keep = 1.0 - s
+        everyone = np.prod(keep, axis=0)
+        others = everyone[None, :] / keep  # every dispenser's factor but the one's own
+        own = np.zeros((m, self.n), dtype=bool)
+        own[np.arange(m), cells] = True  # a dispenser's own block is dealt with by the decay factor
+        on_target = np.zeros(self.n)
+        on_target[cells] = 1.0
+        s_hit = np.where(own, 0.0, s)
+        q = np.ones(self.n)
+        a = np.ones(m)
+        for c in range(cycles):
+            u = np.where(fixed, 1.0, (1.0 - self.s_diag) ** c)
+            q_excl = q[None, :] * others
+            positive = q_excl > 1e-15
+            ratio = np.where(positive, np.minimum(1.0, u[:, None] / np.where(positive, q_excl, 1.0)), 1.0)
+            decay = (1.0 - self.s_diag) ** on_target
+            q_mul = decay * q * np.prod(1.0 - s_hit * ratio, axis=0)
+            q_sub = decay * (q - (s_hit * u[:, None]).sum(axis=0))
+            q = np.maximum(q_mul, q_sub)
+            if c < cycles - 1 and (fixed.any() or union):
+                ks = np.flatnonzero(fixed)
+                a_new = (1.0 - lam[ks]) * a[ks] + lam[ks] * q[cells[ks]]
+                if not union:
+                    q[cells[ks]] = a_new
+                a[ks] = a_new
+        return self.fungi_ub(q, a, order, m, (cleared, union))
+
     def run_1box_ub(
         self,
         pref_st: Any,
@@ -535,6 +629,7 @@ class _GridEngineBase:
         m: int,
         h: int,
         cycles: int,
+        clear: Any = None,
     ) -> float:
         if m - h <= 1:
             return self.run_subset_dp(
@@ -543,12 +638,13 @@ class _GridEngineBase:
                 m,
                 h,
                 cycles,
+                clear=clear,
             )
         s1 = pref_st.copy()
         self.fast_1box_tail_tight(
-            s1, s_order, m, h, cycles
+            s1, s_order, m, h, cycles, clear
         )
-        return self.eval_box_fungi(s1)
+        return self.eval_box(s1, s_order, m, clear)
 
     def run_subset_dp(
         self,
@@ -561,6 +657,7 @@ class _GridEngineBase:
         req_v1: int = -1,
         req_u2: int = -1,
         req_v2: int = -1,
+        clear: Any = None,
     ) -> float:
         """2^R Subset-DP upper bound over remaining R = M - h dispensers."""
         r_len = m - h
@@ -598,8 +695,10 @@ class _GridEngineBase:
                         else:
                             self.join_box(dp[nmask], nxt)
                 st = dp[n_mask - 1]
+            if clear is not None and c < cycles - 1:
+                self.clear_box(st, s_order, m, clear)
 
-        return self.eval_box_fungi(st)
+        return self.eval_box(st, s_order, m, clear)
 
     def upper_bound_fast(
         self,
@@ -610,6 +709,7 @@ class _GridEngineBase:
         cycles: int,
         best_so_far: float,
         allow_split: bool,
+        clear: Any = None,
     ) -> float:
         """Multi-stage upper bound: 1-Box -> 2^R Subset-DP -> 1-Pair Split -> 2-Pair Split."""
         r_len = m - h
@@ -620,6 +720,7 @@ class _GridEngineBase:
                 m,
                 h,
                 cycles,
+                clear,
             )
             if f1 < best_so_far - 1e-12 or r_len > 4 or h > 0:
                 return f1
@@ -630,6 +731,7 @@ class _GridEngineBase:
             m,
             h,
             cycles,
+            clear=clear,
         )
         if not allow_split or ub < best_so_far - 1e-12 or r_len <= 2:
             return ub
@@ -654,6 +756,7 @@ class _GridEngineBase:
             cycles,
             u0,
             v0,
+            clear=clear,
         )
         if u1 >= best_so_far - 1e-12:
             return ub
@@ -665,6 +768,7 @@ class _GridEngineBase:
             cycles,
             v0,
             u0,
+            clear=clear,
         )
         b1 = max(u1, u2)
         if b1 < best_so_far - 1e-12 or len(pe) < 2 or r_len < 4 or h > 0:
@@ -688,6 +792,7 @@ class _GridEngineBase:
                     b1p,
                     a2,
                     b2p,
+                    clear=clear,
                 )
                 if v2 >= best_so_far - 1e-12:
                     return b1
@@ -700,13 +805,13 @@ class _LightGridEngine(_GridEngineBase):
 
     has_pair_state = False
 
-    def __init__(self, length: int, width: int):
-        super().__init__(length, width)
+    def __init__(self, length: int, width: int, blocked=()):
+        super().__init__(length, width, blocked)
         self.one_m_sdiag = 1.0 - self.s_diag
 
     def fresh_box(self, m: int) -> _LightBoxState:
         ql = np.ones(self.n, dtype=np.float64)
-        return _LightBoxState(ql, ql.copy(), is_exact=True)
+        return _LightBoxState(ql, ql.copy(), is_exact=True, m=m)
 
     def eval_order(
         self,
@@ -780,6 +885,7 @@ class _LightGridEngine(_GridEngineBase):
         m: int,
         prefix_eff: int,
         cycles: int,
+        clear: Any = None,
     ) -> None:
         """Order-independent sound 1-Box relaxation for Light across unordered tail."""
         one_m_sdiag = self.one_m_sdiag
@@ -807,6 +913,8 @@ class _LightGridEngine(_GridEngineBase):
                         fac_u = 1.0 - self.s_win[td] * q_min_td
                         fac_u[self.win_centre_pos[td]] = one_m_sdiag
                         st.q_ub[win] *= fac_u
+            if clear is not None and not last_cycle:
+                self.clear_box(st, s_order, m, clear)
 
 
 
@@ -815,8 +923,8 @@ class _KirkwoodGridEngine(_GridEngineBase):
 
     has_pair_state = True
 
-    def __init__(self, length: int, width: int):
-        super().__init__(length, width)
+    def __init__(self, length: int, width: int, blocked=()):
+        super().__init__(length, width, blocked)
         self.m9_self = (1.0 - self.p_cell - self.p_diag) ** 9
         # Precomputed (td, te, x) tensors for fast vectorized Kirkwood and 1-Box steps
         self.alpha_all = 1.0 - (1.0 - (self.p_cell[:, None, :] + self.p_cell[:, :, None])) ** 9
@@ -1055,6 +1163,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         m: int,
         prefix_eff: int,
         cycles: int,
+        clear: Any = None,
     ) -> None:
         """Order-independent 1-Box interval relaxation across the tail dispensers."""
         tail = s_order[prefix_eff:m]
@@ -1162,9 +1271,50 @@ class _KirkwoodGridEngine(_GridEngineBase):
                         st.p_lb[e] = np.minimum(pl, pu_cap)
                         st.p_lb[e, te] = st.q_lb[te]
                         st.p_ub[e, te] = st.q_ub[te]
-
+            if clear is not None and not last_cycle:
+                self.clear_box(st, s_order, m, clear)
 
     kirkwood_ub_fast = _GridEngineBase.upper_bound_fast
+
+    @staticmethod
+    def swap_rows(st: _BoxState, i: int, j: int) -> None:
+        if i != j:
+            for rows in (st.p_lb, st.p_ub, st.a_lb, st.a_ub):
+                rows[[i, j]] = rows[[j, i]]
+
+    def _clear_union(self, st: _BoxState, cells: np.ndarray, lam: np.ndarray) -> None:
+        super()._clear_union(st, cells, lam)
+        st.p_ub = np.minimum(st.q_ub[None, :], st.q_ub[cells][:, None])
+
+    def _clear_fixed_pairs(self, st, cells, lam, fixed, old_ql, old_qu, old_al, old_au) -> None:
+        """Pair rows after a fixed clear: Paper 02 eq. (jam_pair_clear), on each bound with the old values.
+
+        For dispenser e (row) and block x, the cleared dispenser at x (if any) is d, and each of the two is
+        jammed with chance ``lam`` if cleared; one that isn't cleared counts as jammed for sure, which
+        leaves ``P_e(x)`` as it was."""
+        m = len(cells)
+        le = np.where(fixed, lam, 1.0)
+        ld = np.ones(self.n)
+        ks = np.flatnonzero(fixed)
+        ld[cells[ks]] = lam[ks]
+        rows = np.arange(m)
+
+        def clear_pairs_of(p, q_old, a_old, q_new, a_at_x):
+            a_e, q_te = a_old[:, None], q_old[cells][:, None]
+            keep_d, keep_e = (1.0 - ld)[None, :], (1.0 - le)[:, None]
+            new = (keep_d * keep_e * np.maximum(p, a_at_x[None, :] * a_e)
+                   + keep_d * le[:, None] * np.maximum(p, a_at_x[None, :] * q_te)
+                   + ld[None, :] * keep_e * np.maximum(p, a_e * q_old[None, :])
+                   + ld[None, :] * le[:, None] * p)
+            new[rows, cells] = q_new[cells]
+            return new
+
+        a_at_l, a_at_u = np.ones(self.n), np.ones(self.n)
+        a_at_l[cells[ks]] = old_al[ks]
+        a_at_u[cells[ks]] = old_au[ks]
+        p_lb = clear_pairs_of(st.p_lb, old_ql, old_al, st.q_lb, a_at_l)
+        p_ub = clear_pairs_of(st.p_ub, old_qu, old_au, st.q_ub, a_at_u)
+        st.p_lb, st.p_ub = p_lb, p_ub
 
 
 def _meets_bm(L: PlayerlessCore, fungi: float, raw_bm: float, compost: Optional[float] = None) -> bool:
@@ -1207,11 +1357,15 @@ def _wait_if_paused(pause_event: Any, cancel_event: Any) -> bool:
 
 
 def _warm_start_subsets(
-    length: int, width: int, m: int, smap: List[List[int]]
+    length: int, width: int, m: int, smap: List[List[int]], blocked: Any = ()
 ) -> List[Tuple[int, ...]]:
-    """Build up to 8 spread-out canonical placements for fast initial BnB pruning."""
+    """Build up to 8 spread-out canonical placements (grid indices) for fast initial BnB pruning.
+
+    ``smap`` is the symmetries that keep the ``blocked`` grid indices where they are; nothing is placed on them."""
     n = length * width
-    if m <= 1 or n <= m:
+    blocked = set(blocked)
+    free = [idx for idx in range(n) if idx not in blocked]
+    if m <= 1 or len(free) <= m:
         return []
     rows = [idx // width for idx in range(n)]
     cols = [idx % width for idx in range(n)]
@@ -1235,9 +1389,11 @@ def _warm_start_subsets(
     seeds: List[int] = []
     for sr, sc in seed_coords:
         idx = sr * width + sc
-        if idx not in seen_seeds:
+        if idx not in seen_seeds and idx not in blocked:
             seen_seeds.add(idx)
             seeds.append(idx)
+    if not seeds:
+        seeds.append(free[0])
 
     warm: List[Tuple[int, ...]] = []
     seen_warm = set()
@@ -1247,7 +1403,7 @@ def _warm_start_subsets(
         while len(chosen) < m:
             best_idx = -1
             best_score = (-1, -1)
-            for idx in range(n):
+            for idx in free:
                 if idx in chosen_set:
                     continue
                 r, c = rows[idx], cols[idx]
@@ -1263,17 +1419,6 @@ def _warm_start_subsets(
             seen_warm.add(canon)
             warm.append(canon)
     return warm
-
-
-def _independent_upper_bound(engine: "_GridEngineBase", cells: Tuple[int, ...], cycles: int) -> float:
-    """Fungi upper bound for a placement under the Exact model, valid for every firing order.
-
-    A firing can only leave a block empty with probability at least ``1 - s`` times what it was,
-    equality being when the dispenser is never obstructed. So assume every dispenser always fires.
-    Doesn't hold with cleared dispensers.
-    """
-    empty = np.prod(1.0 - engine.s_cell[list(cells)], axis=0) ** cycles
-    return float(np.sum(1.0 - empty)) / 9.0
 
 
 def _meets_bm_many(
@@ -1385,8 +1530,8 @@ def optimise_bnb(
 ) -> Tuple[List[Dispenser], float, int]:
     """Find the optimal Crimson dispenser layout via Branch-and-Bound.
 
-    With the Exact model every layout and firing order is scored with Exact, and a placement is
-    only skipped when ``_independent_upper_bound`` shows it can't beat the best found.
+    With the Exact model every layout and firing order is scored with Exact, and a placement (and cleared
+    choice) is only skipped when ``decay_bound`` shows it can't beat the best found.
 
     With ``brute_force=True`` every upper-bound prune is disabled, so every canonical subset,
     firing order (and cleared mask when ``include_cleared``) is evaluated exhaustively.
@@ -1406,6 +1551,8 @@ def optimise_bnb(
     ``use_gpu`` None scores on an NVIDIA GPU in the research version when ``Gpu_Scoring.gpu_eligible``
     and there is one; True tries it whatever the size of search, False never does. It only ever
     covers Kirkwood with no blocked blocks or cleared search, and falls back to the CPU if it fails.
+    Everything below works in the engine's cell numbering (the active blocks, in grid order); grid
+    indices are only used where positions leave or enter (the model, the live feed, the layouts).
     In the research version ``device_callback`` is told "GPU: <name>" or "CPU", whichever is in use.
     Returns ``(best_dispensers, best_fungi, checked)``: positions checked, or layouts with ``brute_force``.
     """
@@ -1419,7 +1566,6 @@ def optimise_bnb(
         raise ValueError(reason)
 
     length, width, m, cycles = L.size.length, L.size.width, L.num_disps, L.cycles
-    # Only Brute Force gets here with blocked blocks: the search engines below don't model them
     blocked = _blocked_indices(length, width, L.blocked_blocks)
     if blocked:
         total_subsets = count_blocked_subsets(length, width, m, L.blocked_blocks)
@@ -1428,11 +1574,17 @@ def optimise_bnb(
     solver_type = getattr(L, "solver_type", None)
     use_light = solver_type == SOLVER_LIGHT
     exact_search = solver_type == SOLVER_EXACT
-    engine: _GridEngineBase = _LightGridEngine(length, width) if use_light else _KirkwoodGridEngine(length, width)
-    smap = _blocked_symmetry_maps(length, width, blocked)
-    # The engines' own bounds only hold for Light and Kirkwood maths and have no blocked blocks
+    engine: _GridEngineBase = (_LightGridEngine if use_light else _KirkwoodGridEngine)(length, width, blocked)
+    smap = _compact_symmetry_maps(length, width, blocked)  # in the engine's numbering
+    grid_cell = engine.cells
+
+    def grid_cells(cells) -> Tuple[int, ...]:
+        """Engine cells as grid indices."""
+        return tuple(grid_cell[c] for c in cells)
+
+    # The engines' own bounds only hold for Light and Kirkwood maths
     warped = brute_force and L.nylium_type == WARPED
-    full_eval = exact_search or bool(blocked) or warped  # score with the same maths as the outputs
+    full_eval = exact_search or warped  # score with the same maths as the outputs
     full_solver = solver_type if solver_type in (SOLVER_LIGHT, SOLVER_EXACT) else SOLVER_KIRKWOOD
     search_cleared = bool(include_cleared) and cycles >= 2
     collect_cands = candidate_out is not None
@@ -1475,7 +1627,7 @@ def optimise_bnb(
             best_order = ord_t
             best_cleared = cl_t
             if live is not None:
-                live.best(slot, ord_t, f_val, cl_t, cost)
+                live.best(slot, grid_cells(ord_t), f_val, grid_cells(cl_t), cost)
         if collect_cands and f_val >= score_to_beat(best_fungi, True) - 1e-12:
             candidate_orders.append((f_val, ord_t, cl_t))
             if len(candidate_orders) > 4000:
@@ -1503,7 +1655,7 @@ def optimise_bnb(
             return
         last_beat = now
         if live is not None and shown is not None:
-            live.current(slot, shown[1], shown[0], shown[2], shown[3])
+            live.current(slot, grid_cells(shown[1]), shown[0], shown[2], grid_cells(shown[3]))
         if _part is not None:
             me, _, shared_best, counters = _part
             shared_best.value = max(shared_best.value, best_fungi)
@@ -1526,7 +1678,7 @@ def optimise_bnb(
             if cl_t:
                 return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=True)
             return (*engine.eval_order(order, m, cycles), None)
-        disps = _to_dispensers(order, width, set(cl_t))
+        disps = _to_dispensers(grid_cells(order), width, set(grid_cells(cl_t)))
         if warped:  # returns bone meal already net of composting
             fungi, net_bm = warped_calc_fung_dist(
                 length, width, disps, cycles, L.blocked_blocks, get_foliage_collection_effic()
@@ -1545,8 +1697,12 @@ def optimise_bnb(
         return True
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
-    if total_subsets > 1 and not blocked and _part is None:
-        warm_list = _warm_start_subsets(length, width, m, smap)
+    if total_subsets > 1 and _part is None:
+        warm_list = [
+            tuple(engine.raw_to_act[idx] for idx in grid_sub)
+            for grid_sub in _warm_start_subsets(length, width, m, _blocked_symmetry_maps(length, width, blocked),
+                                                blocked)
+        ]
         for sub in warm_list:
             if _wait_if_paused(pause_event, cancel_event):
                 break
@@ -1611,9 +1767,10 @@ def optimise_bnb(
     ) -> bool:
         """Search all permutations of `sub` for a fixed cleared cell set `cl_t`."""
         nonlocal shown
-        if score_in_batches or (cl_t and not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS):
-            if not brute_force and not cl_t:
-                bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles)
+        clear = (frozenset(cl_t), False) if cl_t else None
+        if score_in_batches:
+            if not brute_force:
+                bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, clear)
                 if bound < to_beat() - 1e-12:
                     return True
             if _wait_if_paused(pause_event, cancel_event):
@@ -1636,10 +1793,9 @@ def optimise_bnb(
                              _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])))
             return False
 
-        if full_eval or cl_t:
-            if not brute_force and not cl_t:
-                if _independent_upper_bound(engine, sub, cycles) < to_beat() - 1e-12:
-                    return True
+        if full_eval or (cl_t and brute_force):
+            if not brute_force and engine.decay_bound(sub, cycles, clear) < to_beat() - 1e-12:
+                return True
             for first in first_choices:
                 others = sub[:first] + sub[first + 1:]
                 for rest in itertools.permutations(others):
@@ -1657,7 +1813,7 @@ def optimise_bnb(
         if not brute_force:
             threshold = to_beat()
             root_ub = engine.upper_bound_fast(
-                fresh, s_list, m, 0, cycles, threshold, allow_split=True
+                fresh, s_list, m, 0, cycles, threshold, allow_split=True, clear=clear
             )
             if root_ub < threshold - 1e-12:
                 return True
@@ -1692,6 +1848,7 @@ def optimise_bnb(
                     cycles,
                     thr,
                     allow_split=(m - h <= 4),
+                    clear=clear,
                 )
                 if ub < thr - 1e-12:
                     return
@@ -1702,13 +1859,11 @@ def optimise_bnb(
                 for idx in pos_candidates:
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
                     nxt_st = st.copy()
-                    if engine.has_pair_state and idx != h:
-                        nxt_st.p_lb[[h, idx]] = nxt_st.p_lb[[idx, h]]
-                        nxt_st.p_ub[[h, idx]] = nxt_st.p_ub[[idx, h]]
+                    engine.swap_rows(nxt_st, h, idx)
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
                     thr = to_beat()
-                    c_ub = engine.run_1box_ub(nxt_st, cur_order, m, h + 1, cycles)
+                    c_ub = engine.run_1box_ub(nxt_st, cur_order, m, h + 1, cycles, clear)
                     if brute_force or c_ub >= thr - 1e-12:
                         children.append((c_ub, cur_order[h], nxt_st, nxt_bm))
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
@@ -1729,9 +1884,7 @@ def optimise_bnb(
                         return
                     cur_order[h], cur_order[idx] = cur_order[idx], cur_order[h]
                     nxt_st = st.copy()
-                    if engine.has_pair_state and idx != h:
-                        nxt_st.p_lb[[h, idx]] = nxt_st.p_lb[[idx, h]]
-                        nxt_st.p_ub[[h, idx]] = nxt_st.p_ub[[idx, h]]
+                    engine.swap_rows(nxt_st, h, idx)
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
                     dfs(h + 1, nxt_st, nxt_bm)
@@ -1740,12 +1893,26 @@ def optimise_bnb(
         dfs(0, fresh, 0.0)
         return False
 
+    def _union_filter(sub: Tuple[int, ...]) -> bool:
+        """Whether one bound over every choice of cleared dispensers at once rules out ``sub``."""
+        union = (frozenset(), True)
+        if full_eval:
+            bound = engine.decay_bound(sub, cycles, union)
+        elif UNION_FILTER == "full":
+            bound = engine.upper_bound_fast(engine.fresh_box(m), list(sub), m, 0, cycles, to_beat(),
+                                            allow_split=True, clear=union)
+        else:
+            bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, union)
+        return bound < to_beat() - 1e-12
+
     def _search_subset(sub: Tuple[int, ...]) -> bool:
         """Run BnB over permutations (and cleared masks if enabled) of `sub`."""
         nonlocal checked_layouts, partial_layouts
         sub_set = set(sub)
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
 
+        if search_cleared and not brute_force and m >= 2 and UNION_FILTER != "off" and _union_filter(sub):
+            return True  # no choice of cleared dispensers could do it
         all_pruned = True
         for cl_t in _canonical_cleared_masks(sub, all_stab):
             if _wait_if_paused(pause_event, cancel_event):
@@ -1800,9 +1967,9 @@ def optimise_bnb(
         """The positions for Branch-and-Bound to search, most spread out first (sorted once)."""
         nonlocal _ordered
         if _ordered is None and _part is None:
-            _ordered = _spread_order(engine, length, width, m, cycles,
+            _ordered = _spread_order(engine, np.array(smap, dtype=np.int32), m, cycles, total_subsets,
                                      stop=lambda: _wait_if_paused(pause_event, cancel_event))
-        return iter_canonical_subsets(length, width, m) if _ordered is None else _rows(_ordered)
+        return _iter_canonical(engine.n, m, smap) if _ordered is None else _rows(_ordered)
 
     def _search_on_gpu() -> bool:
         """Score every set of positions on the GPU. False if it couldn't, leaving it to the CPU."""
@@ -1893,7 +2060,7 @@ def optimise_bnb(
     move_out = own_process and (total_subsets * min(math.factorial(m), 5040)
                                 * (WARPED_WEIGHT if warped else KIRKWOOD_WEIGHT)) >= PARALLEL_FROM_WORK
     if not done_on_gpu and _part is None and (workers > 1 or move_out):
-        if not brute_force and not blocked:
+        if not brute_force:
             _in_order()  # sort here, once, for all the processes
         try:
             results = _search_in_parallel(
@@ -1915,10 +2082,8 @@ def optimise_bnb(
                 best_order, best_cleared, own_best = order, cleared, score
         best_fungi = max(own_best, 0.0)
     elif not done_on_gpu:
-        if blocked:
-            subsets = iter_blocked_subsets(length, width, m, L.blocked_blocks)
-        elif brute_force:  # prunes nothing, so any order will do
-            subsets = iter_canonical_subsets(length, width, m)
+        if brute_force:  # prunes nothing, so any order will do
+            subsets = _iter_canonical(engine.n, m, smap)
         else:
             subsets = _in_order()
         for index, sub in enumerate(subsets):
@@ -1938,9 +2103,9 @@ def optimise_bnb(
             partial_layouts = 0
             if live is not None:
                 if shown is None:
-                    live.current(slot, sub)
+                    live.current(slot, grid_cells(sub))
                 else:
-                    live.current(slot, shown[1], shown[0], shown[2], shown[3])
+                    live.current(slot, grid_cells(shown[1]), shown[0], shown[2], grid_cells(shown[3]))
             if _part is not None:
                 # no lock: losing a race only means pruning a little less for a moment
                 shared_best.value = max(shared_best.value, best_fungi)
@@ -1964,7 +2129,8 @@ def optimise_bnb(
         for f_k, ord_t, cl_t in sorted(candidate_orders, key=lambda x: x[0], reverse=True):
             if f_k < tol_floor:
                 break
-            cl_set = set(cl_t)
+            cl_set = set(grid_cells(cl_t))
+            ord_t = grid_cells(ord_t)
             geom_key = tuple(sorted((cell, 1 if cell in cl_set else 0) for cell in ord_t))
             if geom_key in seen_geom:
                 continue
@@ -1979,4 +2145,4 @@ def optimise_bnb(
     checked = checked_layouts if brute_force else checked_subsets
     if best_order is None:
         return [], 0.0, checked
-    return _to_dispensers(best_order, width, set(best_cleared)), float(best_fungi), checked
+    return _to_dispensers(grid_cells(best_order), width, set(grid_cells(best_cleared))), float(best_fungi), checked

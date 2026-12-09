@@ -837,8 +837,9 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app._cleared_reasons = lambda: cls._cleared_reasons(app)
     app._cleared_unavailable = lambda: cls._cleared_unavailable(app)
     for nylium, mode, solver, cycles, optimiser, reasons in (
-        (CRIMSON, "bnb", "light", 2, "bnb", 1),
-        (CRIMSON, "bnb", "exact", 1, "bnb", 2),
+        (CRIMSON, "bnb", "light", 2, "bnb", 0),
+        (CRIMSON, "bnb", "exact", 2, "bnb", 0),
+        (CRIMSON, "bnb", "exact", 1, "bnb", 1),
         (CRIMSON, "brute", "kirkwood", 2, "brute", 0),
         (CRIMSON, "brute", "exact", 2, "brute", 0),
         (CRIMSON, "brute", "light", 1, "brute", 1),
@@ -862,9 +863,9 @@ def test_which_layouts_each_foliage_model_can_calculate():
     for solver, disps, blocks, supported in (
         (SOLVER_LIGHT, cleared, blocked, True),
         (SOLVER_KIRKWOOD, plain, [], True),
-        (SOLVER_KIRKWOOD, plain, blocked, False),
+        (SOLVER_KIRKWOOD, plain, blocked, True),
         (SOLVER_KIRKWOOD, cleared, [], True),
-        (SOLVER_EXACT, plain, blocked, False),
+        (SOLVER_EXACT, plain, blocked, True),
         (SOLVER_EXACT, plain, [], True),
         (SOLVER_EXACT, cleared, [], True),
     ):

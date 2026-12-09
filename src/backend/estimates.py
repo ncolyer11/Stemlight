@@ -84,18 +84,6 @@ def _model_detail(nylium_type: int, solver_type: str) -> str:
     if nylium_type == WARPED:
         return WARPED_DETAIL
     return {SOLVER_LIGHT: LIGHT_DETAIL, SOLVER_KIRKWOOD: KIRKWOOD_DETAIL}.get(solver_type, EXACT_DETAIL)
-BLOCKED_ADVICE = (
-    "Branch-and-Bound does not support blocked blocks; "
-    "switch Optimiser to Exact Brute Force or Simulated Annealing."
-)
-BLOCKED_ADVICE_NOT_LIGHT = (
-    "Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch "
-    "Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light."
-)
-MODEL_NO_BLOCKED = {
-    SOLVER_KIRKWOOD: "Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.",
-    SOLVER_EXACT: "Exact Tracking does not support blocked blocks yet; switch Foliage Model to Light.",
-}
 EXACT_TOO_MANY_JAMMING = (
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; "
     "switch Foliage Model to Kirkwood."
@@ -105,14 +93,13 @@ EXACT_TOO_MANY_JAMMING = (
 def unsupported_model_reason(length, width, nylium_type, solver_type, disp_coords, blocked_blocks) -> str:
     """Why the foliage model can't calculate this layout, or "" if it can.
 
-    Blocked blocks are only worked out for Light. Warped always uses its own Light maths.
+    Only Exact Tracking has limits, on how many overlapping cleared dispensers on the edge it can hold.
+    Warped always uses its own Light maths.
     """
-    if nylium_type == WARPED or solver_type == SOLVER_LIGHT:
+    if nylium_type == WARPED or solver_type != SOLVER_EXACT:
         return ""
     blocked = _on_grid(blocked_blocks, length, width)
-    if blocked:
-        return MODEL_NO_BLOCKED[solver_type]
-    if solver_type == SOLVER_EXACT and disp_coords:
+    if disp_coords:
         specs = _extract_disp_specs(disp_coords)
         for component in _partition_connected_components(length, width, specs, blocked)[0]:
             jamming = sum(1 for i in component
@@ -260,12 +247,25 @@ def _machine_slowness() -> float:
     return min(4.0, max(0.25, min(times) * 1000.0 / KIRKWOOD_BATCH_MS[5][0]))
 
 
-def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, include_cleared: bool) -> float:
+def _cleared_search_factor(num_disps: int, cycles: int, cells: int) -> float:
+    """How much dearer Branch-and-Bound gets when cleared states are searched too (2+ cycles).
+
+    Every cleared choice of a set of positions is a search of its own, but a bound over all of them at
+    once (and then over each) rules most out: nearly all when few dispensers are spread over many
+    blocks, hardly any when they're crowded. More cycles tell the bounds more. Fitted to real runs
+    (5x5 to 6x6, centre blocked and not, 2 to 5 dispensers, 2 to 4 cycles), never past all 2^N."""
+    crowding = num_disps / max(1, cells)
+    return min(2.0 ** num_disps, 1.5 + 0.18 * math.exp(17.0 * crowding) * 0.27 ** (cycles - 2))
+
+
+def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, include_cleared: bool,
+                             cleared_factor: float = 0.0) -> float:
+    """``cleared_factor`` is ``_cleared_search_factor`` for Branch-and-Bound, 0 for Brute Force (every mask)."""
     one, two = KIRKWOOD_BATCH_MS[num_disps]
     # with one cycle, orders that fall behind are dropped part way
     per_position = one * 0.75 if cycles == 1 else two * (cycles / 2.0) ** 1.2
     if include_cleared and cycles >= 2:
-        per_position *= 0.7 * 2 ** num_disps
+        per_position *= cleared_factor or 0.7 * 2 ** num_disps
     return positions * per_position * _machine_slowness() / 1000.0
 
 
@@ -321,17 +321,7 @@ def estimate_optimiser_compute_info(
 
     # OPTIMISER_BNB / OPTIMISER_BRUTE
     is_brute = optimiser_mode == OPTIMISER_BRUTE
-    algo_name = "Exact Brute Force" if is_brute else "Branch-and-Bound"
     blocked = _on_grid(blocked_blocks, length, width)
-    if blocked and not is_brute:
-        return {
-            "estimated_seconds": None,
-            "formatted_time": "N/A",
-            "headline": f"{algo_name} unavailable with blocked blocks",
-            "detail": BLOCKED_ADVICE if solver_type == SOLVER_LIGHT else BLOCKED_ADVICE_NOT_LIGHT,
-            "feasible": False,
-            "subset_count": None,
-        }
 
     if num_disps <= 0:
         detail = _model_detail(nylium_type, solver_type)
@@ -374,11 +364,6 @@ def estimate_optimiser_compute_info(
             0.00120 * (1.8 ** max(0, int(num_disps) - 5)),
         )
         cycle_branch = c_eff ** 0.40
-        cleared_mult = (
-            1.60 + 1.80 * overlap * (1.15 ** max(0, int(num_disps) - 1))
-            if (include_cleared and c_eff >= 2)
-            else 1.0
-        )
     else:
         root_ub_cost = (0.000025 + 0.000010 * int(num_disps)) * (c_eff ** 1.40)
         overlap = min(1.0, (18.2 / max(16.0, float(n_cells))) ** 4.4)
@@ -387,12 +372,12 @@ def estimate_optimiser_compute_info(
             0.020 * (1.65 ** max(0, int(num_disps) - 5)),
         )
         cycle_branch = c_eff ** 1.60
-        cleared_mult = (
-            1.35 + 1.80 * overlap * (1.20 ** max(0, int(num_disps) - 1))
-            if (include_cleared and c_eff >= 2)
-            else 1.0
-        )
-    search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch) * cleared_mult
+    search_cost = subset_count * (root_ub_cost + base_m * overlap * cycle_branch)
+    searching_cleared = include_cleared and c_eff >= 2 and not is_brute
+    if searching_cleared and solver_type == SOLVER_LIGHT:
+        # fitted to real runs, which get dear fast as the dispensers crowd the platform
+        crowding = int(num_disps) / max(1, n_cells)
+        search_cost = max(search_cost, subset_count * 8.7e-6 * math.exp(27.8 * crowding))
     est_sec = gen_cost + search_cost
     if is_brute:
         # Exhaustive: canonical subsets x all firing orders (x 2^M cleared masks when searching them).
@@ -405,13 +390,15 @@ def estimate_optimiser_compute_info(
         eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
         est_sec = gen_cost + 3.0 * evals * eval_cost
 
-    if solver_type == SOLVER_KIRKWOOD and not blocked and int(num_disps) in KIRKWOOD_BATCH_MS \
+    if solver_type == SOLVER_KIRKWOOD and int(num_disps) in KIRKWOOD_BATCH_MS \
             and not (is_brute and nylium_type == WARPED):
         # Brute Force scores every order, so it gets no benefit from dropping the ones behind
         est_sec = gen_cost + _kirkwood_search_seconds(
-            subset_count, int(num_disps), c_eff, include_cleared) * (1.35 if is_brute else 1.0)
+            subset_count, int(num_disps), c_eff, include_cleared,
+            0.0 if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells),
+        ) * (1.35 if is_brute else 1.0)
 
-    if blocked or (is_brute and nylium_type == WARPED):
+    if is_brute and nylium_type == WARPED:
         # every layout is scored with the full model, as for a single output calculation
         evals = subset_count * math.factorial(int(num_disps))
         if include_cleared and c_eff >= 2:
@@ -426,13 +413,14 @@ def estimate_optimiser_compute_info(
         # The Exact model runs on every layout and firing order, apart from the placements
         # Branch-and-Bound can rule out (roughly 40% at 1 cycle, few with more)
         exact_info = estimate_solver_compute_info(
-            length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT
+            length, width, num_disps, cycles, nylium_type=CRIMSON, solver_type=SOLVER_EXACT,
+            blocked_blocks=sorted(blocked),
         )
         exact_eval = exact_info["estimated_seconds"] if exact_info["feasible"] else (0.001 * c_eff)
         searched = 1.0 if is_brute else (0.6 if c_eff == 1 else 0.9)
         evals = subset_count * math.factorial(int(num_disps))
-        if is_brute and include_cleared and c_eff >= 2:
-            evals *= 2 ** int(num_disps)
+        if include_cleared and c_eff >= 2:  # Branch-and-Bound drops most of the cleared choices with its bounds
+            evals *= 2 ** int(num_disps) if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells)
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
     gpu = Gpu_Scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known

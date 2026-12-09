@@ -8,9 +8,7 @@ from src.Optimiser_Manager import (
     format_eta,
     get_optimiser_manager,
 )
-from src.backend.estimates import BLOCKED_ADVICE_NOT_LIGHT, MODEL_NO_BLOCKED
 from src.assets.constants import (
-    SOLVER_LIGHT,
     UNCLEARED,
     CLEARED,
     WARTS_PER_BM,
@@ -370,15 +368,6 @@ class OptimisationMixin:
         brute_force = mode == OPTIMISER_BRUTE
         chosen_mode = OPTIMISER_BNB if brute_force else mode
         eff_solver = self._effective_solver()
-        # Only Light has blocked block maths (Warped always uses its own Light maths)
-        if eff_solver != SOLVER_LIGHT and self.L.nylium_type != WARPED and self.L.blocked_blocks:
-            messagebox.showinfo(
-                "Blocked Blocks Not Supported",
-                BLOCKED_ADVICE_NOT_LIGHT if mode == OPTIMISER_BNB else MODEL_NO_BLOCKED[eff_solver],
-                parent=self.host_window,
-            )
-            return
-
         # Brute Force and Annealing have Warped maths; Branch-and-Bound is Crimson only
         eval_nylium = CRIMSON if mode == OPTIMISER_BNB else self.L.nylium_type
         L_opt = PlayerlessCore(

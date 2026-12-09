@@ -35,6 +35,7 @@ from src.Exact_BnB_Optimiser import (
     _meets_bm,
     _pe_step_bounds_vec,
     check_bnb_feasibility,
+    count_blocked_subsets,
     count_canonical_subsets,
     generate_canonical_subsets,
     iter_canonical_subsets,
@@ -431,11 +432,15 @@ def test_estimate_optimiser_compute_info_properties():
     assert est(7, 7, 4, 1)["estimated_seconds"] > est(7, 7, 3, 1)["estimated_seconds"]
     assert est(5, 5, 5, 1)["subset_count"] == count_canonical_subsets(5, 5, 5)
 
-    # never refuses on size alone, but flags blocked blocks / too many dispensers as infeasible
+    # never refuses on size alone, but flags too many dispensers as infeasible
     huge = est(11, 11, 5, 1)
     assert huge["feasible"] is True and huge["subset_count"] > MAX_BNB_SUBSETS and huge["estimated_seconds"] >= 60.0
-    assert est(5, 5, 3, 1, blocked_blocks=[(0, 0)])["feasible"] is False
     assert est(2, 2, 5, 1)["feasible"] is False
+
+    # blocked blocks are searched like any others: fewer positions, and a count that follows the symmetry left
+    blocked = est(5, 5, 4, 2, blocked_blocks=[(2, 2)], include_cleared=True)
+    assert blocked["feasible"] is True and blocked["subset_count"] == count_blocked_subsets(5, 5, 4, [(2, 2)])
+    assert 0 < blocked["estimated_seconds"] < est(5, 5, 4, 2, include_cleared=True)["estimated_seconds"] * 1.2
 
     # include_cleared only matters from the second cycle on
     assert est(5, 5, 3, 2, include_cleared=True)["estimated_seconds"] > est(5, 5, 3, 2)["estimated_seconds"]
@@ -447,14 +452,10 @@ def test_estimate_optimiser_compute_info_properties():
         sa = est(6, 6, 5, 2, solver, OPTIMISER_SA, nylium_type=nylium, run_time=9)
         assert sa["feasible"] is True and sa["estimated_seconds"] is None and sa["subset_count"] is None
 
-    # Brute Force grows with M, and unlike BnB accepts blocked blocks (the BnB refusal shows even at M=0)
+    # Brute Force grows with M
     assert 0 < est(5, 5, 3, 3, mode=OPTIMISER_BRUTE)["estimated_seconds"] < est(5, 5, 5, 3, mode=OPTIMISER_BRUTE)[
         "estimated_seconds"]
     assert est(5, 5, 0, 3, mode=OPTIMISER_BRUTE)["estimated_seconds"] == 0.0
-    for mode in (OPTIMISER_BNB, OPTIMISER_BRUTE):
-        info = est(5, 5, 0, 1, SOLVER_LIGHT, mode, blocked_blocks=[(1, 1)])
-        assert info["feasible"] is (mode == OPTIMISER_BRUTE)
-        assert ("blocked blocks" in info["headline"]) is (mode == OPTIMISER_BNB)
 
 
 # ---------------------------------------------------------------------------
@@ -606,6 +607,54 @@ def test_bnb_include_cleared_matches_brute_force(solver, length, width, m, cycle
     assert _crimson_result(length, width, sol_cl, cycles, solver)[0] == pytest.approx(best_cl, abs=1e-12)
 
 
+@pytest.mark.parametrize(
+    "solver, force_depth_first",
+    [(SOLVER_KIRKWOOD, False), (SOLVER_KIRKWOOD, True), (SOLVER_LIGHT, True), (SOLVER_EXACT, False)],
+    ids=["kirkwood", "kirkwood_depth_first", "light", "exact"],
+)
+def test_bnb_with_blocked_and_cleared_matches_brute_force(solver, force_depth_first, monkeypatch):
+    """Blocked blocks (compacted engines, a smaller symmetry group) and cleared choices together, with the
+    bone meal limit off and tight enough to bind."""
+    import src.Exact_BnB_Optimiser as bnb_mod
+
+    if force_depth_first:
+        monkeypatch.setattr(bnb_mod, "MAX_BATCH_DISPENSERS", 1)
+    blocked = [(0, 1), (2, 2)]
+    for wb in (120_000, 60):
+        core = _make_core(3, 4, 3, cycles=3, blocked=blocked, solver_type=solver, wb_per_fungus=wb)
+        sol, value, checked = optimise_bnb(core, include_cleared=True)
+        _, expected, _ = optimise_bnb(core, include_cleared=True, brute_force=True)
+        assert value == pytest.approx(expected, abs=1e-12)
+        assert checked == count_blocked_subsets(4, 3, 3, blocked)
+        assert not {(d.row, d.col) for d in sol} & set(blocked)
+        assert _crimson_result(4, 3, sol, 3, solver, blocked)[0] == pytest.approx(value, abs=1e-12)
+
+
+@pytest.mark.parametrize("engine_cls", [_LightGridEngine, _KirkwoodGridEngine], ids=["light", "kirkwood"])
+def test_cleared_bounds_dominate_every_completion(engine_cls):
+    """With blocked blocks and cleared dispensers (edge ones jam), Stages 1-3 bound every completion of a
+    prefix, for a fixed set cleared and for every set at once (``union``), over many cycles."""
+    eng = engine_cls(4, 3, {1, 8})
+    m, cycles = 3, 4
+    rng = np.random.default_rng(11)
+    for sub in itertools.combinations(range(eng.n), m):
+        cleared = frozenset(c for c in sub if rng.random() < 0.6)
+        for clear, masks in (
+            ((cleared, False), [tuple(cleared)]),
+            ((frozenset(), True), [tuple(c for i, c in enumerate(sub) if k >> i & 1) for k in range(1 << m)]),
+        ):
+            for prefix in ((), (sub[1],)):
+                order = list(prefix) + [c for c in sub if c not in prefix]
+                st = eng.fresh_box(m)
+                for d in range(len(prefix)):
+                    eng.exact_step_box(order, m, d, st)
+                best = max(eng.eval_order(tuple(prefix) + rest, m, cycles, cleared_cells=cl)[0]
+                           for rest in itertools.permutations(order[len(prefix):]) for cl in masks)
+                bounds = (eng.run_1box_ub(st, order, m, len(prefix), cycles, clear),
+                          eng.upper_bound_fast(st, order, m, len(prefix), cycles, 0.0, True, clear))
+                assert min(bounds) >= best - 1e-12, (sub, clear, prefix)
+
+
 def test_bnb_single_cycle_ignores_include_cleared():
     core = _make_core(3, 3, 3, cycles=1, solver_type=SOLVER_KIRKWOOD)
     sol, f_cl, _ = optimise_bnb(core, include_cleared=True)
@@ -615,7 +664,8 @@ def test_bnb_single_cycle_ignores_include_cleared():
 
 def test_bnb_feasibility_and_infeasible_budget():
     assert check_bnb_feasibility(_make_core(0, 4, 4))[0] is False
-    assert check_bnb_feasibility(_make_core(2, 4, 4, blocked=[(0, 0)]))[0] is False
+    assert check_bnb_feasibility(_make_core(2, 4, 4, blocked=[(0, 0)]))[0] is True
+    assert check_bnb_feasibility(_make_core(16, 4, 4, blocked=[(0, 0)]))[0] is False  # fewer free blocks than dispensers
     assert check_bnb_feasibility(_make_core(21, 4, 5))[0] is False  # more dispensers than cells
     assert check_bnb_feasibility(_make_core(1, 4, 4, disp_coords=[Dispenser(0, 0, 0, CLEARED)]))[0] is True
     assert check_bnb_feasibility(_make_core(5, 11, 11))[0] is True  # never refused on subset count
@@ -1077,8 +1127,9 @@ def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, bl
     assert positions == len(list(iter_blocked_subsets(length, width, m, blocked)))
     assert checked >= positions * (1 if m == 1 else 2)  # counts layouts, not just positions
 
-    with pytest.raises(ValueError, match="blocked"):
-        optimise_bnb(core)  # Branch-and-Bound still doesn't support them
+    pruned, pruned_value, _ = optimise_bnb(core, include_cleared=True)  # and so does Branch-and-Bound
+    assert pruned_value == pytest.approx(best, abs=1e-9)
+    assert not {(d.row, d.col) for d in pruned} & set(blocked)
 
 
 @pytest.mark.parametrize("length,width,m,cycles", [(4, 4, 3, 1), (3, 5, 2, 3)])
@@ -1095,17 +1146,27 @@ def test_bnb_with_exact_searches_with_exact_only(monkeypatch, length, width, m, 
 
 
 def test_exact_upper_bound_never_undercuts_the_exact_model():
-    from src.Exact_BnB_Optimiser import _independent_upper_bound
-
+    """The target-decay bound, with blocked blocks and with cleared dispensers (edge ones jam), for one
+    cleared choice and for every choice at once."""
     rng = np.random.default_rng(7)
-    for _ in range(200):
+    for _ in range(120):
         length, width = (int(v) for v in rng.integers(2, 6, 2))
-        m, cycles = int(rng.integers(1, min(5, length * width) + 1)), int(rng.integers(1, 4))
-        cells = [int(v) for v in rng.choice(length * width, m, replace=False)]
-        disps = [Dispenser(c // width, c % width, i, UNCLEARED) for i, c in enumerate(cells)]
-        grid, _ = calc_crimson_grid(length, width, disps, cycles, [], solver_type=SOLVER_EXACT)
-        bound = _independent_upper_bound(_KirkwoodGridEngine(length, width), tuple(cells), cycles)
-        assert bound >= float(np.sum(grid)) / 9.0 - 1e-12
+        blocked = {int(v) for v in rng.choice(length * width, int(rng.integers(0, 3)), replace=False)}
+        engine = _KirkwoodGridEngine(length, width, blocked)
+        m, cycles = int(rng.integers(1, min(4, engine.n) + 1)), int(rng.integers(1, 5))
+        cells = tuple(int(v) for v in rng.choice(engine.n, m, replace=False))
+        grid_blocked = [(b // width, b % width) for b in blocked]
+        best = {}
+        for flags in itertools.product((0, 1), repeat=m if cycles > 1 else 0):
+            flags = flags or (0,) * m
+            disps = [Dispenser(engine.cells[c] // width, engine.cells[c] % width, i, f)
+                     for i, (c, f) in enumerate(zip(cells, flags))]
+            grid, _ = calc_crimson_grid(length, width, disps, cycles, grid_blocked, solver_type=SOLVER_EXACT)
+            best[flags] = float(np.sum(grid * crimson_fungus_chances(length, width, disps)))
+        for flags, value in best.items():
+            cleared = frozenset(c for c, f in zip(cells, flags) if f)
+            assert engine.decay_bound(cells, cycles, (cleared, False)) >= value - 1e-12
+        assert engine.decay_bound(cells, cycles, (frozenset(), True)) >= max(best.values()) - 1e-12
 
 
 @pytest.mark.parametrize("length,width,blocked", [(3, 4, []), (3, 3, [(0, 1)])])

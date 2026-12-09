@@ -1,5 +1,5 @@
 import tkinter as tk
-from src.backend.estimates import BLOCKED_ADVICE_NOT_LIGHT, unsupported_model_reason
+from src.backend.estimates import unsupported_model_reason
 from src.assets.constants import (
     OPTIMISER_BNB,
     OPTIMISER_BRUTE_CLEARED_TOOLTIP,
@@ -172,8 +172,6 @@ class ControlsMixin:
         reasons = []
         if self.L.cycles < 2:
             reasons.append("Cycles must be 2 or more.")
-        if self._effective_optimiser() == OPTIMISER_BNB:
-            reasons.append("Exact Branch-and-Bound does not support cleared dispensers yet.")
         return reasons
 
     def _cleared_unavailable(self) -> bool:
@@ -331,8 +329,6 @@ class ControlsMixin:
         reason = self._unsupported_model_reason()
         if reason:
             mode = self._effective_optimiser()
-            if mode == OPTIMISER_BNB and self.L.blocked_blocks:
-                reason = BLOCKED_ADVICE_NOT_LIGHT
             self.solver_est_headline_var.set(
                 opt_info["headline"] if mode == OPTIMISER_SA else "Foliage model unavailable for this layout"
             )
