@@ -1,0 +1,234 @@
+import numpy as np
+from src.core.constants import (
+    CLEARED,
+    WARPED,
+    WARTS_PER_BM,
+)
+from src.model.foliage_grid import cleared_growth_chance
+from typing import (
+    List,
+    Optional,
+    Tuple,
+)
+from src.core.data_classes import PlayerlessCoreOutput
+from src.model.foliage import calc_huge_fungus_distribution, calculate_fungus_distribution
+from src.ui.common import colours
+from .constants import DEFAULT_DP
+
+
+class ResultsMixin:
+    def _fmt_num(self, value: float) -> str:
+        """Format floating-point metrics using the user's Config -> Decimal Places setting."""
+        try:
+            dp = max(1, min(5, int(self.dp_var.get())))
+        except Exception:
+            dp = DEFAULT_DP
+        val = float(value)
+        if abs(val) < 0.5 * (10 ** (-dp)):
+            val = 0.0
+        return f"{val:.{dp}f}"
+
+    def schedule_recalculate(self):
+        """Coalesce rapid tile clicks before running calculation."""
+        if self.update_job is not None:
+            try:
+                self.host_window.after_cancel(self.update_job)
+            except Exception:
+                pass
+            self.update_job = None
+        delay = max(10, min(120, self.L.cycles * max(1, self.L.num_disps) * 4))
+        self.update_job = self.host_window.after(delay, self.recalculate_all)
+
+    def recalculate_all(self):
+        """Compute outputs, block stats, and compute-time estimate."""
+        self.update_job = None
+        self.update_compute_estimate()
+        eval_layout = self.L
+        if self._unsupported_model_reason():
+            self._show_outputs_unavailable()
+            return None
+
+        try:
+            dist_data = calculate_fungus_distribution(eval_layout)
+        except ValueError as err:
+            self.progress_text_var.set(str(err))
+            return None
+        self._last_dist_data = dist_data
+
+        self._sync_hide_wb_pref_from_disk(refresh_ui=False)
+        self.calculate(dist_data)
+        self._refresh_bm_efficiency_band(dist_data)
+        if self.D.selected_block:
+            self.display_block_info(dist_data=dist_data)
+        else:
+            self._clear_block_stats()
+        return dist_data
+
+    def _fmt_bm(self, bone_meal: float) -> str:
+        """A bone meal amount, followed by its worth in wart blocks unless that's hidden."""
+        text = self._fmt_num(bone_meal)
+        if not self._show_wb_in_outputs:
+            return text
+        return f"{text} ({self._fmt_num(bone_meal * WARTS_PER_BM)})"
+
+    def calculate(self, dist_data: Optional[PlayerlessCoreOutput] = None):
+        """Update persistent Output rows without recreating widgets."""
+        if self._unsupported_model_reason():
+            self._show_outputs_unavailable()
+            return
+        if dist_data is None:
+            dist_data = calculate_fungus_distribution(self.L)
+        self._last_dist_data = dist_data
+
+        total_foliage = dist_data.total_foliage
+        total_des_fungi = dist_data.total_des_fungi
+        bm_for_prod = dist_data.bm_for_prod
+        bm_for_grow = dist_data.bm_for_grow
+        bm_total = dist_data.bm_total
+        total_wart_blocks, *_ = calc_huge_fungus_distribution(self.L, dist_data)
+        net_bm = total_wart_blocks / WARTS_PER_BM - bm_total
+
+        fungi_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
+        names = [
+            f"  \u2022 {fungi_word} Fungi",
+            "  \u2022 to Produce a Fungus",
+            "  \u2022 for Production",
+            "  \u2022 for Growth",
+            "  \u2022 Foliage",
+            "  \u2022 Wart Blocks",
+            "Net Bone Meal",
+        ]
+        bm_per_fung = (bm_for_prod / total_des_fungi) if total_des_fungi > 1e-12 else 0.0
+        show_wb = bool(self._show_wb_in_outputs)
+        if getattr(self, "_bm_section_hdr_lbl", None) is not None:
+            self._bm_section_hdr_lbl.config(
+                text="Bone Meal (Wart Blocks):" if show_wb else "Bone Meal:"
+            )
+
+        vals = [
+            self._fmt_num(total_des_fungi),
+            self._fmt_bm(bm_per_fung),
+            self._fmt_bm(bm_for_prod),
+            self._fmt_bm(bm_for_grow),
+            self._fmt_num(total_foliage),
+            self._fmt_num(total_wart_blocks),
+            self._fmt_bm(net_bm),
+        ]
+        for idx, row_pair in enumerate(self._output_rows):
+            if row_pair is None:
+                continue
+            lbl, val_lbl = row_pair
+            lbl.config(text=names[idx])
+            val_fg = colours.fg
+            if idx == 6:
+                val_fg = colours.aqua_green if net_bm >= 0 else colours.vermillion
+            val_lbl.config(text=vals[idx], fg=val_fg)
+
+    def _show_outputs_unavailable(self):
+        """Blank every number rather than show one the model can't work out."""
+        self._last_dist_data = None
+        for row_pair in self._output_rows:
+            if row_pair is not None:
+                row_pair[1].config(text="\u2014", fg=colours.fg)
+        self._clear_block_stats()
+        self._refresh_bm_efficiency_band()
+
+    def _clear_block_stats(self):
+        self.D.selected_block = ()
+        self.block_hint_lbl.grid()
+        for lbl, val in self._block_rows:
+            lbl.grid_remove()
+            val.grid_remove()
+
+    def _cleared_role_rows(self, row: int, col: int) -> List[Tuple[str, str]]:
+        """What a cleared dispenser here does: on the edge a growth dispenser sits beside it (the same rule the
+        calculation uses), inside it can't, so its fungi never grow and only count as compost."""
+        if self.L.nylium_type == WARPED:
+            return [("Cleared Dispenser", "Emptied between cycles"),
+                    ("Growth Dispenser", "Not modelled yet on Warped")]
+        if cleared_growth_chance(row, col, self.L.size.length, self.L.size.width) > 0.0:
+            return [("Cleared Dispenser", "Edge: grows fungi, can jam"), ("Its Fungi", "Counted as grown")]
+        return [("Cleared Dispenser", "Inside: foliage only, never jams"), ("Its Fungi", "Only compost, none grown")]
+
+    def display_block_info(self, row: Optional[int] = None, col: Optional[int] = None, dist_data: Optional[PlayerlessCoreOutput] = None):
+        """Show per-block and per-dispenser stats cleanly, guarding zero-output dispensers."""
+        length, width = self.L.size.length, self.L.size.width
+        if self._unsupported_model_reason():
+            self._clear_block_stats()
+            return None
+        if row is not None and col is not None:
+            if (row, col) == self.D.selected_block:
+                self._clear_block_stats()
+                return None
+            self.D.selected_block = (row, col)
+        elif self.D.selected_block:
+            row, col = self.D.selected_block
+            if row >= length or col >= width:
+                self._clear_block_stats()
+                return None
+        else:
+            self._clear_block_stats()
+            return None
+
+        if dist_data is None:
+            self.update_compute_estimate()
+            dist_data = calculate_fungus_distribution(self.L)
+
+        disp_foliage_grids = dist_data.disp_foliage_grids
+        disp_des_fungi_grids = dist_data.disp_des_fungi_grids
+        sel_fungi_amount = float(np.sum(disp_des_fungi_grids, axis=(0, 1))[row, col]) if self.L.num_disps > 0 else 0.0
+        sel_foliage_amount = (
+            float(np.sum(disp_foliage_grids, axis=(0, 1))[row, col]) - sel_fungi_amount
+            if self.L.num_disps > 0
+            else 0.0
+        )
+
+        fungi_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
+        rows_data: List[Tuple[str, str]] = [
+            (f"{fungi_word} Fungi at ({row}, {col})", self._fmt_num(sel_fungi_amount)),
+            (f"Foliage at ({row}, {col})", self._fmt_num(max(0.0, sel_foliage_amount))),
+        ]
+
+        disp_idx = next(
+            (i for i, coord in enumerate(self.L.disp_coords) if (row, col) == (coord.row, coord.col)),
+            None,
+        )
+        if disp_idx is not None:
+            disp_bm_used = getattr(dist_data, "disp_bm_used", None)
+            if disp_bm_used is not None and len(disp_bm_used) > disp_idx:
+                bone_meal_used = float(disp_bm_used[disp_idx])
+            else:
+                bone_meal_used = 0.0
+                for cyc in range(self.L.cycles):
+                    if cyc == 0:
+                        if disp_idx == 0:
+                            prior_occ = 0.0
+                        else:
+                            prior_occ = float(np.sum(disp_foliage_grids[:disp_idx, cyc, row, col]))
+                    else:
+                        prior_occ = float(np.sum(disp_foliage_grids[:, :cyc, row, col])) + (
+                            float(np.sum(disp_foliage_grids[:disp_idx, cyc, row, col])) if disp_idx > 0 else 0.0
+                        )
+                    bone_meal_used += max(0.0, 1.0 - prior_occ)
+
+            fungi_produced = float(np.sum(disp_des_fungi_grids[disp_idx]))
+            bm_per_fungus = (bone_meal_used / fungi_produced) if fungi_produced > 1e-12 else 0.0
+            rows_data.extend([
+                (f"{fungi_word} Fungi Produced", self._fmt_num(fungi_produced)),
+                ("Bone Meal Used", self._fmt_bm(bone_meal_used)),
+                ("Bone Meal per Fungi", self._fmt_bm(bm_per_fungus)),
+            ])
+            if self.L.disp_coords[disp_idx].cleared == CLEARED:
+                rows_data.extend(self._cleared_role_rows(row, col))
+
+        self.block_hint_lbl.grid_remove()
+        for idx, (lbl, val_lbl) in enumerate(self._block_rows):
+            if idx < len(rows_data):
+                lbl.config(text=rows_data[idx][0])
+                val_lbl.config(text=rows_data[idx][1])
+                lbl.grid()
+                val_lbl.grid()
+            else:
+                lbl.grid_remove()
+                val_lbl.grid_remove()
+        return dist_data

@@ -1,4 +1,4 @@
-"""Converts src/assets/heatmap_data.py into src/assets/heatmap_data.npz.
+"""Converts tools/heatmap_data.py into src/assets/heatmap_data.npz.
 
 Run from the repo root: python tools/convert_heatmap_data.py
 The arrays keep their exact dtype and values (heatmap_array was a nested list of floats so it
@@ -12,7 +12,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from src.assets import heatmap_data
+from tools import heatmap_data
 
 ARRAY_NAMES = ("heatmap_array", "heatmap_array_xyz", "compressed_heatmap_array")
 

@@ -8,7 +8,7 @@ import time
 import numpy as np
 import pytest
 
-from src.assets.constants import (
+from src.core.constants import (
     CLEARED,
     CRIMSON,
     FOLIAGE_COLLECTION_EFFIC,
@@ -26,9 +26,9 @@ from src.assets.constants import (
     UNCLEARED,
     WARPED,
 )
-from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
-from src.Batch_Orders import score_all_orders
-from src.Exact_BnB_Optimiser import (
+from src.core.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.model.batch_orders import score_all_orders
+from src.optimiser.bnb import (
     MAX_BNB_SUBSETS,
     _KirkwoodGridEngine,
     _LightGridEngine,
@@ -42,25 +42,23 @@ from src.Exact_BnB_Optimiser import (
     iter_canonical_subsets,
     optimise_bnb,
 )
-from src.Fast_Dispenser_Distribution import (
+from src.model.foliage_grid import (
     warped_calc_fung_dist,
     calc_crimson_grid,
     calc_crimson_grid_with_bm,
     crimson_fungus_chances,
     fast_calc_fung_dist,
 )
-from src.backend import (
+from src.model.foliage import (
     calc_huge_fungus_distribution,
     calculate_distribution,
     calculate_fungus_distribution,
-    collect_viable_coords,
-    estimate_optimiser_compute_info,
-    estimate_solver_compute_info,
-    filter_unique_d4_layouts,
-    output_viable_coords,
 )
+from src.optimiser.discovery import collect_viable_coords, output_viable_coords
+from src.optimiser.estimates import estimate_optimiser_compute_info, estimate_solver_compute_info
+from src.optimiser.symmetry import filter_unique_d4_layouts
 from tests import reference_impl
-from src.Stochastic_Optimisation import meets_bm_requirement, start_optimisation
+from src.optimiser.annealing import meets_bm_requirement, start_optimisation
 
 
 # ---------------------------------------------------------------------------
@@ -578,7 +576,7 @@ def _crimson_result(length, width, disps, cycles, solver, blocked=()):
     (SOLVER_EXACT, 0.0, 1.649602, 6.852332, 5.627167),  # as if it were pure production
 ])
 def test_cleared_dispenser_known_values(monkeypatch, solver, edge_growth, fungi, raw, net):
-    import src.Fast_Dispenser_Distribution as fast
+    import src.model.foliage_grid as fast
 
     monkeypatch.setattr(fast, "CLEARED_EDGE_GROWTH_CHANCE", edge_growth)
     cells = [(3, 3), (0, 3), (4, 0), (1, 1)]
@@ -616,7 +614,7 @@ def test_bnb_include_cleared_matches_brute_force(solver, length, width, m, cycle
 def test_bnb_with_blocked_and_cleared_matches_brute_force(solver, force_depth_first, monkeypatch):
     """Blocked blocks (compacted engines, a smaller symmetry group) and cleared choices together, with the
     bone meal limit off and tight enough to bind."""
-    import src.Exact_BnB_Optimiser as bnb_mod
+    import src.optimiser.bnb as bnb_mod
 
     if force_depth_first:
         monkeypatch.setattr(bnb_mod, "MAX_BATCH_DISPENSERS", 1)
@@ -756,7 +754,7 @@ def test_bnb_bounds_sound_for_tiny_denominators_and_exact_bm_filter(monkeypatch)
     assert max(seen) - min(seen) < 1e-12
 
     # With the Exact model, no layout may be returned when every one fails Exact's bone meal check
-    import src.Exact_BnB_Optimiser as bnb_mod
+    import src.optimiser.bnb as bnb_mod
 
     orig_calc = bnb_mod.calc_crimson_grid
     calls = []
@@ -919,7 +917,7 @@ def test_sa_solution_yaml_roundtrip_has_plain_ints(tmp_path):
     assert [(d.row, d.col, d.cleared) for d in loaded.disp_coords] == [(d.row, d.col, d.cleared) for d in sol]
 
     # a file with a dispenser on a blocked block is refused on import
-    from src.frontend.layout_io import LayoutIOMixin
+    from src.ui.playerless.layout_io import LayoutIOMixin
     loaded.blocked_blocks = [(sol[0].row, sol[0].col)]
     with pytest.raises(ValueError, match="blocked block"):
         LayoutIOMixin._apply_imported_layout(None, loaded, "test")
@@ -989,7 +987,7 @@ def test_filter_unique_d4_layouts():
 
 
 def test_transformations_keep_blocked_blocks_where_they_were():
-    from src.backend import generate_transformations
+    from src.optimiser.symmetry import generate_transformations
 
     spots = [Dispenser(0, 0, 0, UNCLEARED), Dispenser(1, 2, 1, CLEARED)]
     size = Dimensions(4, 5)
@@ -1013,7 +1011,8 @@ def test_net_bone_meal_counts_the_compost_credit(nylium):
 
 
 def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
-    from src.backend import _align_and_key_geom_d4, discover_optimal_layouts
+    from src.optimiser.symmetry import _align_and_key_geom_d4
+    from src.optimiser.discovery import discover_optimal_layouts
 
     monkeypatch.chdir(tmp_path)
     best = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(1, 3, 0, UNCLEARED),
@@ -1039,7 +1038,7 @@ def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
     assert len(geoms) == len(set(geoms))
 
     # Far-apart dispensers have no fixed firing prefix, overlapping ones do
-    from src.backend import compute_fixed_firing_prefix
+    from src.optimiser.discovery import compute_fixed_firing_prefix
 
     core_11 = _make_core(3, 11, 11, cycles=1, solver_type=SOLVER_KIRKWOOD)
     assert compute_fixed_firing_prefix(core_11, [(2, 2, UNCLEARED), (2, 8, UNCLEARED), (8, 2, UNCLEARED)]) == 0
@@ -1065,14 +1064,14 @@ def test_brute_force_matches_branch_and_bound(length, width, m, cycles, include_
 
 @pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
 def test_foliage_collection_setting_reaches_outputs_and_annealing(nylium, monkeypatch):
-    from src.assets import helpers
-    from src.Stochastic_Optimisation import _call_optimise_func
+    from src.core import settings
+    from src.optimiser.annealing import _call_optimise_func
 
     disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 2, 1, UNCLEARED)]
     L = PlayerlessCore(2, disps, Dimensions(4, 4), nylium, 2, [], 120.0, 1.0, 1, False)
 
     def evaluate(fraction):
-        monkeypatch.setattr(helpers, "_foliage_collection_effic", fraction)
+        monkeypatch.setattr(settings, "_foliage_collection_effic", fraction)
         out = calculate_fungus_distribution(L)
         fungi, sa_bm = _call_optimise_func(fast_calc_fung_dist, L, L.disp_coords, "light")
         return out, sa_bm
@@ -1086,15 +1085,15 @@ def test_foliage_collection_setting_reaches_outputs_and_annealing(nylium, monkey
 
 
 def test_foliage_collection_percent_is_clamped():
-    from src.assets import helpers
+    from src.core import settings
 
     for raw, expected in [(0, 0.0), (100, 1.0), (140, 1.0), (-5, 0.0), ("junk", 0.825), (float("nan"), 0.825)]:
-        assert helpers._clamp_fraction_from_percent(raw) == pytest.approx(expected), raw
+        assert settings._clamp_fraction_from_percent(raw) == pytest.approx(expected), raw
 
 
 def test_brute_force_with_exact_model_scores_every_layout_with_exact(monkeypatch):
     """No Kirkwood pre-search: the result equals the best of all layouts under the Exact model."""
-    import src.Exact_BnB_Optimiser as bnb
+    import src.optimiser.bnb as bnb
 
     def _no_kirkwood(*a, **k):
         raise AssertionError("Kirkwood evaluation used by Brute Force with the Exact model")
@@ -1118,7 +1117,7 @@ def test_brute_force_with_exact_model_scores_every_layout_with_exact(monkeypatch
 ])
 def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, blocked):
     """No symmetry or pruning here: every free placement, firing order and cleared choice."""
-    from src.Exact_BnB_Optimiser import count_blocked_subsets, iter_blocked_subsets
+    from src.optimiser.bnb import count_blocked_subsets, iter_blocked_subsets
 
     length, width, m, cycles = 3, 3, 2, 2
     free = [(r, c) for r in range(length) for c in range(width) if (r, c) not in blocked]
@@ -1144,7 +1143,7 @@ def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, bl
 
 @pytest.mark.parametrize("length,width,m,cycles", [(4, 4, 3, 1), (3, 5, 2, 3)])
 def test_bnb_with_exact_searches_with_exact_only(monkeypatch, length, width, m, cycles):
-    import src.Exact_BnB_Optimiser as bnb
+    import src.optimiser.bnb as bnb
 
     def _no_kirkwood(*_a, **_k):
         raise AssertionError("Kirkwood maths used while searching with the Exact model")
@@ -1247,7 +1246,7 @@ def test_dispenser_range_finds_the_best_count_and_matches_brute_force():
 
 def test_annealing_never_moves_locked_dispensers_and_stays_in_range():
     import numpy as np
-    from src.Stochastic_Optimisation import generate_neighbour
+    from src.optimiser.annealing import generate_neighbour
 
     locked = [Dispenser(0, 0, 0, CLEARED, 2), Dispenser(2, 2, 1, UNCLEARED, 1)]
     layout = locked + [Dispenser(1, 3, 2, UNCLEARED), Dispenser(3, 1, 3, UNCLEARED)]

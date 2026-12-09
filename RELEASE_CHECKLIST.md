@@ -104,7 +104,7 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - "Hide Wart Blocks" on the main menu (removed; it's only in Playerless Core Tools).
 
 # Later (not blocking 1.0.0 unless you say so)
-- [ ] Split `src/assets/helpers.py` (about 2,500 lines).
+- [x] Split `src/assets/helpers.py` (about 2,500 lines).
 - [ ] Folder reshuffle and snake_case file names.
 - [ ] Split the very long `mount()` functions and `MainMenuApp`.
 - [ ] Declare `nbtlib` in `pyproject.toml` (used directly, only installed because `litemapy` needs it).

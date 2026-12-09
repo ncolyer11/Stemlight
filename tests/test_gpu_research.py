@@ -8,19 +8,19 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from src import Gpu_Scoring
-from src.assets.constants import CRIMSON, SOLVER_KIRKWOOD, SOLVER_LIGHT, WARPED
-from src.assets.data_classes import Dimensions, PlayerlessCore
-from src.Batch_Orders import score_all_orders
-from src.Exact_BnB_Optimiser import _KirkwoodGridEngine, _build_symmetry_maps, optimise_bnb
+from src.optimiser import gpu_scoring
+from src.core.constants import CRIMSON, SOLVER_KIRKWOOD, SOLVER_LIGHT, WARPED
+from src.core.data_classes import Dimensions, PlayerlessCore
+from src.model.batch_orders import score_all_orders
+from src.optimiser.bnb import _KirkwoodGridEngine, _build_symmetry_maps, optimise_bnb
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
 def research_gpu(monkeypatch):
-    monkeypatch.setattr(Gpu_Scoring, "RESEARCH", True)
-    status = Gpu_Scoring.gpu_status()
+    monkeypatch.setattr(gpu_scoring, "RESEARCH", True)
+    status = gpu_scoring.gpu_status()
     if not status.available:
         pytest.skip(f"no usable GPU: {status.reason}")
     return status
@@ -39,7 +39,7 @@ def test_gpu_scores_match_cpu_batch_scoring(research_gpu):
     rng = np.random.default_rng(3)
     cells = np.array([sorted(rng.choice(25, 5, replace=False)) for _ in range(8)], dtype=np.int32)
     for cycles in (1, 2, 3):  # 3 covers a middle cycle, which keeps every pair
-        fungi, raw_bm, final_orders = Gpu_Scoring.score_sets(cells, 5, (5, 5), cycles, np.float64)
+        fungi, raw_bm, final_orders = gpu_scoring.score_sets(cells, 5, (5, 5), cycles, np.float64)
         for row, sub in enumerate(cells):
             orders, cpu_fungi, cpu_bm = score_all_orders(engine, sub, cycles)
             cpu = {tuple(o): (f, b) for o, f, b in zip(orders.tolist(), cpu_fungi, cpu_bm)}
@@ -51,7 +51,7 @@ def test_gpu_scores_match_cpu_batch_scoring(research_gpu):
 def test_gpu_passes_for_nine_dispensers_cover_every_order(research_gpu):
     engine = _KirkwoodGridEngine(5, 5)
     cells = np.array([[0, 2, 4, 6, 12, 18, 20, 22, 24]], dtype=np.int32)
-    fungi, raw_bm, final_orders = Gpu_Scoring.score_sets(cells, 9, (5, 5), 2, np.float64)
+    fungi, raw_bm, final_orders = gpu_scoring.score_sets(cells, 9, (5, 5), 2, np.float64)
     assert len(np.unique(final_orders, axis=0)) == fungi.shape[1] == 362880
     for column in range(0, 362880, 12007):
         expected = engine.eval_order(tuple(cells[0][final_orders[column]].tolist()), 9, 2)
@@ -83,7 +83,7 @@ def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path
     script = (
         "import sys\n"
         "from tests.test_gpu_research import _core\n"
-        "from src.Exact_BnB_Optimiser import optimise_bnb\n"
+        "from src.optimiser.bnb import optimise_bnb\n"
         "print(optimise_bnb(_core(4, 1, 130.0))[1], 'cupy' in sys.modules)\n"
     )
     env = {k: v for k, v in os.environ.items() if k not in ("STEMLIGHT_RESEARCH", "STEMLIGHT_GPU")}
@@ -95,20 +95,20 @@ def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path
     best, imported = run.stdout.split()
     assert imported == "False"
 
-    monkeypatch.setattr(Gpu_Scoring, "RESEARCH", True)
-    monkeypatch.setattr(Gpu_Scoring, "gpu_status", lambda: Gpu_Scoring.GpuStatus(False, "", "no NVIDIA GPU"))
-    monkeypatch.setattr(Gpu_Scoring, "score_sets", lambda *a, **k: pytest.fail("used the GPU"))
+    monkeypatch.setattr(gpu_scoring, "RESEARCH", True)
+    monkeypatch.setattr(gpu_scoring, "gpu_status", lambda: gpu_scoring.GpuStatus(False, "", "no NVIDIA GPU"))
+    monkeypatch.setattr(gpu_scoring, "score_sets", lambda *a, **k: pytest.fail("used the GPU"))
     devices = []
     assert optimise_bnb(_core(4, 1, 130.0), use_gpu=True, device_callback=devices.append)[1] == float(best)
     assert devices == ["CPU"]
 
     # a GPU that fails part way leaves the CPU to finish, with the same counts
-    monkeypatch.setattr(Gpu_Scoring, "gpu_status", lambda: Gpu_Scoring.GpuStatus(True, "test", ""))
+    monkeypatch.setattr(gpu_scoring, "gpu_status", lambda: gpu_scoring.GpuStatus(True, "test", ""))
 
     def _broken(*_args, **_kwargs):
-        raise Gpu_Scoring.GpuUnavailable("broken")
+        raise gpu_scoring.GpuUnavailable("broken")
 
-    monkeypatch.setattr(Gpu_Scoring, "max_chunk_sets", _broken)
+    monkeypatch.setattr(gpu_scoring, "max_chunk_sets", _broken)
     devices.clear()
     result = optimise_bnb(_core(4, 1, 130.0), use_gpu=True, device_callback=devices.append)
     assert result[1:] == (float(best), optimise_bnb(_core(4, 1, 130.0), use_gpu=False)[2])
@@ -117,7 +117,7 @@ def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path
     def _eligible(**changed):
         search = dict(solver_type=SOLVER_KIRKWOOD, nylium_type=CRIMSON, brute_force=True, num_disps=6,
                       cycles=2, has_blocked=False, include_cleared=False, positions=22475)
-        return Gpu_Scoring.gpu_eligible(**{**search, **changed})
+        return gpu_scoring.gpu_eligible(**{**search, **changed})
 
     assert _eligible() and _eligible(brute_force=False, nylium_type=WARPED)
     for changed in (dict(solver_type=SOLVER_LIGHT), dict(has_blocked=True), dict(include_cleared=True),

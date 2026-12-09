@@ -1,14 +1,14 @@
 """Verbatim copies of the fitness functions as they were before the windowed rewrite.
 
-These are the trusted reference the fast versions in src/Fast_Dispenser_Distribution.py are
+These are the trusted reference the fast versions in src/model/foliage_grid.py are
 checked against in tests/test_fitness.py. Don't tidy or optimise anything in here, the whole
 point is that it stays exactly as it was (including the missing twisting_grid in
 warped_calc_hf_dist, which is why it can't be called as is)."""
 
 import numpy as np
 
-from src.assets.constants import *
-from src.assets.heatmap_data import heatmap_array_xyz
+from src.core.constants import *
+from tools.heatmap_data import heatmap_array_xyz
 
 # The following functions are designed to have little to no looped function calls,
 # resulting in some repetitive code

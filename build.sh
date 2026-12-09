@@ -67,7 +67,7 @@ fi
 --name "$NAME" \
 --windowed \
 --hidden-import PIL._tkinter_finder \
---collect-submodules src.assets.locales \
+--collect-submodules src.i18n.locales \
 "${EXTRA[@]}" \
 stemlight.py
 

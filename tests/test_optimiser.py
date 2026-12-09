@@ -4,11 +4,11 @@ import itertools
 import numpy as np
 import pytest
 
-from src.assets.constants import CRIMSON, WARPED, UNCLEARED
-from src.assets.helpers import get_foliage_collection_effic
-from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
-from src.Fast_Dispenser_Distribution import fast_calc_fung_dist
-from src.Stochastic_Optimisation import (
+from src.core.constants import CRIMSON, WARPED, UNCLEARED
+from src.core.settings import get_foliage_collection_effic
+from src.core.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.model.foliage_grid import fast_calc_fung_dist
+from src.optimiser.annealing import (
     acceptance_probability,
     generate_neighbour,
     meets_bm_requirement,

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from src.assets import i18n
-from src.assets.locales import de, es, sv, zh
+from src import i18n
+from src.i18n.locales import de, es, sv, zh
 
 CATALOGUES = {"zh": zh, "es": es, "de": de, "sv": sv}
 
@@ -84,7 +84,7 @@ def test_both_build_scripts_bundle_the_catalogues():
 
 def test_menu_cards_dropdowns_and_tooltips_are_translated():
     import stemlight
-    from src.assets import constants
+    from src.core import constants
 
     for code, mod in CATALOGUES.items():
         for program in stemlight.build_programs():

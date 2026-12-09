@@ -3,10 +3,10 @@
 import numpy as np
 import pytest
 
-from src.assets import helpers
-from src.assets.constants import CLEARED, CRIMSON, SOLVER_KIRKWOOD, UNCLEARED
-from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
-from src.Heatmap_Preview import (
+from src.ui.common import helpers
+from src.core.constants import CLEARED, CRIMSON, SOLVER_KIRKWOOD, UNCLEARED
+from src.core.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.ui.playerless.heatmap_preview import (
     _apply_slice,
     _layout_figure,
     build_heatmap_preview_figure,

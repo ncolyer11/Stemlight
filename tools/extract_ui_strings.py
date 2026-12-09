@@ -1,4 +1,4 @@
-"""Extract candidate user-facing English strings for translation -> src/assets/locales/_source_strings.json.
+"""Extract candidate user-facing English strings for translation -> src/i18n/locales/_source_strings.json.
 
 Heuristic and intentionally over-inclusive: translators must discard non-UI strings (identifiers,
 file paths, dict keys, regexes, etc.). Usage: python tools/extract_ui_strings.py
@@ -9,8 +9,9 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = [ROOT / "stemlight.py", *sorted((ROOT / "src").glob("*.py")), *sorted((ROOT / "src/frontend").rglob("*.py")), *sorted((ROOT / "src/backend").rglob("*.py")), ROOT / "src/assets/helpers.py",
-         ROOT / "src/assets/data_classes.py", ROOT / "src/assets/constants.py"]
+FILES = [ROOT / "stemlight.py", *sorted((ROOT / "src/ui").rglob("*.py")), *sorted((ROOT / "src/optimiser").rglob("*.py")),
+         *sorted((ROOT / "src/model").rglob("*.py")), ROOT / "src/core/data_classes.py", ROOT / "src/core/constants.py",
+         ROOT / "src/core/settings.py"]
 UI_KW = {"text", "label", "title", "message", "tooltip_text", "header", "headline", "detail",
          "subtitle", "description", "prompt", "placeholder", "caption"}
 UI_FUNCS = {"show_custom_message", "show_help_dialog", "ToolTip", "showinfo", "showwarning",
@@ -73,6 +74,6 @@ for f in FILES:
                 add(s, node.lineno)
 
 res = [{"en": k, "where": sorted(v)[:3]} for k, v in sorted(out.items())]
-dest = ROOT / "src/assets/locales/_source_strings.json"
+dest = ROOT / "src/i18n/locales/_source_strings.json"
 dest.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
 print(f"{len(res)} candidate strings -> {dest}")

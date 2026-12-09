@@ -14,25 +14,18 @@ from PIL import Image, ImageTk
 if "--research" in sys.argv[1:] and not getattr(sys, "frozen", False):
     os.environ["STEMLIGHT_RESEARCH"] = "1"
 
-from src.assets import colours, helpers, i18n
-from src.assets import releases
-from src.assets.helpers import (
-    get_monitor_work_area,
-    get_ui_scale,
-    resource_path,
-    set_title_and_icon,
-    swap_window_menu,
-)
-from src.assets.version import version
-from src.Optimiser_Manager import get_optimiser_manager
+from src import i18n
+from src.core import releases, settings
+from src.ui.common import colours, helpers
+from src.ui.common.helpers import get_monitor_work_area, get_ui_scale, set_title_and_icon, swap_window_menu
+from src.core.settings import resource_path
+from src.core.version import version
+from src.optimiser.manager import get_optimiser_manager
 
-from src import (
-    Gpu_Scoring,
-    Nether_Tree_Farm_Rates_Calculator,
-    Chart_Display,
-    Nether_Tree_Farm_Layout_Efficiency_Calculator,
-)
-from src import frontend as Playerless_Core_Tools_Frontend
+from src.optimiser import gpu_scoring
+from src.ui import chart_viewer, vrm_decoder
+from src.ui import playerless as Playerless_Core_Tools_Frontend
+from src.ui.playerful import rates_calculator
 
 BANNER_BG = "#120E1A"
 BANNER_CROP_BOX = (0, 160, 1280, 480)  # 4:1 crop around wordmark & warped fungus stem
@@ -90,7 +83,7 @@ def _set_font_size_preset(preset: str, *, persist: bool = False) -> None:
                     fn(preset, persist=True)
                 except TypeError:
                     fn(preset)
-                    save_fn = getattr(helpers, "save_preference", None)
+                    save_fn = getattr(settings, "save_preference", None)
                     if callable(save_fn):
                         save_fn("font_size", preset.lower())
             else:
@@ -98,7 +91,7 @@ def _set_font_size_preset(preset: str, *, persist: bool = False) -> None:
         except Exception:
             pass
     elif persist:
-        save_fn = getattr(helpers, "save_preference", None)
+        save_fn = getattr(settings, "save_preference", None)
         if callable(save_fn):
             try:
                 save_fn("font_size", preset.lower())
@@ -148,7 +141,7 @@ def build_programs():
     return [
         Program(
             1,
-            Nether_Tree_Farm_Rates_Calculator,
+            rates_calculator,
             "Playerful Core Tools",
             "Hourly drops, bonemeal balance, and layout efficiency",
             colours.dark_orange,
@@ -164,14 +157,14 @@ def build_programs():
         Program(5, None, "Ncore VUNTF Tools", COMING_SOON_TM, colours.dark_blue_grey),
         Program(
             4,
-            Nether_Tree_Farm_Layout_Efficiency_Calculator,
+            vrm_decoder,
             "VRM Decoder",
             "Analyse encoded .litematic layouts and VRM counts",
             colours.warped,
         ),
         Program(
             2,
-            Chart_Display,
+            chart_viewer,
             "Chart Viewer",
             "Reference heatmaps and nether fungus distributions",
             colours.aqua_green,
@@ -323,7 +316,7 @@ class MainMenuApp:
         self.root.bind("<FocusIn>", lambda _e: self._sync_config_menu_vars(), add="+")
         self.root.bind("<Destroy>", self._on_root_destroy, add="+")
         self._pref_listener = self._on_global_pref_change
-        sub_fn = getattr(helpers, "subscribe_preference_changes", None)
+        sub_fn = getattr(settings, "subscribe_preference_changes", None)
         if callable(sub_fn):
             sub_fn(self._pref_listener)
 
@@ -545,7 +538,7 @@ class MainMenuApp:
             return
         self._update_tag = tag
         self._sync_update_menu()
-        if self.update_dialog is None and helpers.get_preference("skipped_update") != tag:
+        if self.update_dialog is None and settings.get_preference("skipped_update") != tag:
             self._show_update_dialog(tag)
 
     def _show_update_dialog(self, tag: str):
@@ -566,7 +559,7 @@ class MainMenuApp:
             self._download_update()
 
         def _skip():
-            helpers.save_preference("skipped_update", tag)
+            settings.save_preference("skipped_update", tag)
             _close()
 
         tk.Frame(dialog, bg=colours.menu_gradient[1], height=3).pack(fill=tk.X)
@@ -613,7 +606,7 @@ class MainMenuApp:
         footer.pack(side=tk.BOTTOM, pady=(0, max(4, int(round(6 * self.ui_scale)))))
         before, name, after = i18n.tr("Created by ncolyer 2023").partition("ncolyer")
         shown_version = version.strip()
-        if getattr(Gpu_Scoring, "RESEARCH", False):
+        if getattr(gpu_scoring, "RESEARCH", False):
             shown_version += f" {i18n.tr('Research Edition')}"
         self._footer_labels = []
         self._footer_links = []
@@ -1057,7 +1050,7 @@ class MainMenuApp:
         if job is not None and not job.embedded:
             # Raise the standalone Toplevel window if it is still alive
             try:
-                from src.assets.helpers import all_program_instances
+                from src.ui.common.helpers import all_program_instances
                 for inst in all_program_instances.values():
                     if getattr(inst, "_active_job", None) is job:
                         win = getattr(inst, "host_window", None)
@@ -1110,7 +1103,7 @@ class MainMenuApp:
             return
         self._sync_gpu_setting()
         try:
-            disk_font = helpers.get_preference("font_size", None)
+            disk_font = settings.get_preference("font_size", None)
             if disk_font is not None:
                 preset = str(disk_font).strip().capitalize()
                 if preset in FONT_SIZE_PRESETS:
@@ -1601,7 +1594,7 @@ class MainMenuApp:
             return
         self._closing = True
         helpers.set_ui_reload_handler(None)
-        unsub_fn = getattr(helpers, "unsubscribe_preference_changes", None)
+        unsub_fn = getattr(settings, "unsubscribe_preference_changes", None)
         if callable(unsub_fn):
             unsub_fn(self._pref_listener)
         self._stop_bg_poll()
@@ -1621,7 +1614,7 @@ class MainMenuApp:
             return
         self._closing = True
         helpers.set_ui_reload_handler(None)
-        unsub_fn = getattr(helpers, "unsubscribe_preference_changes", None)
+        unsub_fn = getattr(settings, "unsubscribe_preference_changes", None)
         if callable(unsub_fn):
             unsub_fn(self._pref_listener)
         self._stop_bg_poll()
@@ -1654,9 +1647,9 @@ class MainMenuApp:
 
 def main():
     root = tk.Tk()
-    if getattr(Gpu_Scoring, "RESEARCH", False):
+    if getattr(gpu_scoring, "RESEARCH", False):
         # CuPy takes seconds to import and compile, so look for the GPU before it's wanted
-        threading.Thread(target=Gpu_Scoring.gpu_status, daemon=True).start()
+        threading.Thread(target=gpu_scoring.gpu_status, daemon=True).start()
     MainMenuApp(root).check_for_update()  # only for the real app, so nothing else touches the network
     root.mainloop()
 

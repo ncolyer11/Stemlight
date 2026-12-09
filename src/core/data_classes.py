@@ -1,0 +1,213 @@
+import numpy as np
+import yaml
+from dataclasses import dataclass, field, asdict
+from typing import TypeAlias, Any, List, Dict, Tuple, Callable, Optional
+
+
+# Custom representer for tuples
+def represent_tuple(dumper, data):
+    return dumper.represent_sequence("tag:yaml.org,2002:python/tuple", data)
+
+# Custom constructor for tuples
+def construct_tuple(loader, node):
+    return tuple(loader.construct_sequence(node))
+
+# Register the custom representer and constructor with PyYAML
+yaml.add_representer(tuple, represent_tuple)
+yaml.add_constructor("tag:yaml.org,2002:python/tuple", construct_tuple)
+
+
+FungusType: TypeAlias = int
+NyliumType: TypeAlias = int
+ClearedStatus: TypeAlias = bool
+
+
+@dataclass
+class Dimensions:
+    length: int
+    width: int
+    
+@dataclass
+class Dispenser:
+    row: int
+    col: int
+    timestamp: int
+    cleared: ClearedStatus
+    pin: int = 0  # 0 free, 1 position locked (cell fixed), 2 fully locked (cell and cleared state fixed)
+
+    def __post_init__(self):
+        self.pin = int(self.pin)
+        self.row = int(self.row)
+        self.col = int(self.col)
+        self.timestamp = float(self.timestamp) if isinstance(self.timestamp, float) or type(self.timestamp).__module__ == "numpy" and np.issubdtype(type(self.timestamp), np.floating) else int(self.timestamp)
+        self.cleared = bool(self.cleared) if isinstance(self.cleared, bool) else int(self.cleared)
+
+    def copy(self):
+        return Dispenser(self.row, self.col, self.timestamp, self.cleared, self.pin)
+ 
+@dataclass
+class PlayerlessCore:
+    num_disps: int
+    disp_coords: List[Dispenser]
+    size: Dimensions
+    nylium_type: NyliumType
+    cycles: int
+    blocked_blocks: List[Tuple[int, int]]
+    wb_per_fungus: float
+    blast_chamber_effic: float
+    run_time: int
+    additional_property: bool # For future use
+    solver_type: str = "kirkwood"
+    optimiser_mode: str = "bnb"
+    include_cleared: Optional[bool] = None  # "Include cleared in search"; only set in YAML
+    min_disps: Optional[int] = None  # dispenser count range searched (None: just ``num_disps``)
+    max_disps: Optional[int] = None
+        
+    def to_payload(self) -> dict:
+        payload = asdict(self)
+        if self.include_cleared is None:
+            del payload["include_cleared"]
+        else:
+            payload["include_cleared"] = bool(self.include_cleared)
+        for key in ("min_disps", "max_disps"):
+            if payload[key] is None:
+                del payload[key]
+            else:
+                payload[key] = int(payload[key])
+        payload["num_disps"] = int(self.num_disps)
+        payload["cycles"] = int(self.cycles)
+        payload["nylium_type"] = int(self.nylium_type)
+        payload["run_time"] = int(self.run_time)
+        payload["wb_per_fungus"] = float(self.wb_per_fungus)
+        payload["blast_chamber_effic"] = float(self.blast_chamber_effic)
+        payload["additional_property"] = bool(self.additional_property)
+        payload["size"] = {"length": int(self.size.length), "width": int(self.size.width)}
+        payload["blocked_blocks"] = [[int(r), int(c)] for r, c in self.blocked_blocks]
+        payload["disp_coords"] = [
+            {
+                "row": int(d.row),
+                "col": int(d.col),
+                "timestamp": float(d.timestamp) if isinstance(d.timestamp, float) else int(d.timestamp),
+                "cleared": bool(d.cleared) if isinstance(d.cleared, bool) else int(d.cleared),
+                **({"pin": int(d.pin)} if d.pin else {}),  # only written for locked dispensers
+            }
+            for d in self.disp_coords
+        ]
+        return payload
+
+    def to_yaml_str(self) -> str:
+        return yaml.dump(self.to_payload())
+
+    def to_yaml(self, file_path: str):
+        payload = self.to_payload()
+        with open(file_path, 'w') as file:
+            yaml.dump(payload, file)
+
+    @classmethod
+    def from_yaml_str(cls, yaml_text: str):
+        data = yaml.load(yaml_text, Loader=yaml.FullLoader)
+        if not isinstance(data, dict):
+            raise ValueError("Clipboard does not contain a valid YAML layout.")
+        return cls.from_dict(data)
+
+    @classmethod
+    def from_yaml(cls, file_path: str):
+        with open(file_path, 'r') as file:
+            data = yaml.load(file, Loader=yaml.FullLoader)
+            # Convert the dictionary to the original dataclass format
+            return cls.from_dict(data)
+
+    @classmethod
+    def from_dict(cls, data):
+        # Convert nested dictionaries if needed
+        data['disp_coords'] = [Dispenser(**disp) for disp in data['disp_coords']]
+        data['size'] = Dimensions(**data['size'])
+        return cls(**data)
+    
+    def print_types(self):
+        print(f"num_disps: {type(self.num_disps)}")
+        print(f"disp_coords: {type(self.disp_coords)}")
+        print(f"size: {type(self.size)}")
+        print(f"nylium_type: {type(self.nylium_type)}")
+        print(f"cycles: {type(self.cycles)}")
+        print(f"blocked_blocks: {type(self.blocked_blocks)}")
+        print(f"wb_per_fungus: {type(self.wb_per_fungus)}")
+        print(f"blast_chamber_effic: {type(self.blast_chamber_effic)}")
+        print(f"run_time: {type(self.run_time)}")
+        print(f"additional_property: {type(self.additional_property)}")
+    
+    def print_values(self):
+        print(f"num_disps: {self.num_disps}")
+        print(f"disp_coords: {self.disp_coords}")
+        print(f"size: {self.size}")
+        print(f"nylium_type: {self.nylium_type}")
+        print(f"cycles: {self.cycles}")
+        print(f"blocked_blocks: {self.blocked_blocks}")
+        print(f"wb_per_fungus: {self.wb_per_fungus}")
+        print(f"blast_chamber_effic: {self.blast_chamber_effic}")
+        print(f"run_time: {self.run_time}")
+        print(f"additional_property: {self.additional_property}")
+
+@dataclass
+class PlayerlessCoreOutput:
+    total_foliage: float
+    total_des_fungi: float
+    bm_for_prod: float
+    bm_for_grow: float
+    bm_total: float
+    disp_foliage_grids: np.ndarray
+    disp_des_fungi_grids: np.ndarray
+    disp_bm_used: Optional[List[float]] = None
+
+@dataclass
+class PlayerlessCoreDistOutput:
+    total_foliage_grid: np.ndarray
+    total_des_fungi_grid: np.ndarray
+    disp_foliage_grids: np.ndarray
+    disp_des_fungi_grids: np.ndarray
+    sprouts_grid: np.ndarray
+    twisting_grid: np.ndarray
+    bm_for_prod: float
+    disp_bm_used: Optional[List[float]] = None
+
+@dataclass
+class PlayerfulCore:
+    num_disps: int
+    clock_speed: int
+    nylium_type: NyliumType
+
+@dataclass
+class PlayerfulCoreOutput:
+    avg_stems: float
+    avg_shrooms: float
+    avg_warts: float
+    stems_effic: float
+    shrooms_effic: float
+    wb_per_fungus: float
+    vrm0s: int
+    vrm1s: int
+    vrm2s: int
+    vrm3s: int 
+
+@dataclass    
+class DisplayInfo:
+    output_label: Dict
+    output_value: Dict
+    info_label: Dict
+    info_value: Dict
+    selected_block: Tuple[int, int]
+
+@dataclass
+class SimAnnealingParams:
+    optimise_func: Callable
+    current_energy: float
+    optimal_energy: float
+    initial_solution: Any
+    current_solution: Any
+    best_solution: Any
+    start_temp: float
+    end_temp: float
+    time_budget: float # Seconds the cooling schedule is spread over
+    max_iterations: Optional[int] = None # Replaces the clock when set (for deterministic runs)
+    iterations: int = 0
+    solver_type: str = "light"

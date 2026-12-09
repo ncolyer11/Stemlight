@@ -9,12 +9,9 @@ from unittest.mock import MagicMock
 import pytest
 
 import stemlight
-from src import (
-    Chart_Display,
-    Nether_Tree_Farm_Layout_Efficiency_Calculator,
-    Nether_Tree_Farm_Rates_Calculator,
-)
-from src.assets import constants as const
+from src.ui import chart_viewer, vrm_decoder
+from src.ui.playerful import rates_calculator
+from src.core import constants as const
 
 
 def _fake_tk_module():
@@ -104,7 +101,7 @@ def _rates(**overrides):
     params = dict(dispensers=3, dispenser_period=4, hat_period=4, trunk_period=4, trunk_height=1,
                   layer2_dispenser=False, trunk_start=1, infinite_dispensers=False)
     params.update(overrides)
-    return Nether_Tree_Farm_Rates_Calculator.compute_rates(**params)
+    return rates_calculator.compute_rates(**params)
 
 
 def test_compute_rates():
@@ -133,8 +130,8 @@ def test_compute_rates():
 
     # A full layout matches harvesting every trunk layer and is 100% at any periods. A hat block stays until
     # harvested, so later trees can't fill it again, and hat harvests between trunk harvests split a tree's chances
-    from src.assets import helpers
-    full_path = helpers.resource_path("src/assets/full_vrm0_layout.litematic")
+    from src.core import settings
+    full_path = settings.resource_path("src/assets/full_vrm0_layout.litematic")
     all_layers = _rates(dispensers=1, trunk_period=8, trunk_height=26)["stem_rates"]
     for hat_period, shrooms, warts in ((8, 11703.8870784, 363025.3356288), (16, 11631.620868335, 339777.13477696),
                                        (6, 11692.595483077, 359392.80424570)):
@@ -235,7 +232,7 @@ def test_main_menu_card_clicks_launch_once_and_coming_soon_only_notifies(monkeyp
 
 
 def test_release_link_goes_to_this_versions_release_only_if_it_exists(monkeypatch):
-    from src.assets import releases
+    from src.core import releases
 
     def _urlopen(request, timeout):
         if not request.full_url.endswith("/releases/tags/v1.2.0"):
@@ -250,7 +247,7 @@ def test_release_link_goes_to_this_versions_release_only_if_it_exists(monkeypatc
 def test_update_check_offers_only_newer_full_releases(monkeypatch):
     import io
     import json
-    from src.assets import releases
+    from src.core import releases
 
     def _published(*tags):
         body = json.dumps([{"tag_name": tag, "prerelease": False, "draft": False} for tag in tags]).encode()
@@ -378,9 +375,9 @@ def test_main_menu_open_embedded_error_recovery(monkeypatch):
 def test_secondary_tools_view_contract_and_no_nested_mainloop(monkeypatch):
     fake_tk = _fake_tk_module()
     modules = [
-        Nether_Tree_Farm_Layout_Efficiency_Calculator,
-        Nether_Tree_Farm_Rates_Calculator,
-        Chart_Display,
+        vrm_decoder,
+        rates_calculator,
+        chart_viewer,
     ]
     for mod in modules:
         monkeypatch.setattr(mod, "tk", fake_tk)
@@ -414,7 +411,7 @@ def test_secondary_tools_view_contract_and_no_nested_mainloop(monkeypatch):
 
 def test_layout_efficiency_cleanup_cancels_pending_poll_job(monkeypatch):
     fake_tk = _fake_tk_module()
-    mod = Nether_Tree_Farm_Layout_Efficiency_Calculator
+    mod = vrm_decoder
     monkeypatch.setattr(mod, "tk", fake_tk)
     monkeypatch.setattr(mod, "set_title_and_icon", MagicMock())
     monkeypatch.setattr(mod, "get_ui_scale", lambda _w=None: 1.0)
@@ -506,7 +503,7 @@ def test_main_menu_persists_and_restores_tool_states_across_back_to_menu(monkeyp
 
 
 def test_rates_calculator_state_round_trip(monkeypatch):
-    mod = Nether_Tree_Farm_Rates_Calculator
+    mod = rates_calculator
     fake_tk = _fake_tk_module()
     created_labels = []
     created_entries = []
@@ -627,7 +624,7 @@ def test_rates_calculator_state_round_trip(monkeypatch):
 
 
 def test_layout_efficiency_state_round_trip(monkeypatch):
-    mod = Nether_Tree_Farm_Layout_Efficiency_Calculator
+    mod = vrm_decoder
     fake_tk = _fake_tk_module()
     created_labels = []
     orig_label = fake_tk.Label.side_effect
@@ -674,7 +671,8 @@ def test_layout_efficiency_state_round_trip(monkeypatch):
 
 def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     from litemapy import BlockState, Region, Schematic
-    from src.assets import helpers
+    from src.core import settings
+    from src.model import vrm
 
     def _save(reg, name: str) -> str:
         out = tmp_path / name
@@ -683,9 +681,9 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
         return str(out)
 
     # 1. Existing 7x27x7 full_vrm0_layout.litematic stays valid
-    full_path = helpers.resource_path("src/assets/full_vrm0_layout.litematic")
-    rates_27 = helpers.schem_layout_to_rates_data(full_path)
-    eff_27 = helpers.schem_layout_to_efficiency_and_vrms(full_path)
+    full_path = settings.resource_path("src/assets/full_vrm0_layout.litematic")
+    rates_27 = vrm.schem_layout_to_rates_data(full_path)
+    eff_27 = vrm.schem_layout_to_efficiency_and_vrms(full_path)
     assert rates_27[0] > 0.0 and eff_27.vrm0s > 0
 
     # 2. Valid 7x28x7 with center nylium at (3, 0, 3) + concrete above matches 7x27x7
@@ -700,11 +698,11 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     r28[3, 2, 3] = BlockState("minecraft:red_concrete")
     p28 = _save(r28, "valid_7x28x7.litematic")
 
-    assert helpers.schem_layout_to_rates_data(p28) == pytest.approx(
-        helpers.schem_layout_to_rates_data(p27)
+    assert vrm.schem_layout_to_rates_data(p28) == pytest.approx(
+        vrm.schem_layout_to_rates_data(p27)
     )
-    assert helpers.schem_layout_to_efficiency_and_vrms(p28).avg_stems == pytest.approx(
-        helpers.schem_layout_to_efficiency_and_vrms(p27).avg_stems
+    assert vrm.schem_layout_to_efficiency_and_vrms(p28).avg_stems == pytest.approx(
+        vrm.schem_layout_to_efficiency_and_vrms(p27).avg_stems
     )
 
     # 3. 7x28x7 missing nylium at (3, 0, 3) -> ValueError
@@ -712,9 +710,9 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     r28_no_nylium[3, 1, 3] = BlockState("minecraft:red_concrete")
     p_no_ny = _save(r28_no_nylium, "missing_nylium.litematic")
     with pytest.raises(ValueError, match="missing Crimson or Warped Nylium"):
-        helpers.schem_layout_to_rates_data(p_no_ny)
+        vrm.schem_layout_to_rates_data(p_no_ny)
     with pytest.raises(ValueError, match="missing Crimson or Warped Nylium"):
-        helpers.schem_layout_to_efficiency_and_vrms(p_no_ny)
+        vrm.schem_layout_to_efficiency_and_vrms(p_no_ny)
 
     # 4. 7x27x7 containing nylium (misaligned bottom layer) -> ValueError
     r27_bad_nylium = Region(0, 0, 0, 7, 27, 7)
@@ -722,7 +720,7 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     r27_bad_nylium[3, 1, 3] = BlockState("minecraft:red_concrete")
     p_bad_ny = _save(r27_bad_nylium, "misaligned_nylium.litematic")
     with pytest.raises(ValueError, match="unexpected Nylium"):
-        helpers.schem_layout_to_rates_data(p_bad_ny)
+        vrm.schem_layout_to_rates_data(p_bad_ny)
 
     # 5. Missing encoded concrete (e.g. netherrack / air only) -> ValueError
     r28_no_conc = Region(0, 0, 0, 7, 28, 7)
@@ -730,18 +728,18 @@ def test_schematic_validation_detects_missing_nylium_and_concrete(tmp_path):
     r28_no_conc[3, 1, 3] = BlockState("minecraft:netherrack")
     p_no_conc = _save(r28_no_conc, "missing_concrete.litematic")
     with pytest.raises(ValueError, match="missing encoded concrete"):
-        helpers.schem_layout_to_efficiency_and_vrms(p_no_conc)
+        vrm.schem_layout_to_efficiency_and_vrms(p_no_conc)
 
     # 6. Wrong schematic size -> ValueError
     r_bad_size = Region(0, 0, 0, 5, 27, 5)
     r_bad_size[2, 0, 2] = BlockState("minecraft:red_concrete")
     p_bad_size = _save(r_bad_size, "wrong_size.litematic")
     with pytest.raises(ValueError, match="Invalid schematic dimensions"):
-        helpers.schem_layout_to_rates_data(p_bad_size)
+        vrm.schem_layout_to_rates_data(p_bad_size)
 
 
 def test_ui_scaling_brings_windows_and_linux_together():
-    from src.assets.helpers import target_tk_scaling
+    from src.ui.common.helpers import target_tk_scaling
 
     base = 96 / 72
     # 150% Windows display is trimmed a little, 100% is left alone
@@ -757,8 +755,9 @@ def test_ui_scaling_brings_windows_and_linux_together():
 def test_language_change_rebuilds_separate_tool_windows_and_keeps_their_state():
     import tkinter as tk
 
-    from src import Nether_Tree_Farm_Rates_Calculator as rates
-    from src.assets import helpers, i18n
+    from src.ui.playerful import rates_calculator as rates
+    from src import i18n
+    from src.ui.common import helpers
 
     try:
         root = tk.Tk()

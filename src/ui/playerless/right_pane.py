@@ -1,0 +1,463 @@
+import sys
+import tkinter as tk
+from src.core.constants import (
+    OPTIMISER_DISPLAY_NAMES,
+    SOLVER_DISPLAY_NAMES,
+    WARTS_PER_BM,
+)
+from typing import (
+    List,
+    Optional,
+    Tuple,
+)
+from src.ui.common.helpers import ToolTip, bind_canvas_mousewheel
+from src import i18n as _i18n
+from src.ui.common import colours
+from tkinter import ttk
+from .constants import (
+    right_pane_width,
+    BM_SLIDER_MAX,
+    BM_SLIDER_MIN,
+    BM_SLIDER_STEP,
+    CARD_BG,
+    CARD_BORDER,
+    DISABLED_FG,
+    MAX_RT_SLIDER,
+    MUTED_FG,
+    _OPTIMISER_KEY_ORDER,
+    _RT_UNITS,
+    _SOLVER_KEY_ORDER,
+)
+
+
+from .selectable import add_copy_menu, selectable_label
+
+
+class RightPaneMixin:
+    def _build_right_pane(self):
+        right_w = right_pane_width(self.ui_scale)
+        self.right_outer = tk.Frame(self.workspace, bg=colours.bg, width=right_w)
+        self.right_outer.configure(width=right_w)
+        self.right_outer.grid(row=0, column=1, sticky="nsew")
+        self.right_outer.grid_propagate(False)
+        self.right_outer.grid_rowconfigure(0, weight=1)
+        self.right_outer.grid_columnconfigure(0, weight=1)
+
+        self.right_canvas = tk.Canvas(self.right_outer, bg=colours.bg, highlightthickness=0)
+        self.right_vbar = tk.Scrollbar(self.right_outer, orient="vertical", command=self.right_canvas.yview)
+        self.right_canvas.configure(yscrollcommand=self.right_vbar.set)
+        self.right_canvas.grid(row=0, column=0, sticky="nsew")
+        self.right_vbar.grid(row=0, column=1, sticky="ns")
+
+        self.right_pane = tk.Frame(self.right_canvas, bg=colours.bg)
+        self.right_pane.grid_columnconfigure(0, weight=1)
+        self.right_window_id = self.right_canvas.create_window((0, 0), window=self.right_pane, anchor="nw")
+        self.right_pane.bind(
+            "<Configure>",
+            lambda _e: self.right_canvas.configure(scrollregion=self.right_canvas.bbox("all")),
+        )
+        self.right_canvas.bind(
+            "<Configure>",
+            lambda e: self.right_canvas.itemconfigure(self.right_window_id, width=e.width),
+        )
+        self._unbind_right_mousewheel = bind_canvas_mousewheel(self.right_outer, self.right_canvas)
+
+        # Card 1: Parameters, Foliage Model & Compute Estimate
+        _, params_body = self._build_and_place_card(self.right_pane, "Parameters & Model", row=0)
+        params_body.grid_columnconfigure(1, weight=1)
+
+        # Bone Meal (WB ÷ 8.06) / Fungus slider + live numerical readout
+        wb_head = tk.Frame(params_body, bg=CARD_BG)
+        wb_head.grid(row=0, column=0, columnspan=2, sticky="ew")
+        wb_lbl = tk.Label(
+            wb_head,
+            text=f"Bone Meal (WB \u00f7 {WARTS_PER_BM:.2f}) / Fungus",
+            bg=CARD_BG,
+            fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+        )
+        wb_lbl.pack(side=tk.LEFT)
+        ToolTip(
+            wb_lbl,
+            "Restrict optimal layouts to meet a bone meal self-sustainability threshold.\n"
+            f"Double-click the slider to reset to {BM_SLIDER_MAX:.1f}.",
+        )
+        self.wb_readout_entry = self._make_readout_entry(
+            wb_head,
+            self.wb_readout_var,
+            self._commit_wb_entry,
+            tooltip_text="Type a Bone Meal / Fungus threshold (2.5–10.0) or 'Off', then press Enter.",
+        )
+        self.wb_readout_entry.pack(side=tk.RIGHT)
+
+        self.wb_per_fungus_slider = self._make_scale(
+            params_body,
+            from_=BM_SLIDER_MIN,
+            to=BM_SLIDER_MAX,
+            resolution=BM_SLIDER_STEP,
+            command=self._on_wb_slider_change,
+        )
+        self.wb_per_fungus_slider.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(1)))
+        self.wb_per_fungus_slider.bind("<ButtonPress-1>", lambda _e: setattr(self, "_programmatic_wb_val", None), add="+")
+        self.wb_per_fungus_slider.bind("<Double-Button-1>", self._reset_wb_slider)
+
+        self.bm_band_canvas = tk.Canvas(
+            params_body,
+            height=max(10, int(round(11 * self.ui_scale))),
+            bg=CARD_BG,
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+        )
+        self.bm_band_canvas.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, self._pad(1)))
+        self.bm_band_canvas.bind("<Configure>", self._redraw_bm_band_canvas, add="+")
+        self.bm_band_canvas.bind("<Button-1>", self._on_bm_band_click, add="+")
+        ToolTip(
+            self.bm_band_canvas,
+            "Highlighted band shows where changing Bone Meal / Fungus actually affects layouts:\n"
+            "  • Left (green): higher bone-meal efficiency\n"
+            "  • Middle (orange): balanced efficiency vs yield\n"
+            "  • Right (red): higher fungi yield / lower bone-meal efficiency\n"
+            "  • Blue tick: current grid layout",
+        )
+
+        self.bm_band_lbl = tk.Label(
+            params_body,
+            textvariable=self.bm_band_var,
+            bg=CARD_BG,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI", 8),
+            anchor="w",
+        )
+        self.bm_band_lbl.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, self._pad(2)))
+
+        self.disable_bm_check_chk = tk.Checkbutton(
+            params_body,
+            text="Disable BM efficiency check",
+            variable=self.disable_bm_check_var,
+            command=self._on_disable_bm_check_toggle,
+            bg=CARD_BG,
+            fg=colours.fg,
+            selectcolor=colours.bg_widget,
+            activebackground=CARD_BG,
+            activeforeground=colours.fg,
+            disabledforeground=DISABLED_FG,
+            highlightthickness=0,
+            bd=0,
+            font=self._scaled_font("Segoe UI", 8),
+            anchor="w",
+            cursor="hand2",
+        )
+        self.disable_bm_check_chk.grid(row=4, column=0, columnspan=2, sticky="w", pady=(0, self._pad(5)))
+
+        # Blast Chamber Efficiency Slider + synced percentage badge
+        bc_head = tk.Frame(params_body, bg=CARD_BG)
+        bc_head.grid(row=5, column=0, columnspan=2, sticky="ew")
+        bc_lbl = tk.Label(
+            bc_head,
+            text="Blast Chamber Eff.",
+            bg=CARD_BG,
+            fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+        )
+        bc_lbl.pack(side=tk.LEFT)
+        ToolTip(
+            bc_lbl,
+            "Percentage of wart blocks recovered by the blast chamber (0-100%).\n"
+            "Double-click the slider to reset to 100%.",
+        )
+        self.bc_readout_entry = self._make_readout_entry(
+            bc_head,
+            self.bc_effic_label_var,
+            self._commit_bc_entry,
+            tooltip_text="Type Blast Chamber efficiency percentage (0–100%), then press Enter.",
+        )
+        self.bc_readout_entry.pack(side=tk.RIGHT)
+        self.bc_readout_lbl = self.bc_readout_entry
+
+        self.bc_effic_slider = self._make_scale(
+            params_body,
+            from_=0,
+            to=100,
+            resolution=1,
+            command=self._on_bc_slider_change,
+        )
+        self.bc_effic_slider.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(6)))
+        self.bc_effic_slider.bind("<ButtonPress-1>", lambda _e: setattr(self, "_programmatic_bc_val", None), add="+")
+        self.bc_effic_slider.bind("<ButtonRelease-1>", self._flush_bc_recalculate, add="+")
+        self.bc_effic_slider.bind("<Double-Button-1>", self._reset_bc_slider)
+
+        # Foliage Model Dropdown
+        tk.Label(
+            params_body,
+            text="Foliage Model",
+            bg=CARD_BG,
+            fg=colours.fg,
+            font=self._scaled_font("Segoe UI", 9),
+            anchor="w",
+        ).grid(row=7, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
+        self.solver_combo = ttk.Combobox(
+            params_body,
+            textvariable=self.solver_label_var,
+            values=[_i18n.tr(SOLVER_DISPLAY_NAMES[k]) for k in _SOLVER_KEY_ORDER],
+            state="readonly",
+            style="Stemlight.TCombobox",
+            postcommand=self._style_solver_dropdown,
+        )
+        if sys.platform == "win32":  # the default dropdown text is much smaller than the rest there
+            self.solver_combo.configure(font=self._scaled_font("Segoe UI", 9))
+        self.solver_combo.grid(row=7, column=1, sticky="ew", pady=self._pad(3))
+        self.solver_combo.bind("<<ComboboxSelected>>", self._on_solver_combo_change)
+
+        # Compute-Time Estimate Box
+        est_box = tk.Frame(params_body, bg=colours.bg, highlightbackground=CARD_BORDER, highlightthickness=1, padx=self._pad(8), pady=self._pad(5))
+        est_box.grid(row=8, column=0, columnspan=2, sticky="ew", pady=self._pad(4))
+        self.est_headline_lbl = tk.Label(
+            est_box,
+            textvariable=self.solver_est_headline_var,
+            bg=colours.bg,
+            fg=colours.aqua_green,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            wraplength=int(round(295 * self.ui_scale)),
+            anchor="w",
+            justify=tk.LEFT,
+        )
+        self.est_headline_lbl.pack(fill=tk.X)
+        self.est_detail_lbl = tk.Label(
+            est_box,
+            textvariable=self.solver_est_detail_var,
+            bg=colours.bg,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI", 8),
+            wraplength=int(round(295 * self.ui_scale)),
+            anchor="w",
+            justify=tk.LEFT,
+        )
+        self.est_detail_lbl.pack(fill=tk.X)
+        est_box.bind("<Configure>", lambda e: [
+            label.configure(wraplength=max(1, e.width - 2 * self._pad(8) - 8))
+            for label in (self.est_headline_lbl, self.est_detail_lbl)])
+
+        # Optimiser Mode Dropdown
+        tk.Label(
+            params_body,
+            text="Optimiser",
+            bg=CARD_BG,
+            fg=colours.fg,
+            font=self._scaled_font("Segoe UI", 9),
+            anchor="w",
+        ).grid(row=9, column=0, sticky="w", pady=self._pad(3), padx=(0, self._pad(8)))
+        self.optimiser_combo = ttk.Combobox(
+            params_body,
+            postcommand=self._style_optimiser_dropdown,
+            textvariable=self.optimiser_label_var,
+            values=[_i18n.tr(OPTIMISER_DISPLAY_NAMES[k]) for k in _OPTIMISER_KEY_ORDER],
+            state="readonly",
+            style="Stemlight.TCombobox",
+        )
+        if sys.platform == "win32":  # the default dropdown text is much smaller than the rest there
+            self.optimiser_combo.configure(font=self._scaled_font("Segoe UI", 9))
+        self.optimiser_combo.grid(row=9, column=1, sticky="ew", pady=self._pad(3))
+        self.optimiser_combo.bind("<<ComboboxSelected>>", self._on_optimiser_combo_change)
+        self.optimiser_tooltip = ToolTip(self.optimiser_combo, "")
+
+        # Run Time Slider (1..60) + [ s | min | hr ] unit selector (enabled for Simulated Annealing)
+        rt_head = tk.Frame(params_body, bg=CARD_BG)
+        rt_head.grid(row=10, column=0, columnspan=2, sticky="ew", pady=(self._pad(3), 0))
+        self.rt_title_lbl = tk.Label(
+            rt_head,
+            text="Annealing Run Time",
+            bg=CARD_BG,
+            fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            anchor="w",
+        )
+        self.rt_title_lbl.pack(side=tk.LEFT)
+        self.rt_readout_lbl = tk.Label(
+            rt_head,
+            textvariable=self.run_time_label_var,
+            bg=colours.bg_widget,
+            fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            padx=self._pad(8),
+            pady=self._pad(1),
+        )
+        self.rt_readout_lbl.pack(side=tk.RIGHT)
+
+        rt_ctrl_row = tk.Frame(params_body, bg=CARD_BG)
+        rt_ctrl_row.grid(row=11, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(3)))
+        self.run_time_slider = self._make_scale(
+            rt_ctrl_row,
+            from_=1,
+            to=MAX_RT_SLIDER,
+            resolution=1,
+            command=self._on_rt_slider_change,
+        )
+        self.run_time_slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, self._pad(6)))
+
+        rt_units_box = tk.Frame(rt_ctrl_row, bg=CARD_BG)
+        rt_units_box.pack(side=tk.RIGHT)
+        for unit in _RT_UNITS:
+            ubtn = tk.Button(
+                rt_units_box,
+                text=unit,
+                command=lambda u=unit: self._select_rt_unit(u),
+                bg=colours.bg_widget,
+                fg=colours.fg,
+                activebackground="#444443",
+                activeforeground=colours.fg,
+                disabledforeground="#585856",
+                relief=tk.RAISED,
+                bd=2,
+                highlightthickness=0,
+                font=self._scaled_font("Segoe UI Semibold", 8),
+                padx=self._pad(6),
+                pady=1,
+                cursor="hand2",
+            )
+            ubtn.pack(side=tk.LEFT, padx=1)
+            self.rt_unit_buttons[unit] = ubtn
+
+        self.rt_note_lbl = tk.Label(
+            params_body,
+            textvariable=self.run_time_note_var,
+            bg=CARD_BG,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI", 8),
+            wraplength=int(round(295 * self.ui_scale)),
+            anchor="w",
+            justify=tk.LEFT,
+        )
+        self.rt_note_lbl.grid(row=12, column=0, columnspan=2, sticky="ew")
+        self._wrap_to_width(self.rt_note_lbl)
+
+        self.include_cleared_chk = tk.Checkbutton(
+            params_body,
+            text="Include cleared in search",
+            variable=self.include_cleared_var,
+            command=self._on_include_cleared_toggle,
+            bg=CARD_BG,
+            fg=colours.fg,
+            selectcolor=colours.bg_widget,
+            activebackground=CARD_BG,
+            activeforeground=colours.fg,
+            disabledforeground=DISABLED_FG,
+            highlightthickness=0,
+            bd=0,
+            font=self._scaled_font("Segoe UI", 9),
+            anchor="w",
+            cursor="hand2",
+        )
+        self.include_cleared_chk.grid(row=13, column=0, columnspan=2, sticky="w", pady=(self._pad(4), 0))
+        self.cleared_tooltip = ToolTip(self.include_cleared_chk, "")
+        self._build_range_row(params_body, 14)
+
+        # Card 2: Grouped Persistent Outputs (preserving self.D.output_label/value[0..6] indices)
+        _, out_body = self._build_and_place_card(self.right_pane, "Outputs", row=1)
+        out_body.grid_columnconfigure(0, weight=1)
+        out_body.grid_columnconfigure(1, weight=0)
+
+        self._output_rows: List[Optional[Tuple[tk.Label, tk.Label]]] = [None] * 7
+        tk.Label(
+            out_body,
+            text="Total:",
+            bg=CARD_BG,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            anchor="w",
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, self._pad(1)))
+
+        self._bm_section_hdr_lbl = tk.Label(
+            out_body,
+            text="Bone Meal (Wart Blocks):" if self._show_wb_in_outputs else "Bone Meal:",
+            bg=CARD_BG,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            anchor="w",
+        )
+        self._bm_section_hdr_lbl.grid(row=4, column=0, columnspan=2, sticky="w", pady=(self._pad(5), self._pad(1)))
+
+        grouped_output_specs = [
+            # (logical_idx, grid_row, default_name, is_bold_row)
+            (0, 1, "  \u2022 Crimson Fungi", False),
+            (4, 2, "  \u2022 Foliage", False),
+            (5, 3, "  \u2022 Wart Blocks", False),
+            (1, 5, "  \u2022 to Produce a Fungus", False),
+            (2, 6, "  \u2022 for Production", False),
+            (3, 7, "  \u2022 for Growth", False),
+            (6, 8, "Net Bone Meal", True),
+        ]
+        for idx, grid_row, name, is_bold in grouped_output_specs:
+            lbl_font = self._scaled_font("Segoe UI Semibold", 9) if is_bold else self._scaled_font("Segoe UI", 9)
+            top_pad = self._pad(5) if is_bold else self._pad(1)
+            lbl = selectable_label(out_body, name, bg=CARD_BG, fg=colours.fg, font=lbl_font)
+            val = selectable_label(out_body, "0.00", bg=CARD_BG, fg=colours.fg,
+                                   font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
+            lbl.grid(row=grid_row, column=0, sticky="w", pady=top_pad)
+            val.grid(row=grid_row, column=1, sticky="e", pady=top_pad, padx=(self._pad(10), 0))
+            self.D.output_label[idx] = lbl
+            self.D.output_value[idx] = val
+            self._output_rows[idx] = (lbl, val)
+
+        add_copy_menu(
+            [w for pair in self._output_rows for w in pair],
+            lambda: [self._output_rows[idx] for idx, *_ in grouped_output_specs],
+        )
+        self._bm_tooltip = ToolTip(self.D.output_label[2], self._bm_tooltip_text())
+        ToolTip(
+            self.D.output_label[3],
+            "Average bone meal required to grow the generated desired fungi into huge fungi.",
+        )
+        ToolTip(
+            self.D.output_label[4],
+            "Total compostable foliage produced excluding sprouts and desired fungi.",
+        )
+        ToolTip(
+            self.D.output_label[6],
+            "Surplus bone meal after 1 global cycle of the core and harvest.\n"
+            "Takes bone meal from composted wart blocks minus production and growth bone meal.",
+        )
+
+        # Card 3: Block Inspector (persistent rows + empty state hint)
+        _, blk_body = self._build_and_place_card(self.right_pane, "Block Stats", row=2)
+        blk_body.grid_columnconfigure(0, weight=1)
+        blk_body.grid_columnconfigure(1, weight=0)
+
+        self.block_hint_lbl = tk.Label(
+            blk_body,
+            text="Right-click any tile in the grid to inspect block & dispenser stats.",
+            bg=CARD_BG,
+            fg=MUTED_FG,
+            font=self._scaled_font("Segoe UI", 9),
+            wraplength=int(round(295 * self.ui_scale)),
+            anchor="w",
+            justify=tk.LEFT,
+        )
+        self.block_hint_lbl.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self._wrap_to_width(self.block_hint_lbl)
+
+        self._block_rows: List[Tuple[tk.Label, tk.Label]] = []
+        for idx in range(7):
+            lbl = selectable_label(blk_body, bg=CARD_BG, fg=colours.fg, font=self._scaled_font("Segoe UI", 9))
+            val = selectable_label(blk_body, bg=CARD_BG, fg=colours.fg,
+                                   font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
+            lbl.grid(row=idx + 1, column=0, sticky="w", pady=self._pad(1))
+            val.grid(row=idx + 1, column=1, sticky="e", pady=self._pad(1), padx=(self._pad(10), 0))
+            lbl.grid_remove()
+            val.grid_remove()
+            self._block_rows.append((lbl, val))
+        add_copy_menu(
+            [w for pair in self._block_rows for w in pair],
+            lambda: [pair for pair in self._block_rows if pair[0].cget("text") and pair[0].winfo_ismapped()],
+        )
+        ToolTip(
+            self._block_rows[1][0],
+            "All other foliage generated at this position (excluding desired fungi).",
+        )
+        ToolTip(
+            self._block_rows[5][0],
+            "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared "
+            "dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then "
+            "jams the clearing piston until the core resets. Inside the platform there's no room for one, so "
+            "it never jams, but its fungi never grow and all its foliage is composted.",
+        )

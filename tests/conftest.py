@@ -19,17 +19,17 @@ for name in ("tkinter", "tkinter.font", "tkinter.messagebox", "tkinter.filedialo
 @pytest.fixture(autouse=True)
 def _isolated_outputs_dir(monkeypatch, tmp_path):
     """Keep generated files out of the repo's outputs/ folder."""
-    from src.assets import helpers
+    from src.core import settings
 
-    monkeypatch.setattr(helpers, "OUTPUTS_ROOT", tmp_path / "outputs")
+    monkeypatch.setattr(settings, "OUTPUTS_ROOT", tmp_path / "outputs")
 
 
 @pytest.fixture(autouse=True)
 def _default_foliage_collection(monkeypatch):
     """Ignore the developer's saved foliage collection percentage."""
-    from src.assets import helpers
+    from src.core import settings
 
-    monkeypatch.setattr(helpers, "_foliage_collection_effic", helpers.FOLIAGE_COLLECTION_EFFIC)
+    monkeypatch.setattr(settings, "_foliage_collection_effic", settings.FOLIAGE_COLLECTION_EFFIC)
 
 
 _chart_images = {}
@@ -38,9 +38,9 @@ _chart_images = {}
 @pytest.fixture(autouse=True)
 def _decode_each_chart_once(monkeypatch):
     """Chart Viewer tests mount the gallery several times; decoding the 20 PNGs once is enough."""
-    from src import Chart_Display
+    from src.ui import chart_viewer
 
-    real = Chart_Display._load_scaled
+    real = chart_viewer._load_scaled
 
     def _cached(path, max_w, max_h):
         key = (path, max_w, max_h)
@@ -48,7 +48,7 @@ def _decode_each_chart_once(monkeypatch):
             _chart_images[key] = real(path, max_w, max_h)
         return _chart_images[key]
 
-    monkeypatch.setattr(Chart_Display, "_load_scaled", _cached)
+    monkeypatch.setattr(chart_viewer, "_load_scaled", _cached)
 
 
 @pytest.fixture(autouse=True)

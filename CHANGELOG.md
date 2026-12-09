@@ -211,6 +211,7 @@ Formerly Farm Rates & Efficiency.
 - Unused dependencies removed.
 - Every formula in the maths code points to the paper result it comes from.
 - Linux builds now use the system fonts properly.
+- Source code reorganised into core, maths, optimiser and interface folders.
 
 ---
 

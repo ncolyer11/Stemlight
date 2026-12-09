@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.assets.constants import (
+from src.core.constants import (
     CLEARED,
     CRIMSON,
     OPTIMISER_BNB,
@@ -18,15 +18,15 @@ from src.assets.constants import (
     SOLVER_LIGHT,
     WARPED,
 )
-from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
-from src import frontend as pct_ui
+from src.core.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.ui import playerless as pct_ui
 import stemlight
 
 
 def _patch_frontend(monkeypatch, name, value):
     """Patch ``name`` in every frontend submodule that uses it (the old single module is now a package)."""
     for key, mod in list(sys.modules.items()):
-        if key.startswith("src.frontend") and hasattr(mod, name):
+        if key.startswith("src.ui.playerless") and key != "src.ui.playerless.heatmap_preview" and hasattr(mod, name):
             monkeypatch.setattr(mod, name, value)
 
 
@@ -172,7 +172,7 @@ def test_main_menu_embeds_and_unmounts_playerless_core_tools(monkeypatch):
 
 
 def test_export_custom_heatmaps_non_square_grid(tmp_path):
-    from src.assets.helpers import export_custom_heatmaps
+    from src.model.vrm import export_custom_heatmaps
     import numpy as np
 
     out_xlsx = tmp_path / "heatmap_9x1.xlsx"
@@ -232,7 +232,7 @@ def test_running_ui_state_locks_menus_slider_radios_and_exports(monkeypatch):
 
 def test_display_block_info_uses_disp_bm_used_for_cleared_dispenser(monkeypatch):
     import numpy as np
-    from src.assets.data_classes import PlayerlessCoreOutput
+    from src.core.data_classes import PlayerlessCoreOutput
 
     _patch_headless_tk(monkeypatch)
     container = _make_widget_factory()()
@@ -530,9 +530,9 @@ def test_unique_layouts_gallery_2500_layouts_paginated_composite(monkeypatch):
 def test_compute_custom_heatmap_grids_matches_reference():
     import itertools
     import numpy as np
-    from src.assets.constants import BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD
-    from src.assets.helpers import get_cell_value
-    from src.backend import compute_custom_heatmap_grids
+    from src.core.constants import BLOCK_TYPES, NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD
+    from src.model.vrm import get_cell_value
+    from src.model.heatmaps import compute_custom_heatmap_grids
 
     rng = np.random.default_rng(123)
     grid = rng.uniform(0.0, 0.25, size=(4, 3))
@@ -555,7 +555,7 @@ def test_compute_custom_heatmap_grids_matches_reference():
     assert float(np.sum(empty)) == 0.0
 
     # one certain fungus on its own gives exactly the heatmap's stems, shroomlights and wart blocks
-    from src.backend.heatmaps import _HEATMAP_KERNEL_XZY
+    from src.model.heatmaps import _HEATMAP_KERNEL_XZY
     single = compute_custom_heatmap_grids(1, 1, np.array([[1.0]]))
     for b in range(len(BLOCK_TYPES)):
         assert abs(float(single[b].sum()) - float(_HEATMAP_KERNEL_XZY[b].sum())) < 1e-12
@@ -563,8 +563,8 @@ def test_compute_custom_heatmap_grids_matches_reference():
 
 def test_heatmap_preview_figures_all_modes_and_empty_grid(tmp_path):
     import numpy as np
-    from src.assets.constants import CLEARED, CRIMSON, SOLVER_EXACT, SOLVER_KIRKWOOD, UNCLEARED, WARPED
-    from src.Heatmap_Preview import (
+    from src.core.constants import CLEARED, CRIMSON, SOLVER_EXACT, SOLVER_KIRKWOOD, UNCLEARED, WARPED
+    from src.ui.playerless.heatmap_preview import (
         BLOCK_MODE_ORDER,
         build_heatmap_preview_figure,
         compute_heatmap_preview_data,
@@ -621,7 +621,7 @@ def test_heatmap_preview_figures_all_modes_and_empty_grid(tmp_path):
 
 def test_single_active_optimisation_blocks_second_window(monkeypatch):
     import threading
-    from src.Optimiser_Manager import get_optimiser_manager, reset_optimiser_manager
+    from src.optimiser.manager import get_optimiser_manager, reset_optimiser_manager
 
     _patch_headless_tk(monkeypatch)
     reset_optimiser_manager()
@@ -666,7 +666,7 @@ def test_single_active_optimisation_blocks_second_window(monkeypatch):
 def test_main_menu_background_progress_detach_reattach_and_completion(monkeypatch):
     import threading
     import time
-    from src.Optimiser_Manager import get_optimiser_manager, reset_optimiser_manager
+    from src.optimiser.manager import get_optimiser_manager, reset_optimiser_manager
 
     _patch_headless_tk(monkeypatch)
     reset_optimiser_manager()
@@ -795,7 +795,7 @@ def test_warped_switches_the_model_and_optimiser_and_they_stay(monkeypatch):
 
 
 def test_recommended_run_time_and_estimate_cap():
-    from src.backend.estimates import recommended_anneal_seconds as rec
+    from src.optimiser.estimates import recommended_anneal_seconds as rec
 
     small = rec(4, 25, 1, False, False)
     big = rec(30, 121, 2, False, False)
@@ -807,8 +807,8 @@ def test_recommended_run_time_and_estimate_cap():
     assert rec(400, 400, 5, True, True) % 3600 == 0
 
     # time estimates stop counting at 50 hours
-    from src.backend.estimates import _format_eval_duration
-    from src.Optimiser_Manager import format_eta
+    from src.optimiser.estimates import _format_eval_duration
+    from src.optimiser.manager import format_eta
 
     assert _format_eval_duration(49 * 3600) == "~49.0 hr"
     assert _format_eval_duration(50 * 3600) == "≥ 50 hours (too long!!)"
@@ -863,7 +863,7 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
 
 
 def test_which_layouts_each_foliage_model_can_calculate():
-    from src.backend.estimates import unsupported_model_reason
+    from src.optimiser.estimates import unsupported_model_reason
 
     cleared, plain, blocked = [Dispenser(0, 0, 0, CLEARED)], [Dispenser(0, 0, 0, 0)], [(1, 1)]
     for solver, disps, blocks, supported in (
@@ -881,9 +881,9 @@ def test_which_layouts_each_foliage_model_can_calculate():
 
 def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
     from litemapy import Schematic
-    from src.assets.constants import CLEARED, UNCLEARED
-    from src.assets.data_classes import Dimensions, Dispenser, PlayerlessCore
-    from src.backend.schematic_export import save_core_schematic
+    from src.core.constants import CLEARED, UNCLEARED
+    from src.core.data_classes import Dimensions, Dispenser, PlayerlessCore
+    from src.model.schematic_export import save_core_schematic
 
     # two neighbouring dispensers (the second has no room for a sign to its north) and a blocked block
     core = PlayerlessCore(

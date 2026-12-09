@@ -8,9 +8,9 @@ from unittest.mock import MagicMock
 import pytest
 from PIL import Image
 
-from src import Chart_Display
-from src.assets import helpers
-from src.assets.helpers import resource_path
+from src.ui import chart_viewer
+from src.core import settings
+from src.core.settings import resource_path
 
 
 def _fake_tk_module():
@@ -91,20 +91,20 @@ def _fake_tk_module():
 
 
 def _mock_chart_display_tk(monkeypatch):
-    """Patch Chart_Display's tkinter and helper bindings for headless testing."""
+    """Patch chart_viewer's tkinter and helper bindings for headless testing."""
     fake_tk = _fake_tk_module()
-    monkeypatch.setattr(Chart_Display, "tk", fake_tk)
-    monkeypatch.setattr(Chart_Display, "set_title_and_icon", MagicMock())
-    monkeypatch.setattr(Chart_Display, "place_window_safely", MagicMock())
-    monkeypatch.setattr(Chart_Display, "swap_window_menu", MagicMock())
-    monkeypatch.setattr(Chart_Display, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(chart_viewer, "tk", fake_tk)
+    monkeypatch.setattr(chart_viewer, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(chart_viewer, "place_window_safely", MagicMock())
+    monkeypatch.setattr(chart_viewer, "swap_window_menu", MagicMock())
+    monkeypatch.setattr(chart_viewer, "get_ui_scale", lambda _w=None: 1.0)
     monkeypatch.setattr(
-        Chart_Display,
+        chart_viewer,
         "create_view_header",
         lambda parent, title, on_back=None: fake_tk.Frame(parent),
     )
-    monkeypatch.setattr(Chart_Display, "ToolTip", MagicMock())
-    monkeypatch.setattr(Chart_Display, "bind_canvas_mousewheel", lambda _s, _c: MagicMock())
+    monkeypatch.setattr(chart_viewer, "ToolTip", MagicMock())
+    monkeypatch.setattr(chart_viewer, "bind_canvas_mousewheel", lambda _s, _c: MagicMock())
     return fake_tk
 
 
@@ -113,11 +113,11 @@ def _mock_chart_display_tk(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_chart_catalogue_files_exist_and_filter_by_category_and_query():
-    assert len(Chart_Display.IMAGE_FILES) == 20
-    counts = {cat: 0 for cat in Chart_Display.VALID_CATEGORIES}
+    assert len(chart_viewer.IMAGE_FILES) == 20
+    counts = {cat: 0 for cat in chart_viewer.VALID_CATEGORIES}
 
-    for filename, details in Chart_Display.IMAGE_FILES.items():
-        assert details["category"] in Chart_Display.VALID_CATEGORIES
+    for filename, details in chart_viewer.IMAGE_FILES.items():
+        assert details["category"] in chart_viewer.VALID_CATEGORIES
         assert isinstance(details["caption"], str) and details["caption"].strip()
         assert isinstance(details["notes"], str) and details["notes"].strip()
         counts[details["category"]] += 1
@@ -128,54 +128,54 @@ def test_chart_catalogue_files_exist_and_filter_by_category_and_query():
     assert sum(counts.values()) == 20
     assert all(count > 0 for count in counts.values())
 
-    all_charts = Chart_Display.filter_charts("All", "")
+    all_charts = chart_viewer.filter_charts("All", "")
     assert len(all_charts) == 20
-    assert all_charts == list(Chart_Display.IMAGE_FILES.keys())
+    assert all_charts == list(chart_viewer.IMAGE_FILES.keys())
 
     # Category totals add up to 20
     categorised = []
-    for cat in Chart_Display.VALID_CATEGORIES:
-        cat_list = Chart_Display.filter_charts(cat, "")
+    for cat in chart_viewer.VALID_CATEGORIES:
+        cat_list = chart_viewer.filter_charts(cat, "")
         assert len(cat_list) > 0
-        assert all(Chart_Display.IMAGE_FILES[fn]["category"] == cat for fn in cat_list)
+        assert all(chart_viewer.IMAGE_FILES[fn]["category"] == cat for fn in cat_list)
         categorised.extend(cat_list)
     assert len(categorised) == 20
 
     # Caption match (case-insensitive)
-    vrm_hits = Chart_Display.filter_charts("All", "vrm")
+    vrm_hits = chart_viewer.filter_charts("All", "vrm")
     assert "vrm_optimal_placements_heatmap.png" in vrm_hits
     assert "vrm_raw_placements_heatmap.png" in vrm_hits
 
     # Notes match (case-insensitive)
-    notes_hits = Chart_Display.filter_charts("Growth & Heights", "1 block higher")
+    notes_hits = chart_viewer.filter_charts("Growth & Heights", "1 block higher")
     assert notes_hits == ["hat_height_probability_distribution.png"]
 
     # Whitespace / None tolerance & empty match
-    assert Chart_Display.filter_charts(None, "   ") == all_charts
-    assert Chart_Display.filter_charts("Spread & Rates", "nonexistent_term_xyz") == []
+    assert chart_viewer.filter_charts(None, "   ") == all_charts
+    assert chart_viewer.filter_charts("Spread & Rates", "nonexistent_term_xyz") == []
 
 
 def test_zoom_and_rotation_math():
-    assert Chart_Display.clamp_zoom(0.01) == pytest.approx(Chart_Display.MIN_ZOOM)
-    assert Chart_Display.clamp_zoom(99.0) == pytest.approx(Chart_Display.MAX_ZOOM)
-    assert Chart_Display.clamp_zoom(1.5) == pytest.approx(1.5)
-    assert Chart_Display.clamp_zoom("bad") == pytest.approx(1.0)
-    assert Chart_Display.clamp_zoom(float("nan")) == pytest.approx(1.0)
+    assert chart_viewer.clamp_zoom(0.01) == pytest.approx(chart_viewer.MIN_ZOOM)
+    assert chart_viewer.clamp_zoom(99.0) == pytest.approx(chart_viewer.MAX_ZOOM)
+    assert chart_viewer.clamp_zoom(1.5) == pytest.approx(1.5)
+    assert chart_viewer.clamp_zoom("bad") == pytest.approx(1.0)
+    assert chart_viewer.clamp_zoom(float("nan")) == pytest.approx(1.0)
 
     angle = 0
     expected_cycle = [90, 180, 270, 0]
     for expected in expected_cycle:
-        angle = Chart_Display.rotate_angle_cw(angle)
+        angle = chart_viewer.rotate_angle_cw(angle)
         assert angle == expected
-    assert Chart_Display.rotate_angle_cw(270, 2) == 90
+    assert chart_viewer.rotate_angle_cw(270, 2) == 90
 
     # 2000x1000 image in 1000x1000 viewport -> 0.5 at 0/180 deg;
     # rotated 90/270 deg becomes 1000x2000 -> also limited by height -> 0.5,
     # whereas in 1000x500 viewport: 0 deg fits at 0.5, 90 deg fits at 0.25.
-    assert Chart_Display.compute_fit_zoom(2000, 1000, 1000, 500, angle=0) == pytest.approx(0.5)
-    assert Chart_Display.compute_fit_zoom(2000, 1000, 1000, 500, angle=180) == pytest.approx(0.5)
-    assert Chart_Display.compute_fit_zoom(2000, 1000, 1000, 500, angle=90) == pytest.approx(0.25)
-    assert Chart_Display.compute_fit_zoom(2000, 1000, 1000, 500, angle=270) == pytest.approx(0.25)
+    assert chart_viewer.compute_fit_zoom(2000, 1000, 1000, 500, angle=0) == pytest.approx(0.5)
+    assert chart_viewer.compute_fit_zoom(2000, 1000, 1000, 500, angle=180) == pytest.approx(0.5)
+    assert chart_viewer.compute_fit_zoom(2000, 1000, 1000, 500, angle=90) == pytest.approx(0.25)
+    assert chart_viewer.compute_fit_zoom(2000, 1000, 1000, 500, angle=270) == pytest.approx(0.25)
 
 
 def test_save_chart_copy_writes_and_rotates(tmp_path):
@@ -184,12 +184,12 @@ def test_save_chart_copy_writes_and_rotates(tmp_path):
     src_img.save(src_path)
 
     plain_copy = tmp_path / "plain_copy.png"
-    Chart_Display.save_chart_copy(str(src_path), str(plain_copy), angle=0)
+    chart_viewer.save_chart_copy(str(src_path), str(plain_copy), angle=0)
     with Image.open(plain_copy) as check_plain:
         assert check_plain.size == (40, 20)
 
     rotated_jpg = tmp_path / "rotated_copy.jpg"
-    Chart_Display.save_chart_copy(str(src_path), str(rotated_jpg), angle=90)
+    chart_viewer.save_chart_copy(str(src_path), str(rotated_jpg), angle=90)
     with Image.open(rotated_jpg) as check_rot:
         assert check_rot.size == (20, 40)
         assert check_rot.mode == "RGB"
@@ -202,19 +202,19 @@ def test_save_chart_copy_writes_and_rotates(tmp_path):
 
 def test_headless_open_image_viewer_controls_and_cleanup(monkeypatch, tmp_path):
     fake_tk = _mock_chart_display_tk(monkeypatch)
-    monkeypatch.setattr(Chart_Display.ImageTk, "PhotoImage", MagicMock(return_value=MagicMock()))
-    monkeypatch.setattr(Chart_Display.messagebox, "showerror", MagicMock())
+    monkeypatch.setattr(chart_viewer.ImageTk, "PhotoImage", MagicMock(return_value=MagicMock()))
+    monkeypatch.setattr(chart_viewer.messagebox, "showerror", MagicMock())
 
     dest_file = tmp_path / "saved_chart.png"
     asksave_mock = MagicMock(return_value=str(dest_file))
-    monkeypatch.setattr(Chart_Display.filedialog, "asksaveasfilename", asksave_mock)
+    monkeypatch.setattr(chart_viewer.filedialog, "asksaveasfilename", asksave_mock)
 
     open_file_mock = MagicMock()
-    monkeypatch.setattr(Chart_Display, "open_file", open_file_mock)
+    monkeypatch.setattr(chart_viewer, "open_file", open_file_mock)
 
     root = fake_tk.Tk()
     container = fake_tk.Frame(root)
-    view = Chart_Display.mount(container, host_window=root, embedded=True, on_back=lambda: None)
+    view = chart_viewer.mount(container, host_window=root, embedded=True, on_back=lambda: None)
     ctrl = view["controller"]
 
     # Capture popup Toplevel & control bar buttons
@@ -246,7 +246,7 @@ def test_headless_open_image_viewer_controls_and_cleanup(monkeypatch, tmp_path):
     assert viewer["state"]["zoom"] == pytest.approx(1.0)
 
     viewer["zoom_in"]()
-    assert viewer["state"]["zoom"] == pytest.approx(Chart_Display.ZOOM_STEP)
+    assert viewer["state"]["zoom"] == pytest.approx(chart_viewer.ZOOM_STEP)
 
     viewer["zoom_out"]()
     assert viewer["state"]["zoom"] == pytest.approx(1.0)
@@ -278,7 +278,7 @@ def test_headless_open_image_viewer_controls_and_cleanup(monkeypatch, tmp_path):
     assert viewer["state"]["zoom"] == pytest.approx(1.0)
     for fn in popup._test_bindings["<plus>"]:
         fn(SimpleNamespace())
-    assert viewer["state"]["zoom"] == pytest.approx(Chart_Display.ZOOM_STEP)
+    assert viewer["state"]["zoom"] == pytest.approx(chart_viewer.ZOOM_STEP)
     for fn in popup._test_bindings["<minus>"]:
         fn(SimpleNamespace())
     assert viewer["state"]["zoom"] == pytest.approx(1.0)
@@ -298,7 +298,7 @@ def test_headless_open_image_viewer_controls_and_cleanup(monkeypatch, tmp_path):
     open_file_mock.assert_called_once_with(viewer["state"]["path"])
 
     # Card click selects chart; double-click opens a second pop-out window
-    second_chart = list(Chart_Display.IMAGE_FILES.keys())[1]
+    second_chart = list(chart_viewer.IMAGE_FILES.keys())[1]
     second_card = ctrl["cards"][second_chart]["card"]
     for fn in second_card._test_bindings["<Button-1>"]:
         fn(SimpleNamespace())
@@ -318,66 +318,66 @@ def test_headless_open_image_viewer_controls_and_cleanup(monkeypatch, tmp_path):
 @pytest.mark.skipif(sys.platform.startswith("win"), reason="pathlib cannot pretend to be POSIX on Windows")
 def test_preferences_load_get_save_and_error_resilience(monkeypatch, tmp_path):
     # POSIX path resolution and fallback when ~/.config is not a directory
-    monkeypatch.setattr(helpers.os, "name", "posix")
-    monkeypatch.setattr(helpers.sys, "platform", "linux")
-    monkeypatch.setattr(helpers.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(settings.os, "name", "posix")
+    monkeypatch.setattr(settings.sys, "platform", "linux")
+    monkeypatch.setattr(settings.Path, "home", lambda: tmp_path)
     # CI runners (and many desktops) export XDG_CONFIG_HOME, which would override ~/.config
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
 
-    posix_path = helpers._preferences_path()
+    posix_path = settings._preferences_path()
     assert posix_path == tmp_path / ".config" / "Stemlight" / "preferences.json"
 
     # Empty / absent preferences file returns defaults safely
-    assert helpers.load_preferences() == {}
-    assert helpers.get_preference("font_size", "medium") == "medium"
+    assert settings.load_preferences() == {}
+    assert settings.get_preference("font_size", "medium") == "medium"
 
     # Save and reload preferences across calls
-    updated = helpers.save_preference("font_size", "large")
+    updated = settings.save_preference("font_size", "large")
     assert updated == {"font_size": "large"}
     assert posix_path.is_file()
-    assert helpers.get_preference("font_size") == "large"
+    assert settings.get_preference("font_size") == "large"
 
-    updated = helpers.save_preference("decimal_places", 4)
+    updated = settings.save_preference("decimal_places", 4)
     assert updated == {"font_size": "large", "decimal_places": 4}
-    assert helpers.load_preferences() == {"font_size": "large", "decimal_places": 4}
+    assert settings.load_preferences() == {"font_size": "large", "decimal_places": 4}
 
     # Corrupted JSON never crashes load/get/save
     posix_path.write_text("{corrupted json", encoding="utf-8")
-    assert helpers.load_preferences() == {}
-    assert helpers.get_preference("font_size", "medium") == "medium"
-    recovered = helpers.save_preference("font_size", "small")
+    assert settings.load_preferences() == {}
+    assert settings.get_preference("font_size", "medium") == "medium"
+    recovered = settings.save_preference("font_size", "small")
     assert recovered == {"font_size": "small"}
-    assert helpers.load_preferences() == {"font_size": "small"}
+    assert settings.load_preferences() == {"font_size": "small"}
 
     # Non-dict JSON payload is ignored cleanly
     posix_path.write_text("[1, 2, 3]", encoding="utf-8")
-    assert helpers.load_preferences() == {}
+    assert settings.load_preferences() == {}
 
     # Fallback to ~/.stemlight_prefs.json when ~/.config is a file
     posix_path.unlink()
     posix_path.parent.rmdir()
     (tmp_path / ".config").rmdir()
     (tmp_path / ".config").write_text("blocker", encoding="utf-8")
-    assert helpers._preferences_path() == tmp_path / ".stemlight_prefs.json"
-    helpers.save_preference("theme", "dark")
+    assert settings._preferences_path() == tmp_path / ".stemlight_prefs.json"
+    settings.save_preference("theme", "dark")
     assert (tmp_path / ".stemlight_prefs.json").is_file()
-    assert helpers.get_preference("theme") == "dark"
+    assert settings.get_preference("theme") == "dark"
 
     # Windows %APPDATA% path resolution
     appdata_dir = tmp_path / "AppData" / "Roaming"
-    monkeypatch.setattr(helpers.sys, "platform", "win32")
+    monkeypatch.setattr(settings.sys, "platform", "win32")
     monkeypatch.setenv("APPDATA", str(appdata_dir))
-    assert helpers._preferences_path() == appdata_dir / "Stemlight" / "preferences.json"
+    assert settings._preferences_path() == appdata_dir / "Stemlight" / "preferences.json"
 
     # Read-only / unwritable filesystem never crashes save_preference
     ro_path = tmp_path / "readonly" / "prefs.json"
-    monkeypatch.setattr(helpers, "_preferences_path", lambda: ro_path)
+    monkeypatch.setattr(settings, "_preferences_path", lambda: ro_path)
     monkeypatch.setattr(
-        helpers.Path,
+        settings.Path,
         "write_text",
         lambda *_a, **_kw: (_ for _ in ()).throw(PermissionError("read-only")),
     )
-    res = helpers.save_preference("safe_key", 123)
+    res = settings.save_preference("safe_key", 123)
     assert res == {"safe_key": 123}
 
 
@@ -387,18 +387,18 @@ def test_preferences_load_get_save_and_error_resilience(monkeypatch, tmp_path):
 
 
 def test_library_columns_gallery_thumbnails_and_inspector_width():
-    assert Chart_Display.compute_grid_columns(800, 200) == 4
-    assert Chart_Display.compute_grid_columns(640, 200) == 3
-    assert Chart_Display.compute_grid_columns(800, 0) == 1
+    assert chart_viewer.compute_grid_columns(800, 200) == 4
+    assert chart_viewer.compute_grid_columns(640, 200) == 3
+    assert chart_viewer.compute_grid_columns(800, 0) == 1
 
     # thumbnails narrow to keep three columns, until three cannot fit
-    layout = Chart_Display.compute_gallery_layout
+    layout = chart_viewer.compute_gallery_layout
     assert layout(930, 275, 208) == (3, 275)
     assert layout(816, 275, 208) == (3, 272)
     assert layout(623, 275, 208) == (2, 275)
 
     def width(total, desired):
-        return Chart_Display.compute_inspector_width(
+        return chart_viewer.compute_inspector_width(
             total, 12, desired, preferred=580, min_inspector=350, min_gallery=300, three_columns=835
         )
 
@@ -416,33 +416,33 @@ def test_photo_window_fits_one_monitor_and_matches_windows(monkeypatch):
     widget.winfo_screenheight.return_value = 1440
 
     # Windows: Tk reports the primary monitor and the work area excludes the taskbar
-    monkeypatch.setattr(Chart_Display, "x11_monitors", lambda _w: [])
-    monkeypatch.setattr(Chart_Display, "get_monitor_work_area", lambda *_a, **_kw: (0, 0, 2560, 1392))
-    windows = Chart_Display.compute_viewer_size(2560, 1440, *Chart_Display._monitor_area(widget))
+    monkeypatch.setattr(chart_viewer, "x11_monitors", lambda _w: [])
+    monkeypatch.setattr(chart_viewer, "get_monitor_work_area", lambda *_a, **_kw: (0, 0, 2560, 1392))
+    windows = chart_viewer.compute_viewer_size(2560, 1440, *chart_viewer._monitor_area(widget))
 
     # Linux: Tk reports the whole desktop, so the monitor comes from Xinerama
     widget.winfo_screenwidth.return_value = 6200
     widget.winfo_screenheight.return_value = 1920
     monitors = [(2560, 270, 2560, 1440), (0, 270, 2560, 1440), (5120, 0, 1080, 1920)]
-    monkeypatch.setattr(Chart_Display, "x11_monitors", lambda _w: monitors)
-    linux = Chart_Display.compute_viewer_size(2560, 1440, *Chart_Display._monitor_area(widget))
+    monkeypatch.setattr(chart_viewer, "x11_monitors", lambda _w: monitors)
+    linux = chart_viewer.compute_viewer_size(2560, 1440, *chart_viewer._monitor_area(widget))
 
     # 1883x1152 is what Windows already gave a 16:9 chart on a 1440p screen
     assert linux[:2] == windows[:2] == (1883, 1152)
-    assert Chart_Display.pick_monitor(monitors, 5600, 100) == monitors[2]
+    assert chart_viewer.pick_monitor(monitors, 5600, 100) == monitors[2]
 
 
 def test_dragging_the_sash_resizes_and_remembers_the_preview_pane(monkeypatch):
     fake_tk = _mock_chart_display_tk(monkeypatch)
-    monkeypatch.setattr(Chart_Display.ImageTk, "PhotoImage", MagicMock(return_value=MagicMock()))
-    monkeypatch.setattr(Chart_Display, "get_preference", lambda _k, default=None: default)
+    monkeypatch.setattr(chart_viewer.ImageTk, "PhotoImage", MagicMock(return_value=MagicMock()))
+    monkeypatch.setattr(chart_viewer, "get_preference", lambda _k, default=None: default)
     saved = MagicMock()
-    monkeypatch.setattr(Chart_Display, "save_preference", saved)
+    monkeypatch.setattr(chart_viewer, "save_preference", saved)
 
     frames = []
     make_frame = fake_tk.Frame.side_effect
     fake_tk.Frame.side_effect = lambda *a, **kw: (frames.append(make_frame(*a, **kw)) or frames[-1])
-    view = Chart_Display.mount(fake_tk.Frame(), host_window=fake_tk.Tk(), saved_state={"inspector_w": 400})
+    view = chart_viewer.mount(fake_tk.Frame(), host_window=fake_tk.Tk(), saved_state={"inspector_w": 400})
     assert view["get_state"]()["inspector_w"] == 400
 
     sash = next(f for f in frames if f._test_kwargs.get("cursor") == "sb_h_double_arrow")
@@ -460,5 +460,5 @@ def test_dragging_the_sash_resizes_and_remembers_the_preview_pane(monkeypatch):
     fire("<B1-Motion>", 300)
     fire("<ButtonRelease-1>", 300)
     assert view["get_state"]()["inspector_w"] == 1020
-    saved.assert_called_once_with(Chart_Display.INSPECTOR_WIDTH_PREF, 1020)
+    saved.assert_called_once_with(chart_viewer.INSPECTOR_WIDTH_PREF, 1020)
 

@@ -1,1 +1,0 @@
-NULL_TIME = 0

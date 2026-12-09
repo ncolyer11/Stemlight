@@ -5,10 +5,11 @@ from unittest.mock import MagicMock
 import pytest
 from litemapy import BlockState, Region, Schematic
 
-from src import Nether_Tree_Farm_Layout_Efficiency_Calculator as decoder
-from src.assets import constants as const
-from src.assets import heatmap_loader, helpers
-from src.Encoded_Layout_Preview import load_layers
+from src.ui import vrm_decoder as decoder
+from src.core import constants as const
+from src.model import heatmap_loader, vrm
+from src.core import settings
+from src.ui.layer_preview import load_layers
 
 RED = "minecraft:red_concrete"
 VRM_BLOCKS = [RED, "minecraft:blue_concrete", "minecraft:cyan_concrete", "minecraft:light_blue_concrete"]
@@ -24,8 +25,8 @@ def _encoded(position, blockid):
 
 def _decode(monkeypatch, encoded_blocks):
     """Decode a layout without the cost of writing it to a .litematic first"""
-    monkeypatch.setattr(helpers, "_validate_and_load_encoding_grid", lambda _path: encoded_blocks)
-    return helpers.schem_layout_to_efficiency_and_vrms("layout.litematic")
+    monkeypatch.setattr(vrm, "_validate_and_load_encoding_grid", lambda _path: encoded_blocks)
+    return vrm.schem_layout_to_efficiency_and_vrms("layout.litematic")
 
 
 def _efficiencies(out):
@@ -83,14 +84,14 @@ def _shown_at_every_dp(monkeypatch, out):
 
 
 def test_full_layout_is_exactly_100_percent(monkeypatch, tmp_path):
-    shipped = helpers.schem_layout_to_efficiency_and_vrms(helpers.resource_path(FULL_LAYOUT))
+    shipped = vrm.schem_layout_to_efficiency_and_vrms(settings.resource_path(FULL_LAYOUT))
     assert _efficiencies(shipped) == (1.0, 1.0, 1.0)
     for texts, _held in _shown_at_every_dp(monkeypatch, shipped).values():
         assert texts == ("100.0%", "100.0%", "100.0%")
 
     # The Rates Calculator decodes the same file to exactly 100% too
-    stems, _, _, stem_e, shroom_e, wart_e = helpers.schem_layout_to_rates_data(
-        helpers.resource_path(FULL_LAYOUT))
+    stems, _, _, stem_e, shroom_e, wart_e = vrm.schem_layout_to_rates_data(
+        settings.resource_path(FULL_LAYOUT))
     assert stems == pytest.approx(const.AVG_STEMS, abs=1e-12)
     assert (stem_e, shroom_e, wart_e) == pytest.approx((1.0, 1.0, 1.0), abs=1e-12)
 
@@ -100,7 +101,7 @@ def test_full_layout_is_exactly_100_percent(monkeypatch, tmp_path):
         region[position] = BlockState(RED)
     path = str(tmp_path / "full.litematic")
     Schematic(name="full", regions={"main": region}).save(path)
-    assert _efficiencies(helpers.schem_layout_to_efficiency_and_vrms(path)) == (1.0, 1.0, 1.0)
+    assert _efficiencies(vrm.schem_layout_to_efficiency_and_vrms(path)) == (1.0, 1.0, 1.0)
     blocks = [_encoded(position, RED) for position in VOLUME]
     random.Random(0).shuffle(blocks)
     assert _efficiencies(_decode(monkeypatch, blocks)) == (1.0, 1.0, 1.0)
@@ -117,7 +118,7 @@ def test_decimal_places_only_change_the_display(monkeypatch):
 
 def test_random_layouts_never_exceed_100_percent(monkeypatch):
     rng = random.Random(2)
-    stems = heatmap_loader.heatmap_array[helpers.STEMS_SHEET_IDX]
+    stems = heatmap_loader.heatmap_array[vrm.STEMS_SHEET_IDX]
     for i in range(200):
         # Half of them are only a few blocks short of full, where going over would happen first
         size = len(VOLUME) - rng.randint(0, 30) if i % 2 else rng.randint(1, len(VOLUME))
@@ -137,7 +138,7 @@ def test_random_layouts_never_exceed_100_percent(monkeypatch):
 def test_missing_a_harvestable_block_is_below_100_percent(monkeypatch):
     sheets = heatmap_loader.heatmap_array
     full = [_encoded(p, RED) for p in VOLUME]
-    for idx, sheet in enumerate((helpers.STEMS_SHEET_IDX, helpers.SHROOMS_SHEET_IDX, helpers.WARTS_SHEET_IDX)):
+    for idx, sheet in enumerate((vrm.STEMS_SHEET_IDX, vrm.SHROOMS_SHEET_IDX, vrm.WARTS_SHEET_IDX)):
         harvestable = [b for b in full if sheets[sheet][b[3]][b[4]] > 0]
         smallest = min(harvestable, key=lambda b: sheets[sheet][b[3]][b[4]])
         out = _decode(monkeypatch, [b for b in full if b != smallest])
