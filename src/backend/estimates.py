@@ -232,7 +232,12 @@ def estimate_solver_compute_info(
 
 # milliseconds to score every Kirkwood firing order of one set of positions on the machine
 # these were measured on: {dispensers: (1 cycle, 2 cycles)}
-KIRKWOOD_BATCH_MS = {2: (0.26, 0.81), 3: (0.68, 2.0), 4: (1.35, 4.1), 5: (2.45, 8.5), 6: (6.5, 29.0), 7: (30.0, 262.0)}
+KIRKWOOD_BATCH_MS = {2: (0.26, 0.81), 3: (0.68, 2.0), 4: (1.35, 4.1), 5: (2.45, 8.5), 6: (6.5, 29.0), 7: (30.0, 262.0),
+                     # past 7 the orders aren't scored in one batch: Branch-and-Bound on a 5x5, one process,
+                     # timed over its first sets (9 with 2 cycles is from 8's ratio, as no set finished in 5 minutes)
+                     8: (1250.0, 60000.0), 9: (9000.0, 430000.0)}
+# the same for Light, which only needs its own figures past 7 dispensers
+LIGHT_SET_MS = {8: (80.0, 560.0), 9: (780.0, 5700.0)}
 
 
 @lru_cache(maxsize=1)
@@ -259,9 +264,10 @@ def _cleared_search_factor(num_disps: int, cycles: int, cells: int) -> float:
 
 
 def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, include_cleared: bool,
-                             cleared_factor: float = 0.0) -> float:
-    """``cleared_factor`` is ``_cleared_search_factor`` for Branch-and-Bound, 0 for Brute Force (every mask)."""
-    one, two = KIRKWOOD_BATCH_MS[num_disps]
+                             cleared_factor: float = 0.0, table: Optional[dict] = None) -> float:
+    """``cleared_factor`` is ``_cleared_search_factor`` for Branch-and-Bound, 0 for Brute Force (every mask).
+    ``table`` is ``KIRKWOOD_BATCH_MS`` unless given (``LIGHT_SET_MS`` for Light)."""
+    one, two = (KIRKWOOD_BATCH_MS if table is None else table)[num_disps]
     # with one cycle, orders that fall behind are dropped part way
     per_position = one * 0.75 if cycles == 1 else two * (cycles / 2.0) ** 1.2
     if include_cleared and cycles >= 2:
@@ -440,12 +446,13 @@ def _estimate_fixed_count(
         eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
         est_sec = gen_cost + 3.0 * evals * eval_cost
 
-    if solver_type == SOLVER_KIRKWOOD and int(num_disps) in KIRKWOOD_BATCH_MS \
-            and not (is_brute and nylium_type == WARPED):
+    table = (KIRKWOOD_BATCH_MS if solver_type == SOLVER_KIRKWOOD
+             else LIGHT_SET_MS if solver_type == SOLVER_LIGHT and not is_brute else {})
+    if int(num_disps) in table and not (is_brute and nylium_type == WARPED):
         # Brute Force scores every order, so it gets no benefit from dropping the ones behind
         est_sec = gen_cost + _kirkwood_search_seconds(
             subset_count, int(num_disps), c_eff, include_cleared,
-            0.0 if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells),
+            0.0 if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells), table,
         ) * (1.35 if is_brute else 1.0)
 
     if is_brute and nylium_type == WARPED:
