@@ -28,7 +28,7 @@ for several cycles. You can now choose how that's handled:
 
 - Each model shows what it is and how long a calculation should take.
 - All three models support blocked blocks.
-- A dispenser on a blocked block never fires.
+- A blocked block under a dispenser is removed when a layout loads, as placing a dispenser does.
 - Bone meal used is tracked for each dispenser.
 - Net Bone Meal now includes what composting gives back.
 - Setting for how much of the foliage you actually collect, used by the outputs and every optimiser.
@@ -41,6 +41,7 @@ for several cycles. You can now choose how that's handled:
 - All foliage broken off a cleared block counts towards composting.
 - Works with all three models and every optimiser.
 - Explained in tooltips, help windows and the live view.
+- Block Stats show whether a cleared dispenser is on the edge or inside, and whether its fungi grow.
 
 ### Bone meal efficiency
 - The limit is now set in **bone meal per fungus** (2.5 to 10) instead of wart blocks per fungus (20 to 120).
@@ -61,6 +62,10 @@ for several cycles. You can now choose how that's handled:
 - Pause, resume and cancel, with time remaining. Cancel asks for a second click.
 - Searches keep running in the background if you leave the tool.
 - A message tells you when a model or optimiser can't handle your layout, and what to switch to.
+- Branch-and-Bound skips parts of the search that can't meet the bone meal limit, and says straight away when
+  no layout can.
+- Time estimates for 8 and 9 dispensers are based on real runs, so they no longer promise minutes for searches
+  that take days.
 
 **Simulated Annealing**
 - Results can be reproduced.
@@ -75,6 +80,7 @@ for several cycles. You can now choose how that's handled:
 - Branch-and-Bound and Brute Force are split across CPU cores.
 - Kirkwood scores firing orders in batches, and the most promising positions are searched first.
 - Large searches start much sooner.
+- Simulated Annealing scores each step up to 2x faster.
 
 ### Live view (new)
 - Watch the layouts being tried on the board.
@@ -201,4 +207,5 @@ Formerly Farm Rates & Efficiency.
 - Playerless Core Tools split into separate interface and calculation code.
 - Smaller heatmap data (15 KB instead of 300 KB).
 - Unused dependencies removed.
+- Every formula in the maths code points to the paper result it comes from.
 - Linux builds now use the system fonts properly.
