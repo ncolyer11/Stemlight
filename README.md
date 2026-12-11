@@ -1,9 +1,11 @@
 # Stemlight
 A collection of huge fungi/nether tree farm related calculators and simulators combined under the alias 'Stemlight'.
 
-To get started, simply download the latest .zip file containing the executable program in [Releases](https://github.com/ncolyer11/Stemlight/releases) or if you'd like to build it yourself then run the build.bat (or .sh for Linux) script after installing the required packages using `poetry install` or similiar.
+## Mathematical & Algorithmic Foundations
+The stochastic evaluation engines (`src/model/foliage_grid.py`, `src/model/batch_orders.py`) and exact Branch-and-Bound solver (`src/optimiser/bnb.py`) implement the exact $2^M$ Markov state recursions, Fréchet-clipped Kirkwood moment closure, Burnside symmetry canonicalisation, and Interval Bound Propagation proofs documented in the [Nether Silviculture working papers](https://github.com/ncolyer11/nether-silviculture).
 
-Windows will have the latest release as I'll be updating Linux on a much slower cycle.
+## Instructions
+To get started, simply download the latest .zip file containing the executable program in [Releases](https://github.com/ncolyer11/Stemlight/releases) or if you'd like to build it yourself then run the build.bat (or .sh for Linux) script after installing the required packages using `poetry install` or similiar.
 
 ## Features
 Layout of some of the programs runnable with this:
