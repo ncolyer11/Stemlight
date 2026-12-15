@@ -997,3 +997,47 @@ TRANSLATIONS.update({
     'Provably optimal positions for pre-placed VRM wart blocks\nto maximise net wart blocks generated per huge fungus': '预放置 VRM 疣块的可证明最优位置，\n以最大化每株 Huge Fungus 的净疣块数',
     'Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier).': '预放置 VRM 疣块的全局最优三维布局，使每株 Huge Fungus 的净疣块数最大化（平均产量由 62.97 提升至 76.96；按边际收益等级着色）。',
 })
+
+TRANSLATIONS.update({
+    'Min. Net Bone Meal': '最低净骨粉',
+    "Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.":
+        "输入最低净骨粉缓冲值（例如 0、1.5、-2）或 'Off'，然后按 Enter。",
+    'Highlighted band shows where changing Min. Net Bone Meal actually affects layouts:\n'
+    '  • Left (red): higher fungi yield / lower net bone meal surplus\n'
+    '  • Middle (orange): balanced efficiency vs yield\n'
+    '  • Right (green): higher net bone meal surplus / more efficient\n'
+    '  • Blue tick: current grid layout':
+        '高亮区间显示调整“最低净骨粉”后布局实际会发生变化的范围：\n'
+        '  • 左侧（红色）：产菌量更高 / 净骨粉盈余更低\n'
+        '  • 中间（橙色）：效率与产量均衡\n'
+        '  • 右侧（绿色）：净骨粉盈余更高 / 效率更高\n'
+        '  • 蓝色刻度：当前网格布局',
+    'Disable Net BM check': '禁用净骨粉检查',
+    'Place ≥1 dispenser to highlight active Net BM range': '放置 ≥1 个发射器以高亮有效净骨粉范围',
+    'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
+    'Double-click the slider to reset to 100%.\n'
+    'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
+        'Blast Chamber 回收的疣块百分比（0-100%）。\n'
+        '双击滑块可重置为 100%。\n'
+        '在您手动更改之前，宽度 ≤ 2 的平台默认 75%，更大平台默认 65%。',
+    'Use Linear Wart Blocks for Net BM': '使用线性疣块计算净骨粉',
+    'Only layouts with at least this much net bone meal can be the best:': '只有净骨粉不少于此值的布局才能成为最佳：',
+    'Tried, below the limit': '已尝试，低于下限',
+    'Net bone meal:': '净骨粉：',
+    'More fungi than the best, but below the net bone meal minimum': '菌产量高于最佳，但低于净骨粉下限',
+    "Below the net bone meal minimum, so it doesn't count": '低于净骨粉下限，因此不计入',
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium '
+    'to maximise fungus production while meeting a minimum Net Bone Meal buffer.':
+        '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足最低净骨粉缓冲的前提下最大化真菌产量。',
+})
+
+TEMPLATES.update({
+    'Minimum per-harvest Net Bone Meal surplus required for optimal layouts\n'
+    '(0 = self-sustaining, 1–3 = safety buffer for blast chamber & collection losses).\n'
+    'Double-click the slider to reset to {}.':
+        '最优布局所需的每次收获最低净骨粉盈余\n'
+        '（0 = 自给自足，1–3 = 抵消爆破室与收集损耗的安全缓冲）。\n'
+        '双击滑块可重置为 {}。',
+    'Active threshold: ~{} (max fungi ◀ ▶ efficient)': '有效阈值：~{}（最大产菌量 ◀ ▶ 高效率）',
+    'Active range: {}–{} (max fungi ◀ ▶ efficient)': '有效范围：{}–{}（最大产菌量 ◀ ▶ 高效率）',
+})

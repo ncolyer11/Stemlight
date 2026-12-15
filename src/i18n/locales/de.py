@@ -1002,3 +1002,51 @@ TRANSLATIONS.update({
     'Provably optimal positions for pre-placed VRM wart blocks\nto maximise net wart blocks generated per huge fungus': 'Nachweislich optimale Positionen für vorplatzierte VRM-Warzenblöcke,\num die Netto-Warzenblöcke pro Huge Fungus zu maximieren',
     'Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier).': 'Global optimale 3D-Platzierung vorplatzierter VRM-Warzenblöcke, die die Netto-Warzenblöcke pro Huge Fungus maximiert (hebt den mittleren Ertrag von 62.97 auf 76.96; farbcodiert nach Stufe des Grenzgewinns).',
 })
+
+TRANSLATIONS.update({
+    'Min. Net Bone Meal': 'Min. Netto-Knochenmehl',
+    "Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.":
+        "Gib einen Mindestpuffer für Netto-Knochenmehl (z. B. 0, 1.5, -2) oder 'Off' ein und drücke Enter.",
+    'Highlighted band shows where changing Min. Net Bone Meal actually affects layouts:\n'
+    '  • Left (red): higher fungi yield / lower net bone meal surplus\n'
+    '  • Middle (orange): balanced efficiency vs yield\n'
+    '  • Right (green): higher net bone meal surplus / more efficient\n'
+    '  • Blue tick: current grid layout':
+        'Das markierte Band zeigt, wo eine Änderung von Min. Netto-Knochenmehl die Layouts tatsächlich beeinflusst:\n'
+        '  • Links (rot): höherer Pilzertrag / geringerer Netto-Knochenmehl-Überschuss\n'
+        '  • Mitte (orange): ausgewogen zwischen Effizienz und Ertrag\n'
+        '  • Rechts (grün): höherer Netto-Knochenmehl-Überschuss / effizienter\n'
+        '  • Blauer Strich: aktuelles Layout im Raster',
+    'Disable Net BM check': 'Netto-Knochenmehl-Prüfung aus',
+    'Place ≥1 dispenser to highlight active Net BM range': 'Platziere ≥1 Werfer für den aktiven Netto-Knochenmehlbereich',
+    'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
+    'Double-click the slider to reset to 100%.\n'
+    'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
+        'Anteil der Warzenblöcke, den die Blast Chamber zurückgewinnt (0-100 %).\n'
+        'Doppelklicke auf den Regler, um ihn auf 100 % zu setzen.\n'
+        'Startet bei 75 % für Plattformen bis Breite 2 und 65 % für größere, bis du ihn änderst.',
+    'Use Linear Wart Blocks for Net BM': 'Lineare Warzenblöcke für Netto-Knochenmehl verwenden',
+    'Only layouts with at least this much net bone meal can be the best:':
+        'Am besten sein können nur Layouts mit mindestens so viel Netto-Knochenmehl:',
+    'Tried, below the limit': 'Geprüft, unter dem Minimum',
+    'Net bone meal:': 'Netto-Knochenmehl:',
+    'More fungi than the best, but below the net bone meal minimum':
+        'Mehr Pilze als das beste, aber unter dem Netto-Knochenmehl-Minimum',
+    "Below the net bone meal minimum, so it doesn't count":
+        'Unter dem Netto-Knochenmehl-Minimum, zählt also nicht',
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium '
+    'to maximise fungus production while meeting a minimum Net Bone Meal buffer.':
+        'Dieses Werkzeug bewertet und optimiert Platzierung und Auslöse-Reihenfolge der Werfer auf einer Nezel-Plattform, '
+        'um die Pilzausbeute bei Einhaltung eines Mindestpuffers an Netto-Knochenmehl zu maximieren.',
+})
+
+TEMPLATES.update({
+    'Minimum per-harvest Net Bone Meal surplus required for optimal layouts\n'
+    '(0 = self-sustaining, 1–3 = safety buffer for blast chamber & collection losses).\n'
+    'Double-click the slider to reset to {}.':
+        'Erforderlicher Netto-Knochenmehl-Überschuss pro Ernte für optimale Layouts\n'
+        '(0 = selbsttragend, 1–3 = Sicherheitspuffer für Blast-Chamber- und Sammelverluste).\n'
+        'Doppelklicke auf den Regler, um ihn auf {} zurückzusetzen.',
+    'Active threshold: ~{} (max fungi ◀ ▶ efficient)': 'Aktiver Schwellenwert: ~{} (max. Pilze ◀ ▶ effizient)',
+    'Active range: {}–{} (max fungi ◀ ▶ efficient)': 'Aktiver Bereich: {}–{} (max. Pilze ◀ ▶ effizient)',
+})

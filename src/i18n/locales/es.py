@@ -1119,3 +1119,52 @@ TRANSLATIONS.update({
     'Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier).':
         'Colocación 3D globalmente óptima de bloques de verrugas VRM colocados previamente que maximiza los bloques de verrugas netos por hongo gigante (eleva el rendimiento medio de 62.97 a 76.96; codificada por colores según el nivel de ganancia marginal).',
 })
+
+TRANSLATIONS.update({
+    'Min. Net Bone Meal': 'Polvo de hueso neto mín.',
+    "Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.":
+        "Escribe un margen mínimo de polvo de hueso neto (p. ej. 0, 1.5, -2) o 'Off' y pulsa Intro.",
+    'Highlighted band shows where changing Min. Net Bone Meal actually affects layouts:\n'
+    '  • Left (red): higher fungi yield / lower net bone meal surplus\n'
+    '  • Middle (orange): balanced efficiency vs yield\n'
+    '  • Right (green): higher net bone meal surplus / more efficient\n'
+    '  • Blue tick: current grid layout':
+        'La banda resaltada muestra dónde cambiar el polvo de hueso neto mín. afecta realmente a los diseños:\n'
+        '  • Izquierda (rojo): mayor producción de hongos / menor excedente neto de polvo de hueso\n'
+        '  • Centro (naranja): equilibrio entre eficiencia y producción\n'
+        '  • Derecha (verde): mayor excedente neto de polvo de hueso / más eficiente\n'
+        '  • Marca azul: diseño actual de la cuadrícula',
+    'Disable Net BM check': 'Desactivar límite neto de polvo de hueso',
+    'Place ≥1 dispenser to highlight active Net BM range':
+        'Coloca ≥1 dispensador para resaltar el rango neto activo',
+    'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
+    'Double-click the slider to reset to 100%.\n'
+    'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
+        'Porcentaje de bloques de verrugas recuperados por la cámara de explosión (0-100%).\n'
+        'Haz doble clic en el control deslizante para restablecerlo al 100%.\n'
+        'Empieza en 75% para plataformas de ancho 2 o menos y en 65% para las más grandes, hasta que lo cambies.',
+    'Use Linear Wart Blocks for Net BM': 'Usar bloques de verrugas lineales para polvo neto',
+    'Only layouts with at least this much net bone meal can be the best:':
+        'Solo pueden ser el mejor los diseños con al menos este polvo de hueso neto:',
+    'Tried, below the limit': 'Probado, por debajo del mínimo',
+    'Net bone meal:': 'Polvo de hueso neto:',
+    'More fungi than the best, but below the net bone meal minimum':
+        'Más hongos que el mejor, pero por debajo del mínimo de polvo de hueso neto',
+    "Below the net bone meal minimum, so it doesn't count":
+        'Por debajo del mínimo de polvo de hueso neto, así que no cuenta',
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium '
+    'to maximise fungus production while meeting a minimum Net Bone Meal buffer.':
+        'Esta herramienta evalúa y optimiza la colocación y el orden de disparo de los dispensadores sobre una plataforma de necelio '
+        'para maximizar la producción de hongos cumpliendo un margen mínimo de polvo de hueso neto.',
+})
+
+TEMPLATES.update({
+    'Minimum per-harvest Net Bone Meal surplus required for optimal layouts\n'
+    '(0 = self-sustaining, 1–3 = safety buffer for blast chamber & collection losses).\n'
+    'Double-click the slider to reset to {}.':
+        'Excedente neto mínimo de polvo de hueso por cosecha requerido para los diseños óptimos\n'
+        '(0 = autosuficiente, 1–3 = margen de seguridad para pérdidas en cámara y recolección).\n'
+        'Haz doble clic en el control deslizante para restablecerlo a {}.',
+    'Active threshold: ~{} (max fungi ◀ ▶ efficient)': 'Umbral activo: ~{} (máx. hongos ◀ ▶ eficiente)',
+    'Active range: {}–{} (max fungi ◀ ▶ efficient)': 'Rango activo: {}–{} (máx. hongos ◀ ▶ eficiente)',
+})

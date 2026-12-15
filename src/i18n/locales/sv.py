@@ -1727,3 +1727,52 @@ TRANSLATIONS.update({
     'Globally optimal 3D placement of pre-placed VRM wart blocks maximising net wart blocks per huge fungus (lifting mean yield from 62.97 to 76.96; colour-coded by marginal gain tier).':
         'Globalt optimal 3D-placering av förplacerade VRM-vårtblock som maximerar nettoantalet vårtblock per Huge Fungus (höjer medelutbytet från 62.97 till 76.96; färgkodad efter nivå på marginalvinst).',
 })
+
+TRANSLATIONS.update({
+    'Min. Net Bone Meal': 'Min. nettostock benmjöl',
+    "Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.":
+        "Skriv en minsta nettobuffert för benmjöl (t.ex. 0, 1.5, -2) eller 'Off' och tryck på Enter.",
+    'Highlighted band shows where changing Min. Net Bone Meal actually affects layouts:\n'
+    '  • Left (red): higher fungi yield / lower net bone meal surplus\n'
+    '  • Middle (orange): balanced efficiency vs yield\n'
+    '  • Right (green): higher net bone meal surplus / more efficient\n'
+    '  • Blue tick: current grid layout':
+        'Det markerade bandet visar var ändring av min. netto-benmjöl faktiskt påverkar layouter:\n'
+        '  • Vänster (röd): högre svamputbyte / lägre nettoöverskott av benmjöl\n'
+        '  • Mitten (orange): balans mellan effektivitet och utbyte\n'
+        '  • Höger (grön): högre nettoöverskott av benmjöl / effektivare\n'
+        '  • Blått streck: nuvarande rutnätslayout',
+    'Disable Net BM check': 'Stäng av netto-benmjölskontroll',
+    'Place ≥1 dispenser to highlight active Net BM range':
+        'Placera ≥1 utmatare för att markera aktivt netto-benmjölsintervall',
+    'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
+    'Double-click the slider to reset to 100%.\n'
+    'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
+        'Andel vårtblock som sprängkammaren tar till vara (0–100 %).\n'
+        'Dubbelklicka på reglaget för att återställa till 100 %.\n'
+        'Börjar på 75 % för plattformar med bredd 2 eller mindre och 65 % för större, tills du ändrar det.',
+    'Use Linear Wart Blocks for Net BM': 'Använd linjära vårtblock för netto-benmjöl',
+    'Only layouts with at least this much net bone meal can be the best:':
+        'Bara layouter med minst så här mycket netto-benmjöl kan bli bäst:',
+    'Tried, below the limit': 'Testad, under gränsen',
+    'Net bone meal:': 'Netto-benmjöl:',
+    'More fungi than the best, but below the net bone meal minimum':
+        'Fler svampar än den bästa, men under netto-benmjölsgränsen',
+    "Below the net bone meal minimum, so it doesn't count":
+        'Under netto-benmjölsgränsen, så den räknas inte',
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium '
+    'to maximise fungus production while meeting a minimum Net Bone Meal buffer.':
+        'Det här verktyget utvärderar och optimerar utmatarnas placering och avfyrningsordning på en nyliumplattform '
+        'för att maximera svampproduktionen samtidigt som en minsta nettobuffert av benmjöl uppnås.',
+})
+
+TEMPLATES.update({
+    'Minimum per-harvest Net Bone Meal surplus required for optimal layouts\n'
+    '(0 = self-sustaining, 1–3 = safety buffer for blast chamber & collection losses).\n'
+    'Double-click the slider to reset to {}.':
+        'Minsta nettoöverskott av benmjöl per skörd som krävs för optimala layouter\n'
+        '(0 = självförsörjande, 1–3 = säkerhetsmarginal för sprängkammar- och insamlingsförluster).\n'
+        'Dubbelklicka på reglaget för att återställa till {}.',
+    'Active threshold: ~{} (max fungi ◀ ▶ efficient)': 'Aktiv gräns: ~{} (max svampar ◀ ▶ effektiv)',
+    'Active range: {}–{} (max fungi ◀ ▶ efficient)': 'Aktivt intervall: {}–{} (max svampar ◀ ▶ effektiv)',
+})

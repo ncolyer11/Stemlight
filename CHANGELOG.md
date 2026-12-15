@@ -7,7 +7,7 @@ Stemlight's first full release. The version number starts again at 1.0.0.
 ### Highlights
 - Everything now runs in one window, with a new main menu.
 - Playerless Core Tools has been rebuilt: new maths, exact optimisers, a live view and a heatmap previewer.
-- Bone meal efficiency works properly with the new models, is set in bone meal per fungus, and can be switched off.
+- Bone meal efficiency works properly with the new models, is set as a minimum Net Bone Meal buffer (using the 3D wart block heatmap by default), and can be switched off.
 - Much faster calculations and searches, using your CPU cores.
 - Available in English, Spanish, Chinese, German and Swedish.
 - A new Research Edition can search on an NVIDIA graphics card.
@@ -44,11 +44,13 @@ for several cycles. You can now choose how that's handled:
 - Block Stats show whether a cleared dispenser is on the edge or inside, and whether its fungi grow.
 
 ### Bone meal efficiency
-- The limit is now set in **bone meal per fungus** (2.5 to 10) instead of wart blocks per fungus (20 to 120).
+- The limit is now set as a minimum **Net Bone Meal** buffer per harvest (`-5` to `15`, default `1.0`) instead of wart blocks per fungus (20 to 120), with a subtle break-even line at `0`.
+- Uses the exact 3D overlapping wart-block heatmap by default, with a **Config → Use Linear Wart Blocks for Net BM** option to switch to the linear approximation.
 - Can be switched off completely.
-- Type an exact value, or use the slider.
-- A coloured bar under the slider shows the range where changing the limit actually changes the best layout.
-- The optimisers apply the limit per fungus, with composted foliage taken into account.
+- Type an exact value (including negative or out-of-range values), or use the slider.
+- A coloured bar under the slider shows the range where changing the minimum actually changes the best layout.
+- The optimisers apply the constraint with composted foliage and blast chamber efficiency taken into account.
+- Blast chamber efficiency now starts at `75%` for platforms 2 wide or less and `65%` for larger ones, until you adjust it.
 
 ### Optimisers
 | Mode | What it does |
