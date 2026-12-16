@@ -1,6 +1,8 @@
+import gzip
 import itertools
 import math
 import time
+import zlib
 from collections import Counter
 
 import numpy as np
@@ -53,11 +55,9 @@ def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"w
                         
         end_time = time.time()
         elapsed_time = end_time - start_time
-        print(f"Heatmap data calculated and output to excel file in {elapsed_time} seconds")
         outWorkbook.close()
         return 0
     except Exception as e:
-        print(f"Error occurred whilst exporting heatmaps: {e}")
         return e
 
 TRUNK_COL = NT_MAX_RAD * (NT_MAX_WD + 1)  # X = Z = 3, as col = X + NT_MAX_WD * Z
@@ -123,11 +123,33 @@ def _read_region_block_id(reg, x: int, y: int, z: int) -> str:
     return str(getattr(blk, "id", None) or getattr(blk, "blockid", ""))
 
 
+class SchematicLoadError(ValueError):
+    """A file that can't be read as a .litematic schematic, with a message fit to show the user."""
+
+
+def load_schematic(path: str) -> Schematic:
+    """`Schematic.load` with every read/parse failure turned into one friendly `SchematicLoadError`."""
+    try:
+        return Schematic.load(path)
+    except FileNotFoundError:
+        raise SchematicLoadError("That file could not be found.") from None
+    except PermissionError:
+        raise SchematicLoadError("That file could not be opened (permission denied).") from None
+    except (EOFError, zlib.error):
+        raise SchematicLoadError("That file isn't a valid .litematic schematic. The file looks truncated or corrupted.") from None
+    except OSError as exc:  # gzip.BadGzipFile and friends
+        if "gzip" in str(exc).lower() or isinstance(exc, gzip.BadGzipFile):
+            raise SchematicLoadError("That file isn't a valid .litematic schematic. It isn't a compressed Litematica file.") from None
+        raise SchematicLoadError("That file isn't a valid .litematic schematic. The file could not be read.") from None
+    except Exception:  # nbtlib / litemapy raise assorted types for malformed data
+        raise SchematicLoadError("That file isn't a valid .litematic schematic. It doesn't contain readable Litematica data.") from None
+
+
 def _validate_and_load_encoding_grid(path: str) -> list[tuple[int, int, int, int, int, str]]:
     """Validate an encoded 7x27x7 or 7x28x7 (center-nylium-base) NTF schematic and extract encoding blocks."""
     if not path:
         return []
-    schem = Schematic.load(path)
+    schem = load_schematic(path)
     regions = list(getattr(schem, "regions", {}).values())
     if not regions:
         raise ValueError("Invalid schematic: no regions found in the .litematic file.")
@@ -270,13 +292,12 @@ def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput
     out.wb_per_fungus = out.avg_warts / math.fsum(heatmap_loader.heatmap_array[WARTS_SHEET_IDX].flat)
     # wart blocks max doesn't take into account vrm and the actual max warts including VRM is around 82 but that's infeasible in reality
 
-    print(f"Elapsed time: {time.time() - start_time} seconds")
     return out
 
 def create_dispenser_distribution(size):
     """Create the dispenser distribution matrix for foliage generated after bone-mealing nylium.
     \n Note that the matrix is padded with 0's surrounding the centred distribution for sizes > 5"""
-    # Selection probabilities for blocks offset around a centred dispenser on a 5x5 grid of nylium
+    # [P1 Eq. 1 (eq:p)] Selection probabilities s_d(x) = 1 - (1 - p_d(x))^9 around a centred dispenser on a 5x5 grid of nylium
     sp = [
         0.10577931226910778, 0.20149313967509574,
         0.28798973593014715, 0.3660553272880777,

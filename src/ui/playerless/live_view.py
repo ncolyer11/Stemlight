@@ -220,7 +220,6 @@ class LiveViewWindow:
         for column in (0, 1):  # two equal halves whatever is written in them
             boards.grid_columnconfigure(column, weight=1, uniform="board", minsize=self.pad(300))
         key = ["Brighter blocks are more likely to be filled."]
-        key.append("A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).")
         if self.locks:
             key.append("A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.")
         self.key_caption = self._caption(" ".join(i18n.tr(sentence) for sentence in key))
@@ -228,25 +227,30 @@ class LiveViewWindow:
         self.chart_heading = self._heading("Score over time")
         self.chart_w, self.chart_h = self.pad(590), self.pad(110)
         self.chart = self._strip(self.chart_w, self.chart_h)
-        legend = tk.Frame(self.body, bg=colours.bg)
+        legend = tk.Frame(self.body, bg=colours.bg, width=self.chart_w, height=1)
         legend.pack()
+        legend.pack_propagate(False)
         tried = colours.menu_gradient[1]
         if self.bm_limit is None:
             keys = [(tried, "\u25aa", "Dots: layouts being tried")]
         else:
             keys = [(tried, "\u25aa", "Tried, within the limit"), (OVER, "\u25aa", "Tried, below the limit")]
         keys.append((GOLD, "\u2501", "Best so far"))
-        self.legend, self._trend_keys = legend, []
+        self.legend = legend
+        self._legend_keys = []  # (the mark and its words, the tick box that shows it or None)
+
+        def add_key(colour, mark, text, var=None):
+            key = tk.Frame(legend, bg=colours.bg)
+            tk.Label(key, text=mark, bg=colours.bg, fg=colour,
+                     font=self.font("Segoe UI", 11)).pack(side=tk.LEFT, padx=(0, 2))
+            tk.Label(key, text=text, bg=colours.bg, fg=MUTED_FG, font=self.font("Segoe UI", 9)).pack(side=tk.LEFT)
+            self._legend_keys.append((key, var))
+
         for colour, mark, text in keys:
-            tk.Label(legend, text=mark, bg=colours.bg, fg=colour,
-                     font=self.font("Segoe UI", 11)).pack(side=tk.LEFT, padx=(self.pad(10), 2))
-            tk.Label(legend, text=text, bg=colours.bg, fg=MUTED_FG,
-                     font=self.font("Segoe UI", 9)).pack(side=tk.LEFT)
+            add_key(colour, mark, text)
         for var, colour, text in ((self.trend_var, TREND, "S-curve fit" if self.annealing else "Log fit"),
                                   (self.rolling_var, ROLLING, "Rolling average")):
-            self._trend_keys.append((var, (
-                tk.Label(legend, text="\u2501", bg=colours.bg, fg=colour, font=self.font("Segoe UI", 11)),
-                tk.Label(legend, text=text, bg=colours.bg, fg=MUTED_FG, font=self.font("Segoe UI", 9)))))
+            add_key(colour, "\u2501", text, var)
         self._sync_legend()
         self.ball_box = tk.Frame(self.body, bg=colours.bg)
         tk.Label(self.ball_box, text="Ball on a hill (lower is better)", bg=colours.bg, fg=colours.fg,
@@ -367,12 +371,29 @@ class LiveViewWindow:
         self._tick()
 
     def _sync_legend(self):
-        for var, labels in getattr(self, "_trend_keys", []):
-            for label, padding in zip(labels, ((self.pad(10), 2), 0)):
-                if var.get() and not label.winfo_manager():
-                    label.pack(side=tk.LEFT, padx=padding)
-                elif not var.get():
-                    label.pack_forget()
+        """Centre the shown keys under the chart, onto more lines if they don't fit its width."""
+        self.legend.update_idletasks()
+        gap, lines, line, used = self.pad(10), [], [], 0
+        for key, var in self._legend_keys:
+            if var is not None and not var.get():
+                key.place_forget()
+                continue
+            width = key.winfo_reqwidth()
+            if line and used + width > self.chart_w:
+                lines.append((line, used - gap))
+                line, used = [], 0
+            line.append((key, width))
+            used += width + gap
+        lines.append((line, used - gap))
+        y = 0
+        height = max([key.winfo_reqheight() for key, _ in self._legend_keys] or [1])
+        for keys, total in lines:
+            x = max(0, (self.chart_w - total) // 2)
+            for key, width in keys:
+                key.place(x=x, y=y)
+                x += width + gap
+            y += height
+        self.legend.configure(height=y)
 
     def _pick(self, slot):
         """Follow one search, or take turns between them when ``slot`` is None."""
@@ -744,8 +765,10 @@ class LiveViewWindow:
             chart.create_text(at, self.chart_h - self.pad(6), text=text, anchor=anchor, fill=MUTED_FG, font=small)
         if self.start_score:
             chart.create_line(left, y(self.start_score), right, y(self.start_score), fill=MUTED_FG, dash=(3, 3))
-            chart.create_text(left + 4, y(self.start_score) - 2, text=i18n.tr("your starting layout"), anchor="sw",
-                              fill=MUTED_FG, font=small)
+            label = chart.create_text(left + 4, y(self.start_score) - 2, text=i18n.tr("your starting layout"),
+                                      anchor="sw", fill=MUTED_FG, font=small)
+            behind = chart.create_rectangle(chart.bbox(label), width=0, fill=CARD_BG)  # keeps the lines off the words
+            chart.tag_lower(behind, label)
         inside, outside = colours.menu_gradient[1], OVER
         if self.follow is not None:  # the others go dim and underneath
             dim = (_blend(CARD_BG, inside, 0.45), _blend(CARD_BG, outside, 0.45))

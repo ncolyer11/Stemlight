@@ -8,12 +8,12 @@ from src.optimiser.manager import (
     format_eta,
     get_optimiser_manager,
 )
+from src.core import settings as _settings_mod
 from src.core.constants import (
     UNCLEARED,
     CLEARED,
     WARTS_PER_BM,
     CRIMSON,
-    OPTIMAL_TOL_ANNEAL,
     OPTIMAL_TOL_EXACT,
     AVG_BM_TO_GROW_FUNG,
     OPTIMISER_BNB,
@@ -133,11 +133,19 @@ class OptimisationMixin:
             self.preview_heatmap_button,
             self.heatmap_button,
             self.include_cleared_chk,
+            self.no_clear_btn,
         ):
             try:
                 w.configure(state=ctrl_state)
             except Exception:
                 pass
+        for name in ("range_min_spin", "range_max_spin"):  # the dispenser range is fixed while a search runs
+            w = getattr(self, name, None)
+            if w is not None:
+                try:
+                    w.configure(state=ctrl_state)
+                except Exception:
+                    pass
         for menu, item_labels in (
             (self._config_menu, ("Foliage Model", "Optimiser Mode")),
             (self._file_menu, ("Import Layout...", "Preview Heatmap...", "Export Custom Heatmaps...")),
@@ -162,6 +170,7 @@ class OptimisationMixin:
             self._update_optimiser_controls_state()
         else:
             self.run_time_slider.configure(state=tk.DISABLED)
+            self._dim_run_time_controls(True)
             self._refresh_rt_unit_buttons()
 
         if running:
@@ -247,7 +256,7 @@ class OptimisationMixin:
         if job is None:
             return
         if job.status in ("running", "paused"):
-            mgr.poll_job(finalize_done=True)
+            mgr.poll_job(finalize_done=True, job=job)
 
         if job.status in ("running", "paused"):
             self._active_job = job
@@ -383,6 +392,7 @@ class OptimisationMixin:
             solver_type=eff_solver,
             optimiser_mode=chosen_mode,
             min_net_bm=self.L.min_net_bm,
+            no_clear_blocks=list(self.L.no_clear_blocks),
         )
         # Locks and the dispenser range only count with the v1.1.0 features on
         active_range = self._active_range()
@@ -439,7 +449,7 @@ class OptimisationMixin:
             status = gpu_scoring.gpu_status_if_ready() if gpu_wanted else None  # never waits
             on_gpu = " on the GPU" if status is not None and status.available else ""
             start_text = f"{warped_prefix}Starting " + (
-                "Exact Brute Force" if brute_force else "Exact Branch-and-Bound") + f"{on_gpu}..."
+                "Brute Force" if brute_force else "Branch-and-Bound (Exact)") + f"{on_gpu}..."
         else:
             start_text = f"{warped_prefix}Starting Simulated Annealing ({self.run_time_label_var.get()})..."
         self.progress_pct_var.set(0.0)
@@ -447,7 +457,7 @@ class OptimisationMixin:
         self._hide_alt_progress()
 
         nylium_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
-        mode_word = ("Exact Brute Force" if brute_force else "BnB") if chosen_mode == OPTIMISER_BNB else "Annealing"
+        mode_word = ("Brute Force" if brute_force else "BnB") if chosen_mode == OPTIMISER_BNB else "Annealing"
         job = BackgroundOptimisationJob(
             job_id=mgr.next_job_id(),
             session_key="embedded" if self.embedded else f"window:{self.window_id}",
@@ -551,7 +561,7 @@ class OptimisationMixin:
                     if chosen_mode == OPTIMISER_SA:
                         pq.put(("alt_progress", 0, 0, 0, 0.0))
                     L_viable = self._viable_coords_layout(L_opt, chosen_mode)
-                    tol = OPTIMAL_TOL_ANNEAL if chosen_mode == OPTIMISER_SA else OPTIMAL_TOL_EXACT
+                    tol = _settings_mod.get_alt_layout_tolerance() if chosen_mode == OPTIMISER_SA else OPTIMAL_TOL_EXACT
                     all_metrics = None
                     try:
                         discover_fn = getattr(_discovery_mod, "discover_optimal_layouts", None)
@@ -629,6 +639,12 @@ class OptimisationMixin:
         """The window a popup about a finished search opens over: whichever was being used."""
         view = self._live_view
         parent = self.host_window
+        try:
+            top = parent.winfo_toplevel()
+            if str(top.state()) == "iconic":  # a window minimised while the search ran comes back to show its result
+                top.deiconify()
+        except (AttributeError, tk.TclError):
+            pass
         if view is not None and view.exists() and getattr(self, "_live_view_in_front", False):
             parent = view.win
         try:
@@ -704,7 +720,14 @@ class OptimisationMixin:
         if not self._is_optimising or self._pause_event is None:
             return
         if self._active_job is not None:
-            job = get_optimiser_manager().toggle_pause()
+            job = get_optimiser_manager().toggle_pause(self._active_job)
+            if job is None and self._active_job.status == "paused":
+                messagebox.showinfo(
+                    "Optimisation Already Running",
+                    "Another optimisation is running, so this one can't resume yet.\n\n"
+                    "Pause it, cancel it or wait for it to finish first.",
+                    parent=self.host_window,
+                )
             if job is not None:
                 self._is_paused = job.is_paused
                 self._paused_total_sec = job.paused_total_sec
@@ -778,7 +801,7 @@ class OptimisationMixin:
         """Request early cancellation of a running optimisation."""
         self._close_live_view()  # cancelled, so there's nothing left to watch (finished runs keep it open)
         if self._active_job is not None:
-            get_optimiser_manager().cancel_active()
+            get_optimiser_manager().cancel_active(self._active_job)
             self._is_paused = False
             self._pause_started_at = None
             self.progress_text_var.set("Cancelling optimisation...")
@@ -801,7 +824,7 @@ class OptimisationMixin:
             return
 
         if self._active_job is not None:
-            job, latest_progress, done_payload = get_optimiser_manager().poll_job(finalize_done=True)
+            job, latest_progress, done_payload = get_optimiser_manager().poll_job(finalize_done=True, job=self._active_job)
             if job is not None:
                 self._last_progress_item = job.last_progress_item
                 if job.alt_active:
@@ -903,7 +926,7 @@ class OptimisationMixin:
         else:
             mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
             if mode == OPTIMISER_BNB and self._active_brute_force:
-                mode_name = "Exact Brute Force"
+                mode_name = "Brute Force"
             self.progress_text_var.set(
                 f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}"
             )

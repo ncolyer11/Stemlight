@@ -17,7 +17,7 @@ if "--research" in sys.argv[1:] and not getattr(sys, "frozen", False):
 from src import i18n
 from src.core import releases, settings
 from src.ui.common import colours, helpers
-from src.ui.common.helpers import get_monitor_work_area, get_ui_scale, set_title_and_icon, swap_window_menu
+from src.ui.common.helpers import all_program_instances, get_monitor_work_area, get_ui_scale, set_title_and_icon, swap_window_menu
 from src.core.settings import resource_path
 from src.core.version import version
 from src.optimiser.manager import get_optimiser_manager
@@ -324,6 +324,7 @@ class MainMenuApp:
         self._banner_photo = None
         self._banner_resize_after_id = None
         self._last_banner_width = 0
+        self._banner_trim = 0  # banner rows cut so the cards fit a short screen
         self._bg_poll_job = None
 
         self._configure_ttk_styles()
@@ -452,11 +453,25 @@ class MainMenuApp:
             bounds = get_monitor_work_area(self.root, x=x, y=y)
             mon_w = max(320, bounds[2] - bounds[0])
             mon_h = max(240, bounds[3] - bounds[1])
-            size = helpers.grow_to_fit(self.root, int(mon_w * 0.92), int(mon_h * 0.90))
+            max_h = int(mon_h * 0.90)
+            self._fit_banner_to_height(max_h)
+            size = helpers.grow_to_fit(self.root, int(mon_w * 0.92), max_h)
             if size:
                 self._resize_window(size[0], size[1], mon_w, mon_h, x, y, bounds)
         except Exception:
             pass
+
+    def _fit_banner_to_height(self, max_h: int):
+        """Trim the banner by whatever the cards still need, so large fonts and long translations fit."""
+        if self._banner_source is None or self.active_view is not None:
+            return
+        for _ in range(3):  # the cards' text wraps again once the window is laid out, so check a few times
+            self.root.update_idletasks()
+            trim = max(0, int(self.root.winfo_reqheight()) + self._banner_trim - max_h)
+            if trim == self._banner_trim:
+                break
+            self._banner_trim = trim
+            self._render_banner(self._last_banner_width)
 
     def _build_banner(self, parent, initial_width: int):
         banner_container = tk.Frame(parent, bg=BANNER_BG)
@@ -490,6 +505,9 @@ class MainMenuApp:
         try:
             target_w, target_h = compute_banner_dimensions(width, BANNER_ASPECT)
             resized = self._banner_source.resize((target_w, target_h), _LANCZOS)
+            trim = min(max(0, int(self._banner_trim)), target_h * 60 // 100)
+            if trim:  # the banner has empty bands top and bottom, so a short screen can lose some of them
+                resized = resized.crop((0, trim // 2, target_w, target_h - (trim - trim // 2)))
             photo = ImageTk.PhotoImage(resized)
             self._banner_photo = photo
             self.banner_label.configure(image=photo)
@@ -517,6 +535,8 @@ class MainMenuApp:
         try:
             if self.banner_label.winfo_exists():
                 self._render_banner(width)
+                if self.active_view is None:  # a narrower window wraps the card text onto more lines
+                    self.root.after(60, self._grow_window_to_fit)
         except Exception:
             pass
 
@@ -1019,7 +1039,7 @@ class MainMenuApp:
             and getattr(self.active_program, "id", None) == 3
         )
         if job.embedded and not pct_owner_active:
-            job, _lp, done_payload = mgr.poll_job(finalize_done=True)
+            job, _lp, done_payload = mgr.poll_job(finalize_done=True, job=job)
             if done_payload is not None and job is not None:
                 self._apply_bg_done_to_tool_state(job, done_payload)
 
@@ -1050,7 +1070,6 @@ class MainMenuApp:
         if job is not None and not job.embedded:
             # Raise the standalone Toplevel window if it is still alive
             try:
-                from src.ui.common.helpers import all_program_instances
                 for inst in all_program_instances.values():
                     if getattr(inst, "_active_job", None) is job:
                         win = getattr(inst, "host_window", None)
@@ -1353,7 +1372,7 @@ class MainMenuApp:
             if accepts_saved_state:
                 mount_kwargs["saved_state"] = self.tool_states.get(program.id)
 
-            view = mount_fn(self.tool_host_frame, **mount_kwargs)
+            view = self._mount_tool(program, mount_fn, mount_kwargs)
             if not isinstance(view, dict):
                 raise TypeError("Tool mount() must return a view dictionary.")
 
@@ -1409,6 +1428,49 @@ class MainMenuApp:
                 self._resize_window(size_to_fit[0], size_to_fit[1], mon_w, mon_h, x, y, bounds)
         except Exception:
             pass
+
+    def _mount_tool(self, program: Program, mount_fn, mount_kwargs: dict):
+        """Mount a tool; if it fails on a saved state, drop that state and try once more without it.
+
+        A mount that raises half way leaves its instance, preference listeners and timers behind,
+        and a bad saved state would make every later open fail the same way.
+        """
+        before = self._mount_footprint()
+        try:
+            return mount_fn(self.tool_host_frame, **mount_kwargs)
+        except Exception:
+            self._discard_failed_mount(before)
+            if mount_kwargs.get("saved_state") is None:
+                raise
+        self.tool_states.pop(program.id, None)
+        mount_kwargs["saved_state"] = None
+        for child in list(self.tool_host_frame.winfo_children()):
+            child.destroy()
+        before = self._mount_footprint()
+        try:
+            return mount_fn(self.tool_host_frame, **mount_kwargs)
+        except Exception:
+            self._discard_failed_mount(before)
+            raise
+
+    def _mount_footprint(self):
+        try:
+            timers = set(self.root.tk.call("after", "info"))
+        except Exception:
+            timers = set()
+        return set(all_program_instances), list(settings._PREF_LISTENERS), timers
+
+    def _discard_failed_mount(self, before):
+        instances, listeners, timers = before
+        for key in [k for k in all_program_instances if k not in instances]:
+            all_program_instances.pop(key, None)
+        for listener in [fn for fn in settings._PREF_LISTENERS if fn not in listeners]:
+            settings.unsubscribe_preference_changes(listener)
+        try:
+            for timer in set(self.root.tk.call("after", "info")) - timers:
+                self.root.after_cancel(timer)
+        except Exception:
+            pass  # not every host is a real Tk root (tests); the leak is then only a stale timer
 
     def _resize_window(self, width, height, mon_w, mon_h, x, y, bounds):
         """Resize the window without moving it, unless it has to move to stay on screen.

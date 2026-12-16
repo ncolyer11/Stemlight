@@ -1,4 +1,3 @@
-import sys
 import tkinter as tk
 from typing import Optional
 from src.ui.common.helpers import ToolTip, create_view_header
@@ -86,8 +85,7 @@ class UIBuildMixin:
                 self.host_window.option_add("*TCombobox*Listbox.foreground", colours.fg)
                 self.host_window.option_add("*TCombobox*Listbox.selectBackground", colours.dark_blue_grey)
                 self.host_window.option_add("*TCombobox*Listbox.selectForeground", colours.fg)
-                if sys.platform == "win32":
-                    self.host_window.option_add("*TCombobox*Listbox.font", self._scaled_font("Segoe UI", 9))
+                self.host_window.option_add("*TCombobox*Listbox.font", self._scaled_font("Segoe UI", 9))
             except Exception:
                 pass
             style.configure(
@@ -106,6 +104,48 @@ class UIBuildMixin:
     def _wrap_to_width(label):
         """Let a label that fills its row wrap at that width, not at a fixed one."""
         label.bind("<Configure>", lambda e: label.configure(wraplength=max(1, e.width - 8)), add="+")
+
+    @staticmethod
+    def _flow_row(frame, items, gap_x, gap_y, right_items=(), pad_x=0, pad_y=0):
+        """Lay the widgets out left to right and wrap onto further lines when the row is too narrow.
+
+        Unlike a packed row this asks for almost no width, so the window can shrink without
+        clipping the last buttons. right_items sit at the right edge of the last line.
+        """
+        frame.configure(padx=0, pady=0, width=1, height=1)
+        frame.pack_propagate(False)
+        frame.pack_configure(padx=pad_x, pady=pad_y)
+        state = {"sig": None}
+
+        def layout(_event=None):
+            avail = frame.winfo_width()
+            sizes = [(w, w.winfo_reqwidth(), w.winfo_reqheight()) for w in (*items, *right_items)]
+            sig = (avail, tuple(sizes[i][1:] for i in range(len(sizes))))
+            if avail <= 1 or sig == state["sig"]:
+                return
+            state["sig"] = sig
+            x = y = row_h = 0
+            for w, rw, rh in sizes[:len(items)]:
+                if x and x + rw > avail:
+                    x, y, row_h = 0, y + row_h + gap_y, 0
+                w.place(x=x, y=y)
+                x += rw + gap_x
+                row_h = max(row_h, rh)
+            right = sizes[len(items):]
+            right_w = sum(rw for _w, rw, _rh in right) + gap_x * max(0, len(right) - 1)
+            if right and x and x - gap_x + gap_x + right_w > avail:
+                x, y, row_h = 0, y + row_h + gap_y, 0
+            rx = max(0, avail - right_w)
+            for w, rw, rh in right:
+                w.place(x=rx, y=y)
+                rx += rw + gap_x
+                row_h = max(row_h, rh)
+            frame.configure(height=y + row_h)
+
+        frame.bind("<Configure>", layout, add="+")
+        for w in (*items, *right_items):
+            w.bind("<Configure>", layout, add="+")
+        frame.after_idle(layout)
 
     def _build_ui(self):
         self.container.configure(bg=colours.bg)

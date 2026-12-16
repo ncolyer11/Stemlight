@@ -156,6 +156,8 @@ class PreferencesMixin:
         prev_scale = getattr(self, "_font_scale_applied", new_scale) or 1.0
         self._font_scale_applied = new_scale
         self._configure_ttk_styles()
+        if hasattr(self, "solver_combo"):
+            self.host_window.after_idle(self._fit_right_pane_width)  # once the new fonts are in
 
         root_widget = getattr(self, "container", None)
         if root_widget is not None:
@@ -338,6 +340,12 @@ class PreferencesMixin:
         if key == _settings_mod.NET_BM_USE_LINEAR_PREF:
             self._apply_use_linear_net_bm(bool(value), refresh_ui=True)
             return
+        if key == _settings_mod.ALT_LAYOUT_TOLERANCE_PREF:
+            self.alt_tol_var.set(f"{_settings_mod.get_alt_layout_tolerance_pct():g}")
+            return
+        if key == "decimal_places":
+            self.set_decimal_places(value)
+            return
         if key == "hide_wb_in_outputs":
             self._apply_hide_wb_in_outputs(bool(value), refresh_ui=True)
         elif key == "language":
@@ -404,9 +412,20 @@ class PreferencesMixin:
         if self not in all_program_instances.values():
             self._apply_hide_wb_in_outputs(hide, refresh_ui=True)
 
+    def _saved_dp(self, default: int) -> int:
+        """The shared decimal places preference (used by every tool), or *default*."""
+        try:
+            return max(1, min(5, int(self._get_pref("decimal_places", default))))
+        except (TypeError, ValueError):
+            return default
+
     def set_decimal_places(self, dp: int):
         """Update displayed decimal precision for Outputs and Block Stats immediately."""
         clamped = max(1, min(5, int(dp)))
+        if clamped != self._saved_dp(-1):
+            self._save_pref("decimal_places", clamped)  # also reaches the other open windows
+        if clamped == self._dp_value and clamped == self.dp_var.get():
+            return
         self._dp_value = clamped
         self.dp_var.set(clamped)
         if self._last_dist_data is not None:

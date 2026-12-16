@@ -50,6 +50,7 @@ from .layout_io import LayoutIOMixin
 from .gallery import GalleryMixin
 from .help import HelpMixin
 from .v110 import V110Mixin
+from .gpu_monitor import GpuMonitorMixin
 
 
 class PlayerlessCoreToolsApp(
@@ -69,6 +70,7 @@ class PlayerlessCoreToolsApp(
     GalleryMixin,
     HelpMixin,
     V110Mixin,
+    GpuMonitorMixin,
 ):
     """Two-pane workbench for modelling and optimising playerless nether tree cores."""
 
@@ -127,7 +129,7 @@ class PlayerlessCoreToolsApp(
         self._programmatic_bc_val: Optional[int] = None
         self._bce_manual: bool = False  # set once the user picks a blast chamber efficiency of their own
         self._grid_zoom: float = 1.0
-        self._dp_value: int = DEFAULT_DP
+        self._dp_value: int = self._saved_dp(DEFAULT_DP)
         self._include_cleared: bool = False
         self._active_job: Optional[BackgroundOptimisationJob] = None
         self._heatmap_preview_win: Optional[tk.Toplevel] = None
@@ -139,6 +141,8 @@ class PlayerlessCoreToolsApp(
 
         # Grid button matrix & tile image cache
         self.grid_buttons: List[List[tk.Button]] = []
+        self._tile_positions: Dict[tk.Button, Tuple[int, int]] = {}  # grid tile button -> (row, col)
+        self._brush_stroke: Optional[bool] = None  # while dragging the no-clear brush: True marks, False unmarks
         self.grid_states: List[List[int]] = []
         self._base_pil_tiles: Dict[str, Optional[Image.Image]] = {}
         self._tile_photo_cache: Dict[Tuple, object] = {}
@@ -182,6 +186,13 @@ class PlayerlessCoreToolsApp(
         self.hide_wb_in_outputs_var = tk.BooleanVar(value=not bool(self._show_wb_in_outputs))
         self.auto_live_view_var = tk.BooleanVar(value=bool(self._get_pref("auto_live_view", False)))
         self.include_cleared_var = tk.BooleanVar(value=bool(self._include_cleared))
+        self.no_clear_brush_var = tk.BooleanVar(value=False)
+        self.wart_occlusion_var = tk.BooleanVar(value=bool(getattr(self.L, "wart_occlusion", False)))
+        self.root_popping_var = tk.BooleanVar(value=bool(getattr(self.L, "root_popping", False)))
+        self.overhead_layers_var = tk.IntVar(value=int(getattr(self.L, "overhead_occluded_layers", 0)))
+        pg_init = getattr(self.L, "post_growth_cycles", None)
+        self.post_growth_var = tk.StringVar(value="Unlim" if pg_init is None else f"{int(pg_init)} cyc")
+        self.reset_ticks_var = tk.StringVar(value=f"{int(getattr(self.L, 'reset_ticks', 8))} gt")
         self.grid_zoom_var = tk.StringVar(value=f"{int(round(self._grid_zoom * 100))}%")
 
         self.solver_key_var = tk.StringVar(value=self._normalize_solver(self.L.solver_type))
@@ -198,6 +209,8 @@ class PlayerlessCoreToolsApp(
         self.progress_text_var = tk.StringVar(value="Ready.")
         self.alt_progress_pct_var = tk.DoubleVar(value=0.0)
         self.alt_progress_text_var = tk.StringVar(value="")
+        for _v in (self.progress_text_var, self.alt_progress_text_var):
+            _v._glue_values = True  # a wrapping line keeps "Best: 1.234" together
         self._alt_progress_visible: bool = False
         self.solver_est_headline_var = tk.StringVar(value="")
         self.solver_est_detail_var = tk.StringVar(value="")
@@ -218,6 +231,8 @@ class PlayerlessCoreToolsApp(
             self.progress_text_var.set(saved_state["status_message"])
         self._rt_signature = self._rt_problem()
         self._reattach_background_optimisation()
+        if isinstance(saved_state, dict) and saved_state.get("open_windows"):
+            self.host_window.after_idle(self._reopen_windows, tuple(saved_state["open_windows"]))
         try:
             self._destroy_bind_id = self.container.bind("<Destroy>", self._on_container_destroy, add="+")
         except Exception:
@@ -234,6 +249,15 @@ class PlayerlessCoreToolsApp(
                 sub_fn(self._pref_listener)
             except Exception:
                 pass
+
+    def _reopen_windows(self, names):
+        """Bring back the Live View and Optimal Layouts windows that were open when the tool was left."""
+        if self._cleaned_up:
+            return
+        if "live_view" in names and self._active_job is not None:
+            self.show_live_view()
+        if "gallery" in names and self._last_optimal_snapshot:
+            self.reopen_last_optimal_layouts()
 
     def cleanup(self):
         """Cancel scheduled callbacks, stop active worker, unbind events and prune tracking."""
@@ -270,7 +294,7 @@ class PlayerlessCoreToolsApp(
             if self._active_job is not None:
                 get_optimiser_manager().mark_delivered(self._active_job)
         self._active_job = None
-        for job_attr in ("update_job", "_bc_recalc_job", "_poll_job"):
+        for job_attr in ("update_job", "_bc_recalc_job", "_poll_job", "_gpu_job"):
             job_id = getattr(self, job_attr, None)
             if job_id is not None:
                 try:

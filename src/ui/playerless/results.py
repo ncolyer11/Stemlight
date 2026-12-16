@@ -1,6 +1,9 @@
 import numpy as np
 from src.core.constants import (
+    AVG_STEMS,
     CLEARED,
+    DSPNR_CLDWN,
+    TICKS_PER_HR,
     WARPED,
     WARTS_PER_BM,
 )
@@ -11,7 +14,7 @@ from typing import (
     Tuple,
 )
 from src.core.data_classes import PlayerlessCoreOutput
-from src.model.foliage import calc_huge_fungus_distribution, calculate_fungus_distribution
+from src.model.foliage import calc_3d_stems_and_warts, calculate_fungus_distribution
 from src.ui.common import colours
 from .constants import DEFAULT_DP
 
@@ -86,8 +89,19 @@ class ResultsMixin:
         bm_for_prod = dist_data.bm_for_prod
         bm_for_grow = dist_data.bm_for_grow
         bm_total = dist_data.bm_total
-        total_wart_blocks, *_ = calc_huge_fungus_distribution(self.L, dist_data)
+        total_stems, total_wart_blocks, _ = calc_3d_stems_and_warts(self.L, dist_data)
         net_bm = total_wart_blocks / WARTS_PER_BM - bm_total
+        pg = getattr(self.L, "post_growth_cycles", None)
+        rst = int(getattr(self.L, "reset_ticks", 8))
+        round_ticks = DSPNR_CLDWN * int(self.L.cycles) + DSPNR_CLDWN * (0 if pg is None else int(pg)) + rst
+        rounds_per_hr = TICKS_PER_HR / max(1, round_ticks)
+        stems_per_hr = total_stems * rounds_per_hr
+        if getattr(self, "_stems_hr_row", None) is not None:
+            self._stems_hr_row[1].config(text=self._fmt_num(stems_per_hr))
+            if getattr(self, "_stems_hr_tooltip", None) is not None:
+                self._stems_hr_tooltip.text = (
+                    f"Round = {round_ticks} gt ({rounds_per_hr:.1f} rounds/hr) x {self._fmt_num(total_stems)} 3D stems/round."
+                )
 
         fungi_word = "Warped" if self.L.nylium_type == WARPED else "Crimson"
         names = [
@@ -131,6 +145,8 @@ class ResultsMixin:
         for row_pair in self._output_rows:
             if row_pair is not None:
                 row_pair[1].config(text="\u2014", fg=colours.fg)
+        if getattr(self, "_stems_hr_row", None) is not None:
+            self._stems_hr_row[1].config(text="\u2014", fg=colours.fg)
         self._clear_block_stats()
         self._refresh_bm_efficiency_band()
 

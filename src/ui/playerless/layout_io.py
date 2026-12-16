@@ -1,11 +1,16 @@
 import math
+import re
 import numpy as np
 import os
 from dataclasses import replace
 from src.model.schematic_export import save_core_schematic
 from src.core.constants import (
+    CRIMSON,
+    WARPED,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
+    OPTIMISER_DISPLAY_NAMES,
+    SOLVER_DISPLAY_NAMES,
     UNCONSTRAINED_WB_PER_FUNGUS,
 )
 from src.core.data_classes import (
@@ -16,7 +21,7 @@ from typing import Optional
 from src.model.foliage import calculate_fungus_distribution
 from src.ui.common import colours
 from src import i18n
-from src.core.settings import get_default_schematics_dir, outputs_dir
+from src.core.settings import get_alt_layout_tolerance_pct, get_default_schematics_dir, outputs_dir
 from src.model.vrm import export_custom_heatmaps
 from src.ui.common.helpers import show_custom_message
 from tkinter import (
@@ -34,25 +39,81 @@ class LayoutIOMixin:
     def _resolve_layouts_dir(self) -> str:
         return outputs_dir("layouts")
 
-    def _apply_imported_layout(self, loaded: PlayerlessCore, source_label: str):
+    @staticmethod
+    def _import_error_text(err: Exception) -> str:
+        """Plain-words reason for a failed layout import (no raw KeyError / TypeError text)."""
+        if isinstance(err, KeyError):
+            return i18n.tr("The file is missing the required field '{}'.".format(err.args[0] if err.args else "?"))
+        if isinstance(err, (TypeError, AttributeError)):
+            return i18n.tr("The file does not look like a Stemlight layout (a field is missing, unknown or of the wrong type).")
+        return str(err)
+
+    @staticmethod
+    def _validate_imported_layout(loaded: PlayerlessCore) -> int:
+        """Check and normalise ``loaded`` without touching the app state.
+
+        Raises ValueError with a readable message for an unusable file; returns how many dispensers were
+        skipped because they lie outside the grid. Duplicates on one cell (only possible in a hand-made file)
+        are dropped silently, keeping the first.
+        """
+        try:
+            nylium_ok = int(loaded.nylium_type) in (WARPED, CRIMSON) and not isinstance(loaded.nylium_type, bool)
+        except (TypeError, ValueError):
+            nylium_ok = False
+        if not nylium_ok:
+            raise ValueError(i18n.tr("Unknown nylium type '{}' (expected 0 = Warped or 1 = Crimson).".format(loaded.nylium_type)))
+        for name in ("cycles", "wb_per_fungus", "blast_chamber_effic", "run_time"):
+            try:
+                value = float(getattr(loaded, name))
+            except (TypeError, ValueError):
+                raise ValueError(i18n.tr("The value of '{}' is not a number.".format(name))) from None
+            if not math.isfinite(value):
+                raise ValueError(i18n.tr("The value of '{}' is not a finite number.".format(name)))
+        if loaded.min_net_bm is not None and not math.isfinite(float(loaded.min_net_bm)):
+            raise ValueError(i18n.tr("The value of '{}' is not a finite number.".format("min_net_bm")))
+        if float(loaded.blast_chamber_effic) < 0 or float(loaded.run_time) < 0:
+            raise ValueError(i18n.tr("The blast chamber efficiency and run time can't be negative."))
+        try:
+            loaded.size = Dimensions(
+                max(1, min(MAX_SIDE_LEN, int(loaded.size.length))),
+                max(1, min(MAX_SIDE_LEN, int(loaded.size.width))),
+            )
+        except (TypeError, ValueError):
+            raise ValueError(i18n.tr("The platform size is not valid.")) from None
+        loaded.cycles = max(1, min(SLIDER_MAX_CYCLES, int(loaded.cycles)))
+        loaded.run_time = int(loaded.run_time)
+        loaded.nylium_type = int(loaded.nylium_type)
+        if loaded.solver_type not in SOLVER_DISPLAY_NAMES:
+            loaded.solver_type = DEFAULT_SOLVER
+        if loaded.optimiser_mode not in OPTIMISER_DISPLAY_NAMES:
+            loaded.optimiser_mode = DEFAULT_OPTIMISER
         loaded.blocked_blocks = [tuple(b) for b in loaded.blocked_blocks]
-        # a dispenser always stands on nylium, so a file with one on a blocked block is refused, unchanged
         blocked = {(int(b[0]), int(b[1])) for b in loaded.blocked_blocks}
         clash = sorted({(int(d.row), int(d.col)) for d in loaded.disp_coords} & blocked)
         if clash:
             raise ValueError(i18n.tr("A dispenser can't be placed on a blocked block, but this layout has one at ({}, {})."
                                      .format(*clash[0])))
-        loaded.size = Dimensions(
-            max(1, min(MAX_SIDE_LEN, int(loaded.size.length))),
-            max(1, min(MAX_SIDE_LEN, int(loaded.size.width))),
-        )
-        loaded.cycles = max(1, min(SLIDER_MAX_CYCLES, int(loaded.cycles)))
-        loaded.solver_type = self._normalize_solver(getattr(loaded, "solver_type", DEFAULT_SOLVER))
-        loaded.optimiser_mode = self._normalize_optimiser(getattr(loaded, "optimiser_mode", DEFAULT_OPTIMISER))
+        rows, cols = loaded.size.length, loaded.size.width
+        kept, seen, outside = [], set(), 0
+        for d in loaded.disp_coords:
+            if not (0 <= d.row < rows and 0 <= d.col < cols):
+                outside += 1
+            elif (d.row, d.col) not in seen:
+                seen.add((d.row, d.col))
+                kept.append(d)
+        loaded.disp_coords = kept
+        loaded.num_disps = len(kept)
+        for name in ("min_disps", "max_disps"):
+            if getattr(loaded, name) is not None:
+                setattr(loaded, name, max(0, int(getattr(loaded, name))))
         if float(loaded.wb_per_fungus) >= UNCONSTRAINED_WB_THRESHOLD or abs(float(loaded.wb_per_fungus) - 120.0) < 0.5:
             loaded.wb_per_fungus = UNCONSTRAINED_WB_PER_FUNGUS
         if loaded.min_net_bm is not None:
             loaded.min_net_bm = round(float(loaded.min_net_bm), 2)
+        return outside
+
+    def _apply_imported_layout(self, loaded: PlayerlessCore, source_label: str):
+        outside = LayoutIOMixin._validate_imported_layout(loaded)  # raises before any state is replaced
         if loaded.include_cleared is not None:  # older files leave the checkbox as it is
             self._include_cleared = bool(loaded.include_cleared)
             loaded.include_cleared = None
@@ -63,10 +124,20 @@ class LayoutIOMixin:
         self._rt_signature = None
         self.D.selected_block = ()
         self._sync_controls_from_layout()
+        marks_in_file = len({(int(b[0]), int(b[1])) for b in loaded.no_clear_blocks})
         self.rebuild_grid()
         self.recalculate_all()
         self._rt_signature = self._rt_problem()
-        self.progress_text_var.set(f"Imported layout: {source_label}")
+        marks_skipped = marks_in_file - len(self.L.no_clear_blocks)  # off the grid, blocked or under a cleared dispenser
+        if outside and marks_skipped:
+            self.progress_text_var.set(i18n.tr(
+                "Imported layout ({} dispensers outside the grid and {} no-clear marks were skipped)".format(outside, marks_skipped)))
+        elif outside:
+            self.progress_text_var.set(i18n.tr("Imported layout ({} dispensers outside the grid were skipped)".format(outside)))
+        elif marks_skipped:
+            self.progress_text_var.set(i18n.tr("Imported layout ({} no-clear marks were skipped)".format(marks_skipped)))
+        else:
+            self.progress_text_var.set(f"Imported layout: {source_label}")
 
     def import_layout(self):
         """Import a layout YAML file, supporting older files missing newer fields."""
@@ -85,7 +156,7 @@ class LayoutIOMixin:
             loaded = PlayerlessCore.from_yaml(file_path)
             self._apply_imported_layout(loaded, os.path.basename(file_path))
         except Exception as err:
-            messagebox.showerror("Import Error", f"Could not load layout:\n{err}", parent=self.host_window)
+            messagebox.showerror("Import Error", f"Could not load layout:\n{self._import_error_text(err)}", parent=self.host_window)
             return
 
     def import_layout_from_clipboard(self):
@@ -103,7 +174,7 @@ class LayoutIOMixin:
             loaded = PlayerlessCore.from_yaml_str(clip_text)
             self._apply_imported_layout(loaded, "clipboard")
         except Exception as err:
-            messagebox.showerror("Import Error", f"Could not parse clipboard YAML:\n{err}", parent=self.host_window)
+            messagebox.showerror("Import Error", f"Could not parse clipboard YAML:\n{self._import_error_text(err)}", parent=self.host_window)
 
     def _layout_for_export(self) -> PlayerlessCore:
         return replace(self.L, include_cleared=bool(self._include_cleared))
@@ -273,6 +344,13 @@ class LayoutIOMixin:
                     f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts "
                     f"(exported to outputs/{os.path.basename(file_path)})."
                 )
+            if annealed:  # the messages are written for 0.01%, whatever the Alternate Layout Tolerance is set to
+                tol = get_alt_layout_tolerance_pct()
+
+                def _tol_text(m):  # "0.01%", "0.01 %" or the Spanish "0,01 %": same spelling, new number
+                    return f"{tol:g}".replace(".", m.group(1)) + m.group(2)
+
+                message = re.sub(r"0([.,])01(\s?%)", _tol_text, i18n.tr(message))
             message = f"{message}{trimmed_string if self.L.num_disps > 8 else ''}"
             layouts_for_gallery = (
                 unique_layouts

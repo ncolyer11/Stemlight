@@ -34,12 +34,12 @@ OPTIMISER_SA = "sa"
 OPTIMISER_BRUTE = "brute"
 DEFAULT_OPTIMISER = OPTIMISER_BNB
 OPTIMISER_DISPLAY_NAMES = {
-    OPTIMISER_BNB: "Exact Branch-and-Bound (Recommended)",
+    OPTIMISER_BNB: "Branch-and-Bound (Exact) (Recommended)",
     OPTIMISER_SA: "Simulated Annealing (Versatile)",
-    OPTIMISER_BRUTE: "Exact Brute Force (C·P(B,N))",
+    OPTIMISER_BRUTE: "Brute Force (C·P(B,N))",
 }
 # Shown instead when cleared states are searched too (needs 2+ cycles): C cycles, B blocks, N dispensers
-OPTIMISER_BRUTE_CLEARED_NAME = "Exact Brute Force (C·2^N·P(B,N))"
+OPTIMISER_BRUTE_CLEARED_NAME = "Brute Force (C·2^N·P(B,N))"
 OPTIMISER_BRUTE_TOOLTIP = 'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!'
 OPTIMISER_BRUTE_CLEARED_TOOLTIP = OPTIMISER_BRUTE_TOOLTIP + "\n2^N = each dispenser cleared or not"
 
@@ -84,27 +84,41 @@ for index in range(1, len(TRUNK_DIST)):
 CUML_TRUNK_DIST = CUML_TRUNK_DIST[NT_MAX_HT - 1::-1]
 
 ### Huge Fungi Farming
+# [Foundations §1, P1 §10.1 (eq:bprod, prop:wald), P2 Eq. 13 (eq:bm_feas)] composter conversion rates (137/17 warts/BM, 133/13 foliage/BM)
 WARTS_PER_BM = 137 / 17
 FOLIAGE_PER_BM = 133 / 13
 UNCONSTRAINED_WB_PER_FUNGUS = 1_000_000.0
 DEFAULT_MIN_NET_BM = 1.0
+# [Heuristic — non-paper] legacy empirical constant
 BM_FOR_CRMS_FUNG = (TICKS_PER_HR / DSPNR_CLDWN - 11423) / 14608
+# [Paper 03 — deferred] 3D huge-fungus average block yields
 AVG_STEMS = 221 / 24
 AVG_SHROOMS = 2.03192455026454
 AVG_WARTS = 63.0252319962964
 BLOCK_TYPES = ["Stems", "Shroomlights", "Wart Blocks (VRM 0)"]
+# [Foundations Table 1, P1 §10.1] default foliage collection efficiency eta_col = 0.825
 FOLIAGE_COLLECTION_EFFIC = 0.825 # Takes into account avg effic and des fungi aren't accounted for
 
 ### Small Fungi
+# [P1 §10.2, Prop. 10 (prop:wald)] single-bonemeal growth chance p_g = 0.4 and expected growth BM 1/p_g = 2.5
 FUNG_GROWTH_CHANCE = 0.4
 AVG_BM_TO_GROW_FUNG = 1 / FUNG_GROWTH_CHANCE
 FUNG_SPREAD_RAD = 3
 FUNG_SPREAD_DIA = 5
+# [Foundations §1, P1 §1] crimson fungus weight 11/99 = 1/9; crimson roots weight 87/99
 CRMS_FUNG_CHANCE = 11 / 99
+CRMS_ROOTS_CHANCE = 87 / 99
+# [P1 §11.1 (subsec:wart_replacement)] y_plat+1 lowest-layer hat probabilities (hatStartY == 0):
+# p_low = 11/40 = 0.275, ring-2 wart psi_z = 33/800 = 0.04125, ring-2 air = 187/800 = 0.23375
+WART_Y1_LOW_PROB = 11 / 40
+WART_Y1_RING2_PROB = 33 / 800
+WART_Y1_RING2_AIR_PROB = 187 / 800
+# [P1 §10.2] gamma(x) = 0.4 on exterior cleared targets, 0 inside
 # Chance per cycle that foliage on a cleared dispenser on the platform's edge gets grown, by the growth
 # dispenser beside it. Inside the platform there's no room for one
 CLEARED_EDGE_GROWTH_CHANCE = 0.4
 WARP_FUNG_CHANCE = 13 / 100
+# [P1 Eq. 1 (eq:p)] s_d(x) = 1 - (1 - p_d(x))^9 per-firing selection chance on 5x5 window
 # Chance of each block offset from the origin nylium block being picked for new foliage
 NETHER_FOLIAGE_SEL_CACHE = np.array([
     [1 - (1 - 9 / 81) ** 9, 1 - (1 - 6 / 81) ** 9, 1 - (1 - 3 / 81) ** 9],

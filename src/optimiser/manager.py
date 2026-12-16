@@ -57,7 +57,7 @@ class BackgroundOptimisationJob:
     worker_thread: Optional[threading.Thread] = None
     result_delivered: bool = False
     saved_state_applied: bool = False
-    brute_force: bool = False  # Exact Brute Force runs through the Branch-and-Bound pipeline
+    brute_force: bool = False  # Brute Force runs through the Branch-and-Bound pipeline
     live_feed: Any = None  # what the search is looking at, for the live view
     view_info: Optional[dict] = None
     trace: Any = None  # the scores gone through so far, for the live view's graph
@@ -154,7 +154,7 @@ class BackgroundOptimisationJob:
             self.last_pct = 100.0
             mode_name = "BnB" if mode == OPTIMISER_BNB else "Annealing"
             if mode == OPTIMISER_BNB and self.brute_force:
-                mode_name = "Exact Brute Force"
+                mode_name = "Brute Force"
             self.last_text = f"{mode_name} complete: {count:,} {unit_word} checked, best {best_val:.5f}"
             if mode != OPTIMISER_BNB:
                 n_u = len(unique_layouts) if unique_layouts is not None else (int(alt_count) if alt_count is not None else 1)
@@ -166,12 +166,37 @@ class BackgroundOptimisationJob:
 
 
 class OptimiserManager:
-    """Thread-safe coordinator allowing one active optimisation across windows & views."""
+    """Thread-safe coordinator for the optimisations across windows & views.
+
+    Any number of jobs can be paused at once but only one runs: a paused search can't be resumed while another
+    is running, and a new one can start while others are paused."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._next_job_id = 1
-        self.active_job: Optional[BackgroundOptimisationJob] = None
+        self.jobs: list = []  # every job whose result hasn't been delivered yet, oldest first
+
+    @property
+    def active_job(self) -> Optional[BackgroundOptimisationJob]:
+        """The job the main menu card shows: the running one, else the latest paused one, else the latest."""
+        for wanted in (("running",), ("paused",)):
+            for job in reversed(self.jobs):
+                if job.status in wanted:
+                    return job
+        return self.jobs[-1] if self.jobs else None
+
+    def _finished_or_active(self) -> Optional[BackgroundOptimisationJob]:
+        """Default target for delivering or dismissing: a finished job first, so a running one is never taken."""
+        for job in reversed(self.jobs):
+            if job.status not in ("running", "paused"):
+                return job
+        return self.active_job
+
+    def _running_job(self, ignoring=None) -> Optional[BackgroundOptimisationJob]:
+        for job in self.jobs:
+            if job is not ignoring and (job.status == "running" or job.cancelling):  # one winding down still computes
+                return job
+        return None
 
     def next_job_id(self) -> int:
         with self._lock:
@@ -181,38 +206,41 @@ class OptimiserManager:
 
     def is_running(self) -> bool:
         with self._lock:
-            job = self.active_job
-            return job is not None and job.status in ("running", "paused")
+            return any(job.status in ("running", "paused") for job in self.jobs)
 
     def has_visible_job(self) -> bool:
         with self._lock:
-            job = self.active_job
-            return job is not None and not job.result_delivered
+            return any(not job.result_delivered for job in self.jobs)
 
     def can_start_new(self) -> Tuple[bool, Optional[BackgroundOptimisationJob]]:
+        """A new search can start unless one is running; paused ones don't count."""
         with self._lock:
-            job = self.active_job
-            if job is not None and job.status in ("running", "paused"):
-                return False, job
-            return True, None
+            running = self._running_job()
+            return (False, running) if running is not None else (True, None)
 
     def register_job(self, job: BackgroundOptimisationJob) -> None:
         with self._lock:
-            self.active_job = job
+            if job not in self.jobs:
+                self.jobs.append(job)
 
     def get_embedded_job(self) -> Optional[BackgroundOptimisationJob]:
         with self._lock:
-            job = self.active_job
-            if job is not None and job.embedded and not job.result_delivered:
-                return job
-            return None
+            ordered = sorted(
+                (j for j in self.jobs if j.embedded and not j.result_delivered),
+                key=lambda j: j.status == "running",
+            )
+            return ordered[-1] if ordered else None
 
-    def toggle_pause(self) -> Optional[BackgroundOptimisationJob]:
+    def toggle_pause(self, job: Optional[BackgroundOptimisationJob] = None) -> Optional[BackgroundOptimisationJob]:
+        """Pause or resume *job* (default: the active one). None if it can't change: not running or paused, or
+        resuming while another search is running."""
         with self._lock:
-            job = self.active_job
-            if job is None or job.status not in ("running", "paused"):
+            job = job if job is not None else self.active_job
+            if job is None or job.status not in ("running", "paused") or job.cancelling:
                 return None
             if job.pause_event.is_set():
+                if self._running_job(ignoring=job) is not None:
+                    return None
                 if job.pause_started_at is not None:
                     job.paused_total_sec += max(0.0, time.monotonic() - job.pause_started_at)
                     job.pause_started_at = None
@@ -238,9 +266,9 @@ class OptimiserManager:
                     job.last_text = "Paused \u2022 Optimisation paused..."
             return job
 
-    def cancel_active(self) -> Optional[BackgroundOptimisationJob]:
+    def cancel_active(self, job: Optional[BackgroundOptimisationJob] = None) -> Optional[BackgroundOptimisationJob]:
         with self._lock:
-            job = self.active_job
+            job = job if job is not None else self.active_job
             if job is None or job.status not in ("running", "paused"):
                 return None
             job.cancel_event.set()
@@ -251,10 +279,11 @@ class OptimiserManager:
             job.last_text = "Cancelling optimisation..."
             return job
 
-    def poll_job(self, finalize_done: bool = True) -> Tuple[Optional[BackgroundOptimisationJob], Optional[tuple], Optional[tuple]]:
-        """Drain queued updates from the active job without blocking the UI thread."""
+    def poll_job(self, finalize_done: bool = True, job: Optional[BackgroundOptimisationJob] = None
+                 ) -> Tuple[Optional[BackgroundOptimisationJob], Optional[tuple], Optional[tuple]]:
+        """Drain queued updates from *job* (default: the active one) without blocking the UI thread."""
         with self._lock:
-            job = self.active_job
+            job = job if job is not None else self.active_job
         if job is None:
             return None, None, None
 
@@ -298,32 +327,31 @@ class OptimiserManager:
 
     def mark_delivered(self, job: Optional[BackgroundOptimisationJob] = None) -> None:
         with self._lock:
-            target = job if job is not None else self.active_job
+            target = job if job is not None else self._finished_or_active()
             if target is not None:
                 target.result_delivered = True
-                if self.active_job is target:
-                    self.active_job = None
+                if target in self.jobs:
+                    self.jobs.remove(target)
 
     def dismiss_if_finished(self, job: Optional[BackgroundOptimisationJob] = None) -> bool:
         with self._lock:
-            target = job if job is not None else self.active_job
+            target = job if job is not None else self._finished_or_active()
             if target is None:
                 return True
             if target.status in ("running", "paused"):
                 return False
             target.result_delivered = True
-            if self.active_job is target:
-                self.active_job = None
+            if target in self.jobs:
+                self.jobs.remove(target)
             return True
 
     def cancel_all(self) -> None:
         with self._lock:
-            job = self.active_job
-            if job is not None:
+            for job in self.jobs:
                 job.cancel_event.set()
                 job.pause_event.clear()
                 job.result_delivered = True
-                self.active_job = None
+            self.jobs = []
 
 
 _DEFAULT_MANAGER = OptimiserManager()

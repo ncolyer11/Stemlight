@@ -1417,6 +1417,16 @@ def open_file(path):
     else:
         subprocess.Popen(["xdg-open", path])
 
+def _is_minimised(window) -> bool:
+    """True for a minimised or hidden window, whose position on Windows is about -32000 (off every screen)."""
+    try:
+        if str(window.winfo_toplevel().state()) in ("iconic", "withdrawn"):
+            return True
+        return int(window.winfo_rootx()) < -10000 or int(window.winfo_rooty()) < -10000
+    except Exception:
+        return False
+
+
 def _center_dialog_over_parent(dialog, width, height, parent=None):
     """Centre `dialog` over `parent` (or screen when `parent` is None), clamped to safe bounds."""
     sw = int(dialog.winfo_screenwidth())
@@ -1428,7 +1438,7 @@ def _center_dialog_over_parent(dialog, width, height, parent=None):
     use_parent = False
     if parent is not None:
         try:
-            if parent.winfo_exists():
+            if parent.winfo_exists() and not _is_minimised(parent):
                 pw = parent.winfo_width()
                 ph = parent.winfo_height()
                 px = parent.winfo_rootx()
@@ -1572,12 +1582,32 @@ def show_custom_message(
     _center_dialog_over_parent(dialog, width, height, parent=parent)
 
     dialog.bind("<Escape>", lambda _e: dialog.destroy(), add="+")
-    if parent is not None:
-        dialog.transient(parent)
-    else:
+    if parent is not None and not _is_minimised(parent):
+        dialog.transient(parent)  # (a window transient for a minimised one is hidden with it, so then it stands alone)
+    elif parent is None:
         dialog.transient()
     dialog.deiconify()
-    dialog.grab_set()
+    # a grab on a window that isn't mapped yet fails (and would skip the dialog), so wait for it to show first
+    for _ in range(40):  # up to about a second, so a window that never shows (minimised parent) can't hang this
+        try:
+            dialog.update()
+            if dialog.winfo_viewable():
+                break
+            dialog.after(25)
+        except tk.TclError:
+            break
+    try:
+        if not dialog.winfo_exists():  # closed (a button pressed) while waiting
+            return
+        dialog.lift()
+        # Windows won't bring a window of a background program to the front (focus_force and lift are ignored),
+        # so for a moment it is made topmost, which does work
+        dialog.attributes("-topmost", True)
+        dialog.after(400, lambda: dialog.winfo_exists() and dialog.attributes("-topmost", False))
+        dialog.focus_force()
+        dialog.grab_set()
+    except tk.TclError:
+        pass
     dialog.wait_window(dialog)
 
 
@@ -1706,8 +1736,14 @@ def show_help_dialog(title, message, parent=None, width=600, one_per_line=False)
     )
     card.pack(fill=tk.BOTH, expand=True)
 
-    card_inner = tk.Frame(card, bg="#202020")
-    card_inner.pack(fill=tk.BOTH, expand=True, padx=card_pad_x, pady=card_pad_y)
+    # the text sits in a canvas so that a message taller than the screen scrolls instead of running off it
+    card_canvas = tk.Canvas(card, bg="#202020", highlightthickness=0, height=1)
+    card_bar = tk.Scrollbar(card, orient="vertical", command=card_canvas.yview)
+    card_canvas.configure(yscrollcommand=card_bar.set)
+    card_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+    card_inner = tk.Frame(card_canvas, bg="#202020")
+    inner_window = card_canvas.create_window((card_pad_x, card_pad_y), window=card_inner, anchor="nw")
+    card_canvas.bind("<Configure>", lambda e: card_canvas.itemconfigure(inner_window, width=e.width - 2 * card_pad_x))
     _render_help_card_lines(card_inner, message, wrap_len, line_gap)
 
     button_frame = tk.Frame(dialog, bg="#191919")
@@ -1732,6 +1768,19 @@ def show_help_dialog(title, message, parent=None, width=600, one_per_line=False)
     close_button.pack(side=tk.RIGHT)
 
     dialog.update_idletasks()
+    text_w = int(card_inner.winfo_reqwidth()) + 2 * card_pad_x
+    text_h = int(card_inner.winfo_reqheight()) + 2 * card_pad_y
+    card_canvas.configure(width=text_w, height=text_h, scrollregion=(0, 0, text_w, text_h))
+    dialog.update_idletasks()
+    # leave room for the title bar, the task bar and the screen's edges
+    room = int(dialog.winfo_screenheight()) - 120
+    over = int(dialog.winfo_reqheight()) - room
+    if over > 0:
+        text_h = max(120, text_h - over)
+        card_canvas.configure(height=text_h)
+        card_bar.pack(side=tk.RIGHT, fill=tk.Y, before=card_canvas)
+        bind_canvas_mousewheel(dialog, card_canvas)
+        dialog.update_idletasks()
     dialog_w = max(int(round(width * scale)), int(dialog.winfo_reqwidth()))
     dialog_h = max(200, int(dialog.winfo_reqheight()))
     _center_dialog_over_parent(dialog, dialog_w, dialog_h, parent=parent)

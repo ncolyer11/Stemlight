@@ -19,11 +19,25 @@ from src.ui.common.helpers import (
     set_title_and_icon,
     swap_window_menu,
 )
-from src.core.settings import get_default_schematics_dir
+from src.core.settings import (
+    get_default_schematics_dir,
+    get_preference,
+    save_preference,
+    subscribe_preference_changes,
+    unsubscribe_preference_changes,
+)
 from src.model.vrm import schem_layout_to_rates_data
 
 
 MAX_TRUNK_LAYER = 26
+
+
+def _saved_dp(default):
+    """The shared Decimal Places preference, or *default* if it is missing or not a number."""
+    try:
+        return max(1, min(5, int(get_preference("decimal_places", default))))
+    except (TypeError, ValueError):
+        return default
 
 
 def _as_bool(value) -> bool:
@@ -372,7 +386,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     subheading_font = _scaled_font("Segoe UI Semibold", 11)
     hint_font = _scaled_font("Segoe UI", 9)
 
-    dp = tk.IntVar(value=1)
+    dp = tk.IntVar(value=_saved_dp(1))
     schematic_path_val = tk.StringVar(value="")
     dispenser_val = tk.StringVar(value="3")
     dispenser_period_val = tk.StringVar(value="4")
@@ -384,9 +398,9 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     infinite_dispenser_val = tk.BooleanVar(value=False)
 
     if isinstance(saved_state, dict):
-        if saved_state.get("dp") is not None:
+        if saved_state.get("dp") is not None and get_preference("decimal_places") is None:
             try:
-                dp.set(int(saved_state["dp"]))
+                dp.set(max(1, min(5, int(saved_state["dp"]))))
             except (TypeError, ValueError):
                 pass
         restored_path = saved_state.get("schematic_path_val", saved_state.get("schematic_path"))
@@ -408,12 +422,34 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             infinite_dispenser_val.set(bool(saved_state["infinite_dispenser_val"]))
 
     last_rates = [None]
+    clamp_note_job = [None]
+    layer_hint_labels = {}
     is_alive = [True]
     dnd_hook_job = [None]
     win32_restore_cbs = []
 
+    def _on_pref_change(key, value):
+        if key != "decimal_places" or not is_alive[0]:
+            return
+        try:
+            new_dp = max(1, min(5, int(value)))
+        except (TypeError, ValueError):
+            return
+        if new_dp != dp.get():
+            dp.set(new_dp)
+            _render_rates()
+
+    subscribe_preference_changes(_on_pref_change)
+
     def cleanup():
         is_alive[0] = False
+        unsubscribe_preference_changes(_on_pref_change)
+        if clamp_note_job[0] is not None:
+            try:
+                container.after_cancel(clamp_note_job[0])
+            except Exception:
+                pass
+            clamp_note_job[0] = None
         if dnd_hook_job[0] is not None:
             try:
                 container.after_cancel(dnd_hook_job[0])
@@ -482,9 +518,9 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         ("Shrooms/h", "shroom_rates", False),
         ("Wart Blocks/h", "wart_rates", False),
         ("Fungus Used/h", "fungus", False),
-        ("Bonemeal Produced/h", "bm_produced", False),
-        ("Bonemeal Used/h", "bm_used", False),
-        ("Bonemeal Required/h", "bm_required", False),
+        ("Bone Meal Produced/h", "bm_produced", False),
+        ("Bone Meal Used/h", "bm_used", False),
+        ("Bone Meal Required/h", "bm_required", False),
         ("Stem Efficiency", "stem_eff", True),
         ("Shroomlight Efficiency", "shroom_eff", True),
         ("Wart Block Efficiency", "wart_eff", True),
@@ -496,17 +532,18 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         if last_rates[0] is None:
             return
         try:
-            d_p = int(dp.get())
+            d_p = max(1, min(5, int(dp.get())))
         except (TypeError, ValueError):
             d_p = 1
         rates = last_rates[0]
         for _, key, is_pct in output_specs:
             val = rates[key] * 100.0 if is_pct else rates[key]
-            text = f"{round(val, d_p)}" + ("%" if is_pct else "")
+            text = f"{val:.{d_p}f}" + ("%" if is_pct else "")
             output_value_labels[key].configure(text=text)
 
     def _set_dp(value):
         dp.set(value)
+        save_preference("decimal_places", int(value))
         _render_rates()
 
     for dp_row in range(1, 6):
@@ -567,6 +604,26 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             "cursor": "hand2",
         }
 
+        def _flash_clamp_note(layer_var):
+            hint = layer_hint_labels.get(str(layer_var))
+            if hint is None:
+                return
+            try:
+                hint.configure(text=f"Limited to layers 1-{MAX_TRUNK_LAYER}", fg=col.dark_orange)
+                if clamp_note_job[0] is not None:
+                    container.after_cancel(clamp_note_job[0])
+
+                def _restore():
+                    clamp_note_job[0] = None
+                    try:
+                        hint.configure(text=f"layers 1-{MAX_TRUNK_LAYER}", fg="#A0A0A0")
+                    except tk.TclError:
+                        pass
+
+                clamp_note_job[0] = container.after(3500, _restore)
+            except tk.TclError:
+                pass
+
         def _on_layer_change():
             if not schematic_path_val.get():
                 _run_calculate(silent_error=True)
@@ -584,6 +641,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             clamped = clamp_layer_value(parsed, 1, MAX_TRUNK_LAYER)
             if str(clamped) != raw:
                 var.set(str(clamped))
+                _flash_clamp_note(var)
             _on_layer_change()
 
         minus_btn = tk.Button(stepper, text="-", command=lambda: _adjust(-1), **btn_kwargs)
@@ -631,9 +689,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             )
         widget.grid(row=row_idx, column=1, padx=pad // 2, pady=row_pady, sticky="w")
         if unit_text:
-            tk.Label(inputs_card, text=unit_text, bg=col.off_black, fg="#A0A0A0", font=hint_font).grid(
-                row=row_idx, column=2, padx=(0, pad // 2), pady=row_pady, sticky="w"
-            )
+            unit_label = tk.Label(inputs_card, text=unit_text, bg=col.off_black, fg="#A0A0A0", font=hint_font)
+            unit_label.grid(row=row_idx, column=2, padx=(0, pad // 2), pady=row_pady, sticky="w")
+            if is_stepper:
+                layer_hint_labels[str(var)] = unit_label
         return widget
 
     _make_entry(0, "Dispensers", dispenser_val)

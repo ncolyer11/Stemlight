@@ -1,4 +1,7 @@
+import math
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import tkinter as tk
+from tkinter import messagebox
 from src.optimiser.estimates import unsupported_model_reason
 from src.core.constants import (
     OPTIMISER_BNB,
@@ -57,6 +60,18 @@ from .utils import (
 )
 
 
+NO_CLEAR_BNB_REASON = (
+    "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; "
+    "use Simulated Annealing or Brute Force."
+)
+NO_CLEAR_TOOLTIP = (
+    "No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser "
+    "(click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one "
+    "can still go there. Alt+click marks one block without the brush.\n"
+    "Only Simulated Annealing and Brute Force avoid marked blocks."
+)
+
+
 class ControlsMixin:
     def _sync_controls_from_layout(self):
         self._syncing_controls = True
@@ -67,6 +82,17 @@ class ControlsMixin:
             self.length_var.set(str(self.L.size.length))
             self.width_var.set(str(self.L.size.width))
             self.cycles_var.set(str(self.L.cycles))
+            self.wart_occlusion_var.set(bool(getattr(self.L, "wart_occlusion", False)))
+            self.root_popping_var.set(bool(getattr(self.L, "root_popping", False)))
+            self.overhead_layers_var.set(int(getattr(self.L, "overhead_occluded_layers", 0)))
+            pg = getattr(self.L, "post_growth_cycles", None)
+            self.post_growth_var.set("Unlim" if pg is None else f"{int(pg)} cyc")
+            if getattr(self, "post_growth_slider", None) is not None:
+                self.post_growth_slider.set(-1 if pg is None else int(pg))
+            rst = int(getattr(self.L, "reset_ticks", 8))
+            self.reset_ticks_var.set(f"{rst} gt")
+            if getattr(self, "reset_ticks_slider", None) is not None:
+                self.reset_ticks_slider.set(rst)
             self._disable_bm_check = self.L.min_net_bm is None
             self.disable_bm_check_var.set(self._disable_bm_check)
             net_val = self._last_bm_cap if self._disable_bm_check else float(self.L.min_net_bm)
@@ -137,9 +163,22 @@ class ControlsMixin:
     def _effective_optimiser(self) -> str:
         """Optimiser actually used: Branch-and-Bound has no Warped maths yet."""
         mode = self._normalize_optimiser(self.L.optimiser_mode)
-        if mode == OPTIMISER_BNB and self.L.nylium_type == WARPED:
+        if self._optimiser_unavailable(mode):
             return OPTIMISER_SA
         return mode
+
+    def _marks_exclude_bnb(self) -> bool:
+        """Blocks marked as unable to be cleared only bind a search that includes cleared dispensers, and
+        Branch-and-Bound can't honour them."""
+        return bool(self.L.no_clear_blocks) and self._search_cleared()
+
+    def _bnb_picked_but_marks_exclude_it(self) -> bool:
+        """Branch-and-Bound is the chosen optimiser, and marked blocks (not Warped) are why it isn't used."""
+        return (self._normalize_optimiser(self.L.optimiser_mode) == OPTIMISER_BNB
+                and self.L.nylium_type != WARPED and self._marks_exclude_bnb())
+
+    def _optimiser_unavailable(self, mode: str) -> bool:
+        return mode == OPTIMISER_BNB and (self.L.nylium_type == WARPED or self._marks_exclude_bnb())
 
     def _show_effective_optimiser(self):
         key = self._effective_optimiser()
@@ -148,7 +187,7 @@ class ControlsMixin:
         menu = getattr(self, "optimiser_menu", None)
         if menu is not None:
             for index, mode in enumerate(_OPTIMISER_KEY_ORDER):
-                unavailable = mode == OPTIMISER_BNB and self.L.nylium_type == WARPED
+                unavailable = self._optimiser_unavailable(mode)
                 try:
                     menu.entryconfigure(index, state=tk.DISABLED if unavailable else tk.NORMAL)
                 except Exception:
@@ -157,7 +196,7 @@ class ControlsMixin:
     def _style_optimiser_dropdown(self):
         self._grey_dropdown_rows(
             self.optimiser_combo,
-            [mode == OPTIMISER_BNB and self.L.nylium_type == WARPED for mode in _OPTIMISER_KEY_ORDER],
+            [self._optimiser_unavailable(mode) for mode in _OPTIMISER_KEY_ORDER],
         )
 
     def _unsupported_model_reason(self) -> str:
@@ -192,6 +231,34 @@ class ControlsMixin:
             )
         if not self._is_optimising:
             self.include_cleared_chk.configure(state=tk.DISABLED if self._cleared_unavailable() else tk.NORMAL)
+        self._refresh_no_clear_control()
+
+    def _refresh_no_clear_control(self):
+        """The no-clear brush needs cleared dispensers to be possible (2+ cycles); it switches itself off otherwise."""
+        btn = getattr(self, "no_clear_btn", None)
+        if btn is None:
+            return
+        reasons = self._cleared_reasons()
+        usable = not reasons and not self._is_optimising
+        if not usable:
+            self.no_clear_brush_var.set(False)
+        on = bool(self.no_clear_brush_var.get())
+        btn.configure(
+            state=tk.NORMAL if usable else tk.DISABLED,
+            bg=colours.warped if on else colours.bg_widget,
+            fg=BTN_DARK_FG if on else colours.fg,
+            activebackground=colours.warped if on else "#444443",
+            relief=tk.SUNKEN if on else tk.RAISED,
+            cursor="hand2" if usable else "arrow",
+        )
+        tooltip = getattr(self, "no_clear_tooltip", None)
+        if tooltip is not None:
+            lines = [_i18n.tr("Unavailable because:")] + ["\u2022 " + _i18n.tr(r) for r in reasons]
+            tooltip.tooltip_text = "\n".join((lines + [""] if reasons else []) + [_i18n.tr(NO_CLEAR_TOOLTIP)])
+
+    def _on_no_clear_brush_toggle(self):
+        self.no_clear_brush_var.set(not self.no_clear_brush_var.get())
+        self._refresh_no_clear_control()
 
     def _update_optimiser_controls_state(self):
         self._show_effective_optimiser()
@@ -200,8 +267,7 @@ class ControlsMixin:
         if is_sa:
             if not self._is_optimising:
                 self.run_time_slider.configure(state=tk.NORMAL)
-            self.rt_title_lbl.config(fg=colours.fg)
-            self.rt_readout_lbl.config(bg=colours.bg_widget, fg=colours.fg)
+            self._dim_run_time_controls(self._is_optimising)  # fixed for the whole run, paused or not
             suggested = self._suggested_run_time()
             if suggested is None:
                 tag = ""
@@ -213,19 +279,24 @@ class ControlsMixin:
             self.run_time_note_var.set(f"Simulated Annealing runs timed cooling for {self.run_time_label_var.get()}{tag}.")
         else:
             self.run_time_slider.configure(state=tk.DISABLED)
-            self.rt_title_lbl.config(fg="#585856")
-            self.rt_readout_lbl.config(bg="#222220", fg="#585856")
+            self._dim_run_time_controls(True)
             if mode == OPTIMISER_BRUTE:
-                self.run_time_note_var.set("Exact Brute Force checks every layout and firing order.")
+                self.run_time_note_var.set("Brute Force checks every layout and firing order.")
             else:
                 self.run_time_note_var.set("Branch-and-Bound searches for the best layout (ignores Run Time).")
         self._show_effective_cleared()
         self._refresh_rt_unit_buttons()
 
+    def _dim_run_time_controls(self, dim: bool):
+        """Grey the run time title, readout and slider while they can't be changed."""
+        self.rt_title_lbl.config(fg="#585856" if dim else colours.fg)
+        self.rt_readout_lbl.config(bg="#222220" if dim else colours.bg_widget, fg="#585856" if dim else colours.fg)
+        self.run_time_slider.configure(bg="#2A2A28" if dim else "#555553", sliderrelief=tk.FLAT if dim else tk.RAISED)
+
     def _rt_problem(self) -> tuple:
         """The settings that decide how long an annealing run should be."""
         return (
-            self.L.num_disps,
+            self._disp_span(),
             self.L.size.length,
             self.L.size.width,
             self.L.cycles,
@@ -237,10 +308,11 @@ class ControlsMixin:
 
     def _suggested_run_time(self) -> Optional[int]:
         """The recommended annealing run time in seconds, or None with no dispensers placed."""
-        if not self.L.num_disps:
+        most = self._disp_span()[1]
+        if not most:
             return None
         return recommended_anneal_seconds(
-            self.L.num_disps, self.L.size.length * self.L.size.width - len(self.L.blocked_blocks),
+            most, self.L.size.length * self.L.size.width - len(self.L.blocked_blocks),
             self.L.cycles, self.L.nylium_type == WARPED, self._search_cleared(),
             self._effective_solver(),
         )
@@ -281,6 +353,8 @@ class ControlsMixin:
     def _optimiser_tooltip_text(self) -> str:
         """Key to the letters in the Brute Force label; the other optimisers have no tooltip."""
         if self._effective_optimiser() != OPTIMISER_BRUTE:
+            if self._bnb_picked_but_marks_exclude_it():
+                return _i18n.tr(NO_CLEAR_BNB_REASON)
             return ""
         cleared = self._include_cleared is True and self.L.cycles >= 2
         return _i18n.tr(OPTIMISER_BRUTE_CLEARED_TOOLTIP if cleared else OPTIMISER_BRUTE_TOOLTIP)
@@ -325,6 +399,7 @@ class ControlsMixin:
             run_time=int(self.L.run_time),
             blocked_blocks=self.L.blocked_blocks,
             include_cleared=self._search_cleared(),
+            no_clear_blocks=self.L.no_clear_blocks,
             **self._v110_estimate_args(),
         )
 
@@ -364,6 +439,8 @@ class ControlsMixin:
                 detail = solver_info.get("warning") or solver_info["detail"]
             if self.L.nylium_type == WARPED and "bit longer versus crimson" not in detail.lower():
                 detail = f"{detail} (it just takes a bit longer versus Crimson)"
+            if self._bnb_picked_but_marks_exclude_it():
+                detail = f"{_i18n.tr(NO_CLEAR_BNB_REASON)} {detail}"
             self.solver_est_headline_var.set(headline)
             self.solver_est_detail_var.set(detail)
             if solver_info.get("warning"):
@@ -398,6 +475,47 @@ class ControlsMixin:
         new_c = self._clamp_int_var(self.cycles_var, 1, SLIDER_MAX_CYCLES, self.L.cycles)
         if new_c != self.L.cycles:
             self.L.cycles = new_c
+            self.recalculate_all()
+
+    def _toggle_wart_occlusion(self):
+        if self._syncing_controls or self._is_optimising:
+            self.wart_occlusion_var.set(bool(getattr(self.L, "wart_occlusion", False)))
+            return
+        self.L.wart_occlusion = bool(self.wart_occlusion_var.get())
+        self.recalculate_all()
+
+    def _toggle_root_popping(self):
+        if self._syncing_controls or self._is_optimising:
+            self.root_popping_var.set(bool(getattr(self.L, "root_popping", False)))
+            return
+        self.L.root_popping = bool(self.root_popping_var.get())
+        self.recalculate_all()
+
+    def _set_overhead_layers(self, layers: int):
+        if self._syncing_controls or self._is_optimising:
+            self.overhead_layers_var.set(int(getattr(self.L, "overhead_occluded_layers", 0)))
+            return
+        self.L.overhead_occluded_layers = max(0, min(2, int(layers)))
+        self.overhead_layers_var.set(self.L.overhead_occluded_layers)
+        self.recalculate_all()
+
+    def _on_post_growth_slider(self, val_str):
+        val = int(round(float(val_str)))
+        new_pg = None if val < 0 else val
+        self.post_growth_var.set("Unlim" if new_pg is None else f"{new_pg} cyc")
+        if self._syncing_controls or self._is_optimising:
+            return
+        if getattr(self.L, "post_growth_cycles", None) != new_pg:
+            self.L.post_growth_cycles = new_pg
+            self.recalculate_all()
+
+    def _on_reset_ticks_slider(self, val_str):
+        val = max(4, min(60, int(round(float(val_str)))))
+        self.reset_ticks_var.set(f"{val} gt")
+        if self._syncing_controls or self._is_optimising:
+            return
+        if int(getattr(self.L, "reset_ticks", 8)) != val:
+            self.L.reset_ticks = val
             self.recalculate_all()
 
     def _on_wb_slider_change(self, val_str):
@@ -460,7 +578,15 @@ class ControlsMixin:
         except (TypeError, ValueError):
             self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
             return
-        net_val = round(parsed, 2)
+        if not math.isfinite(parsed):
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
+            return
+        # typed values are kept to 2 places, rounding half up on the digits as typed (float round(2.675, 2) gives 2.67)
+        try:
+            net_val = float(Decimal(raw).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        except (InvalidOperation, ValueError):  # a finite number too big to round, such as 1e308
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
+            return
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
         self._last_bm_cap = net_val
@@ -475,7 +601,10 @@ class ControlsMixin:
             return
         raw = str(self.bc_effic_label_var.get()).strip().rstrip("%").strip()
         try:
-            pct = max(0.0, min(100.0, float(raw)))
+            pct = float(raw)
+            if not math.isfinite(pct):
+                raise ValueError(raw)
+            pct = max(0.0, min(100.0, pct))
         except (TypeError, ValueError):
             self.bc_effic_label_var.set(format_efficiency_label(self.L.blast_chamber_effic))
             return
@@ -517,18 +646,29 @@ class ControlsMixin:
             current_net = calc_net_bm(self.L, ref)
 
         est_fn = getattr(_estimates_mod, "estimate_bm_efficiency_window", None) or estimate_bm_efficiency_window
-        info = est_fn(
-            length=self.L.size.length,
-            width=self.L.size.width,
-            num_disps=self.L.num_disps,
-            cycles=self.L.cycles,
-            nylium_type=self.L.nylium_type,
-            blocked_blocks=self.L.blocked_blocks,
-            include_cleared=self._search_cleared(),
-            current_net_bm=current_net,
-            blast_chamber_effic=self.L.blast_chamber_effic,
-            use_linear=get_net_bm_use_linear(),
-        )
+        low, high = self._disp_span()
+        infos = [
+            est_fn(
+                length=self.L.size.length,
+                width=self.L.size.width,
+                num_disps=count,
+                cycles=self.L.cycles,
+                nylium_type=self.L.nylium_type,
+                blocked_blocks=self.L.blocked_blocks,
+                include_cleared=self._search_cleared(),
+                current_net_bm=current_net,
+                blast_chamber_effic=self.L.blast_chamber_effic,
+                use_linear=get_net_bm_use_linear(),
+            )
+            for count in sorted({low, high})
+        ]
+        # a range searches every count in it, so the band covers the widest span of all of them
+        info = dict(infos[-1])
+        feasible = [i for i in infos if i.get("feasible") and i.get("bm_min") is not None and i.get("bm_max") is not None]
+        if feasible:
+            info["bm_min"] = min(i["bm_min"] for i in feasible)
+            info["bm_max"] = max(i["bm_max"] for i in feasible)
+            info["feasible"] = True
         self._bm_band_info = info
         bm_min = info.get("bm_min")
         bm_max = info.get("bm_max")
@@ -760,6 +900,7 @@ class ControlsMixin:
             popdown = combo.tk.eval(f"ttk::combobox::PopdownWindow {combo}")
             listbox = f"{popdown}.f.l"
             combo.tk.eval(f"ttk::combobox::ConfigureListbox {combo}")
+            combo.tk.call(listbox, "configure", "-font", combo.cget("font"))  # follows the font size setting
             for index, unavailable in enumerate(unavailable_rows):
                 colour = DISABLED_FG if unavailable else ""
                 combo.tk.call(listbox, "itemconfigure", index, "-foreground", colour, "-selectforeground", colour)
@@ -829,6 +970,10 @@ class ControlsMixin:
         opt_key = self._normalize_optimiser(opt_key)
         if opt_key == OPTIMISER_BNB and self.L.nylium_type == WARPED:
             self._show_effective_optimiser()
+            return
+        if opt_key == OPTIMISER_BNB and self._marks_exclude_bnb():
+            self._show_effective_optimiser()
+            messagebox.showinfo("Branch-and-Bound Not Available", _i18n.tr(NO_CLEAR_BNB_REASON), parent=self.host_window)
             return
         self.L.optimiser_mode = opt_key
         self._update_optimiser_controls_state()

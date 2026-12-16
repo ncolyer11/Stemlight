@@ -1,3 +1,4 @@
+import math
 import time
 from src.core.constants import (
     CRIMSON,
@@ -87,6 +88,23 @@ class StateMixin:
                 if isinstance(b, (tuple, list)) and len(b) >= 2 and 0 <= int(b[0]) < rows and 0 <= int(b[1]) < cols
             ]
 
+        if "no_clear_blocks" in saved_state and saved_state["no_clear_blocks"] is not None:
+            self.L.no_clear_blocks = [
+                (int(b[0]), int(b[1]))
+                for b in saved_state["no_clear_blocks"]
+                if isinstance(b, (tuple, list)) and len(b) >= 2 and 0 <= int(b[0]) < rows and 0 <= int(b[1]) < cols
+            ]
+        if "post_growth_cycles" in saved_state:
+            raw_pg = saved_state["post_growth_cycles"]
+            self.L.post_growth_cycles = None if raw_pg is None else max(0, int(raw_pg))
+        if "reset_ticks" in saved_state and saved_state["reset_ticks"] is not None:
+            self.L.reset_ticks = max(4, min(60, int(saved_state["reset_ticks"])))
+        for bkey in ("wart_occlusion", "root_popping"):
+            if bkey in saved_state and saved_state[bkey] is not None:
+                setattr(self.L, bkey, bool(saved_state[bkey]))
+        if "overhead_occluded_layers" in saved_state and saved_state["overhead_occluded_layers"] is not None:
+            self.L.overhead_occluded_layers = max(0, min(2, int(saved_state["overhead_occluded_layers"])))
+
         if "disp_coords" in saved_state and saved_state["disp_coords"] is not None:
             restored_disps = []
             base_ts = time.time()
@@ -118,7 +136,7 @@ class StateMixin:
         self.L.min_disps = None if saved_state.get("min_disps") is None else int(saved_state["min_disps"])
         self.L.max_disps = None if saved_state.get("max_disps") is None else int(saved_state["max_disps"])
 
-        if "dp" in saved_state and saved_state["dp"] is not None:
+        if "dp" in saved_state and saved_state["dp"] is not None and self._get_pref("decimal_places", None) is None:
             self._dp_value = max(1, min(5, int(saved_state["dp"])))
         if "_warped_notice_hidden" in saved_state or "warped_notice_hidden" in saved_state:
             hidden_val = saved_state.get("_warped_notice_hidden", saved_state.get("warped_notice_hidden"))
@@ -140,6 +158,22 @@ class StateMixin:
             if snap.get("layouts"):
                 self._last_optimal_snapshot = snap
 
+    def _open_windows(self) -> list:
+        """Which of the tool's extra windows are open, so coming back to the tool can reopen them."""
+        def is_open(win):
+            try:
+                return win is not None and bool(win.winfo_exists())
+            except Exception:
+                return False
+
+        open_now = []
+        if is_open(self._optimal_gallery_win):
+            open_now.append("gallery")
+        view = self._live_view
+        if view is not None and view.exists() and self._active_job is not None:  # a finished search has nothing to rebuild it from
+            open_now.append("live_view")
+        return open_now
+
     def get_state(self) -> dict:
         """Return a serialisable snapshot of layout parameters and UI preferences."""
         try:
@@ -157,6 +191,7 @@ class StateMixin:
             "min_disps": self.L.min_disps,
             "max_disps": self.L.max_disps,
             "blocked_blocks": [(int(b[0]), int(b[1])) for b in self.L.blocked_blocks],
+            "no_clear_blocks": [(int(b[0]), int(b[1])) for b in self.L.no_clear_blocks],
             "wb_per_fungus": float(self.L.wb_per_fungus),
             "min_net_bm": None if self.L.min_net_bm is None else float(self.L.min_net_bm),
             "disable_bm_check": bool(self._disable_bm_check),
@@ -172,12 +207,14 @@ class StateMixin:
             "_grid_zoom": float(self._grid_zoom),
             "include_cleared": bool(self._include_cleared),
             "last_optimal_snapshot": self._last_optimal_snapshot,
+            "open_windows": self._open_windows(),
             "status_message": _i18n.english_of(self.progress_text_var),
         }
 
     @staticmethod
     def _quantize_bm_step(bm_val: float) -> float:
-        snapped = round(round(float(bm_val) / BM_SLIDER_STEP) * BM_SLIDER_STEP, 2)
+        # half-up to the nearest step (plain round() goes to even, so 1.025 would land on 1.00 instead of 1.05)
+        snapped = round(math.floor(float(bm_val) / BM_SLIDER_STEP + 0.5 + 1e-9) * BM_SLIDER_STEP, 2)
         return max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, snapped))
 
     @staticmethod

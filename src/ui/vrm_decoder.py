@@ -15,6 +15,20 @@ from src.ui.common.helpers import (
     swap_window_menu,
 )
 from src.model.vrm import schem_layout_to_efficiency_and_vrms
+from src.core.settings import (
+    get_preference,
+    save_preference,
+    subscribe_preference_changes,
+    unsubscribe_preference_changes,
+)
+
+
+def _saved_dp(default):
+    """The shared Decimal Places preference, or *default* if it is missing or not a number."""
+    try:
+        return max(1, min(5, int(get_preference("decimal_places", default))))
+    except (TypeError, ValueError):
+        return default
 
 
 def _font_scale_factor() -> float:
@@ -75,13 +89,13 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     is_alive = [True]
     poll_job = [None]
-    dp = tk.IntVar(value=2)
+    dp = tk.IntVar(value=_saved_dp(2))
     last_result = {"file_path": None, "values": None}
 
     if isinstance(saved_state, dict):
-        if saved_state.get("dp") is not None:
+        if saved_state.get("dp") is not None and get_preference("decimal_places") is None:
             try:
-                dp.set(int(saved_state["dp"]))
+                dp.set(max(1, min(5, int(saved_state["dp"]))))
             except (TypeError, ValueError):
                 pass
         restored_path = saved_state.get("schematic_path", saved_state.get("file_path"))
@@ -97,8 +111,22 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         if restored_values is not None:
             last_result["values"] = _unpack_layout_values(restored_values)
 
+    def _on_pref_change(key, value):
+        if key != "decimal_places" or not is_alive[0]:
+            return
+        try:
+            new_dp = max(1, min(5, int(value)))
+        except (TypeError, ValueError):
+            return
+        if new_dp != dp.get():
+            dp.set(new_dp)
+            _render_result()
+
+    subscribe_preference_changes(_on_pref_change)
+
     def cleanup():
         is_alive[0] = False
+        unsubscribe_preference_changes(_on_pref_change)
         if poll_job[0] is not None:
             try:
                 container.after_cancel(poll_job[0])
@@ -153,20 +181,23 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             vrm3,
         ) = last_result["values"]
 
-        d_p = dp.get()
+        try:
+            d_p = max(1, min(5, int(dp.get())))
+        except (TypeError, ValueError):
+            d_p = 2
         block_values = [
-            f"{round(avg_stems, d_p)}",
-            f"{round(avg_shroomlights, d_p)}",
-            f"{round(avg_wart_blocks, d_p)}",
-            f"{round(100 * stem_e, d_p)}%",
-            f"{round(100 * shroomlight_e, d_p)}%",
-            f"{round(100 * wart_block_e, d_p)}%",
+            f"{avg_stems:.{d_p}f}",
+            f"{avg_shroomlights:.{d_p}f}",
+            f"{avg_wart_blocks:.{d_p}f}",
+            f"{100 * stem_e:.{d_p}f}%",
+            f"{100 * shroomlight_e:.{d_p}f}%",
+            f"{100 * wart_block_e:.{d_p}f}%",
         ]
         vrm_values = [
-            f"{round(vrm0, d_p)}",
-            f"{round(vrm1, d_p)}",
-            f"{round(vrm2, d_p)}",
-            f"{round(vrm3, d_p)}",
+            f"{vrm0:.{d_p}f}",
+            f"{vrm1:.{d_p}f}",
+            f"{vrm2:.{d_p}f}",
+            f"{vrm3:.{d_p}f}",
         ]
 
         for idx, val in enumerate(block_values):
@@ -180,6 +211,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     def _set_dp(value):
         dp.set(value)
+        save_preference("decimal_places", int(value))
         if last_result["values"] is not None:
             _render_result()
 
@@ -220,6 +252,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         except Exception:
             return
         select_button.configure(state=tk.NORMAL, text="Select Schematic")
+        last_result["file_path"] = None
+        last_result["values"] = None
+        for lbl in (*block_value_labels.values(), *vrm_value_labels.values()):
+            lbl.configure(text="\u2014")
         schematic_label.configure(text="Schematic: Failed to load")
         messagebox.showerror(
             "Schematic Error",

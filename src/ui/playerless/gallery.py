@@ -292,6 +292,7 @@ class GalleryMixin:
         size_override: Optional[Tuple[int, int]] = None,
         nylium_override: Optional[int] = None,
         blocked_override: Optional[list] = None,
+        cycles_override: Optional[int] = None,
     ):
         """Open a paginated gallery modal displaying symmetry-unique optimal layouts via composite sprites."""
         layouts = list(unique_layouts or [])
@@ -378,13 +379,20 @@ class GalleryMixin:
             anchor="w",
         )
         hdr_title_lbl.pack(fill=tk.X)
-        disp_word = "dispenser" if self.L.num_disps == 1 else "dispensers"
-        cyc_word = "cycle" if self.L.cycles == 1 else "cycles"
+        # Describe the results themselves (a dispenser-range search can return different counts),
+        # not whatever the grid currently holds.
+        disp_counts = sorted({len(self._extract_gallery_placements(e)) for e in layouts})
+        if not disp_counts:
+            disp_counts = [int(self.L.num_disps)]
+        disp_str = str(disp_counts[0]) if len(disp_counts) == 1 else f"{disp_counts[0]}-{disp_counts[-1]}"
+        disp_word = "dispenser" if disp_counts[-1] == 1 else "dispensers"
+        cycles_val = int(cycles_override if cycles_override is not None else self.L.cycles)
+        cyc_word = "cycle" if cycles_val == 1 else "cycles"
         hdr_sub_lbl = tk.Label(
             hdr_frame,
             text=(
-                f"{rows}x{cols} {fungi_word} platform  \u2022  {self.L.num_disps} {disp_word}  \u2022  "
-                f"{self.L.cycles} {cyc_word}  \u2022  Grouped by Position  \u2022  "
+                f"{rows}x{cols} {fungi_word} platform  \u2022  {disp_str} {disp_word}  \u2022  "
+                f"{cycles_val} {cyc_word}  \u2022  Grouped by Position  \u2022  "
                 "Unlabelled / shared numbers & green arrows = order does not matter"
             ),
             bg=CARD_BG,
@@ -395,6 +403,7 @@ class GalleryMixin:
             anchor="w",
         )
         hdr_sub_lbl.pack(fill=tk.X, pady=(self._pad(2), 0))
+        win._hdr_sub_lbl = hdr_sub_lbl
 
         body = tk.Frame(win, bg=colours.bg)
         body.pack(fill=tk.BOTH, expand=True, padx=self._pad(10), pady=(0, self._pad(6)))
@@ -1024,6 +1033,7 @@ class GalleryMixin:
             "size": (int(self.L.size.length), int(self.L.size.width)),
             "nylium_type": int(self.L.nylium_type),
             "blocked_blocks": [(int(r), int(c)) for r, c in self.L.blocked_blocks],
+            "cycles": int(self.L.cycles),
         }
         if self._view_menu is not None:
             try:
@@ -1057,4 +1067,5 @@ class GalleryMixin:
             size_override=snap.get("size"),
             nylium_override=snap.get("nylium_type"),
             blocked_override=snap.get("blocked_blocks"),
+            cycles_override=snap.get("cycles"),
         )

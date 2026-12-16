@@ -1,4 +1,3 @@
-import sys
 import tkinter as tk
 from src.core.constants import (
     OPTIMISER_DISPLAY_NAMES,
@@ -35,6 +34,42 @@ from .selectable import add_copy_menu, selectable_label
 
 
 class RightPaneMixin:
+    def _fit_right_pane_width(self):
+        """Widen the right pane when its dropdowns would cut their longest entry off (large fonts, long translations)."""
+        if self._cleaned_up:
+            return
+        try:
+            from tkinter import font as tkfont
+            combos = (self.solver_combo, self.optimiser_combo)
+            self.right_outer.update_idletasks()
+            font = tkfont.Font(font=combos[0].cget("font"))
+            longest = max(font.measure(str(v)) for c in combos for v in c.cget("values"))
+            wanted = longest + int(round(40 * self.ui_scale))
+            width = max(right_pane_width(self.ui_scale),
+                        int(self.right_outer.winfo_width()) - int(combos[0].winfo_width()) + wanted)
+            if width != int(self.right_outer.winfo_width()):
+                self.right_outer.configure(width=width)
+                self.workspace.grid_columnconfigure(1, minsize=width)
+                self.host_window.after_idle(self._fit_window_to_content)
+        except tk.TclError:
+            pass  # the window is going away
+
+    def _fit_window_to_content(self):
+        """Grow the window (and its minimum size) to the width the tool needs at this font size."""
+        if self._cleaned_up:
+            return
+        try:
+            top = self.host_window.winfo_toplevel()
+            top.update_idletasks()
+            max_w = int(top.winfo_screenwidth() * 0.92)
+            need = min(int(top.winfo_reqwidth()), max_w)
+            min_w, min_h = top.minsize()
+            top.minsize(max(min_w, need), min_h)
+            if top.winfo_width() < need:
+                top.geometry(f"{need}x{top.winfo_height()}")
+        except tk.TclError:
+            pass  # the window is going away
+
     def _build_right_pane(self):
         right_w = right_pane_width(self.ui_scale)
         self.right_outer = tk.Frame(self.workspace, bg=colours.bg, width=right_w)
@@ -211,8 +246,7 @@ class RightPaneMixin:
             style="Stemlight.TCombobox",
             postcommand=self._style_solver_dropdown,
         )
-        if sys.platform == "win32":  # the default dropdown text is much smaller than the rest there
-            self.solver_combo.configure(font=self._scaled_font("Segoe UI", 9))
+        self.solver_combo.configure(font=self._scaled_font("Segoe UI", 9))  # else it ignores the font size setting
         self.solver_combo.grid(row=7, column=1, sticky="ew", pady=self._pad(3))
         self.solver_combo.bind("<<ComboboxSelected>>", self._on_solver_combo_change)
 
@@ -262,11 +296,11 @@ class RightPaneMixin:
             state="readonly",
             style="Stemlight.TCombobox",
         )
-        if sys.platform == "win32":  # the default dropdown text is much smaller than the rest there
-            self.optimiser_combo.configure(font=self._scaled_font("Segoe UI", 9))
+        self.optimiser_combo.configure(font=self._scaled_font("Segoe UI", 9))  # else it ignores the font size setting
         self.optimiser_combo.grid(row=9, column=1, sticky="ew", pady=self._pad(3))
         self.optimiser_combo.bind("<<ComboboxSelected>>", self._on_optimiser_combo_change)
         self.optimiser_tooltip = ToolTip(self.optimiser_combo, "")
+        self.right_outer.after_idle(self._fit_right_pane_width)
 
         # Run Time Slider (1..60) + [ s | min | hr ] unit selector (enabled for Simulated Annealing)
         rt_head = tk.Frame(params_body, bg=CARD_BG)
@@ -359,6 +393,53 @@ class RightPaneMixin:
         self.cleared_tooltip = ToolTip(self.include_cleared_chk, "")
         self._build_range_row(params_body, 14)
 
+        # Post-Round Growth Cycles (-1 = Unlimited, 0..10 = finite 4gt cycles before reset)
+        pg_head = tk.Frame(params_body, bg=CARD_BG)
+        pg_head.grid(row=15, column=0, columnspan=2, sticky="ew", pady=(self._pad(4), 0))
+        pg_lbl = tk.Label(
+            pg_head, text="Post-Round Growth", bg=CARD_BG, fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+        )
+        pg_lbl.pack(side=tk.LEFT)
+        ToolTip(
+            pg_lbl,
+            "Extra 4gt growth cycles after the K foliage cycles before reset activates.\n"
+            "Leftmost ('Unlim') assumes unlimited growth attempts (gamma_fin = 1).\n"
+            "Finite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).",
+        )
+        tk.Label(
+            pg_head, textvariable=self.post_growth_var, bg=colours.bg_widget, fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9), padx=self._pad(8), pady=1,
+        ).pack(side=tk.RIGHT)
+        self.post_growth_slider = self._make_scale(
+            params_body, from_=-1, to=10, resolution=1, command=self._on_post_growth_slider,
+        )
+        self.post_growth_slider.set(-1 if getattr(self.L, "post_growth_cycles", None) is None else int(self.L.post_growth_cycles))
+        self.post_growth_slider.grid(row=16, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(2)))
+
+        # Reset Duration Slider (4..30 gt)
+        rst_head = tk.Frame(params_body, bg=CARD_BG)
+        rst_head.grid(row=17, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), 0))
+        rst_lbl = tk.Label(
+            rst_head, text="Reset Duration (gt)", bg=CARD_BG, fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+        )
+        rst_lbl.pack(side=tk.LEFT)
+        ToolTip(
+            rst_lbl,
+            "Stage-2 piston reset duration in game ticks (4..30 gt; 1 gt = 0.05 s).\n"
+            "Determines full core rounds/hr = 72000 / (4K + 4*post_growth + reset_gt) and Stems/hr.",
+        )
+        tk.Label(
+            rst_head, textvariable=self.reset_ticks_var, bg=colours.bg_widget, fg=colours.fg,
+            font=self._scaled_font("Segoe UI Semibold", 9), padx=self._pad(8), pady=1,
+        ).pack(side=tk.RIGHT)
+        self.reset_ticks_slider = self._make_scale(
+            params_body, from_=4, to=30, resolution=1, command=self._on_reset_ticks_slider,
+        )
+        self.reset_ticks_slider.set(int(getattr(self.L, "reset_ticks", 8)))
+        self.reset_ticks_slider.grid(row=18, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(2)))
+
         # Card 2: Grouped Persistent Outputs (preserving self.D.output_label/value[0..6] indices)
         _, out_body = self._build_and_place_card(self.right_pane, "Outputs", row=1)
         out_body.grid_columnconfigure(0, weight=1)
@@ -382,18 +463,26 @@ class RightPaneMixin:
             font=self._scaled_font("Segoe UI Semibold", 9),
             anchor="w",
         )
-        self._bm_section_hdr_lbl.grid(row=4, column=0, columnspan=2, sticky="w", pady=(self._pad(5), self._pad(1)))
+        self._bm_section_hdr_lbl.grid(row=5, column=0, columnspan=2, sticky="w", pady=(self._pad(5), self._pad(1)))
 
         grouped_output_specs = [
             # (logical_idx, grid_row, default_name, is_bold_row)
             (0, 1, "  \u2022 Crimson Fungi", False),
             (4, 2, "  \u2022 Foliage", False),
             (5, 3, "  \u2022 Wart Blocks", False),
-            (1, 5, "  \u2022 to Produce a Fungus", False),
-            (2, 6, "  \u2022 for Production", False),
-            (3, 7, "  \u2022 for Growth", False),
-            (6, 8, "Net Bone Meal", True),
+            (1, 6, "  \u2022 to Produce a Fungus", False),
+            (2, 7, "  \u2022 for Production", False),
+            (3, 8, "  \u2022 for Growth", False),
+            (6, 9, "Net Bone Meal", True),
         ]
+        stems_lbl = selectable_label(out_body, "  \u2022 Stems / hr", bg=CARD_BG, fg=colours.fg,
+                                     font=self._scaled_font("Segoe UI", 9))
+        stems_val = selectable_label(out_body, "0.00", bg=CARD_BG, fg=colours.fg,
+                                     font=self._scaled_font("Segoe UI Semibold", 9), anchor="e")
+        stems_lbl.grid(row=4, column=0, sticky="w", pady=self._pad(1))
+        stems_val.grid(row=4, column=1, sticky="e", pady=self._pad(1), padx=(self._pad(10), 0))
+        self._stems_hr_row = (stems_lbl, stems_val)
+        self._stems_hr_tooltip = ToolTip(stems_lbl, "Expected huge-fungus stems harvested per hour.")
         for idx, grid_row, name, is_bold in grouped_output_specs:
             lbl_font = self._scaled_font("Segoe UI Semibold", 9) if is_bold else self._scaled_font("Segoe UI", 9)
             top_pad = self._pad(5) if is_bold else self._pad(1)
