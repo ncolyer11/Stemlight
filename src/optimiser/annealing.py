@@ -142,7 +142,10 @@ def _eval_with_net_bm(
         fungi, bm_for_prod = _call_optimise_func(optimise_func, L, solution, solver_type)
         return fungi, bm_for_prod, linear_net_bm(fungi, bm_for_prod, L.blast_chamber_effic)
 
-    engine = _engine_for(L, solver_type)
+    # the engines have no post-round growth or y+1 maths, so with those options the outputs' maths scores it
+    plain_model = (getattr(L, "post_growth_cycles", None) is None and not getattr(L, "wart_occlusion", False)
+                   and not getattr(L, "root_popping", False))
+    engine = _engine_for(L, solver_type) if plain_model else None
     if engine is not None:
         cells = tuple(engine.raw_to_act[d.row * L.size.width + d.col] for d in solution)
         cleared = tuple(cell for cell, d in zip(cells, solution) if d.cleared == CLEARED)

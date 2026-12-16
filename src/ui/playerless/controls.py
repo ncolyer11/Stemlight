@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import tkinter as tk
 from tkinter import messagebox
 from src.optimiser.estimates import unsupported_model_reason
+from src.optimiser.bnb import BNB_3D_REASON, uses_3d_y1
 from src.core.constants import (
     OPTIMISER_BNB,
     OPTIMISER_BRUTE_CLEARED_TOOLTIP,
@@ -63,10 +64,6 @@ from .utils import (
 NO_CLEAR_BNB_REASON = (
     "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; "
     "use Simulated Annealing or Brute Force."
-)
-BNB_3D_REASON = "Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; use Simulated Annealing."
-BNB_POST_GROWTH_REASON = (
-    "Branch-and-Bound does not support finite post-round growth cycles yet; use Simulated Annealing."
 )
 NO_CLEAR_TOOLTIP = (
     "No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser "
@@ -182,15 +179,13 @@ class ControlsMixin:
                 and self.L.nylium_type != WARPED and self._marks_exclude_bnb())
 
     def _bnb_model_reason(self):
-        """Why the exact searches can't score the current model options (None when they can)."""
-        if getattr(self.L, "wart_occlusion", False) or getattr(self.L, "root_popping", False):
-            return BNB_3D_REASON
-        if getattr(self.L, "post_growth_cycles", None) is not None:
-            return BNB_POST_GROWTH_REASON
-        return None
+        """Why Branch-and-Bound can't search with the current model options (None when it can).
+
+        Brute Force and Simulated Annealing score every layout with the outputs' maths, so they take them all."""
+        return BNB_3D_REASON if uses_3d_y1(self.L) else None
 
     def _optimiser_unavailable(self, mode: str) -> bool:
-        if mode in (OPTIMISER_BNB, OPTIMISER_BRUTE) and self._bnb_model_reason():
+        if mode == OPTIMISER_BNB and self._bnb_model_reason():
             return True
         return mode == OPTIMISER_BNB and (self.L.nylium_type == WARPED or self._marks_exclude_bnb())
 
@@ -370,7 +365,7 @@ class ControlsMixin:
             if self._bnb_picked_but_marks_exclude_it():
                 return _i18n.tr(NO_CLEAR_BNB_REASON)
             reason = self._bnb_model_reason()
-            if reason and self._normalize_optimiser(self.L.optimiser_mode) in (OPTIMISER_BNB, OPTIMISER_BRUTE):
+            if reason and self._normalize_optimiser(self.L.optimiser_mode) == OPTIMISER_BNB:
                 return _i18n.tr(reason)
             return ""
         cleared = self._include_cleared is True and self.L.cycles >= 2
@@ -417,6 +412,7 @@ class ControlsMixin:
             blocked_blocks=self.L.blocked_blocks,
             include_cleared=self._search_cleared(),
             no_clear_blocks=self.L.no_clear_blocks,
+            model_options=uses_3d_y1(self.L) or getattr(self.L, "post_growth_cycles", None) is not None,
             **self._v110_estimate_args(),
         )
 
@@ -989,7 +985,7 @@ class ControlsMixin:
             self._show_effective_optimiser()
             return
         reason = self._bnb_model_reason()
-        if opt_key in (OPTIMISER_BNB, OPTIMISER_BRUTE) and reason:
+        if opt_key == OPTIMISER_BNB and reason:
             self._show_effective_optimiser()
             messagebox.showinfo("Branch-and-Bound Not Available", _i18n.tr(reason), parent=self.host_window)
             return

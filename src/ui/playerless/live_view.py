@@ -594,14 +594,15 @@ class LiveViewWindow:
             self.win.destroy()
 
     # -- scoring -----------------------------------------------------------------------------
-    def _evaluate(self, cells, cleared=()):
+    def _evaluate(self, cells, cleared=(), solver=None):
         """(chance each block gets filled, fungi). Warped has no fungi figure here, only the shading."""
         if not cells:
             return None, None
         disps = [Dispenser(c // self.width, c % self.width, 0, CLEARED if c in cleared else UNCLEARED)
                  for c in cells]
         # Exact is too slow to recompute every frame, so its blocks are shaded using Kirkwood
-        solver = SOLVER_LIGHT if self.solver == SOLVER_LIGHT or self.blocked else SOLVER_KIRKWOOD
+        if solver is None:
+            solver = SOLVER_LIGHT if self.solver == SOLVER_LIGHT else SOLVER_KIRKWOOD
         blocked = [(c // self.width, c % self.width) for c in self.blocked]
         if self.warped:
             grid = warped_foliage_chances(self.length, self.width, disps, self.cycles, blocked)
@@ -625,8 +626,8 @@ class LiveViewWindow:
     def _score_of(self, start):
         cells = [row * self.width + col for row, col, _ in start]
         cleared = [row * self.width + col for row, col, is_cleared in start if is_cleared]
-        try:
-            return self._evaluate(cells, cleared)[1]
+        try:  # once, so with the chosen model, as the scores it's compared with are
+            return self._evaluate(cells, cleared, solver=self.solver)[1]
         except Exception:
             return None
 

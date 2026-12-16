@@ -1178,6 +1178,36 @@ def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, bl
     assert not {(d.row, d.col) for d in pruned} & set(blocked)
 
 
+def test_model_options_searches_match_a_plain_enumeration_of_the_displayed_result():
+    """Brute Force (and Branch-and-Bound where allowed) with the y+1, post-round growth and overhead options
+    equals the best displayed result (calculate_fungus_distribution, calc_net_bm) over every layout."""
+    from src.model.foliage import calc_net_bm
+
+    length, width, m, cycles = 3, 3, 2, 3
+    cells = [(r, c) for r in range(length) for c in range(width)]
+    cases = [{"wart_occlusion": True}, {"root_popping": True}, {"post_growth_cycles": 1},
+             {"overhead_occluded_layers": 1, "min_net_bm": 0.1},
+             {"wart_occlusion": True, "root_popping": True, "post_growth_cycles": 1, "overhead_occluded_layers": 1}]
+    static = PlayerlessCore(m, [], Dimensions(length, width), CRIMSON, cycles, [], 120000.0, 1.0, 1, False)
+    for opts in cases:
+        core = replace(static, **opts)
+        best = {False: 0.0, True: 0.0}
+        for order in itertools.permutations(cells, m):
+            for flags in itertools.product((0, 1), repeat=m):
+                disps = [Dispenser(r, c, i, cl) for i, ((r, c), cl) in enumerate(zip(order, flags))]
+                shown = replace(core, disp_coords=disps)
+                fungi = calculate_fungus_distribution(shown).total_des_fungi
+                if core.min_net_bm is None or calc_net_bm(shown) >= core.min_net_bm:
+                    for cleared in (True, False) if not any(flags) else (True,):
+                        best[cleared] = max(best[cleared], fungi)
+        for cleared in (False, True):
+            assert optimise_bnb(core, brute_force=True, include_cleared=cleared)[1] == pytest.approx(best[cleared], abs=1e-9)
+            if core.wart_occlusion or core.root_popping:
+                assert not check_bnb_feasibility(core)[0]
+            else:  # pruned with the static bounds, which post-round growth only lowers
+                assert optimise_bnb(core, include_cleared=cleared)[1] == pytest.approx(best[cleared], abs=1e-9)
+
+
 @pytest.mark.parametrize("length,width,m,cycles", [(4, 4, 3, 1), (3, 5, 2, 3)])
 def test_bnb_with_exact_searches_with_exact_only(monkeypatch, length, width, m, cycles):
     import src.optimiser.bnb as bnb

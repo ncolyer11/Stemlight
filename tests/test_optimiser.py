@@ -151,6 +151,20 @@ def test_tight_bone_meal_limit_finds_a_layout_within_it():
     assert fungi == pytest.approx(energy) and meets_bm_requirement(L, bm, fungi)
 
 
+def test_annealing_scores_with_the_model_options_under_a_net_bone_meal_minimum():
+    """With a Net BM minimum (exact 3D), the walk's fungi and Net BM are the displayed result's, options included."""
+    from dataclasses import replace
+    from src.model.foliage import calc_net_bm, calculate_fungus_distribution
+    from src.optimiser.annealing import _eval_with_net_bm
+
+    disps = [Dispenser(0, 1, 0, 1), Dispenser(2, 2, 1, 0), Dispenser(3, 0, 2, 1)]
+    for opts in ({"post_growth_cycles": 0}, {"root_popping": True, "overhead_occluded_layers": 2}):
+        L = replace(make_core(3, 4, 4, min_net_bm=-50.0, cycles=4), disp_coords=list(disps), **opts)
+        fungi, _, net = _eval_with_net_bm(fast_calc_fung_dist, L, list(disps), L.solver_type)
+        assert fungi == pytest.approx(calculate_fungus_distribution(replace(L, disp_coords=list(disps))).total_des_fungi)
+        assert net == pytest.approx(calc_net_bm(L, use_linear=False))
+
+
 def test_acceptance_probability_is_metropolis():
     assert acceptance_probability(1.0, 2.0, 0.5) == 1.0           # improvements always accepted
     assert acceptance_probability(2.0, 1.0, 0.0) == 0.0           # frozen: worse never accepted

@@ -881,7 +881,7 @@ def test_model_options_reach_the_search_core_and_survive_a_reopen(monkeypatch):
         app.add_dispenser(1, 1)
         app.L.post_growth_cycles, app.L.reset_ticks = 3, 12
         app.L.wart_occlusion, app.L.root_popping, app.L.overhead_occluded_layers = True, True, 2
-        app.select_optimiser_mode("brute")  # the exact searches can't do these options, so it stays on annealing
+        app.L.optimiser_mode = OPTIMISER_BNB  # Branch-and-Bound can't do the y+1 options, so it runs annealing
         assert app._effective_optimiser() == OPTIMISER_SA
         app.optimise()
         assert done.wait(10)
@@ -961,6 +961,14 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app.L.cycles = 1  # no cleared dispensers to avoid
     app.L.optimiser_mode = "bnb"
     assert cls._effective_optimiser(app) == "bnb"
+    # the y+1 options only rule out Branch-and-Bound; post-round growth rules out nothing
+    for opts, bnb_ok in (({"root_popping": True}, False), ({"post_growth_cycles": 1}, True)):
+        app.L.wart_occlusion, app.L.root_popping, app.L.post_growth_cycles = False, False, None
+        for key, value in opts.items():
+            setattr(app.L, key, value)
+        for mode in ("bnb", "brute"):
+            app.L.optimiser_mode = mode
+            assert cls._effective_optimiser(app) == (mode if bnb_ok or mode == "brute" else "sa")
 
 
 def test_which_layouts_each_foliage_model_can_calculate():

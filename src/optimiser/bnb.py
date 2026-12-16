@@ -34,6 +34,7 @@ from src.model.batch_orders import MAX_BATCH_DISPENSERS, clear_pairs, score_all_
 from src.optimiser.live_feed import SLOTS, LiveFeed, process_context
 from src.core.constants import (
     OPTIMAL_TOL_EXACT,
+    FUNG_GROWTH_CHANCE,
     WARPED,
     SOLVER_KIRKWOOD,
     AVG_BM_TO_GROW_FUNG,
@@ -51,7 +52,8 @@ from src.core.constants import (
 from src.core.data_classes import Dispenser, PlayerlessCore
 from src.model.foliage import calculate_fungus_distribution, linear_beta_eff, linear_net_bm
 from src.model.foliage_grid import (
-    calc_crimson_grid, cleared_growth_chance, crimson_fungus_chances, warped_calc_fung_dist,
+    calc_crimson_grid, cleared_growth_chance, crimson_fungus_chances, crimson_fungus_chances_per_cycle,
+    warped_calc_fung_dist,
 )
 from src.model.heatmaps import calc_3d_wart_blocks
 from src.optimiser.annealing import meets_bm_requirement
@@ -461,10 +463,15 @@ def count_marked_subsets(length: int, width: int, m: int, blocked_blocks, no_cle
     return positions, masks
 
 
-_BNB_3D_REASON = "Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; use Simulated Annealing."
-_BNB_POST_GROWTH_REASON = (
-    "Branch-and-Bound does not support finite post-round growth cycles yet; use Simulated Annealing."
+BNB_3D_REASON = (
+    "Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; "
+    "use Brute Force or Simulated Annealing."
 )
+
+
+def uses_3d_y1(L: PlayerlessCore) -> bool:
+    """Whether the y+1 wart occlusion or root popping options are on: Branch-and-Bound has no bounds for them."""
+    return bool(getattr(L, "wart_occlusion", False) or getattr(L, "root_popping", False))
 
 
 def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple[bool, str]:
@@ -488,10 +495,12 @@ def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple
         return False, "More locked dispensers than the fewest dispensers searched."
     if high > n_cells:
         return False, "More dispensers than available platform cells."
-    if getattr(L, "wart_occlusion", False) or getattr(L, "root_popping", False):
-        return False, _BNB_3D_REASON
-    if getattr(L, "post_growth_cycles", None) is not None:
-        return False, _BNB_POST_GROWTH_REASON
+    # [P1 §11.1 (subsec:wart_replacement); P2 §10 (sec:advanced_realism_bnb), item 1] no certified bounds for the
+    # y+1 effects (root popping adds fungi, so the static bounds don't hold); Brute Force needs none.
+    # Finite post-round growth only lowers each layout's score (gamma_c <= 1, P1 Eq. (eq:freal_timed)), so the
+    # static bounds still hold for it and Branch-and-Bound scores its leaves with that maths.
+    if not brute_force and uses_3d_y1(L):
+        return False, BNB_3D_REASON
     canon_count = _subset_count(L, L.num_disps)
     sub_word = "subset" if canon_count == 1 else "subsets"
     return True, f"Feasible ({canon_count:,} canonical {sub_word})."
@@ -2061,7 +2070,10 @@ def optimise_bnb(
     With ``brute_force=True`` every upper-bound prune is disabled, so every canonical subset,
     firing order (and cleared mask when ``include_cleared``) is evaluated exhaustively.
     Same objective, symmetry reduction and BM filter as Branch-and-Bound (useful as an
-    independent cross-check of the pruned search).
+    independent cross-check of the pruned search). With the y+1 wart occlusion or root popping
+    options, or finite post-round growth, Brute Force scores every layout with the outputs' maths
+    (``calculate_fungus_distribution``). Branch-and-Bound takes post-round growth only: it keeps
+    pruning with the static model, whose scores bound it, and scores layouts with that maths.
 
     Brute Force on Warped scores with the Warped maths. Branch-and-Bound has no Warped bounds
     and evaluates Crimson mechanics (the app does not offer it for Warped).
@@ -2152,17 +2164,25 @@ def optimise_bnb(
     # [P2 Prop. 11.1 (prop:exact_bounds), part 2] Exact is scored with the Exact model and pruned only by decay_bound (U_dec)
     full_eval = exact_search or warped  # score with the same maths as the outputs
     full_solver = solver_type if solver_type in (SOLVER_LIGHT, SOLVER_EXACT) else SOLVER_KIRKWOOD
+    # Model options the engines' kernels don't have: every layout is then scored with the outputs' maths
+    # (calc_crimson_grid with them, as calculate_fungus_distribution does). Only Brute Force takes the y+1 ones;
+    # finite post-round growth only lowers a layout's score, so the engines' static scores and bounds stay upper bounds
+    post_growth = getattr(L, "post_growth_cycles", None)
+    wart_occ, root_pop = bool(getattr(L, "wart_occlusion", False)), bool(getattr(L, "root_popping", False))
+    model_opts = not warped and (wart_occ or root_pop or post_growth is not None)
     collect_cands = candidate_out is not None
     # Kirkwood is dear enough per order that scoring a set's orders all at once beats pruning them one by one.
     # Light's bounds are cheap and tight, so only Brute Force (which prunes nothing) gains there
     # [Heuristic — non-paper] all firing orders of a set scored at once; with one cycle partial orders are dropped by the U_ind bound in batch_orders ([P2 Prop. 11.1 (prop:exact_bounds)], part 1)
-    score_in_batches = not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
+    score_in_batches = (not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
+                        and not (brute_force and model_opts))
     slot = _part[0] if _part else 0
 
     use_linear = get_net_bm_use_linear()
     exact_3d = L.min_net_bm is not None and not use_linear
     # [P2 Thm. 9.1(2) (thm:bm_filter)] O(1) Net BM pruner (sound for both linear and exact 3D modes because 3D warts <= AVG_WARTS * eta_blast * F)
-    if BM_PRUNE and not brute_force and not full_eval and L.min_net_bm is not None:
+    # (not with the model options: post-round growth moves fungi into compost, which can raise linear Net BM)
+    if BM_PRUNE and not brute_force and not full_eval and not model_opts and L.min_net_bm is not None:
         engine.bm_prune = (
             linear_beta_eff(L.blast_chamber_effic),
             get_foliage_collection_effic() / FOLIAGE_PER_BM,
@@ -2199,8 +2219,22 @@ def optimise_bnb(
             return total_wb / WARTS_PER_BM - (bm_prod + AVG_BM_TO_GROW_FUNG * fungi)
         return linear_net_bm(fungi, bm_prod, L.blast_chamber_effic)
 
+    def _crimson_full(disps: List[Dispenser]) -> Tuple[np.ndarray, float, np.ndarray]:
+        """(foliage grid, raw bone meal, fungi grid) with the outputs' maths, model options included."""
+        # [P1 Eq. 24 (eq:freal)] F_real = G x gamma / 9; with finite post-round growth
+        # [P1 Eq. (eq:freal_timed)] sum over cycles of G^(c) gamma_c / 9; y+1 effects [P1 §11.1 (subsec:wart_replacement)]
+        if post_growth is None:
+            fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver,
+                                           wart_occlusion=wart_occ, root_popping=root_pop)
+            return fg, raw_bm, fg * crimson_fungus_chances(length, width, disps)
+        fg, raw_bm, per_step = calc_crimson_grid(
+            length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver, return_per_step=True,
+            wart_occlusion=wart_occ, root_popping=root_pop)
+        chances = crimson_fungus_chances_per_cycle(length, width, disps, cycles, post_growth)
+        return fg, raw_bm, np.sum(per_step * chances[None, :, :, :], axis=(0, 1))
+
     def _grid_for(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> np.ndarray:
-        if not full_eval:
+        if not (full_eval or model_opts):
             return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=bool(cl_t), return_grid=True)[-1]
         disps = _to_dispensers(grid_cells(order), width, set(grid_cells(cl_t)))
         if warped:
@@ -2208,8 +2242,7 @@ def optimise_bnb(
                 replace(L, disp_coords=disps, num_disps=len(disps), solver_type=full_solver)
             )
             return np.sum(dist.disp_des_fungi_grids, axis=(0, 1))
-        fg, _ = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver)
-        return fg * crimson_fungus_chances(length, width, disps)
+        return _crimson_full(disps)[2]
 
     def _meets(
         fungi: float,
@@ -2237,6 +2270,22 @@ def optimise_bnb(
     def to_beat() -> float:
         # [P2 Thm. 8.2 (thm:global_opt_ext)] pruning cutoff: F_inc, or the relative margin when collecting ties
         return score_to_beat(best_fungi, collect_cands)
+
+    # [P1 Eq. (eq:gamma_c), Eq. (eq:freal_timed)] with finite post-round growth an uncleared block's foliage from
+    # cycle c grows with gamma_c = 1 - 0.6^(K - c + r_pre) <= gamma_max = gamma_0, and a cleared target keeps its
+    # static weight lambda_t = gamma(t)/9 on at most K fills, so for every layout
+    #   F_timed <= gamma_max F_static + (1 - gamma_max) K sum_t lambda_t.
+    # The engines bound F_static (Paper 02's bounds), so a static bound under this floor rules a node out.
+    # (Paper 02 §10 item 2 tightens this further per cycle inside Prop. 10.1; this scalar form is a corollary.)
+    gamma_max = 1.0 if post_growth is None else 1.0 - (1.0 - FUNG_GROWTH_CHANCE) ** (cycles + max(0, int(post_growth)))
+    may_clear = search_cleared or bool(fixed_clear)
+
+    def prune_floor(sub) -> float:
+        """The static score a node's bound must reach to matter (``to_beat`` without post-round growth)."""
+        if post_growth is None:
+            return to_beat()
+        slack = (1.0 - gamma_max) * cycles * float(np.sum(engine.cleared_growth[list(sub)])) if may_clear else 0.0
+        return (to_beat() - slack) / gamma_max
 
     def _record_cand(f_val: float, ord_t: Tuple[int, ...], cl_t: Tuple[int, ...], cost: float) -> None:
         nonlocal best_fungi, best_order, best_cleared, candidate_orders, own_best
@@ -2297,7 +2346,7 @@ def optimise_bnb(
 
     def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float], Optional[np.ndarray]]:
         # [P1 Eq. 13 (eq:final), P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] Light/Kirkwood point model of the engine
-        if not full_eval:
+        if not (full_eval or model_opts):
             if cl_t:
                 if exact_3d:
                     return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=True, return_grid=True)
@@ -2321,9 +2370,8 @@ def optimise_bnb(
                 length, width, disps, cycles, L.blocked_blocks, get_foliage_collection_effic()
             )
             return float(fungi), float(net_bm), None, None
-        fg, raw_bm = calc_crimson_grid(length, width, disps, cycles, L.blocked_blocks, solver_type=full_solver)
         # [P1 Eq. 24 (eq:freal), Eq. 22 (eq:compost)] fungi = foliage x grown chance; compost = G_tot - F_real
-        des_grid = fg * crimson_fungus_chances(length, width, disps)
+        fg, raw_bm, des_grid = _crimson_full(disps)
         fungi = float(np.sum(des_grid))
         return fungi, raw_bm, float(np.sum(fg)) - fungi, des_grid if exact_3d else None
 
@@ -2425,17 +2473,27 @@ def optimise_bnb(
             if not brute_force:
                 # [P2 Sec. 4 Stage 1 (sec:bound), Thm. 8.2 (thm:global_opt_ext)] root 1-Box bound; prune under F_inc - 1e-12
                 bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, clear)
-                if bound < to_beat() - 1e-12:
+                if bound < prune_floor(sub) - 1e-12:
                     return True
             if _wait_if_paused(pause_event, cancel_event):
                 return False
             # layouts tying with the best are kept as candidates
-            floor = 0.0 if brute_force else to_beat()
+            floor = 0.0 if brute_force else prune_floor(sub)
             # [Heuristic — non-paper] every firing order of the set scored at once (see batch_orders); no bound below the root
             orders, fungi, raw_bm, compost = score_all_orders(
                 engine, sub, cycles, cl_t, first_choices=first_choices, beat=floor, return_compost=True
             )
             if not fungi.size:
+                return False
+            if model_opts:
+                # [P1 Eq. (eq:freal_timed)] gamma_c <= 1 and G^(c) is unchanged, so each order's static score bounds
+                # its post-round one: rescore with that maths, best static first, until none can beat the best
+                for idx_c in np.argsort(-fungi, kind="stable").tolist():
+                    if fungi[idx_c] < prune_floor(sub) - 1e-12:
+                        break
+                    if _wait_if_paused(pause_event, cancel_event):
+                        return False
+                    _try(tuple(orders[idx_c].tolist()), cl_t)
                 return False
             top = int(np.argmax(fungi))
             if shown is None or fungi[top] > shown[0]:
@@ -2467,8 +2525,8 @@ def optimise_bnb(
             return False
 
         # [P2 Prop. 11.1 (prop:exact_bounds), part 2] Exact: decay_bound (U_dec) is the only prune; every first slot in F_1 is enumerated ([P2 Thm. 7.1 (thm:sym_blocked)], part 4)
-        if full_eval or (cl_t and brute_force):
-            if not brute_force and engine.decay_bound(sub, cycles, clear) < to_beat() - 1e-12:
+        if full_eval or (brute_force and (cl_t or model_opts)):
+            if not brute_force and engine.decay_bound(sub, cycles, clear) < prune_floor(sub) - 1e-12:
                 return True
             for first in first_choices:
                 others = sub[:first] + sub[first + 1:]
@@ -2486,7 +2544,7 @@ def optimise_bnb(
             return False
 
         if not brute_force:
-            threshold = to_beat()
+            threshold = prune_floor(sub)
             # [P2 Sec. 4 (sec:bound), Thm. 8.2 (thm:global_opt_ext)] root cascade (h = 0, with Pair-Split); prune when U < F_inc - 1e-12
             root_ub = engine.upper_bound_fast(
                 fresh, s_list, m, 0, cycles, threshold, allow_split=True, clear=clear
@@ -2505,7 +2563,7 @@ def optimise_bnb(
                 leaf_order = tuple(cur_order)
                 nonlocal shown
                 # [P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] K = 1 with an exact prefix: the last firing is evaluated in closed form
-                if cycles == 1 and st.is_exact:
+                if cycles == 1 and st.is_exact and not model_opts:
                     if exact_3d:
                         f, raw_bm, grid = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm, return_grid=True)
                     else:
@@ -2523,7 +2581,7 @@ def optimise_bnb(
             # [P2 Thm. B.1 (thm:opt), Prop. B.3 (lem:subset_dp)] prune a prefix node when U(pi_1:h, R) < F_inc - 1e-12
             # [Heuristic — non-paper] Pair-Split only while R <= 4 (allow_split)
             if not brute_force and h > 0 and m - h > 2:
-                thr = to_beat()
+                thr = prune_floor(sub)
                 ub = engine.upper_bound_fast(
                     st,
                     cur_order,
@@ -2548,7 +2606,7 @@ def optimise_bnb(
                     # [P2 Eq. 13 (eq:bm_feas)] B_raw += Q(t_d) (the prefix part of B_raw)
                     nxt_bm = pref_bm + float(nxt_st.q_lb[cur_order[h]])
                     engine.exact_step_box(cur_order, m, h, nxt_st)
-                    thr = to_beat()
+                    thr = prune_floor(sub)
                     # [P2 Sec. 4 Stage 1 (sec:bound), Prop. B.3 (lem:subset_dp)] child bound with the prefix extended by one dispenser
                     c_ub = engine.run_1box_ub(nxt_st, cur_order, m, h + 1, cycles, clear)
                     if brute_force or c_ub >= thr - 1e-12:
@@ -2561,7 +2619,7 @@ def optimise_bnb(
                     if _wait_if_paused(pause_event, cancel_event):
                         return
                     # [P2 Thm. 8.2 (thm:global_opt_ext)] children are sorted by bound, so every later one is under F_inc too
-                    if not brute_force and c_ub < to_beat() - 1e-12:
+                    if not brute_force and c_ub < prune_floor(sub) - 1e-12:
                         break
                     swap_i = cur_order.index(picked_cell, h)
                     cur_order[h], cur_order[swap_i] = cur_order[swap_i], cur_order[h]
@@ -2597,13 +2655,13 @@ def optimise_bnb(
             bound = engine.decay_bound(sub, cycles, union)
         elif UNION_FILTER == "full":
             # [P2 Table 5 (tab:bnb_cleared_blocked)] ufull: Stages 1-3 on the union box
-            bound = engine.upper_bound_fast(engine.fresh_box(m), list(sub), m, 0, cycles, to_beat(),
+            bound = engine.upper_bound_fast(engine.fresh_box(m), list(sub), m, 0, cycles, prune_floor(sub),
                                             allow_split=True, clear=union)
         else:
             # [P2 Table 5 (tab:bnb_cleared_blocked)] u1box: Stage 1 only
             bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, union)
         # [P2 Thm. 8.2 (thm:global_opt_ext)] root filter: skip T when U_union(T) < F_inc (K >= 2)
-        return bound < to_beat() - 1e-12
+        return bound < prune_floor(sub) - 1e-12
 
     def _search_subset(sub: Tuple[int, ...]) -> bool:
         """Run BnB over permutations (and cleared masks if enabled) of `sub`."""
@@ -2800,7 +2858,7 @@ def optimise_bnb(
     done_on_gpu = False
     # The GPU search stays in this thread, so this comes before anything that starts processes
     # [Heuristic — non-paper] the GPU path only covers Kirkwood with no blocked blocks, cleared search or locks
-    if (gpu_wanted and _part is None and not full_eval and 2 <= m <= gpu_scoring.GPU_MAX_DISPENSERS
+    if (gpu_wanted and _part is None and not full_eval and not model_opts and 2 <= m <= gpu_scoring.GPU_MAX_DISPENSERS
             and engine.has_pair_state
             and not search_cleared and not blocked and not warped and not locks):
         status = gpu_scoring.gpu_status()
@@ -2815,13 +2873,16 @@ def optimise_bnb(
     # [Heuristic — non-paper] process count from the work estimate
     if workers is None:
         layouts_each = 2 ** m if brute_force and search_cleared else 1
-        workers = 1 if _part else search_processes(solver_type, total_subsets * layouts_each, m, warped)
+        # Brute Force with the model options scores a layout at a time, as on Warped
+        workers = 1 if _part else search_processes(solver_type, total_subsets * layouts_each, m,
+                                                   warped or (brute_force and model_opts))
     workers = min(workers, max(1, total_subsets))
 
     results = None
     # a long search that would otherwise share this process with the window drawing it
     move_out = own_process and (total_subsets * min(math.factorial(m), 5040)
-                                * (WARPED_WEIGHT if warped else KIRKWOOD_WEIGHT)) >= PARALLEL_FROM_WORK
+                                * (WARPED_WEIGHT if warped or (brute_force and model_opts) else KIRKWOOD_WEIGHT)
+                                ) >= PARALLEL_FROM_WORK
     if not done_on_gpu and _part is None and (workers > 1 or move_out):
         if not brute_force:
             _in_order()  # sort here, once, for all the processes

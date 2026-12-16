@@ -307,21 +307,25 @@ def estimate_optimiser_compute_info(
     max_disps: Optional[int] = None,
     fixed_cleared: int = 0,
     no_clear_blocks=(),
+    model_options: bool = False,
 ) -> dict:
     """Estimate optimiser runtime, feasibility, and subset count for BnB or SA.
 
     ``pinned`` locked dispensers stay where they are, so only the others are placed; ``fixed_cleared`` of them are
     Fully Locked, so their cleared state isn't searched either. With ``min_disps`` and
     ``max_disps`` every count in the range is searched, and the times add up. ``no_clear_blocks`` can't hold a cleared
-    dispenser, which shrinks Brute Force's cleared masks (and its symmetry)."""
+    dispenser, which shrinks Brute Force's cleared masks (and its symmetry). ``model_options`` is on when the
+    y+1 wart occlusion, root popping or finite post-round growth options are, so Brute Force scores every
+    layout with the outputs' maths."""
     if min_disps is None and max_disps is None:
         return _estimate_fixed_count(length, width, num_disps, cycles, nylium_type, solver_type, optimiser_mode,
-                                     run_time, blocked_blocks, include_cleared, pinned, fixed_cleared, no_clear_blocks)
+                                     run_time, blocked_blocks, include_cleared, pinned, fixed_cleared, no_clear_blocks,
+                                     model_options)
     low = max(1, pinned, int(min_disps if min_disps is not None else num_disps))
     high = max(low, int(max_disps if max_disps is not None else num_disps))
     infos = [
         _estimate_fixed_count(length, width, count, cycles, nylium_type, solver_type, optimiser_mode, run_time,
-                              blocked_blocks, include_cleared, pinned, fixed_cleared, no_clear_blocks)
+                              blocked_blocks, include_cleared, pinned, fixed_cleared, no_clear_blocks, model_options)
         for count in range(low, high + 1)
     ]
     info = dict(infos[-1])
@@ -356,6 +360,7 @@ def _estimate_fixed_count(
     pinned: int = 0,
     fixed_cleared: int = 0,
     no_clear_blocks=(),
+    model_options: bool = False,
 ) -> dict:
     """``estimate_optimiser_compute_info`` for one number of dispensers."""
     if optimiser_mode not in (OPTIMISER_BNB, OPTIMISER_BRUTE, OPTIMISER_SA):
@@ -496,14 +501,26 @@ def _estimate_fixed_count(
             evals *= 2 ** free_cleared if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells, free_cleared)
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
+    # Brute Force with the model options scores a layout at a time with the outputs' maths. Measured (one process,
+    # 3x3 to 9x9, 2 to 4 dispensers, 2 to 6 cycles): Kirkwood ~250 us + ~120 us per firing (about 1.4x with
+    # cleared dispensers searched), Light ~40 us + ~13 us. Exact keeps its own figure above
+    per_layout = is_brute and model_options and nylium_type != WARPED and solver_type != SOLVER_EXACT
+    if per_layout:
+        searching_masks = include_cleared and c_eff >= 2
+        evals = subset_count * math.factorial(int(num_disps)) * (2 ** free_cleared if searching_masks else 1)
+        base_us, firing_us = (40.0, 13.0) if solver_type == SOLVER_LIGHT else (250.0, 120.0)
+        cleared_cost = 1.4 if searching_masks and solver_type != SOLVER_LIGHT else 1.0
+        layout_sec = (base_us + firing_us * int(num_disps) * c_eff) * cleared_cost / 1e6
+        est_sec = gen_cost + evals * layout_sec * _machine_slowness()
+
     gpu = gpu_scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known
-    on_gpu = not pinned and gpu is not None and gpu.available and gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
+    on_gpu = not pinned and not model_options and gpu is not None and gpu.available and gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
         solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count
     )
     layouts_each = 2 ** free_cleared if is_brute and include_cleared and c_eff >= 2 else 1
     processes = 1 if on_gpu else min(
         search_processes(solver_type, subset_count * layouts_each, int(num_disps),
-                         is_brute and nylium_type == WARPED), max(1, subset_count))
+                         is_brute and (nylium_type == WARPED or model_options)), max(1, subset_count))
     if on_gpu:
         est_sec = _gpu_search_seconds(subset_count, int(num_disps), c_eff, int(length) * int(width))
     elif processes > 1:
