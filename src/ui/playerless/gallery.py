@@ -643,6 +643,24 @@ class GalleryMixin:
             cursor="hand2",
         )
         close_btn.pack(side=tk.RIGHT)
+        if self._alt_placements_text():
+            save_alt_btn = tk.Button(
+                footer,
+                text="Save Alternate Placements...",
+                command=self.save_alt_placements,
+                bg=colours.aqua_green,
+                fg="#111111",
+                activebackground=colours.aqua_green,
+                activeforeground="#111111",
+                relief=tk.RAISED,
+                bd=2,
+                highlightthickness=0,
+                font=self._scaled_font("Segoe UI Semibold", 10),
+                padx=self._pad(14),
+                pady=self._pad(4),
+                cursor="hand2",
+            )
+            save_alt_btn.pack(side=tk.RIGHT, padx=(0, self._pad(8)))
 
         def _relayout_cards(target_cols: int):
             cols_per_row[0] = max(1, int(target_cols))
@@ -1034,6 +1052,8 @@ class GalleryMixin:
             "nylium_type": int(self.L.nylium_type),
             "blocked_blocks": [(int(r), int(c)) for r, c in self.L.blocked_blocks],
             "cycles": int(self.L.cycles),
+            # only written to disk if the user saves it (Save Alternate Placements...)
+            "alt_placements_text": getattr(self, "_last_alt_placements_text", "") or "",
         }
         if self._view_menu is not None:
             try:

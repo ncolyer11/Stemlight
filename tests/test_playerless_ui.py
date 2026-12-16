@@ -325,7 +325,7 @@ def test_bnb_with_light_solver_uses_kirkwood_for_viable_coords_and_status(monkey
         view["cleanup"]()
 
 
-def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatch):
+def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatch, tmp_path):
     import math
 
     _patch_headless_tk(monkeypatch)
@@ -353,6 +353,20 @@ def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatc
         shown.clear()
         app.print_viable_coords(1)
         assert shown and "found 1 optimal layout" in shown[0].lower()
+
+        # the alternate placements stay in memory; only the dialog's Save button writes them, where the user picks
+        from src.optimiser.discovery import AltPlacements
+        saves = []
+        _patch_frontend(monkeypatch, "show_custom_message", lambda **kw: saves.append(kw))
+        report = AltPlacements(2, "Number of alternate placements: 2\n")
+        app._last_alt_placements_text = report.text
+        app.print_viable_coords(report)
+        out = tmp_path / "picked.txt"
+        monkeypatch.setattr(pct_ui.filedialog, "asksaveasfilename", lambda **kw: str(out))
+        monkeypatch.setattr(pct_ui.messagebox, "showinfo", lambda *a, **kw: None)
+        assert not out.exists()
+        saves[0]["open_command"]()
+        assert out.read_text() == report.text
     finally:
         view["cleanup"]()
 
@@ -581,23 +595,28 @@ def test_compute_custom_heatmap_grids_matches_reference():
     from src.model.vrm import get_cell_value
     from src.model.heatmaps import compute_custom_heatmap_grids
 
-    rng = np.random.default_rng(123)
-    grid = rng.uniform(0.0, 0.25, size=(4, 3))
-    fast = compute_custom_heatmap_grids(4, 3, grid)
-    assert fast.shape == (len(BLOCK_TYPES) + 1, 4 + 2 * NT_MAX_RAD, 3 + 2 * NT_MAX_RAD, NT_MAX_HT)
+    # fungi grow in no fixed order, so the grids are the average over every growth order
+    grid = np.array([[0.2, 0.0, 0.9], [0.05, 0.6, 0.3]])
+    fast = compute_custom_heatmap_grids(2, 3, grid, cleared_cells=[(1, 1)], overhead_occluded_layers=1)
+    assert fast.shape == (len(BLOCK_TYPES) + 1, 2 + 2 * NT_MAX_RAD, 3 + 2 * NT_MAX_RAD, NT_MAX_HT)
 
+    kernel = np.zeros((len(BLOCK_TYPES), NT_MAX_WD, NT_MAX_WD, NT_MAX_HT))
+    for b, y, z, x in itertools.product(range(len(BLOCK_TYPES)), range(NT_MAX_HT), range(NT_MAX_WD), range(NT_MAX_WD)):
+        kernel[b, x, z, y] = get_cell_value(b, NT_MAX_HT - 1 - y, x + NT_MAX_WD * z)
+    orders = list(itertools.permutations([(r, c) for r in range(2) for c in range(3) if grid[r, c]]))
     ref = np.zeros_like(fast)
-    for nx, nz in itertools.product(range(4), range(3)):
-        fc = float(grid[nx, nz])
-        free = 1.0 - ref[3].copy()  # only earlier fungi block this one: its own blocks never overlap
-        for b in range(len(BLOCK_TYPES)):
-            for y, z, x in itertools.product(range(NT_MAX_HT), range(NT_MAX_WD), range(NT_MAX_WD)):
-                w = fc * get_cell_value(b, NT_MAX_HT - 1 - y, x + NT_MAX_WD * z)
-                g = free[nx + x, nz + z, y] * w
-                ref[b, nx + x, nz + z, y] += g
-                ref[3, nx + x, nz + z, y] += g
+    for order in orders:
+        occ = np.zeros(fast.shape[1:])
+        occ[NT_MAX_RAD:NT_MAX_RAD + 2, NT_MAX_RAD:NT_MAX_RAD + 3, 1] = 1.0  # growth dispensers overhead
+        occ[NT_MAX_RAD + 1, NT_MAX_RAD + 1, 1] = 1.0  # clearing piston
+        for nx, nz in order:
+            win = (slice(nx, nx + NT_MAX_WD), slice(nz, nz + NT_MAX_WD))
+            gen = grid[nx, nz] * (1.0 - occ[win])[None] * kernel  # only earlier fungi block this one
+            ref[(slice(0, 3),) + win] += gen / len(orders)
+            ref[(3,) + win] += gen.sum(axis=0) / len(orders)
+            occ[win] += gen.sum(axis=0)
 
-    assert np.max(np.abs(fast - ref)) < 1e-13
+    assert np.max(np.abs(fast - ref)) < 1e-12
     empty = compute_custom_heatmap_grids(4, 3, np.zeros((4, 3)))
     assert float(np.sum(empty)) == 0.0
 
@@ -881,8 +900,11 @@ def test_model_options_reach_the_search_core_and_survive_a_reopen(monkeypatch):
         app.add_dispenser(1, 1)
         app.L.post_growth_cycles, app.L.reset_ticks = 3, 12
         app.L.wart_occlusion, app.L.root_popping, app.L.overhead_occluded_layers = True, True, 2
-        app.L.optimiser_mode = OPTIMISER_BNB  # Branch-and-Bound can't do the y+1 options, so it runs annealing
-        assert app._effective_optimiser() == OPTIMISER_SA
+        app.L.optimiser_mode = OPTIMISER_BNB
+        app.cycles_var.set("3")
+        app._on_cycles_edit()
+        assert app._effective_optimiser() == OPTIMISER_BNB  # Branch-and-Bound takes the y+1 options too
+        app.L.optimiser_mode = OPTIMISER_SA  # annealing is what this fake sees
         app.optimise()
         assert done.wait(10)
         core = seen[0]
@@ -931,7 +953,6 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app._search_cleared = lambda: cls._search_cleared(app)
     app._marks_exclude_bnb = lambda: cls._marks_exclude_bnb(app)
     app._optimiser_unavailable = lambda mode: cls._optimiser_unavailable(app, mode)
-    app._bnb_model_reason = lambda: cls._bnb_model_reason(app)
     app.L.wart_occlusion = app.L.root_popping = False
     app.L.post_growth_cycles = None
     app.L.no_clear_blocks = []
@@ -961,14 +982,15 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app.L.cycles = 1  # no cleared dispensers to avoid
     app.L.optimiser_mode = "bnb"
     assert cls._effective_optimiser(app) == "bnb"
-    # the y+1 options only rule out Branch-and-Bound; post-round growth rules out nothing
-    for opts, bnb_ok in (({"root_popping": True}, False), ({"post_growth_cycles": 1}, True)):
+    app.L.cycles, app.L.no_clear_blocks = 2, []
+    # the y+1 options and post-round growth rule out neither Branch-and-Bound nor Brute Force
+    for opts in ({"root_popping": True}, {"wart_occlusion": True}, {"post_growth_cycles": 1}):
         app.L.wart_occlusion, app.L.root_popping, app.L.post_growth_cycles = False, False, None
         for key, value in opts.items():
             setattr(app.L, key, value)
         for mode in ("bnb", "brute"):
             app.L.optimiser_mode = mode
-            assert cls._effective_optimiser(app) == (mode if bnb_ok or mode == "brute" else "sa")
+            assert cls._effective_optimiser(app) == mode
 
 
 def test_which_layouts_each_foliage_model_can_calculate():

@@ -1,6 +1,6 @@
 """Put an image on the system clipboard (as an image, not a file path).
 
-Windows uses the CF_DIB format through ctypes, Linux pipes a PNG into ``wl-copy`` or ``xclip``. Where neither
+Windows uses the CF_DIB format through ctypes, Linux pipes a PNG into ``wl-copy`` or ``xclip`` and, on WSL, falls back to PowerShell. Where neither
 is available (macOS, a bare Linux session) :class:`ClipboardUnavailable` explains why.
 """
 
@@ -101,32 +101,94 @@ def _copy_windows(image, owner) -> None:
             kernel32.GlobalFree(handle)
 
 
-def _linux_command():
-    """Command that reads a PNG on stdin and puts it on the clipboard, or None."""
+_POWERSHELL_COPY = (
+    "$ErrorActionPreference = 'Stop'; "
+    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; "
+    "$img = [System.Drawing.Image]::FromFile($env:STEMLIGHT_CLIP_PNG); "
+    "try { [System.Windows.Forms.Clipboard]::SetImage($img) } finally { $img.Dispose() }"
+)
+_TIMEOUT = 10
+
+
+def _is_wsl() -> bool:
+    try:
+        with open("/proc/version", encoding="utf-8") as handle:
+            return "microsoft" in handle.read().lower()
+    except OSError:
+        return False
+
+
+def _run(command, png: bytes | None, env=None) -> None:
+    """Run one clipboard command; raises ClipboardError holding its stderr when it fails or times out."""
+    name = command[0]
+    try:
+        done = subprocess.run(
+            command,
+            input=png,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=_TIMEOUT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as err:
+        raise ClipboardError(f"{name} did not finish within {_TIMEOUT} seconds.") from err
+    except OSError as err:
+        raise ClipboardError(f"{name}: {err}") from err
+    if done.returncode != 0:
+        detail = (done.stderr or b"").decode("utf-8", "replace").strip()
+        raise ClipboardError(f"{name} failed (exit status {done.returncode})" + (f": {detail}" if detail else "."))
+
+
+def _copy_with_powershell(png: bytes) -> None:
+    """WSL: put the image on the Windows clipboard through a temporary PNG that PowerShell loads."""
+    import tempfile
+
+    path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+            handle.write(png)
+            path = handle.name
+        windows_path = subprocess.run(
+            ["wslpath", "-w", path], capture_output=True, text=True, timeout=_TIMEOUT, check=True
+        ).stdout.strip()
+        env = dict(os.environ, STEMLIGHT_CLIP_PNG=windows_path, WSLENV=os.environ.get("WSLENV", "") + ":STEMLIGHT_CLIP_PNG")
+        _run(["powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", _POWERSHELL_COPY], None, env)
+    except (OSError, subprocess.SubprocessError) as err:
+        raise ClipboardError(f"powershell.exe: {err}") from err
+    finally:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
+def _linux_attempts(png: bytes) -> list:
+    """The ways to copy on this system, best first, each a callable that raises ClipboardError on failure."""
+    attempts = []
     if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
-        return ["wl-copy", "--type", "image/png"]
+        attempts.append(lambda: _run(["wl-copy", "--type", "image/png"], png))
     if os.environ.get("DISPLAY") and shutil.which("xclip"):
-        return ["xclip", "-selection", "clipboard", "-t", "image/png", "-i"]
-    return None
+        attempts.append(lambda: _run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i"], png))
+    if shutil.which("powershell.exe") and shutil.which("wslpath") and _is_wsl():
+        attempts.append(lambda: _copy_with_powershell(png))
+    return attempts
 
 
 def _copy_linux(image) -> None:
-    command = _linux_command()
-    if command is None:
-        raise ClipboardUnavailable("Install wl-clipboard (Wayland) or xclip (X11) to copy images.")
     buffer = io.BytesIO()
     image.convert("RGB").save(buffer, format="PNG")
-    try:
-        subprocess.run(
-            command,
-            input=buffer.getvalue(),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=5,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError) as err:
-        raise ClipboardError(str(err)) from err
+    attempts = _linux_attempts(buffer.getvalue())
+    if not attempts:
+        raise ClipboardUnavailable("Install wl-clipboard (Wayland) or xclip (X11) to copy images.")
+    error = None
+    for attempt in attempts:
+        try:
+            attempt()
+            return
+        except ClipboardError as err:
+            error = err
+    raise error
 
 
 def copy_image_to_clipboard(image, owner=None) -> None:

@@ -1685,7 +1685,10 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     def _arrange_pair(row, first, second, available, first_opts, second_opts, stacked_opts):
         """Keep two widgets side by side while they fit, otherwise stack them."""
-        stacked = first.winfo_reqwidth() + second.winfo_reqwidth() + pad > available
+        try:
+            stacked = first.winfo_reqwidth() + second.winfo_reqwidth() + pad > available
+        except tk.TclError:  # window closed while a layout callback was still queued
+            return
         if stacked == stacked_rows.get(row, False):
             return
         # A window that sizes itself to its content can make this flip on every resize forever, so

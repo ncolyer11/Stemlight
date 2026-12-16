@@ -161,19 +161,20 @@ class LeftPaneMixin:
         self._unbind_grid_zoom_wheel = self._bind_grid_zoom_wheel(self.grid_canvas)
 
         grid_footer = tk.Frame(grid_card, bg=CARD_BG)
-        grid_footer.grid(row=2, column=0, columnspan=2, sticky="ew")
+        grid_footer.grid(row=3, column=0, columnspan=2, sticky="ew")
 
-        self._legend_base = "Left-click: Dispenser   \u2022   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark"
+        self._legend_base = "Left-click: Dispenser \u2022 Right-click: Inspect Block"
+        # on a row of its own: beside the zoom and brush buttons it didn't fit on one line at larger fonts
         self.legend_lbl = tk.Label(
-            grid_footer,
+            grid_card,
             text=self._legend_base,
             bg=CARD_BG,
             fg=MUTED_FG,
             font=self._scaled_font("Segoe UI", 9),
-            wraplength=int(round(300 * self.ui_scale)),
-            pady=self._pad(4),
+            anchor="w",
+            pady=self._pad(2),
         )
-        self.legend_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.legend_lbl.grid(row=2, column=0, columnspan=2, sticky="ew", padx=self._pad(6))
 
         zoom_box = tk.Frame(grid_footer, bg=CARD_BG)
         zoom_box.pack(side=tk.RIGHT, padx=(self._pad(4), self._pad(6)), pady=self._pad(3))

@@ -24,6 +24,7 @@ from src import i18n
 from src.core.settings import get_alt_layout_tolerance_pct, get_default_schematics_dir, outputs_dir
 from src.model.vrm import export_custom_heatmaps
 from src.ui.common.helpers import show_custom_message
+from src.optimiser.discovery import ALT_PLACEMENTS_FILE_NAME
 from tkinter import (
     filedialog,
     messagebox,
@@ -318,6 +319,39 @@ class LayoutIOMixin:
         else:
             messagebox.showwarning("Export Error", f"An error occurred:\n{result}", parent=self.host_window)
 
+    def _alt_placements_text(self) -> str:
+        """The latest run's alternate placements report, kept in memory until the user saves it."""
+        return (self._last_optimal_snapshot or {}).get("alt_placements_text") or ""
+
+    def save_alt_placements(self):
+        """Write the latest alternate placements report to a text file the user picks."""
+        text = self._alt_placements_text()
+        if not text:
+            messagebox.showinfo(
+                "Save Alternate Placements",
+                "No alternate placements to save yet. Run Optimise first.",
+                parent=self._popup_parent(),
+            )
+            return None
+        out_path = filedialog.asksaveasfilename(
+            title="Save Alternate Placements",
+            initialdir=outputs_dir(),
+            initialfile=ALT_PLACEMENTS_FILE_NAME,
+            defaultextension=".txt",
+            filetypes=(("Text file", "*.txt"), ("All files", "*.*")),
+            parent=self._popup_parent(),
+        )
+        if not out_path:
+            return None
+        try:
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(text)
+        except OSError as err:
+            messagebox.showwarning("Export Error", f"An error occurred:\n{err}", parent=self._popup_parent())
+            return None
+        messagebox.showinfo("Success", f"Alternate placements saved to:\n{out_path}", parent=self._popup_parent())
+        return out_path
+
     def print_viable_coords(self, result, unique_layouts=None, optimal_fungi: Optional[float] = None,
                             annealed: bool = False):
         if isinstance(result, (int, float)) and not isinstance(result, BaseException):
@@ -329,7 +363,6 @@ class LayoutIOMixin:
                 "alternate placements (permutations of firing order) were trimmed "
                 "for computational reasons."
             )
-            file_path = os.path.join(outputs_dir(), "alternate_dispenser_placements.txt")
             if n_layouts <= 0:
                 message = (
                     "Optimisation complete. No additional matching placements within 0.01% of the best "
@@ -339,14 +372,13 @@ class LayoutIOMixin:
                     "layout found has been applied on the grid."
                 )
             elif n_layouts == 1:
-                message = f"Optimisation complete: found 1 optimal layout (exported to outputs/{os.path.basename(file_path)})."
+                message = "Optimisation complete: found 1 optimal layout."
             else:
                 message = (
                     f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts within 0.01% "
-                    f"of the best (exported to outputs/{os.path.basename(file_path)})."
+                    "of the best."
                 ) if annealed else (
-                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts "
-                    f"(exported to outputs/{os.path.basename(file_path)})."
+                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts."
                 )
             if annealed:  # the messages are written for 0.01%, whatever the Alternate Layout Tolerance is set to
                 tol = get_alt_layout_tolerance_pct()
@@ -366,7 +398,9 @@ class LayoutIOMixin:
                 show_custom_message,
                 title="Success",
                 message=message,
-                file_path=file_path,
+                file_path=None,
+                open_button_text="Save Alternate Placements..." if self._alt_placements_text() else None,
+                open_command=self.save_alt_placements,
                 open_button_colour=colours.aqua_green,
                 close_button_colour=colours.crimson,
                 bg_colour=colours.bg,

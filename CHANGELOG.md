@@ -11,6 +11,8 @@ Stemlight's first full release. The version number starts again at 1.0.0.
 - Much faster calculations and searches, using your CPU cores.
 - Available in English, Spanish, Chinese, German and Swedish.
 - A new Research Edition can search on an NVIDIA graphics card.
+- A more realistic 3D model of the harvest (wart block occlusion, root popping, post-round growth and reset time), and a
+  no-clear brush for blocks where a cleared dispenser may never go.
 
 ---
 
@@ -32,7 +34,23 @@ for several cycles. You can now choose how that's handled:
 - Bone meal used is tracked for each dispenser.
 - Net Bone Meal now includes what composting gives back.
 - Setting for how much of the foliage you actually collect, used by the outputs and every optimiser.
-- Warped nylium has its own calculations (Branch-and-Bound optimises Warped with the Crimson maths).
+- Warped nylium has its own calculations and only uses the Light model for now. The model picker switches to Light
+  on Warped and remembers your Crimson choice for when you switch back. Branch-and-Bound isn't available on Warped yet.
+
+**Model options (Config menu)**
+- **3D Wart Occlusion & Jamming (y+1)**: wart blocks right above the platform block, which jam cleared dispensers.
+- **3D Air-Space Root Popping (y+1)**: roots in the air space above the platform thinning out the hat.
+- **Overhead Core Occlusion**: None, Layer 2 (growth dispensers), or Layers 2 and 3 (with feeder hoppers).
+- **Post-Round Growth** slider: extra 4 tick growth cycles after the foliage cycles before the reset (Unlim, or 0 to 10).
+  Finite values lower the foliage figures to match.
+- **Reset Duration (gt)** slider (4 to 30 game ticks) and a new **Stems/hr** output.
+- They apply to all three Crimson models (Light, Kirkwood, Exact Tracking), the outputs, the heatmaps, the heatmap
+  previewer and the custom heatmap export, and are saved with your layouts and tool state.
+- All three optimisers support all of them on Light, Kirkwood and Exact. Branch-and-Bound stays exact but prunes less
+  with wart occlusion and root popping on, so it is often only about as fast as Brute Force (clearly faster with
+  5+ dispensers on Light, or with cleared dispensers).
+- Options that would change nothing in your current setup (1 cycle, Warped) are greyed out with a reason instead of
+  being silently ignored. Your pick is kept for when they apply again.
 
 ### Cleared dispensers
 - Now emptied *between* cycles, so the last cycle's growth is no longer wiped.
@@ -40,6 +58,9 @@ for several cycles. You can now choose how that's handled:
   fungi from a side growth dispenser, and a grown stem jams it for the rest of the harvest.
 - All foliage broken off a cleared block counts towards composting.
 - Works with all three models and every optimiser.
+- **No-clear brush**: mark blocks where a cleared dispenser may never go (brush button under the grid, then click or
+  drag, or Alt+click one block). Marked blocks show a washed-out tile with an amber "C". Simulated Annealing and
+  Brute Force respect them. Branch-and-Bound can't yet, and says so. Marks are saved in layouts and YAML.
 - Explained in tooltips, help windows and the live view.
 - Block Stats show whether a cleared dispenser is on the edge or inside, and whether its fungi grow.
 
@@ -55,9 +76,9 @@ for several cycles. You can now choose how that's handled:
 ### Optimisers
 | Mode | What it does |
 |---|---|
-| **Branch-and-Bound (Exact)** (new, default) | Finds the true best layout, skipping options that can't win. Supports blocked blocks and cleared dispensers. |
+| **Branch-and-Bound (Exact)** (new, default) | Finds the true best layout, skipping options that can't win. Supports blocked blocks, cleared dispensers and finite post-round growth. |
 | **Simulated Annealing** (rebuilt) | Quick, flexible search for large platforms. |
-| **Brute Force** (new) | Checks every layout and firing order. Supports blocked blocks. |
+| **Brute Force** (new) | Checks every layout and firing order. Supports blocked blocks. Its cost for your settings shows in the optimiser list. With Exact Tracking it scores every layout with Exact, as an independent check. |
 
 - Optional search over cleared dispensers, in every optimiser.
 - Time estimate before you start, which says when a search is too long to be worth it.
@@ -66,12 +87,17 @@ for several cycles. You can now choose how that's handled:
 - A message tells you when a model or optimiser can't handle your layout, and what to switch to.
 - Branch-and-Bound skips parts of the search that can't meet the bone meal limit, and says straight away when
   no layout can.
+- Branch-and-Bound has no fixed limit on dispensers any more. Large platforms warn you instead of refusing.
+- Cancelling Branch-and-Bound returns in about a second, even on huge searches.
+- Starting another search while one is paused works. Resuming while another runs is refused with a message.
+- The progress bar and live view name the optimiser as Branch-and-Bound (Exact) or Brute Force.
+- Time estimates over 50 hours just say "too long".
 - Time estimates for 8 and 9 dispensers are based on real runs, so they no longer promise minutes for searches
   that take days.
 
 **Simulated Annealing**
 - Results can be reproduced.
-- Runs for the time you set on any computer. The old "Calibrate Run Time" step is gone.
+- Runs for the time you set on any computer (5 seconds by default). The old "Calibrate Run Time" step is gone.
 - Runs several searches side by side and keeps the best.
 - Changes one thing at a time and scales to your scores, so it searches far better.
 - Suggests a run time for your layout and keeps one you've picked.
@@ -85,21 +111,32 @@ for several cycles. You can now choose how that's handled:
 - Simulated Annealing scores each step up to 2x faster.
 
 ### Live view (new)
-- Watch the layouts being tried on the board.
+- Watch the layouts being tried on the board. It runs searches in a separate process so drawing slows them less.
 - Graph of the score over the whole run, with every past best, an optional trendline and a rolling average.
 - "Ball on a hill" view of the search.
 - Bone meal limit markers, pause and cancel buttons, and every parallel search at once.
 - Can open automatically when you press Optimise.
 
 ### Optimal layouts gallery (new)
-- Shows distinct placements that tie for best, not just reordered firing orders.
+- Shows distinct placements that tie for best (within 0.01% for Simulated Annealing), not just reordered firing
+  orders. Mirrored or rotated copies across blocked blocks are not shown, as they score differently.
 - Firing order arrows: gold where order matters, green where it doesn't. Overlapping arrows curve.
 - Grouped by position, with a sidebar, pages and a resizable grid.
 - Reopen it any time from View -> Optimal Layouts.
-- Also saved to a text file in the `outputs` folder.
+- Nothing is written to a file by itself. Use **Save Alternate Placements...** in the results dialog or the Optimal
+  Layouts window to save them as a text file.
+- **Alternate Layout Tolerance** (Config menu: 0.01%, 0.05%, 0.1%, 0.5% or 1%) sets how close to the best a Simulated
+  Annealing layout must score to be listed.
+- Opens fast on thousands of layouts (paginated).
+- Optimal Layouts and Live View windows that were open reopen when you return to the tool.
 
 ### Heatmap previewer (new)
-- Rotatable 3D view of the huge fungus canopy over your platform.
+- Rotatable 3D view of the huge fungus canopy over your platform, zoomed with the mouse wheel or - / + / Fit buttons.
+- Exactly symmetric: rotated or mirrored layouts now give identical Net Bone Meal (fungi are treated as growing in
+  random order, which moved values by about 0.05 to 0.2%).
+- **Copy Image** copies the view as you see it (Windows, and Linux with wl-clipboard or xclip, and WSL via Windows PowerShell). Save Image saves
+  the current view too.
+- Figure text is translated, and the window stays on screen. No longer cut off or laggy.
 - Top-down footprint, slice by slice inspection and a layer by layer profile.
 - Choose the block type, save the image or export to Excel.
 - Custom heatmap export is still available.
@@ -117,7 +154,14 @@ for several cycles. You can now choose how that's handled:
 - Grouped into totals and bone meal sections.
 - Bone meal figures show the equivalent wart blocks in brackets (can be hidden).
 - Outputs and block stats can be selected and copied.
-- 1 to 5 decimal places.
+- 1 to 5 decimal places, one shared setting across the tools (under Config).
+- New Stems/hr output (see Model options).
+- Buttons and the size and cycles boxes wrap onto more lines instead of being cut off. Dropdown fonts follow the
+  font size, and the right pane widens for long text.
+- The run time slider greys out while a search is running.
+- Legend lists Alt+click for no-clear marks.
+- Export Schematic button on the left pane.
+- Research Edition: a line under the progress bar shows whether the GPU is in use and how busy it is.
 
 ### Saving and exporting
 - **Export your core as a `.litematic`**: filled dispensers, pistons, blocked block markers, growth dispensers
@@ -125,6 +169,9 @@ for several cycles. You can now choose how that's handled:
 - Layouts save your settings, including include cleared and run time.
 - Shift+click copies and pastes layouts as YAML.
 - Useful default file names.
+- Importing a layout or pasting YAML checks it first and gives a plain reason if it is wrong. Your current layout is
+  kept if the import fails, and you're told how many dispensers or no-clear marks were skipped.
+- Exported stat signs show 6 significant figures; blocked blocks are marked with white stained glass over nylium.
 
 ---
 
@@ -138,6 +185,7 @@ Formerly Farm Rates & Efficiency.
 - A layer 2 dispenser now costs its stem once per tree, and manual input no longer subtracts it twice.
 - Fixed the wrong column being read for the trunk in schematics.
 - Invalid settings and non-whole numbers give a message instead of wrong numbers.
+- Typing a trunk layer above 26 shows a "Limited to layers 1-26" note instead of silently changing it.
 
 **New**
 - Layer by layer preview of your encoded layout.
@@ -156,7 +204,16 @@ Formerly Farm Rates & Efficiency.
 - Rebuilt as a photo library with thumbnails, categories, search and notes for each chart.
 - Separate viewer with zoom, fit, rotate, save and previous / next, sized to your monitor.
 - Remembers where you were.
-- Replaced the six flat 2D spatial heatmaps (Internal, External, Corners, Vines, and both Net and Raw VRM placement charts) with matching 3D visualised slice charts; added the missing Internal (Shroomlights), External (Wart Blocks), Corners (Wart Blocks), Weeping Vines, and Optimal Multi-Block VRM Layout 3D charts; fixed indexing bugs in the VRM charts so they now include floor layer Y=0 and exact Java Edition vines probabilities.
+- Replaced the six flat 2D heatmap charts (Internal, External, Corners, Vines, and both Net and Raw VRM placement
+  charts) with 3D sliced charts, and added new ones: Internal (Shroomlights), External (Wart Blocks), Corners (Wart
+  Blocks), Weeping Vines and Optimal Multi-Block VRM Layout.
+- Fixed the VRM charts missing the floor layer and using the wrong Java Edition vines chances.
+- Zooming is instant (it used to take up to 21 seconds and 2.3 GB on big charts), and the window opens faster with
+  thumbnails loading in the background.
+- Double-click a chart to open it maximised. Charts can be saved with your rotation applied, and saving without a
+  file extension gives a PNG.
+- Draggable divider between the list and the chart. Thumbnails shrink to keep three columns in narrow windows.
+- Chinese captions show correctly.
 
 ---
 
@@ -177,13 +234,15 @@ Formerly Farm Rates & Efficiency.
 
 **Display and settings**
 - Small, Medium and Large font sizes, applied straight away.
-- Five languages, applied straight away.
+- Five languages, applied straight away, in every open window. The language popup has a Restart Now button.
+- Foliage and Blast Chamber stay in English in every language, and so do the model and optimiser names.
 - Windows and popups open on the monitor you're using and stay on screen.
 - Text and window sizing improved on Windows and Linux.
 - Settings are remembered between sessions.
 
 **Updates**
-- Prompts you when a newer release is available, with an option to skip that version.
+- Prompts you in a window you must answer when a newer release is available, with Download, Skip this version and an
+  "Update now" menu item.
 
 **Tools added and removed**
 - "Coming soon" cards for Dual Core Tools and Ncore VUNTF Tools.
@@ -194,6 +253,7 @@ Formerly Farm Rates & Efficiency.
 ## Research Edition (new)
 - Separate download that can use an NVIDIA GPU for Branch-and-Bound and Brute Force on Crimson with
   Kirkwood, 2 to 9 dispensers. Results match the CPU.
+- Shows GPU use under the progress bar.
 - Large searches can be many times faster. 8 and 9 dispenser searches can still take hours.
 
 ## Other bug fixes
@@ -207,6 +267,51 @@ Formerly Farm Rates & Efficiency.
 - Fixed the count of optimal designs being overwritten in the alternate placements output.
 - Fixed images not being found when launched from another folder.
 
+### Bugs fixed since v1.1.12-beta (by area)
+
+**Optimisers and searches**
+- Paused searches no longer block starting another one.
+- Branch-and-Bound cancel used to take ages on big searches.
+- Simulated Annealing ignored the wart occlusion, root popping and post-round growth options when a minimum Net Bone
+  Meal was set, and searched cleared dispensers even with "include cleared" unticked. Its suggested run time now
+  follows the model and settings.
+- Simulated Annealing now handles layouts over the bone meal limit by scoring them down.
+- Alternate layouts only list true ties, no longer move dispensers onto blocked blocks, and blocked dispensers no
+  longer fire.
+- Brute Force's finish message said "positions" instead of layouts.
+- Brute Force and Branch-and-Bound estimates were 2 to 4 times too high on larger and cleared runs.
+- Warped Brute Force now uses all CPU cores.
+- Finding optimal layouts for the gallery stops after a few seconds on big searches instead of hanging.
+- Dropdowns (model, optimiser) no longer reset each other after changing language.
+
+**Layouts and importing**
+- Loading a layout drops a blocked block under a dispenser, as placing one does.
+- Broken or non-Stemlight YAML used to show raw error text or load bad values.
+- Imported layouts now keep their run time.
+- Bad or corrupted `.litematic` files give a friendly "not a valid schematic" message (Rates and VRM Decoder).
+- Typed Bone Meal values now round half-up.
+
+**Windows and display**
+- Windows: result dialogs hid behind other windows, or opened off-screen when the main window was minimised. Long
+  messages scroll instead of running off the screen. Popups opened on the wrong monitor and text was too small.
+- Windows spread across all monitors on Linux; they now open on the current one.
+- The main window drifted when switching screens or opening and closing tools.
+- The platform was left off-centre after maximising and restoring.
+- The last status message was lost when changing language.
+- Help and tooltip popups were broken on Linux. Help dialogs flickered, were off-centre or had blank tooltips, and
+  now scroll on small screens.
+- Dropdown lists cut off their longest entry at large fonts or with long translations. The main menu banner cut off
+  cards on short screens.
+- Live view: closes on cancel, keeps every past best, no longer jitters when resized, and the legend lines up.
+- "Best:" progress text no longer wraps oddly.
+- The gallery froze on 2,000+ layouts, the corner firing-order popup misbehaved, and the Blast Chamber slider lagged
+  while dragging.
+- Tied layouts with different firing orders were drawn in different board orientations in the gallery.
+- A tool that failed to open from a saved state used to take the main menu down. It now opens fresh.
+- The Warped / Crimson switch no longer crashes if its image fails to load.
+- Chinese main menu descriptions showed in English.
+- The Warped optimiser choice was reset.
+
 ## Behind the scenes
 - Automated tests on GitHub, on Python 3.12 and 3.13.
 - Playerless Core Tools split into separate interface and calculation code.
@@ -214,7 +319,8 @@ Formerly Farm Rates & Efficiency.
 - Unused dependencies removed.
 - Every formula in the maths code points to the paper result it comes from.
 - Linux builds now use the system fonts properly.
-- Source code reorganised into core, maths, optimiser and interface folders.
+- Source code reorganised into core, model, optimiser and interface folders.
+- Translations are bundled in both the Windows and Linux builds.
 
 ---
 
@@ -232,6 +338,7 @@ Already built into v1.0.0 but switched off until this release.
 - Locks are saved in layouts and shown in the live view.
 
 ### Dispenser range
+- Playerless Core Tools only shows these (and Shift+click locking) when the v1.1 features switch is on, which is off by default.
 - Search every number of dispensers between two values and get the one best layout, within the bone meal limit.
 - Branch-and-Bound shares its best result across every count, so each count gets harder to beat.
 - Simulated Annealing adds and removes dispensers as it searches.

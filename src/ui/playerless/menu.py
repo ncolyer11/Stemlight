@@ -128,11 +128,13 @@ class MenuMixin:
             variable=self.wart_occlusion_var,
             command=self._toggle_wart_occlusion,
         )
+        self._y1_menu_entries = {"wart_occlusion": (config_menu, config_menu.index(tk.END))}
         config_menu.add_checkbutton(
             label="3D Air-Space Root Popping (y+1)",
             variable=self.root_popping_var,
             command=self._toggle_root_popping,
         )
+        self._y1_menu_entries["root_popping"] = (config_menu, config_menu.index(tk.END))
         overhead_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Overhead Core Occlusion", menu=overhead_menu)
         for val, lbl in (

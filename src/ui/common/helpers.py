@@ -1480,11 +1480,22 @@ def show_custom_message(
     extra_button_text=None,
     extra_button_command=None,
     extra_button_colour=None,
+    open_button_text="Open File",
+    open_command=None,
 ):
-    """Show a custom dark-themed file export dialog with Open File, optional 3rd action, and Close."""
+    """Show a custom dark-themed file export dialog with Open File, optional 3rd action, and Close.
+
+    ``open_command`` replaces opening ``file_path`` (e.g. a Save... action); ``open_button_text=None`` hides it."""
     def open_and_close():
-        open_file(file_path)
+        try:
+            dialog.grab_release()
+        except Exception:
+            pass
         dialog.destroy()
+        if open_command is not None:
+            open_command()
+        else:
+            open_file(file_path)
 
     def extra_and_close():
         try:
@@ -1520,7 +1531,7 @@ def show_custom_message(
 
     open_button = tk.Button(
         button_frame,
-        text="Open File",
+        text=open_button_text or "Open File",
         command=open_and_close,
         bg=open_button_colour,
         fg=open_fg,
@@ -1532,7 +1543,8 @@ def show_custom_message(
         pady=4,
         cursor="hand2",
     )
-    open_button.pack(side=tk.LEFT, padx=6)
+    if open_button_text:
+        open_button.pack(side=tk.LEFT, padx=6)
 
     if extra_button_text:
         extra_bg = extra_button_colour if extra_button_colour is not None else "#323231"

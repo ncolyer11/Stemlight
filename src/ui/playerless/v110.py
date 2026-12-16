@@ -11,7 +11,10 @@ from src.ui.common.helpers import ToolTip
 
 from .constants import CARD_BG, MUTED_FG
 
-LOCK_HINT = "Shift+click a dispenser: Position Locked, Fully Locked, Unlocked"
+LEGEND_TOOLTIP = (
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\n"
+    "Alt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush)."
+)
 LOCK_TOOLTIP = (
     "Shift+click a placed dispenser to cycle its lock:\n"
     "Unlocked: nothing is fixed.\n"
@@ -134,10 +137,11 @@ class V110Mixin:
         legend = getattr(self, "legend_lbl", None)
         if legend is not None:
             base = _i18n.tr(self._legend_base)
-            legend.config(text=base + ("\n" + _i18n.tr(LOCK_HINT) if on else ""))
+            legend.config(text=base)
             if not hasattr(self, "_legend_tooltip"):
                 self._legend_tooltip = ToolTip(legend, "")
-            self._legend_tooltip.tooltip_text = _i18n.tr(LOCK_TOOLTIP) if on else ""
+            tip = _i18n.tr(LEGEND_TOOLTIP)
+            self._legend_tooltip.tooltip_text = tip + ("\n\n" + _i18n.tr(LOCK_TOOLTIP) if on else "")
 
     def _apply_features_v1_1(self):
         """The testing switch was flipped: show or hide everything v1.1.0 adds, and recount."""
