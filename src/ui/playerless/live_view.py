@@ -19,7 +19,7 @@ from src.ui.common.helpers import (
     swap_window_menu,
 )
 from src.model.foliage_grid import (
-    calc_crimson_grid, crimson_fungus_chances, warped_foliage_chances,
+    calc_crimson_grid, crimson_fungus_chances, crimson_fungus_chances_per_cycle, warped_foliage_chances,
 )
 from src.optimiser.live_feed import SearchTrace
 
@@ -158,6 +158,7 @@ class LiveViewWindow:
         info = job.view_info
         self.length, self.width = info["length"], info["width"]
         self.cycles, self.solver = info["cycles"], info["solver"]
+        self.model = {key: info[key] for key in ("post_growth_cycles", "wart_occlusion", "root_popping") if key in info}
         self.blocked = {row * self.width + col for row, col in info["blocked"]
                         if 0 <= row < self.length and 0 <= col < self.width}
         self.locks = {row * self.width + col: pin for (row, col), pin in info.get("locks", {}).items()}
@@ -605,8 +606,19 @@ class LiveViewWindow:
         if self.warped:
             grid = warped_foliage_chances(self.length, self.width, disps, self.cycles, blocked)
             return np.asarray(grid, dtype=float).reshape(-1), None
-        grid, _ = calc_crimson_grid(self.length, self.width, disps, self.cycles, blocked, solver_type=solver)
-        fungi = float(np.sum(grid * crimson_fungus_chances(self.length, self.width, disps)))
+        post_growth = self.model.get("post_growth_cycles")
+        out = calc_crimson_grid(
+            self.length, self.width, disps, self.cycles, blocked, solver_type=solver,
+            return_per_step=post_growth is not None,
+            wart_occlusion=bool(self.model.get("wart_occlusion")), root_popping=bool(self.model.get("root_popping")),
+        )
+        if post_growth is not None:
+            grid, _, per_disp = out
+            chances = crimson_fungus_chances_per_cycle(self.length, self.width, disps, self.cycles, post_growth)
+            fungi = float(np.sum(per_disp * chances[None, :, :, :]))
+        else:
+            grid = out[0]
+            fungi = float(np.sum(grid * crimson_fungus_chances(self.length, self.width, disps)))
         # a cleared block's figure counts every cycle, so can go over a full block
         return np.minimum(np.asarray(grid, dtype=float).reshape(-1), 1.0), fungi
 

@@ -22,7 +22,8 @@ STEMS_SHEET_IDX = 0
 SHROOMS_SHEET_IDX = 1
 WARTS_SHEET_IDX = 2  # No VRM, sheets 3 to 5 are VRM 1 to 3
 
-def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"weighted_fungi_heatmap.xlsx"):
+def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"weighted_fungi_heatmap.xlsx",
+                           cleared_cells=(), overhead_occluded_layers: int = 0):
     """
     Export the custom nether tree heatmap data, generated\n 
     from the dispenser placements, to an Excel file.
@@ -41,7 +42,10 @@ def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"w
             NT_MAX_RAD + p.length + NT_MAX_RAD,
             NT_MAX_RAD + p.width + NT_MAX_RAD
         )
-        hf_grids = compute_custom_heatmap_grids(p.length, p.width, des_fungi_grid)
+        hf_grids = compute_custom_heatmap_grids(
+            p.length, p.width, des_fungi_grid,
+            cleared_cells=cleared_cells, overhead_occluded_layers=overhead_occluded_layers,
+        )
 
         # Write data to Excel file for each block type
         y_range, z_range, x_range = range(NT_MAX_HT), range(hf.width), range(hf.length)

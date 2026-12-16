@@ -150,7 +150,11 @@ def _eval_with_net_bm(
             cells, len(cells), L.cycles, cleared, return_compost=True, return_grid=True
         )
         bm_for_prod = raw_bm - get_foliage_collection_effic() * compost / FOLIAGE_PER_BM
-        total_wb = calc_3d_wart_blocks(L.size.length, L.size.width, des_grid) * float(L.blast_chamber_effic)
+        total_wb = calc_3d_wart_blocks(
+            L.size.length, L.size.width, des_grid,
+            cleared_cells=[(d.row, d.col) for d in solution if d.cleared == CLEARED],
+            overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
+        ) * float(L.blast_chamber_effic)
         net_bm = total_wb / WARTS_PER_BM - (bm_for_prod + AVG_BM_TO_GROW_FUNG * fungi)
         return fungi, bm_for_prod, net_bm
 

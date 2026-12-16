@@ -33,7 +33,7 @@ from src.ui.common.helpers import (
 from src.ui.common.clipboard import ClipboardUnavailable, copy_image_to_clipboard
 from src.core.settings import outputs_dir
 from src.i18n import tr
-from src.model.foliage import calculate_fungus_distribution
+from src.model.foliage import _cleared_piston_cells, calculate_fungus_distribution
 from src.model.heatmaps import compute_custom_heatmap_grids
 from src.optimiser.estimates import estimate_solver_compute_info
 
@@ -130,7 +130,11 @@ def compute_heatmap_preview_data(layout) -> HeatmapPreviewData:
         dist_out = calculate_fungus_distribution(eval_layout)
         des_fungi_grid = np.sum(dist_out.disp_des_fungi_grids, axis=(0, 1))
 
-    hf_grids = compute_custom_heatmap_grids(length, width, des_fungi_grid)
+    hf_grids = compute_custom_heatmap_grids(
+        length, width, des_fungi_grid,
+        cleared_cells=_cleared_piston_cells(layout),
+        overhead_occluded_layers=int(getattr(layout, "overhead_occluded_layers", 0)),
+    )
     disp_tuples = [
         (int(d.row), int(d.col), int(getattr(d, "cleared", 0)))
         for d in disps

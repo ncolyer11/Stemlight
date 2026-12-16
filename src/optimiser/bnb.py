@@ -461,6 +461,12 @@ def count_marked_subsets(length: int, width: int, m: int, blocked_blocks, no_cle
     return positions, masks
 
 
+_BNB_3D_REASON = "Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; use Simulated Annealing."
+_BNB_POST_GROWTH_REASON = (
+    "Branch-and-Bound does not support finite post-round growth cycles yet; use Simulated Annealing."
+)
+
+
 def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple[bool, str]:
     """Check whether Branch-and-Bound (Exact) (or Brute Force) can safely run on ``L``."""
     if L.num_disps < 1:
@@ -483,9 +489,9 @@ def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple
     if high > n_cells:
         return False, "More dispensers than available platform cells."
     if getattr(L, "wart_occlusion", False) or getattr(L, "root_popping", False):
-        return False, "Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; use Simulated Annealing."
+        return False, _BNB_3D_REASON
     if getattr(L, "post_growth_cycles", None) is not None:
-        return False, "Branch-and-Bound does not support finite post-round growth cycles yet; use Simulated Annealing."
+        return False, _BNB_POST_GROWTH_REASON
     canon_count = _subset_count(L, L.num_disps)
     sub_word = "subset" if canon_count == 1 else "subsets"
     return True, f"Feasible ({canon_count:,} canonical {sub_word})."
@@ -1742,6 +1748,7 @@ def _meets_bm(
     *,
     des_fungi_grid: Optional[np.ndarray] = None,
     use_linear: Optional[bool] = None,
+    cleared_cells=(),
 ) -> bool:
     """Check per-harvest Net Bone Meal constraint with compost collection efficiency.
 
@@ -1764,7 +1771,10 @@ def _meets_bm(
     linear_mode = get_net_bm_use_linear() if use_linear is None else bool(use_linear)
     if linear_mode or des_fungi_grid is None:
         return True
-    total_wb = calc_3d_wart_blocks(L.size.length, L.size.width, des_fungi_grid) * float(L.blast_chamber_effic)
+    total_wb = calc_3d_wart_blocks(
+        L.size.length, L.size.width, des_fungi_grid, cleared_cells=cleared_cells,
+        overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
+    ) * float(L.blast_chamber_effic)
     net_3d = total_wb / WARTS_PER_BM - (bm_prod + AVG_BM_TO_GROW_FUNG * fungi)
     return bool(net_3d >= min_net)
 
@@ -2172,7 +2182,7 @@ def optimise_bnb(
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
 
     def _net_bm_of(
-        fungi: float, bm: float, compost: Optional[float] = None, grid: Optional[np.ndarray] = None
+        fungi: float, bm: float, compost: Optional[float] = None, grid: Optional[np.ndarray] = None, cl=()
     ) -> float:
         """Per-harvest Net Bone Meal for a leaf (exact 3D when ``grid`` is supplied, else linear)."""
         if fungi <= 1e-12:
@@ -2182,7 +2192,10 @@ def optimise_bnb(
             compost = 8.0 * fungi if compost is None else compost
             bm_prod = bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
         if grid is not None and not use_linear:
-            total_wb = calc_3d_wart_blocks(length, width, grid) * float(L.blast_chamber_effic)
+            total_wb = calc_3d_wart_blocks(
+                length, width, grid, cleared_cells=[divmod(c, width) for c in grid_cells(cl)],
+                overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
+            ) * float(L.blast_chamber_effic)
             return total_wb / WARTS_PER_BM - (bm_prod + AVG_BM_TO_GROW_FUNG * fungi)
         return linear_net_bm(fungi, bm_prod, L.blast_chamber_effic)
 
@@ -2203,21 +2216,23 @@ def optimise_bnb(
         bm: float,
         compost: Optional[float] = None,
         grid: Optional[np.ndarray] = None,
+        cl=(),
     ) -> bool:
         if fungi <= 1e-12:
             return False
         if L.min_net_bm is None:
             return True
         if warped:
-            net_val = _net_bm_of(fungi, bm, compost, grid)
+            net_val = _net_bm_of(fungi, bm, compost, grid, cl)
             return bool(net_val >= float(L.min_net_bm))
-        return _meets_bm(L, fungi, bm, compost, des_fungi_grid=grid, use_linear=use_linear)
+        return _meets_bm(L, fungi, bm, compost, des_fungi_grid=grid, use_linear=use_linear,
+                         cleared_cells=[divmod(c, width) for c in grid_cells(cl)])
 
     def _cost(
-        fungi: float, bm: float, compost: Optional[float] = None, grid: Optional[np.ndarray] = None
+        fungi: float, bm: float, compost: Optional[float] = None, grid: Optional[np.ndarray] = None, cl=()
     ) -> float:
         """Net Bone Meal reported to LiveView."""
-        return _net_bm_of(fungi, bm, compost, grid)
+        return _net_bm_of(fungi, bm, compost, grid, cl)
 
     def to_beat() -> float:
         # [P2 Thm. 8.2 (thm:global_opt_ext)] pruning cutoff: F_inc, or the relative margin when collecting ties
@@ -2276,7 +2291,7 @@ def optimise_bnb(
         nonlocal shown
         fungi, bm, compost, grid = _score(order, cl_t)
         if shown is None or fungi > shown[0]:
-            shown = (fungi, order, _cost(fungi, bm, compost, grid), cl_t)
+            shown = (fungi, order, _cost(fungi, bm, compost, grid, cl_t), cl_t)
         _beat()
         return fungi, bm, compost, grid
 
@@ -2317,9 +2332,9 @@ def optimise_bnb(
         fungi, bm, compost, grid = _evaluate(order, cl_t)
         if only_better and fungi <= best_fungi:
             return False
-        if not _meets(fungi, bm, compost, grid):
+        if not _meets(fungi, bm, compost, grid, cl_t):
             return False
-        _record_cand(fungi, order, cl_t, _cost(fungi, bm, compost, grid))
+        _record_cand(fungi, order, cl_t, _cost(fungi, bm, compost, grid, cl_t))
         return True
 
     # Quick warm-start: evaluate up to 8 spread-out placements and polish the best firing order.
@@ -2444,7 +2459,7 @@ def optimise_bnb(
                                 break
                             ord_t = tuple(orders[idx_c].tolist())
                             grid = _grid_for(ord_t, cl_t)
-                            net_val = _net_bm_of(f_val, float(raw_bm[idx_c]), float(compost[idx_c]), grid)
+                            net_val = _net_bm_of(f_val, float(raw_bm[idx_c]), float(compost[idx_c]), grid, cl_t)
                             if net_val >= float(L.min_net_bm):
                                 _record_cand(f_val, ord_t, cl_t, net_val)
                                 if not collect_cands:
@@ -2497,10 +2512,10 @@ def optimise_bnb(
                         f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                         grid = None
                     if shown is None or f > shown[0]:
-                        shown = (f, leaf_order, _cost(f, raw_bm, None, grid), cl_t)
+                        shown = (f, leaf_order, _cost(f, raw_bm, None, grid, cl_t), cl_t)
                     _beat()
-                    if (best_order is None or f >= to_beat() - 1e-12) and _meets(f, raw_bm, None, grid):
-                        _record_cand(f, leaf_order, cl_t, _cost(f, raw_bm, None, grid))
+                    if (best_order is None or f >= to_beat() - 1e-12) and _meets(f, raw_bm, None, grid, cl_t):
+                        _record_cand(f, leaf_order, cl_t, _cost(f, raw_bm, None, grid, cl_t))
                 else:
                     _try(leaf_order, cl_t)
                 return

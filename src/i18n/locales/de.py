@@ -1116,3 +1116,21 @@ TEMPLATES.update({
     'Imported layout ({} no-clear marks were skipped)': 'Layout importiert ({} Markierungen „Nicht räumen“ übersprungen)',
     'Imported layout ({} dispensers outside the grid and {} no-clear marks were skipped)': 'Layout importiert ({} Werfer außerhalb des Rasters und {} Markierungen „Nicht räumen“ übersprungen)',
 })
+
+TRANSLATIONS.update({
+    '3D Wart Occlusion & Jamming (y+1)': '3D-Warzen-Verdeckung & Blockierung (y+1)',
+    '3D Air-Space Root Popping (y+1)': '3D-Wurzelplatzen im Luftraum (y+1)',
+    'Overhead Core Occlusion': 'Verdeckung durch Core darüber',
+    'None (0 layers)': 'Keine (0 Ebenen)',
+    'Layer 2 (Growth Dispensers)': 'Ebene 2 (Wachstumswerfer)',
+    'Layers 2 & 3 (+ Feeder Hoppers)': 'Ebenen 2 & 3 (+ Zuführtrichter)',
+    'Post-Round Growth': 'Wachstum nach der Runde',
+    'Reset Duration (gt)': 'Reset-Dauer (gt)',
+    'Unlim': 'Unbegr.',
+    '  • Stems / hr': '  • Stiele / h',
+    'Expected huge-fungus stems harvested per hour.': 'Erwartete Anzahl geernteter Riesenpilz-Stiele pro Stunde.', "Extra 4gt growth cycles after the K foliage cycles before reset activates.\nLeftmost ('Unlim') assumes unlimited growth attempts (gamma_fin = 1).\nFinite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).": "Zusätzliche 4-gt-Wachstumszyklen nach den K Foliage-Zyklen, bevor der Reset aktiv wird.\nGanz links ('Unbegr.') werden unbegrenzte Wachstumsversuche angenommen (gamma_fin = 1).\nEndliche Werte (0..10) verwenden zyklusabhängige Wachstumseffizienzen gamma_c(x).", 'Stage-2 piston reset duration in game ticks (4..30 gt; 1 gt = 0.05 s).\nDetermines full core rounds/hr = 72000 / (4K + 4*post_growth + reset_gt) and Stems/hr.': 'Reset-Dauer des Kolbens in Stufe 2 in Spielticks (4..30 gt; 1 gt = 0,05 s).\nBestimmt die vollen Core-Runden/h = 72000 / (4K + 4*post_growth + reset_gt) und die Stiele/h.',
+    'Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; use Simulated Annealing.': 'Branch-and-Bound unterstützt 3D-Warzenverdeckung (y+1) und Wurzelplatzen noch nicht; verwende Simulated Annealing.',
+    'Branch-and-Bound does not support finite post-round growth cycles yet; use Simulated Annealing.': 'Branch-and-Bound unterstützt endliche Wachstumszyklen nach der Runde noch nicht; verwende Simulated Annealing.'})
+TEMPLATES.update({
+    '{} cyc': '{} Zyk.',
+    'Round = {} gt ({} rounds/hr) x {} 3D stems/round.': 'Runde = {} gt ({} Runden/h) x {} 3D-Stiele/Runde.'})

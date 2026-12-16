@@ -1841,3 +1841,21 @@ TEMPLATES.update({
     'Imported layout ({} no-clear marks were skipped)': 'Layout importerad ({} markeringar för ej rensning hoppades över)',
     'Imported layout ({} dispensers outside the grid and {} no-clear marks were skipped)': 'Layout importerad ({} automater utanför rutnätet och {} markeringar för ej rensning hoppades över)',
 })
+
+TRANSLATIONS.update({
+    '3D Wart Occlusion & Jamming (y+1)': '3D-vårtocklusion och blockering (y+1)',
+    '3D Air-Space Root Popping (y+1)': '3D-rotsprängning i luftrum (y+1)',
+    'Overhead Core Occlusion': 'Ocklusion från kärna ovanför',
+    'None (0 layers)': 'Ingen (0 lager)',
+    'Layer 2 (Growth Dispensers)': 'Lager 2 (tillväxtautomater)',
+    'Layers 2 & 3 (+ Feeder Hoppers)': 'Lager 2 och 3 (+ matartrattar)',
+    'Post-Round Growth': 'Tillväxt efter rundan',
+    'Reset Duration (gt)': 'Återställningstid (gt)',
+    'Unlim': 'Obegr.',
+    '  • Stems / hr': '  • Stamblock / h',
+    'Expected huge-fungus stems harvested per hour.': 'Förväntat antal skördade stamblock från jättesvampar per timme.', "Extra 4gt growth cycles after the K foliage cycles before reset activates.\nLeftmost ('Unlim') assumes unlimited growth attempts (gamma_fin = 1).\nFinite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).": "Extra tillväxtcykler på 4 gt efter de K Foliage-cyklerna, innan återställningen aktiveras.\nLängst till vänster ('Obegr.') antas obegränsade tillväxtförsök (gamma_fin = 1).\nÄndliga värden (0..10) använder cykelberoende tillväxteffektiviteter gamma_c(x).", 'Stage-2 piston reset duration in game ticks (4..30 gt; 1 gt = 0.05 s).\nDetermines full core rounds/hr = 72000 / (4K + 4*post_growth + reset_gt) and Stems/hr.': 'Återställningstid för kolven i steg 2 i speltick (4..30 gt; 1 gt = 0,05 s).\nBestämmer fulla kärnrundor/h = 72000 / (4K + 4*post_growth + reset_gt) och stamblock/h.',
+    'Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; use Simulated Annealing.': 'Branch-and-Bound stöder ännu inte 3D-vårtocklusion (y+1) eller rotsprängning; använd Simulated Annealing.',
+    'Branch-and-Bound does not support finite post-round growth cycles yet; use Simulated Annealing.': 'Branch-and-Bound stöder ännu inte ändligt antal tillväxtcykler efter rundan; använd Simulated Annealing.'})
+TEMPLATES.update({
+    '{} cyc': '{} cykl.',
+    'Round = {} gt ({} rounds/hr) x {} 3D stems/round.': 'Runda = {} gt ({} rundor/h) x {} 3D-stamblock/runda.'})

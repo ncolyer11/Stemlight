@@ -1,3 +1,4 @@
+from dataclasses import replace
 import itertools
 import numpy as np
 import os
@@ -80,20 +81,13 @@ def compute_fixed_firing_prefix(
 
     comp_ids = [_find(i) for i in range(m)]
     eval_solver = getattr(L, "solver_type", DEFAULT_SOLVER) or DEFAULT_SOLVER
-    eval_core = PlayerlessCore(
+    eval_core = replace(
+        L,
         num_disps=m,
         disp_coords=[Dispenser(r, c, NULL_TIME, cs) for r, c, cs in pts],
-        size=L.size,
-        nylium_type=L.nylium_type,
-        cycles=L.cycles,
-        blocked_blocks=L.blocked_blocks,
-        wb_per_fungus=L.wb_per_fungus,
-        blast_chamber_effic=L.blast_chamber_effic,
-        run_time=L.run_time,
         additional_property=False,
         solver_type=eval_solver,
         optimiser_mode=getattr(L, "optimiser_mode", DEFAULT_OPTIMISER),
-        min_net_bm=L.min_net_bm,
     )
 
     ref_out = calculate_fungus_distribution(eval_core)
@@ -196,7 +190,6 @@ def collect_viable_coords(
     With a ``time_budget_sec`` it stops there, having tried the firing orders of ``optimal_coords``
     as given before those of its rotations and reflections (which score the same).
     """
-    """[Heuristic — non-paper] BFS single-dispenser relocation search for gallery diversity; filters candidates via [P2 Thm. 7.1, Cor. 7.2, Thm. 8.2, Eq. 13-14]."""
     started = time.perf_counter()
     org_disp_coords = L.disp_coords
     worst_value = float(optimal_value)
@@ -312,21 +305,13 @@ def discover_optimal_layouts(
 
     min_net_bm = L.min_net_bm
     min_fungi = float(optimal_value) * (1.0 - tol) - 1e-12
-    eval_core = PlayerlessCore(
+    eval_core = replace(
+        L,
         num_disps=m,
         disp_coords=[],
-        size=L.size,
-        nylium_type=L.nylium_type,
-        cycles=L.cycles,
-        blocked_blocks=L.blocked_blocks,
-        wb_per_fungus=L.wb_per_fungus,
-        blast_chamber_effic=L.blast_chamber_effic,
-        run_time=L.run_time,
         additional_property=False,
         solver_type=getattr(L, "solver_type", DEFAULT_SOLVER),
         optimiser_mode=getattr(L, "optimiser_mode", DEFAULT_OPTIMISER),
-        min_net_bm=L.min_net_bm,
-        no_clear_blocks=L.no_clear_blocks,
     )
 
     def _eval_pts(pts: List[Tuple[int, int, int]]) -> Optional[Tuple[float, float]]:

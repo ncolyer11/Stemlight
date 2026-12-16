@@ -1,6 +1,7 @@
 """Tests for Playerless Core Tools UI helpers, legacy YAML compatibility, and headless view lifecycle."""
 
 from pathlib import Path
+import threading
 import sys
 from unittest.mock import MagicMock
 
@@ -862,6 +863,45 @@ def test_recommended_run_time_and_estimate_cap():
     assert format_eta(1e12) == "≥ 50 hours left (too long!!)"
 
 
+def test_model_options_reach_the_search_core_and_survive_a_reopen(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    _patch_frontend(monkeypatch, "messagebox", MagicMock())
+    seen = []
+    done = threading.Event()
+
+    def _fake_sa(L, **_kw):
+        seen.append(L)
+        done.set()
+        return [], 0.0, 0
+
+    _patch_frontend(monkeypatch, "start_optimisation", _fake_sa)
+    view = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.add_dispenser(1, 1)
+        app.L.post_growth_cycles, app.L.reset_ticks = 3, 12
+        app.L.wart_occlusion, app.L.root_popping, app.L.overhead_occluded_layers = True, True, 2
+        app.select_optimiser_mode("brute")  # the exact searches can't do these options, so it stays on annealing
+        assert app._effective_optimiser() == OPTIMISER_SA
+        app.optimise()
+        assert done.wait(10)
+        core = seen[0]
+        assert (core.post_growth_cycles, core.reset_ticks, core.wart_occlusion, core.root_popping,
+                core.overhead_occluded_layers) == (3, 12, True, True, 2)
+        saved = view["get_state"]()
+    finally:
+        view["cleanup"]()
+
+    view2 = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None,
+                         saved_state=saved)
+    try:
+        L = view2["app"].L
+        assert (L.post_growth_cycles, L.reset_ticks, L.wart_occlusion, L.root_popping,
+                L.overhead_occluded_layers) == (3, 12, True, True, 2)
+    finally:
+        view2["cleanup"]()
+
+
 def test_brute_force_runs_with_blocked_blocks_without_the_bnb_warning(monkeypatch):
     _patch_headless_tk(monkeypatch)
     dialogs = MagicMock()
@@ -891,6 +931,9 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app._search_cleared = lambda: cls._search_cleared(app)
     app._marks_exclude_bnb = lambda: cls._marks_exclude_bnb(app)
     app._optimiser_unavailable = lambda mode: cls._optimiser_unavailable(app, mode)
+    app._bnb_model_reason = lambda: cls._bnb_model_reason(app)
+    app.L.wart_occlusion = app.L.root_popping = False
+    app.L.post_growth_cycles = None
     app.L.no_clear_blocks = []
     for nylium, mode, solver, cycles, optimiser, reasons in (
         (CRIMSON, "bnb", "light", 2, "bnb", 0),

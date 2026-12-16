@@ -15,7 +15,7 @@ from nbtlib import List as NbtList
 from src.core.constants import CLEARED, SOLVER_LIGHT, WARPED
 from src.core.data_classes import PlayerlessCore
 from src.optimiser.discovery import compute_fixed_firing_prefix
-from src.model.foliage import calculate_fungus_distribution
+from src.model.foliage import _cleared_piston_cells, calculate_fungus_distribution
 from src.model.heatmaps import compute_custom_heatmap_grids
 
 # 1.20.4: the first sign format with front and back text; newer versions upgrade it on loading
@@ -45,7 +45,9 @@ def stat_sign_lines(L: PlayerlessCore) -> List[List[str]]:
         data = calculate_fungus_distribution(replace(L, solver_type=SOLVER_LIGHT))
     fungi = data.total_des_fungi
     stems, shrooms, warts = np.sum(compute_custom_heatmap_grids(
-        L.size.length, L.size.width, np.sum(data.disp_des_fungi_grids, axis=(0, 1)))[:3], axis=(1, 2, 3))
+        L.size.length, L.size.width, np.sum(data.disp_des_fungi_grids, axis=(0, 1)),
+        cleared_cells=_cleared_piston_cells(L),
+        overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)))[:3], axis=(1, 2, 3))
     per_fungus = data.bm_for_prod / fungi if fungi > 1e-12 else 0.0
     def _six(value: float) -> str:  # 6 significant figures
         return f"{value:#.6g}"

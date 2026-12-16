@@ -13,6 +13,7 @@ from typing import (
     Optional,
     Tuple,
 )
+from src.i18n import tr
 from src.core.data_classes import PlayerlessCoreOutput
 from src.model.foliage import calc_3d_stems_and_warts, calculate_fungus_distribution
 from src.ui.common import colours
@@ -99,7 +100,7 @@ class ResultsMixin:
         if getattr(self, "_stems_hr_row", None) is not None:
             self._stems_hr_row[1].config(text=self._fmt_num(stems_per_hr))
             if getattr(self, "_stems_hr_tooltip", None) is not None:
-                self._stems_hr_tooltip.text = (
+                self._stems_hr_tooltip.tooltip_text = tr(
                     f"Round = {round_ticks} gt ({rounds_per_hr:.1f} rounds/hr) x {self._fmt_num(total_stems)} 3D stems/round."
                 )
 

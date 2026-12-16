@@ -393,6 +393,11 @@ class OptimisationMixin:
             optimiser_mode=chosen_mode,
             min_net_bm=self.L.min_net_bm,
             no_clear_blocks=list(self.L.no_clear_blocks),
+            post_growth_cycles=self.L.post_growth_cycles,
+            reset_ticks=self.L.reset_ticks,
+            wart_occlusion=self.L.wart_occlusion,
+            root_popping=self.L.root_popping,
+            overhead_occluded_layers=self.L.overhead_occluded_layers,
         )
         # Locks and the dispenser range only count with the v1.1.0 features on
         active_range = self._active_range()
@@ -482,6 +487,8 @@ class OptimisationMixin:
             "start": [(d.row, d.col, d.cleared == CLEARED) for d in self.L.disp_coords],
             "locks": {(d.row, d.col): int(d.pin) for d in L_opt.disp_coords if d.pin},
             "bm_limit": L_opt.min_net_bm,
+            "post_growth_cycles": L_opt.post_growth_cycles,
+            "wart_occlusion": L_opt.wart_occlusion, "root_popping": L_opt.root_popping,
         }
         # a starting layout below the Net Bone Meal minimum isn't a fair thing to compare the result with
         limit = job.view_info["bm_limit"]

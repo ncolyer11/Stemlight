@@ -18,7 +18,7 @@ from src.core.data_classes import (
     PlayerlessCore,
 )
 from typing import Optional
-from src.model.foliage import calculate_fungus_distribution
+from src.model.foliage import _cleared_piston_cells, calculate_fungus_distribution
 from src.ui.common import colours
 from src import i18n
 from src.core.settings import get_alt_layout_tolerance_pct, get_default_schematics_dir, outputs_dir
@@ -308,7 +308,11 @@ class LayoutIOMixin:
             return
         disp_des_fungi_grids = calculate_fungus_distribution(self.L).disp_des_fungi_grids
         platform_dims = Dimensions(self.L.size.length, self.L.size.width)
-        result = export_custom_heatmaps(platform_dims, np.sum(disp_des_fungi_grids, axis=(0, 1)), output_path=out_path)
+        result = export_custom_heatmaps(
+            platform_dims, np.sum(disp_des_fungi_grids, axis=(0, 1)), output_path=out_path,
+            cleared_cells=_cleared_piston_cells(self.L),
+            overhead_occluded_layers=int(getattr(self.L, "overhead_occluded_layers", 0)),
+        )
         if result == 0:
             messagebox.showinfo("Success", f"Heatmaps successfully exported to:\n{out_path}", parent=self.host_window)
         else:
