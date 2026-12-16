@@ -573,7 +573,7 @@ TEMPLATES: dict[str, str] = {
     'Kirkwood ({})': 'Kirkwood ({})',
     'Exact Tracking ({})': 'Exact Tracking ({})',
     '{} (it just takes a bit longer versus Crimson)': '{} (dauert nur etwas länger als Karmesin)',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best (exported to {}).': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts innerhalb von 0.01 % des Bestwerts gefunden (exportiert nach {}).',
+    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best.': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts innerhalb von 0.01 % des Bestwerts gefunden.',
     'Page {} / {} (#{}–#{} of {})': 'Seite {} / {} (#{}–#{} von {})',
     'Position {}{}{}  •  {} {}': 'Position {}{}{}  •  {} {}',
     'Simulated Annealing runs timed cooling for {}.': 'Simulated Annealing kühlt zeitgesteuert über {} ab.',
@@ -624,7 +624,7 @@ TEMPLATES: dict[str, str] = {
     'Exact Tracking calculation is slow ({}) for this overlap size.': 'Die Berechnung mit Exact Tracking ist bei dieser Überlappungsgröße langsam ({}).',
     'Estimated optimisation time for current layout: {}': 'Geschätzte Optimierungszeit für aktuelles Layout: {}',
     'Estimated optimisation time for current layout: {} (will take a while)': 'Geschätzte Optimierungszeit für aktuelles Layout: {} (dauert eine Weile)',
-    'Optimisation complete: found 1 optimal layout (exported to {}).': 'Optimierung abgeschlossen: 1 optimales Layout gefunden (exportiert nach {}).',
+    'Optimisation complete: found 1 optimal layout.': 'Optimierung abgeschlossen: 1 optimales Layout gefunden.',
     'Heatmap preview saved to:\n{}': 'Heatmap-Vorschau gespeichert unter:\n{}',
     'Could not save preview image:\n{}': 'Vorschaubild konnte nicht gespeichert werden:\n{}',
     'Could not render heatmap preview:\n{}': 'Heatmap-Vorschau konnte nicht erstellt werden:\n{}',
@@ -865,7 +865,7 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts gefunden (exportiert nach {}).',
+    'Optimisation complete: found {} equivalent optimal layouts.': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts gefunden.',
 })
 
 TRANSLATIONS.update({
@@ -1094,7 +1094,7 @@ TRANSLATIONS.update({
     "A block marked as unable to be cleared can't hold a cleared dispenser.": 'Ein als nicht räumbar markierter Block kann keinen Räum-Werfer aufnehmen.',
     "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound kann Räum-Werfer auf markierten Blöcken noch nicht vermeiden; nutze Simulated Annealing oder Brute Force.',
     'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': 'Kein-Räumen-Pinsel: Klicke oder ziehe über Blöcke, um sie als ungeeignet für einen Räum-Werfer zu markieren (klicke auf einen markierten Block, um die Markierung zu entfernen). Suchen machen dort nie einen Werfer zum Räum-Werfer; ein normaler Werfer kann trotzdem dorthin. Alt+Klick markiert einen einzelnen Block ohne den Pinsel.\nNur Simulated Annealing und Brute Force meiden markierte Blöcke.',
-    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark': 'Linksklick: Werfer   •   Rechtsklick: Block ansehen\nMittelklick (oder Strg+Klick): Geräumt / Blockiert\nAlt+Klick: Kein-Räumen-Markierung',
+    'Left-click: Dispenser • Right-click: Inspect Block': 'Linksklick: Werfer • Rechtsklick: Block ansehen',
     'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': 'Platzierte Werfer, blockierte Blöcke und Kein-Räumen-Markierungen entfernen.\nUmschalt-Klick: auch alle Parameter zurücksetzen.',
     "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": 'Mittelklick oder Strg+Linksklick auf einen Werfer macht ihn zum Räum-Werfer oder wieder zum normalen Werfer; auf Nezel wird damit ein Block blockiert oder freigegeben.\n\nEin Räum-Werfer im Inneren der Plattform erzeugt nur Foliage. Einer am Rand zieht außerdem Pilze (40% pro Zyklus), und ein gewachsener Stamm blockiert ihn. Details unter Hilfe -> Information.\n\nSchalte bei 2+ Zyklen unter dem Raster den Kein-Räumen-Pinsel ein (oder Alt+Klick auf ein Feld) und klicke oder ziehe über Blöcke, die keinen Räum-Werfer tragen können, um sie zu markieren. Simulated Annealing und Brute Force machen dort dann nie einen Werfer zum Räum-Werfer; Branch-and-Bound kann das noch nicht.\n\nRechtsklicke auf ein Feld, um Block- und Werferwerte anzusehen.\n\nKlicke auf die Nummer unten rechts an einem platzierten Werfer (ab 2 Werfern), um seine Feuerreihenfolge zu tauschen.\n\nUmschalt-Klick auf Raster zurücksetzen (oder Alles zurücksetzen) stellt die Karmesin-Standardwerte wieder her.\n\nUmschalt-Klick auf YAML-Export / YAML-Import kopiert Layout-YAML in die Zwischenablage bzw. fügt es daraus ein.\n\nDoppelklicke auf den Regler Knochenmehl / Pilz oder Blast-Chamber-Eff., um ihn auf den Standard zurückzusetzen.',
 })
@@ -1134,3 +1134,20 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     '{} cyc': '{} Zyk.',
     'Round = {} gt ({} rounds/hr) x {} 3D stems/round.': 'Runde = {} gt ({} Runden/h) x {} 3D-Stiele/Runde.'})
+
+TRANSLATIONS.update({
+    'Save Alternate Placements...': 'Alternative Platzierungen speichern...',
+    'Save Alternate Placements': 'Alternative Platzierungen speichern',
+    'No alternate placements to save yet. Run Optimise first.': 'Es gibt noch keine alternativen Platzierungen zum Speichern. Starte zuerst die Optimierung.',
+    'Text file': 'Textdatei',
+    'needs 2+ cycles': 'braucht 2+ Zyklen',
+    'not modelled on Warped': 'bei Wirr-Nezel nicht modelliert',
+})
+TEMPLATES.update({
+    '{} ({})': '{} ({})',
+    'Alternate placements saved to:\n{}': 'Alternative Platzierungen gespeichert unter:\n{}',
+})
+
+TRANSLATIONS.update({
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Mittelklick (oder Strg+Klick): Räum-Zustand eines Werfers oder Blockiert-Zustand eines Nezel-Blocks umschalten.\nAlt+Klick: einen Block als ungeeignet für einen Räum-Werfer markieren (oder den Kein-Räumen-Pinsel nutzen).',
+})

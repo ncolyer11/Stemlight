@@ -1138,8 +1138,8 @@ TEMPLATES: dict[str, str] = {
         'Exact Tracking ({})',
     '{} (it just takes a bit longer versus Crimson)':
         '{} (det tar bara lite längre tid än med karmosin)',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best (exported to {}).':
-        'Optimeringen är klar: hittade {} likvärdiga optimala layouter inom 0.01 % av den bästa (exporterade till {}).',
+    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best.':
+        'Optimeringen är klar: hittade {} likvärdiga optimala layouter inom 0.01 % av den bästa.',
     'Page {} / {} (#{}–#{} of {})':
         'Sida {} / {} (#{}–#{} av {})',
     'Position {}{}{}  •  {} {}':
@@ -1240,8 +1240,8 @@ TEMPLATES: dict[str, str] = {
         'Beräknad optimeringstid för aktuell layout: {}',
     'Estimated optimisation time for current layout: {} (will take a while)':
         'Beräknad optimeringstid för aktuell layout: {} (tar ett tag)',
-    'Optimisation complete: found 1 optimal layout (exported to {}).':
-        'Optimeringen är klar: hittade 1 optimal layout (exporterad till {}).',
+    'Optimisation complete: found 1 optimal layout.':
+        'Optimeringen är klar: hittade 1 optimal layout.',
     'Heatmap preview saved to:\n{}':
         'Förhandsbilden av värmekartan sparades till:\n{}',
     'Could not save preview image:\n{}':
@@ -1571,7 +1571,7 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimeringen är klar: hittade {} likvärdiga optimala layouter (exporterade till {}).',
+    'Optimisation complete: found {} equivalent optimal layouts.': 'Optimeringen är klar: hittade {} likvärdiga optimala layouter.',
 })
 
 TRANSLATIONS.update({
@@ -1819,7 +1819,7 @@ TRANSLATIONS.update({
     "A block marked as unable to be cleared can't hold a cleared dispenser.": 'Ett block som markerats som omöjligt att rensa kan inte rymma en rensad automat.',
     "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound kan ännu inte undvika rensade automater på markerade block; använd Simulated Annealing eller Brute Force.',
     'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': 'Rensa-inte-pensel: klicka eller dra över block för att markera dem som oförmögna att bära en rensad automat (klicka på ett markerat block för att avmarkera det). Sökningar gör aldrig en automat där rensad; en orensad kan ändå placeras där. Alt+klick markerar ett enskilt block utan penseln.\nBara Simulated Annealing och Brute Force undviker markerade block.',
-    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark': 'Vänsterklick: automat   •   Högerklick: inspektera block\nMittenklick (eller Ctrl+klick): rensad / blockerad\nAlt+klick: Rensa-inte-markering',
+    'Left-click: Dispenser • Right-click: Inspect Block': 'Vänsterklick: automat • Högerklick: inspektera block',
     'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': 'Ta bort placerade automater, blockerade block och Rensa-inte-markeringar.\nSkift-klick: återställ även alla parametrar.',
     "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": 'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nEn rensad automat inne på plattformen producerar bara Foliage. En på kanten odlar också svampar (40% per cykel), och en uppvuxen stam blockerar den. Detaljer finns under Hjälp -> Information.\n\nMed 2+ cykler: slå på Rensa-inte-penseln under rutnätet (eller Alt+klicka på en ruta) och klicka eller dra över block som inte kan bära en rensad automat för att markera dem. Simulated Annealing och Brute Force rensar sedan aldrig en automat där; Branch-and-Bound kan det inte än.\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Benmjöl / svamp eller Blast Chamber-eff. för att återställa det till standardvärdet.',
 })
@@ -1859,3 +1859,20 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     '{} cyc': '{} cykl.',
     'Round = {} gt ({} rounds/hr) x {} 3D stems/round.': 'Runda = {} gt ({} rundor/h) x {} 3D-stamblock/runda.'})
+
+TRANSLATIONS.update({
+    'Save Alternate Placements...': 'Spara alternativa placeringar...',
+    'Save Alternate Placements': 'Spara alternativa placeringar',
+    'No alternate placements to save yet. Run Optimise first.': 'Det finns inga alternativa placeringar att spara än. Kör Optimera först.',
+    'Text file': 'Textfil',
+    'needs 2+ cycles': 'kräver 2+ cykler',
+    'not modelled on Warped': 'inte modellerad på förvrängd nycel',
+})
+TEMPLATES.update({
+    '{} ({})': '{} ({})',
+    'Alternate placements saved to:\n{}': 'Alternativa placeringar sparade i:\n{}',
+})
+
+TRANSLATIONS.update({
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Mittenklick (eller Ctrl+klick): växla en automats rensade läge eller ett nycelblocks blockerade läge.\nAlt+klick: markera ett block som oförmöget att bära en rensad automat (eller använd Rensa-inte-penseln).',
+})

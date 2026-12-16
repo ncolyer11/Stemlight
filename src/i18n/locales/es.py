@@ -636,8 +636,8 @@ TEMPLATES: dict[str, str] = {
     "Kirkwood ({})": "Kirkwood ({})",
     "Exact Tracking ({})": "Exact Tracking ({})",
     "{} (it just takes a bit longer versus Crimson)": "{} (solo tarda un poco más que con carmesí)",
-    "Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best (exported to {}).":
-        "Optimización completada: se encontraron {} diseños óptimos equivalentes dentro del 0,01 % del mejor (exportados a {}).",
+    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best.':
+        'Optimización completada: se encontraron {} diseños óptimos equivalentes dentro del 0,01 % del mejor.',
     "Page {} / {} (#{}–#{} of {})": "Página {} / {} (#{}–#{} de {})",
     "Position {}{}{}  •  {} {}": "Posición {}{}{}  •  {} {}",
     "Simulated Annealing runs timed cooling for {}.": "Simulated Annealing realiza un enfriamiento temporizado durante {}.",
@@ -710,8 +710,8 @@ TEMPLATES: dict[str, str] = {
         "Tiempo de optimización estimado para el diseño actual: {}",
     "Estimated optimisation time for current layout: {} (will take a while)":
         "Tiempo de optimización estimado para el diseño actual: {} (tardará un rato)",
-    "Optimisation complete: found 1 optimal layout (exported to {}).":
-        "Optimización completada: se encontró 1 diseño óptimo (exportado a {}).",
+    'Optimisation complete: found 1 optimal layout.':
+        'Optimización completada: se encontró 1 diseño óptimo.',
     "Heatmap preview saved to:\n{}": "Vista previa del mapa de calor guardada en:\n{}",
     "Could not save preview image:\n{}": "No se pudo guardar la imagen de la vista previa:\n{}",
     "Could not render heatmap preview:\n{}": "No se pudo generar la vista previa del mapa de calor:\n{}",
@@ -963,7 +963,7 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': 'Optimización completada: se encontraron {} diseños óptimos equivalentes (exportados a {}).',
+    'Optimisation complete: found {} equivalent optimal layouts.': 'Optimización completada: se encontraron {} diseños óptimos equivalentes.',
 })
 
 TRANSLATIONS.update({
@@ -1211,7 +1211,7 @@ TRANSLATIONS.update({
     "A block marked as unable to be cleared can't hold a cleared dispenser.": 'Un bloque marcado como no despejable no puede contener un dispensador despejado.',
     "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound aún no puede evitar dispensadores despejados en bloques marcados; usa Simulated Annealing o Brute Force.',
     'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': 'Pincel de no despejar: haz clic o arrastra sobre los bloques para marcarlos como incapaces de admitir un dispensador despejado (haz clic en un bloque marcado para desmarcarlo). Las búsquedas nunca despejan allí un dispensador; uno sin despejar sí puede colocarse. Alt+clic marca un solo bloque sin el pincel.\nSolo Simulated Annealing y Brute Force evitan los bloques marcados.',
-    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark': 'Clic izquierdo: dispensador   •   Clic derecho: inspeccionar bloque\nClic central (o Ctrl+clic): despejado / bloqueado\nAlt+clic: marca de no despejar',
+    'Left-click: Dispenser • Right-click: Inspect Block': 'Clic izq.: dispensador • Clic der.: inspeccionar bloque',
     'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': 'Elimina los dispensadores colocados, los bloques bloqueados y las marcas de no despejar.\nMayús+clic: restablece también todos los parámetros.',
     "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": 'Haz clic central o Ctrl+clic izquierdo en un dispensador para alternar un dispensador despejador, o en necelio para alternar un bloque bloqueado.\n\nUn dispensador despejado dentro de la plataforma solo produce foliage. Uno en el borde además cultiva hongos (40% por ciclo) y un tallo crecido lo atasca. Los detalles están en Ayuda -> Información.\n\nCon 2+ ciclos, activa el pincel de no despejar bajo la cuadrícula (o Alt+clic en una casilla) y haz clic o arrastra sobre los bloques que no pueden admitir un dispensador despejado para marcarlos. Simulated Annealing y Brute Force no despejarán entonces ningún dispensador allí; Branch-and-Bound todavía no puede.\n\nHaz clic derecho en cualquier casilla para inspeccionar las estadísticas del bloque y del dispensador.\n\nHaz clic en la insignia de la esquina inferior derecha de un dispensador colocado (cuando hay 2+ dispensadores) para intercambiar su orden de disparo.\n\nMayús+clic en Restablecer cuadrícula (o usa Restablecer todo) para restaurar los valores predeterminados de necelio carmesí.\n\nMayús+clic en Exportar YAML / Importar YAML para copiar o pegar el YAML del diseño mediante el portapapeles.\n\nHaz doble clic en el control deslizante de Polvo de hueso / hongo o de Efic. Blast Chamber para restablecerlo a su valor predeterminado.',
 })
@@ -1253,4 +1253,21 @@ TEMPLATES.update({
     'Round = {} gt ({} rounds/hr) x {} 3D stems/round.': 'Ronda = {} gt ({} rondas/h) x {} tallos 3D/ronda.'})
 TEMPLATES.update({
     '{} (Z × Y)  •  Sum: {}': '{} (Z × Y)  •  Suma: {}',
+})
+
+TRANSLATIONS.update({
+    'Save Alternate Placements...': 'Guardar colocaciones alternativas...',
+    'Save Alternate Placements': 'Guardar colocaciones alternativas',
+    'No alternate placements to save yet. Run Optimise first.': 'Aún no hay colocaciones alternativas que guardar. Ejecuta primero Optimizar.',
+    'Text file': 'Archivo de texto',
+    'needs 2+ cycles': 'requiere 2+ ciclos',
+    'not modelled on Warped': 'no modelado con necelio distorsionado',
+})
+TEMPLATES.update({
+    '{} ({})': '{} ({})',
+    'Alternate placements saved to:\n{}': 'Colocaciones alternativas guardadas en:\n{}',
+})
+
+TRANSLATIONS.update({
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Clic central (o Ctrl+clic): alterna el estado despejado de un dispensador o el estado bloqueado de un bloque de necelio.\nAlt+clic: marca un bloque como incapaz de admitir un dispensador despejado (o usa el pincel de no despejar).',
 })

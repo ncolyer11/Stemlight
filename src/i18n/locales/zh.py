@@ -506,8 +506,8 @@ TEMPLATES: dict[str, str] = {
     'Heatmap preview saved to:\n{}': '热力图预览已保存到：\n{}',
     'Heatmaps successfully exported to:\n{}': '热力图已成功导出到：\n{}',
     'Imported layout: {}': '已导入布局：{}',
-    'Optimisation complete: found 1 optimal layout (exported to {}).': '优化完成：找到 1 个最优布局（已导出到 {}）。',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best (exported to {}).': '优化完成：找到 {} 个与最佳结果相差 0.01% 以内的等效最优布局（已导出到 {}）。',
+    'Optimisation complete: found 1 optimal layout.': '优化完成：找到 1 个最优布局。',
+    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best.': '优化完成：找到 {} 个与最佳结果相差 0.01% 以内的等效最优布局。',
     'Optimisation error: {}': '优化错误：{}',
     'Optimising in Background — {}': '后台优化中——{}',
     'Page {} / {} (#{}–#{} of {})': '第 {} / {} 页（#{}–#{}，共 {} 个）',
@@ -860,7 +860,7 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Optimisation complete: found {} equivalent optimal layouts (exported to {}).': '优化完成：找到 {} 个等效最优布局（已导出到 {}）。',
+    'Optimisation complete: found {} equivalent optimal layouts.': '优化完成：找到 {} 个等效最优布局。',
 })
 
 TRANSLATIONS.update({
@@ -1085,7 +1085,7 @@ TRANSLATIONS.update({
     "A block marked as unable to be cleared can't hold a cleared dispenser.": '标记为不可清除的方块无法放置清除发射器。',
     "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound 暂时无法在已标记的方块上避开清除发射器；请使用 Simulated Annealing 或 Brute Force。',
     'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': '禁清除画笔：点击或拖过方块，将其标记为无法支持清除发射器（点击已标记的方块可取消标记）。搜索绝不会在这些位置放置清除发射器；未清除的发射器仍可放在那里。按住 Alt 点击可不使用画笔而标记单个方块。\n只有 Simulated Annealing 和 Brute Force 会避开已标记的方块。',
-    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark': '左键：发射器   •   右键：查看方块\n中键（或 Ctrl+点击）：已清除 / 阻挡\nAlt+点击：禁清除标记',
+    'Left-click: Dispenser • Right-click: Inspect Block': '左键：发射器 • 右键：查看方块',
     'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': '清除已放置的发射器、阻挡方块和禁清除标记。\nShift+点击：同时重置所有参数。',
     "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n平台内部的清除发射器只产出 Foliage。边缘上的还会催熟菌（每周期 40%），长出的菌柄会让它卡住。详情见 帮助 -> 信息。\n\n周期数为 2 及以上时，打开网格下方的“禁清除画笔”（或按住 Alt 点击方块），然后点击或拖过无法支持清除发射器的方块来标记它们。此后 Simulated Annealing 和 Brute Force 绝不会在那里放置清除发射器；Branch-and-Bound 暂时还做不到。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“骨粉 / 菌”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
 })
@@ -1127,3 +1127,20 @@ TRANSLATIONS.update({
 TEMPLATES.update({
     '{} cyc': '{} 周期',
     'Round = {} gt ({} rounds/hr) x {} 3D stems/round.': '回合 = {} gt（{} 回合/小时）x {} 个 3D 菌柄/回合。'})
+
+TRANSLATIONS.update({
+    'Save Alternate Placements...': '保存备选摆放方案...',
+    'Save Alternate Placements': '保存备选摆放方案',
+    'No alternate placements to save yet. Run Optimise first.': '还没有可保存的备选摆放方案。请先运行优化。',
+    'Text file': '文本文件',
+    'needs 2+ cycles': '需要 2+ 个周期',
+    'not modelled on Warped': '未对诡异菌岩建模',
+})
+TEMPLATES.update({
+    '{} ({})': '{}（{}）',
+    'Alternate placements saved to:\n{}': '备选摆放方案已保存到：\n{}',
+})
+
+TRANSLATIONS.update({
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": '中键点击（或 Ctrl+点击）：切换发射器的清除状态，或菌岩方块的阻挡状态。\nAlt+点击：将方块标记为无法支持清除发射器（或使用“禁清除画笔”）。',
+})
