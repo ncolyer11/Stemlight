@@ -367,6 +367,38 @@ def test_main_menu_open_embedded_error_recovery(monkeypatch):
     assert "mount exploded" in showerror_mock.call_args.args[1]
 
 
+def test_failed_mount_with_saved_state_is_retried_without_it(monkeypatch):
+    fake_tk = _fake_tk_module()
+    monkeypatch.setattr(stemlight, "tk", fake_tk)
+    monkeypatch.setattr(stemlight, "set_title_and_icon", MagicMock())
+    monkeypatch.setattr(stemlight, "get_ui_scale", lambda _w=None: 1.0)
+    monkeypatch.setattr(stemlight, "load_cropped_banner", lambda _p: None)
+    monkeypatch.setattr(stemlight, "swap_window_menu", lambda win, new_m=None, prev_menu=None: new_m)
+    monkeypatch.setattr(stemlight.messagebox, "showerror", MagicMock())
+
+    root = fake_tk.Tk()
+    app = stemlight.MainMenuApp(root)
+    seen_states = []
+
+    def flaky_mount(container, saved_state=None, **_kw):
+        seen_states.append(saved_state)
+        stemlight.all_program_instances[9999] = object()  # what a half-built tool leaves behind
+        if saved_state is not None:
+            raise RuntimeError("corrupt state")
+        return {"menu": None, "cleanup": lambda: None, "title": "Flaky"}
+
+    prog = stemlight.Program(77, SimpleNamespace(__doc__="x", mount=flaky_mount, start=MagicMock()), "Flaky", "S", "#fff")
+    app.tool_states[77] = {"bad": True}
+    try:
+        app.open_embedded(prog)
+    finally:
+        stemlight.all_program_instances.pop(9999, None)
+
+    assert seen_states == [{"bad": True}, None]
+    assert 77 not in app.tool_states
+    assert app.active_program is prog
+
+
 # ---------------------------------------------------------------------------
 # Headless import & standard tool view contract tests
 # ---------------------------------------------------------------------------
@@ -664,8 +696,8 @@ def test_layout_efficiency_state_round_trip(monkeypatch):
     dash_labels = [l for l in created_labels if l._kwargs.get("text") == "—"]
     configured_texts = [l.configure.call_args.kwargs["text"] for l in dash_labels]
     assert "12.346" in configured_texts
-    assert "50.0%" in configured_texts
-    assert "40" in configured_texts
+    assert "50.000%" in configured_texts
+    assert "40.000" in configured_texts
     view["cleanup"]()
 
 

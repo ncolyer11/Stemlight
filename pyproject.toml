@@ -23,6 +23,7 @@ pytest = "^8.0.0"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["real_prefs_path: use the real preferences path resolution (it is what the test checks)"]
 
 [build-system]
 requires = ["poetry-core"]

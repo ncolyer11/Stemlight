@@ -1,7 +1,14 @@
+## Foliage and Blast Chamber: English in every language (owner decision 2026-12-16)
+
+* "Foliage" (the generated group of roots, vines, sprouts and fungi) and "Blast Chamber" stay English in de, es, sv and zh, in plain strings and templates, in sentences as well as labels.
+* Never use: de Bewuchs / Laub / Sprengkammer; es follaje / cámara de explosión; sv växtlighet / bladverk / sprängkammare; zh 植被 / 爆破室.
+* Compounds: de "Foliage-Modell", "Blast-Chamber-Effizienz"; es "modelo de Foliage", "la Blast Chamber" (sentence-initial or in labels "Foliage ..."; lowercase "foliage" only where the English key uses it mid-sentence); sv "Foliage-modellen", "Blast Chamber- och insamlingsförluster"; zh "Foliage 模型" (space between the English word and the Chinese).
+* This supersedes any older row or note below that lists a translated word.
+
 ## Owner decisions (all languages)
 
-* Foliage model and optimiser names are never translated: Light, Kirkwood, Exact Tracking, Branch-and-Bound, BnB, Simulated Annealing, Annealing, Exact Brute Force. This applies wherever they are named (menus, status lines, tooltips, help text, headlines).
-* In dropdown/menu entries only the name stays English; the bracketed tag is translated ("Kirkwood (Recommended)" -> "Kirkwood (<recommended>)"). The "Exact Brute Force (C·P(B,N))" entries stay exactly as in English, since the bracket is a formula.
+* Foliage model and optimiser names are never translated: Light, Kirkwood, Exact Tracking, Branch-and-Bound, BnB, Simulated Annealing, Annealing, Brute Force. This applies wherever they are named (menus, status lines, tooltips, help text, headlines).
+* In dropdown/menu entries only the name stays English; the bracketed tag is translated ("Kirkwood (Recommended)" -> "Kirkwood (<recommended>)"). The "Brute Force (C·P(B,N))" entries stay exactly as in English, since the bracket is a formula.
 * "exact"/"light" as ordinary adjectives (100% exact, light blue) are translated normally.
 * This supersedes any older row below that gives a translated model or optimiser name.
 
@@ -29,9 +36,9 @@ Style: informal "tu" imperative in instructions ("Haz clic", "Arrastra"); short 
 | concrete (red/blue/cyan/light blue) | hormigón rojo/azul/cian/azul claro | es_es `*_concrete` |
 | Nether | Nether | kept English (official) |
 | huge fungus | hongo gigante | NOT official (no lang-file entry); generic descriptive wording, flag for review |
-| foliage | follaje | non-game term; descriptive |
+| foliage | Foliage (kept English) | owner decision 2026-12-16: English in every language (see top section) |
 | trunk / hat | tronco / Hat | "Hat" is nether tree farming jargon: never translate it, in any language |
-| blast chamber | cámara de explosión | non-official community wording |
+| blast chamber | Blast Chamber (kept English) | owner decision 2026-12-16: English in every language (see top section) |
 | layout | diseño | |
 | schematic | esquema | |
 | heatmap | mapa de calor | |
@@ -63,8 +70,8 @@ https://zh.minecraft.wiki/w/巨型菌 , https://zh.minecraft.wiki/w/绯红菌柄
 | Nether sprouts | 下界苗 | yes |
 | Hat (fungus hat) | Hat | nether tree farming jargon: never translate (owner decision) |
 | Vines | 藤蔓 | NOT verified as a game term (generic word) |
-| Foliage | 植被 | community jargon, generic Chinese word |
-| Blast chamber | 爆破室 | community jargon, generic |
+| Foliage | Foliage (kept English) | owner decision 2026-12-16; see top section |
+| Blast chamber | Blast Chamber (kept English) | no official term; see "Foliage / Blast Chamber decision" below |
 | Nether tree farm | 下界树场 | 下界 verified; 树场 generic |
 | Schematic | 投影文件 | generic (Litematica = 投影) |
 | Branch-and-Bound / Simulated Annealing | Branch-and-Bound / 模拟退火 | Branch-and-Bound and "BnB" are never translated (owner decision) |
@@ -83,7 +90,7 @@ Fixed: "Dark blue concrete" now 蓝色混凝土 (the in-game name; 深蓝色 doe
 * Independently re-verified every official term in the table above against es_es.json (Java 1.21; downloaded from the URL in the Spanish header): all match (polvo de hueso, dispensador, necelio carmesí/distorsionado, hongo carmesí/distorsionado, brillongo, bloque de verrugas del Nether, tallo, enredaderas, rastrojo del Nether, hormigón rojo/azul/cian/azul claro). Note the lang file has "Tallo carmesí" (stem needs the colour) and "Enredaderas lacrimosas/retorcidas" for weeping/twisting vines; plain "tallo"/"enredaderas" are the generic/base forms. "Nether" stays English.
 * Changed: "Crimson"/"Warped" are no longer left in English inside prose; they are now "necelio carmesí/distorsionado", "carmesí", "distorsionado" (official names), e.g. "Native Warped" -> "Distorsionado nativo". Reason: consistency with the official terms. Exception: values interpolated at runtime by code ({} Fungi etc.) arrive in English from the call site.
 * Changed: "PH"/"BV" abbreviations for BM were ambiguous (PH = pH); the two prose uses now spell out "polvo de hueso". "BV" remains only in the slider label "(BV ÷ {})".
-* Unverifiable / non-official (kept as descriptive Spanish, not game terms): hongo gigante, follaje, tronco, copa, cámara de explosión, diseño, esquema.
+* Unverifiable / non-official (kept as descriptive Spanish, not game terms): hongo gigante, tronco, copa, diseño, esquema (Foliage and Blast Chamber are kept English).
 * "casilla" is used for grid tiles/cells and for the plural-suffix template " ({} Position{})" (English passes "s", and "posición"+"s" would be wrong); "posición" elsewhere.
 
 ## German (de)
@@ -197,3 +204,16 @@ Space before % in Swedish text; decimal points left as in code. "Nether" compoun
 * One term for the clearing/cleared dispenser ("rensad automat"); the grid's clear action in the tooltip is now "Ta bort".
 * Wording fixes: Branch-and-Bound has one gender (en), "Warped" is no longer used without a noun ("förvrängd nycel"), "Raw ... per VRM" = "(brutto)", firing-order variants, "Föregående", clearer error titles.
 * For a native speaker: rensad automat, rensningskolvar, kärna (core), Netherträdfarm, Nethersvamp, stamblock, "Mellan" (font size), the gender of the English loans Foliage, Schematic and Branch-and-Bound.
+
+## Foliage / Blast Chamber decision (sv, zh) - checked 2026-12-16
+
+Checked: the game lang files (https://assets.mcasset.cloud/1.21.4/assets/minecraft/lang/sv_se.json and zh_cn.json; no key or value for "foliage" as vegetation of a huge fungus, nor for a TNT blast chamber), https://zh.minecraft.wiki/w/巨型菌 (disambiguation page; no term for the surrounding vegetation or for a blast chamber), https://minecraft.wiki/w/Huge_fungus (no Swedish article; no "blast chamber"). "Foliage" in the wiki is only the biome colour tint, a different meaning. "Blast chamber" is community jargon with no official or wiki term in either language.
+
+| Term | sv | zh | Verified? |
+|---|---|---|---|
+| Foliage (generated roots, vines, sprouts, fungi, i.e. a group of blocks) | Foliage (kept English) | Foliage (kept English) | no official term exists; decision: keep English |
+| Blast Chamber | Blast Chamber (kept English) | Blast Chamber (kept English) | no official term exists; decision: keep English |
+| individual foliage blocks, if ever named | sv: Netherskott, Karmosinrötter / Förvrängda rötter, Tårklätterväxt, Vridande klätterväxt, Svampljus | zh: 下界苗, 绯红菌索 / 诡异菌索, 垂泪藤, 缠怨藤, 菌光体 | yes (lang files) |
+
+Note: zh_cn names roots 菌索 (not 根), weeping/twisting vines 垂泪藤 / 缠怨藤 (not generic 藤蔓, which is only "Vines"); sv names vines "klätterväxt". Not applied in the UI, which only uses the group word "foliage".
+For a native speaker: nothing: the owner decided on 2026-12-16 that Foliage and Blast Chamber stay English (no 植被 / 爆破室 / växtlighet / sprängkammare).

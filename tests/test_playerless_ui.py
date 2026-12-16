@@ -530,6 +530,49 @@ def test_unique_layouts_gallery_2500_layouts_paginated_composite(monkeypatch):
         view["cleanup"]()
 
 
+def test_gallery_header_describes_the_results_not_the_current_grid(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    view = pct_ui.mount(container, host_window=_host(), embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.L.size = Dimensions(5, 5)
+        app.L.cycles = 2
+        app._record_last_optimal_layouts([(3.0, 1.0, [[0, 0, pct_ui.UNCLEARED], [1, 2, pct_ui.UNCLEARED]])], 3.0)
+        app.L.cycles = 9
+        app.L.num_disps = 7
+        header = app.reopen_last_optimal_layouts()._hdr_sub_lbl.cget("text")
+        assert "2 dispensers" in header and "2 cycles" in header and "9 cycles" not in header
+        # a snapshot saved before cycles were recorded falls back to the current value
+        del app._last_optimal_snapshot["cycles"]
+        app._optimal_gallery_win = None
+        assert "9 cycles" in app.reopen_last_optimal_layouts()._hdr_sub_lbl.cget("text")
+    finally:
+        view["cleanup"]()
+
+
+def test_invalid_layout_import_keeps_the_current_layout(monkeypatch):
+    _patch_headless_tk(monkeypatch)
+    container = _make_widget_factory()()
+    view = pct_ui.mount(container, host_window=_host(), embedded=True, on_back=lambda: None)
+    app = view["app"]
+    try:
+        app.add_dispenser(1, 2, cleared=False)
+        bad = PlayerlessCore.from_dict({**app.L.to_payload(), "nylium_type": "purple"})
+        with pytest.raises(ValueError, match="nylium"):
+            app._apply_imported_layout(bad, "bad.yaml")
+        assert app.L.nylium_type in (WARPED, CRIMSON) and app.L.num_disps == 1
+        app.recalculate_all()
+
+        dup = PlayerlessCore.from_dict({**app.L.to_payload(), "disp_coords": [
+            {"row": 1, "col": 2, "timestamp": 1, "cleared": 0}, {"row": 1, "col": 2, "timestamp": 2, "cleared": 0},
+            {"row": 40, "col": 40, "timestamp": 3, "cleared": 0}]})
+        app._apply_imported_layout(dup, "dup.yaml")
+        assert app.L.num_disps == 1 and "outside the grid" in app.progress_text_var.get()
+    finally:
+        view["cleanup"]()
+
+
 def test_compute_custom_heatmap_grids_matches_reference():
     import itertools
     import numpy as np
@@ -845,6 +888,10 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app._effective_optimiser = lambda: cls._effective_optimiser(app)
     app._cleared_reasons = lambda: cls._cleared_reasons(app)
     app._cleared_unavailable = lambda: cls._cleared_unavailable(app)
+    app._search_cleared = lambda: cls._search_cleared(app)
+    app._marks_exclude_bnb = lambda: cls._marks_exclude_bnb(app)
+    app._optimiser_unavailable = lambda mode: cls._optimiser_unavailable(app, mode)
+    app.L.no_clear_blocks = []
     for nylium, mode, solver, cycles, optimiser, reasons in (
         (CRIMSON, "bnb", "light", 2, "bnb", 0),
         (CRIMSON, "bnb", "exact", 2, "bnb", 0),
@@ -863,6 +910,14 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
         assert len(cls._cleared_reasons(app)) == reasons
         assert cls._search_cleared(app) is (reasons == 0)
     assert app._include_cleared is True  # the choice is kept for where it does apply
+    # blocks marked as unable to be cleared: Branch-and-Bound can't honour them, so it steps aside while cleared is searched
+    app.L.nylium_type, app.L.cycles, app.L.no_clear_blocks = CRIMSON, 2, [(1, 1)]
+    for mode, effective in (("bnb", "sa"), ("brute", "brute"), ("sa", "sa")):
+        app.L.optimiser_mode = mode
+        assert cls._effective_optimiser(app) == effective
+    app.L.cycles = 1  # no cleared dispensers to avoid
+    app.L.optimiser_mode = "bnb"
+    assert cls._effective_optimiser(app) == "bnb"
 
 
 def test_which_layouts_each_foliage_model_can_calculate():

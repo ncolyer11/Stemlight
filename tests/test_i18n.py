@@ -57,7 +57,7 @@ def test_template_placeholder_matches_empty_text():
 
 
 def test_jargon_model_and_optimiser_names_are_never_translated():
-    names = re.compile(r"Simulated Annealing|Annealing|Exact Brute Force|Exact Tracking|Brute Force"
+    names = re.compile(r"Simulated Annealing|Annealing|Brute Force|Exact Tracking|Brute Force"
                        r"|Branch-and-Bound|\bBnB\b|Kirkwood|\bExact\b|\bLight\b(?! blue)")
     hat = re.compile(r"(?<![A-Za-z])hats?(?![A-Za-z])", re.IGNORECASE)
     for code, mod in CATALOGUES.items():
@@ -97,5 +97,5 @@ def test_menu_cards_dropdowns_and_tooltips_are_translated():
             name = entry.split(" (")[0]
             shown = i18n.tr(entry)
             assert re.match(re.escape(name) + r"\s?[(（]", shown), (code, shown)
-            if not name.startswith("Exact Brute Force"):  # its bracket is a formula
+            if not name.startswith("Brute Force"):  # its bracket is a formula
                 assert shown != entry, (code, entry)

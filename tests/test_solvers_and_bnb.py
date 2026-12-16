@@ -461,7 +461,7 @@ def test_estimate_optimiser_compute_info_properties():
 
 
 # ---------------------------------------------------------------------------
-# 3. Exact Branch-and-Bound optimiser
+# 3. Branch-and-Bound (Exact) optimiser
 # ---------------------------------------------------------------------------
 
 def _net_bm_ok(length, width, fungi, raw_bm, grid, min_net_bm, use_linear=False):
@@ -665,6 +665,43 @@ def test_cleared_bounds_dominate_every_completion(engine_cls):
                 bounds = (eng.run_1box_ub(st, order, m, len(prefix), cycles, clear),
                           eng.upper_bound_fast(st, order, m, len(prefix), cycles, 0.0, True, clear))
                 assert min(bounds) >= best - 1e-12, (sub, clear, prefix)
+
+
+@pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD])
+def test_blocks_marked_unable_to_be_cleared_never_get_a_cleared_dispenser(solver):
+    """Unconstrained, the best 3x3 layout clears both dispensers at (0, 1) and (2, 1). With (0, 1) and (1, 2) marked,
+    Brute Force must equal an independent enumeration that skips every mask clearing a marked block."""
+    length = width = 3
+    marks = [(0, 1), (1, 2)]
+    core = _make_core(2, length, width, cycles=3, solver_type=solver)
+    free_sol, free_best, _ = optimise_bnb(core, include_cleared=True, brute_force=True)
+    assert any(d.cleared == CLEARED and (d.row, d.col) in marks for d in free_sol)  # the marks matter here
+
+    best = 0.0
+    for order in itertools.permutations(range(length * width), 2):
+        for flags in itertools.product((0, 1), repeat=2):
+            if any(f and (p // width, p % width) in marks for p, f in zip(order, flags)):
+                continue
+            disps = [Dispenser(p // width, p % width, i, f) for i, (p, f) in enumerate(zip(order, flags))]
+            best = max(best, _crimson_result(length, width, disps, 3, solver)[0])
+    marked = replace(core, no_clear_blocks=marks)
+    sol, value, _ = optimise_bnb(marked, include_cleared=True, brute_force=True)
+    assert best < free_best - 1e-9 and value == pytest.approx(best, abs=1e-12)
+    assert not any(d.cleared == CLEARED and (d.row, d.col) in marks for d in sol)
+    assert _crimson_result(length, width, sol, 3, solver)[0] == pytest.approx(value, abs=1e-12)
+
+    # Branch-and-Bound honours clear-disabled marks (P2 Cor. 7.2) and matches Brute Force
+    bnb_sol, bnb_val, _ = optimise_bnb(marked, include_cleared=True)
+    assert bnb_val == pytest.approx(best, abs=1e-12)
+    assert not any(d.cleared == CLEARED and (d.row, d.col) in marks for d in bnb_sol)
+    assert optimise_bnb(marked, include_cleared=False)[1] == pytest.approx(optimise_bnb(core)[1], abs=1e-12)
+
+    # Simulated Annealing never emits one on a marked block
+    for seed in range(4):
+        sa_sol, sa_value, _ = start_optimisation(marked, seed=seed, max_iterations=300, restarts=1,
+                                                 solver_type=solver, include_cleared=True)
+        assert sa_sol and not any(d.cleared == CLEARED and (d.row, d.col) in marks for d in sa_sol)
+        assert sa_value <= best + 1e-9
 
 
 def test_bnb_single_cycle_ignores_include_cleared():

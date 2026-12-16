@@ -6,28 +6,28 @@ Crimson/Warped, etc.) exist because words substituted into f-strings are not tra
 TRANSLATIONS: dict[str, str] = {
     'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!': 'C = 周期数\nB = 方块数（长 × 宽 − 阻挡方块）\nN = 发射器数量\nP(B,N) = 排列数：B! / (B−N)!',
     'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not': 'C = 周期数\nB = 方块数（长 × 宽 − 阻挡方块）\nN = 发射器数量\nP(B,N) = 排列数：B! / (B−N)!\n2^N = 每个发射器是否清除',
-    "Exact Branch-and-Bound (Recommended)": "Exact Branch-and-Bound（推荐）",
+    "Branch-and-Bound (Exact) (Recommended)": "Branch-and-Bound (Exact)（推荐）",
     "Simulated Annealing (Versatile)": "Simulated Annealing（通用）",
-    "Exact Brute Force (C·P(B,N))": "Exact Brute Force (C·P(B,N))",
-    "Exact Brute Force (C·2^N·P(B,N))": "Exact Brute Force (C·2^N·P(B,N))",
+    "Brute Force (C·P(B,N))": "Brute Force (C·P(B,N))",
+    "Brute Force (C·2^N·P(B,N))": "Brute Force (C·2^N·P(B,N))",
     "Estimated optimisation time for current layout: ≥ 50 hours (too long!!)": "当前布局的预估优化时间：≥ 50 小时（太久了！！）",
-    'Exact Brute Force checks every layout and firing order.': 'Exact Brute Force 会检查每种布局和发射顺序。',
-    'Exact Brute Force evaluates every layout and firing order.': 'Exact Brute Force 会评估每种布局和发射顺序。',
-    'Exact Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).': 'Exact Brute Force 会评估每种布局和发射顺序。已启用 Light 模型（发射器重叠时精度略低）。',
-    'Exact Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force 会评估每种布局和发射顺序。已启用 Light 模型（发射器重叠时精度略低）。清除发射器仅在 2 个及以上周期时生效。',
-    'Exact Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout.': 'Exact Brute Force 会评估每种布局和发射顺序。已对每种布局启用 Exact Tracking 模型。',
-    'Exact Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force 会评估每种布局和发射顺序。已对每种布局启用 Exact Tracking 模型。清除发射器仅在 2 个及以上周期时生效。',
-    'Exact Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).': 'Exact Brute Force 会评估每种布局和发射顺序。已启用 Kirkwood 模型（对重叠发射器精确）。',
-    'Exact Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force 会评估每种布局和发射顺序。已启用 Kirkwood 模型（对重叠发射器精确）。清除发射器仅在 2 个及以上周期时生效。',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).': 'Exact Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已启用 Light 模型（发射器重叠时精度略低）。',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已启用 Light 模型（发射器重叠时精度略低）。清除发射器仅在 2 个及以上周期时生效。',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout.': 'Exact Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已对每种布局启用 Exact Tracking 模型。',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已对每种布局启用 Exact Tracking 模型。清除发射器仅在 2 个及以上周期时生效。',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).': 'Exact Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已启用 Kirkwood 模型（对重叠发射器精确）。',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已启用 Kirkwood 模型（对重叠发射器精确）。清除发射器仅在 2 个及以上周期时生效。',
-    'Foliage Collected...': '植被收集率...',
-    'Foliage Collected': '植被收集率',
-    'Percentage of excess foliage collected and composted (0-100):': '多余植被中被收集并堆肥的百分比（0-100）：',
+    'Brute Force checks every layout and firing order.': 'Brute Force 会检查每种布局和发射顺序。',
+    'Brute Force evaluates every layout and firing order.': 'Brute Force 会评估每种布局和发射顺序。',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).': 'Brute Force 会评估每种布局和发射顺序。已启用 Light 模型（发射器重叠时精度略低）。',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Brute Force 会评估每种布局和发射顺序。已启用 Light 模型（发射器重叠时精度略低）。清除发射器仅在 2 个及以上周期时生效。',
+    'Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout.': 'Brute Force 会评估每种布局和发射顺序。已对每种布局启用 Exact Tracking 模型。',
+    'Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Brute Force 会评估每种布局和发射顺序。已对每种布局启用 Exact Tracking 模型。清除发射器仅在 2 个及以上周期时生效。',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).': 'Brute Force 会评估每种布局和发射顺序。已启用 Kirkwood 模型（对重叠发射器精确）。',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Brute Force 会评估每种布局和发射顺序。已启用 Kirkwood 模型（对重叠发射器精确）。清除发射器仅在 2 个及以上周期时生效。',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).': 'Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已启用 Light 模型（发射器重叠时精度略低）。',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已启用 Light 模型（发射器重叠时精度略低）。清除发射器仅在 2 个及以上周期时生效。',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout.': 'Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已对每种布局启用 Exact Tracking 模型。',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已对每种布局启用 Exact Tracking 模型。清除发射器仅在 2 个及以上周期时生效。',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).': 'Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已启用 Kirkwood 模型（对重叠发射器精确）。',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Brute Force 会评估每种布局和发射顺序。使用 Crimson 计算进行优化。已启用 Kirkwood 模型（对重叠发射器精确）。清除发射器仅在 2 个及以上周期时生效。',
+    'Foliage Collected...': 'Foliage 收集率...',
+    'Foliage Collected': 'Foliage 收集率',
+    'Percentage of excess foliage collected and composted (0-100):': '多余 Foliage 中被收集并堆肥的百分比（0-100）：',
     'Enter a number from 0 to 100.': '请输入 0 到 100 之间的数字。',
     'Wait for the current optimisation to finish, or cancel it, before changing this.': '请等待当前优化完成或取消后再更改此项。',
     'Reset to 82.5%': '重置为 82.5%',
@@ -41,13 +41,13 @@ TRANSLATIONS: dict[str, str] = {
     'A program that outputs the efficiency and VRM count information for a given encoded ntf layout schematic file': '输出给定的编码下界树场布局的效率与 VRM 数量信息的程序。',
     'Calculates the number of stems and stem efficiency for a given trunk distribution.': '计算给定菌柄分布下的菌柄数量与菌柄效率。',
     'Shows credits': '显示制作人员名单',
-    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.': '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n已知限制（清除发射器）：在 2 个及以上周期中，生长发射器在每个周期都会比清除活塞早一瞬间发射，因此真菌可能在每个周期结束时生长，而不仅是最后一个周期。生长出的真菌还可能在附近的空气空隙中生成疣块，从而阻止后续周期在这些位置生成植被。目前尚未对此建模，所以含清除发射器的多周期布局结果仅为近似值。目前被清除方块上的植被只按最后一个周期计算，而实际上它会在每次生长尝试之后立即被清除，并且仍会计入用于堆肥的植被。',
-    'Exact Brute Force': 'Exact Brute Force',
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.': '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n已知限制（清除发射器）：在 2 个及以上周期中，生长发射器在每个周期都会比清除活塞早一瞬间发射，因此真菌可能在每个周期结束时生长，而不仅是最后一个周期。生长出的真菌还可能在附近的空气空隙中生成疣块，从而阻止后续周期在这些位置生成 Foliage。目前尚未对此建模，所以含清除发射器的多周期布局结果仅为近似值。目前被清除方块上的 Foliage 只按最后一个周期计算，而实际上它会在每次生长尝试之后立即被清除，并且仍会计入用于堆肥的 Foliage。',
+    'Brute Force': 'Brute Force',
     'Font size updated. Reopen this tool (or restart Stemlight) to apply it to open windows.': '字体大小已更新。请重新打开此工具（或重启 Stemlight）以应用到已打开的窗口。',
-    'Starting Exact Brute Force...': '正在启动 Exact Brute Force……',
+    'Starting Brute Force...': '正在启动 Brute Force……',
     'Simulated Annealing': 'Simulated Annealing',
-    'Exact Brute Force unavailable with blocked blocks': '存在阻挡方块时无法使用 Exact Brute Force',
-    'Exact Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.': 'Exact Brute Force 不支持阻挡方块；请将优化器切换为 Simulated Annealing。',
+    'Brute Force unavailable with blocked blocks': '存在阻挡方块时无法使用 Brute Force',
+    'Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.': 'Brute Force 不支持阻挡方块；请将优化器切换为 Simulated Annealing。',
     '  • Crimson Fungi': '  • 绯红菌',
     '  • Wart Blocks': '  • 疣块',
     '  • for Growth': '  • 用于生长',
@@ -83,9 +83,9 @@ TRANSLATIONS: dict[str, str] = {
     'Block:': '方块：',
     'Bone Meal Used': '骨粉使用量',
     'Bone Meal per Fungi': '每株菌骨粉用量',
-    'Bonemeal Produced/h': '骨粉产出/h',
-    'Bonemeal Required/h': '骨粉需求/h',
-    'Bonemeal Used/h': '骨粉消耗/h',
+    'Bone Meal Produced/h': '骨粉产出/h',
+    'Bone Meal Required/h': '骨粉需求/h',
+    'Bone Meal Used/h': '骨粉消耗/h',
     'Branch-and-Bound Not Applicable': 'Branch-and-Bound 不适用',
     'Branch-and-Bound does not support blocked blocks; switch Optimiser to Simulated Annealing.': 'Branch-and-Bound 不支持阻挡方块；请将优化器切换为 Simulated Annealing。',
     'Branch-and-Bound finds the guaranteed best layout using Light math (fast; slightly less accurate when dispensers overlap).': 'Branch-and-Bound 使用 Light 数学找出可证明的最佳布局（速度快；发射器重叠时精度略低）。',
@@ -143,9 +143,9 @@ TRANSLATIONS: dict[str, str] = {
     'Estimated Farm Output': '预估农场产出',
     'Exact Tracking (2^N, Very Slow)': 'Exact Tracking（2^N，极慢）',
     'Exact Tracking (2^N, exponential in overlap size; compare with Light/Kirkwood).': 'Exact Tracking（2^N，耗时随重叠规模呈指数增长；可与 Light/Kirkwood 对比）。',
-    'Exact Branch-and-Bound': 'Exact Branch-and-Bound',
-    'Exact Branch-and-Bound does not support blocked blocks; please use Simulated Annealing.': 'Exact Branch-and-Bound 不支持阻挡方块；请使用 Simulated Annealing。',
-    'Exact Branch-and-Bound requires at least 1 dispenser.': 'Exact Branch-and-Bound 至少需要 1 个发射器。',
+    'Branch-and-Bound (Exact)': 'Branch-and-Bound (Exact)',
+    'Branch-and-Bound (Exact) does not support blocked blocks; please use Simulated Annealing.': 'Branch-and-Bound (Exact) 不支持阻挡方块；请使用 Simulated Annealing。',
+    'Branch-and-Bound (Exact) requires at least 1 dispenser.': 'Branch-and-Bound (Exact) 至少需要 1 个发射器。',
     'Excel Workbook': 'Excel 工作簿',
     'Exclude layer 2': '排除第 2 层',
     'Exit': '退出',
@@ -208,7 +208,7 @@ TRANSLATIONS: dict[str, str] = {
     'Litematic files': 'Litematic 文件',
     'Made by ncolyer': '作者 ncolyer',
     'More dispensers than available platform cells.': '发射器数量超过平台可用格数。',
-    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Exact Branch-and-Bound (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '原生诡异使用 Simulated Annealing（每次运行会尝试不同的发射顺序），因此只显示最优布局的一个子集，而不像 Exact Branch-and-Bound（使用绯红）那样显示全部最优布局。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Branch-and-Bound (Exact) (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '原生诡异使用 Simulated Annealing（每次运行会尝试不同的发射顺序），因此只显示最优布局的一个子集，而不像 Branch-and-Bound (Exact)（使用绯红）那样显示全部最优布局。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
     'Net Bone Meal': '骨粉净值',
     'Nether Tree Farm Layout Efficiency Calculator': '下界树场布局效率计算器',
     'Nether Tree Farm Rates Calculator': '下界树场产率计算器',
@@ -447,9 +447,9 @@ TRANSLATIONS: dict[str, str] = {
     'YAML files': 'YAML 文件',
     'Using native Warped evaluation • ': '使用原生诡异计算 • ',
     'Using Crimson maths for Warped core • ': '对诡异核心使用绯红数学模型 • ',
-    'Starting Exact Branch-and-Bound...': '正在启动 Exact Branch-and-Bound...',
-    'Using native Warped evaluation • Starting Exact Branch-and-Bound...': '使用原生诡异计算 • 正在启动 Exact Branch-and-Bound...',
-    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound...': '对诡异核心使用绯红数学模型 • 正在启动 Exact Branch-and-Bound...',
+    'Starting Branch-and-Bound (Exact)...': '正在启动 Branch-and-Bound (Exact)...',
+    'Using native Warped evaluation • Starting Branch-and-Bound (Exact)...': '使用原生诡异计算 • 正在启动 Branch-and-Bound (Exact)...',
+    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact)...': '对诡异核心使用绯红数学模型 • 正在启动 Branch-and-Bound (Exact)...',
     'Crimson Fungi Produced': '绯红菌产量',
     'Warped Fungi Produced': '诡异菌产量',
     'Huge Fungus Wart Blocks Heatmap Preview': 'Huge Fungus 疣块热力图预览',
@@ -465,7 +465,7 @@ TRANSLATIONS: dict[str, str] = {
 }
 
 TEMPLATES: dict[str, str] = {
-    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound, Simulated Annealing, or Exact Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": '每个无玩家下界树场核心都使用一块带有 1 个或多个发射器的菌岩平台。\n\n1. 用 - / + 按钮或文本框设置长度、宽度和周期数。\n2. 左键点击方块按发射顺序放置发射器，并在右侧查看实时输出。点击已放置发射器右下角的顺序编号可交换发射顺序。\n3. 点击优化前，选择 Foliage 模型（{}、{}或{}）和优化器模式（Exact Branch-and-Bound、Simulated Annealing 或 Exact Brute Force）。\n4. 优化期间可使用暂停 / 继续或取消，并可随时调整 设置 -> 小数位数（1-5）。',
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": '每个无玩家下界树场核心都使用一块带有 1 个或多个发射器的菌岩平台。\n\n1. 用 - / + 按钮或文本框设置长度、宽度和周期数。\n2. 左键点击方块按发射顺序放置发射器，并在右侧查看实时输出。点击已放置发射器右下角的顺序编号可交换发射顺序。\n3. 点击优化前，选择 Foliage 模型（{}、{}或{}）和优化器模式（Branch-and-Bound (Exact)、Simulated Annealing 或 Brute Force）。\n4. 优化期间可使用暂停 / 继续或取消，并可随时调整 设置 -> 小数位数（1-5）。',
     '\n\nNote {} possible alternate placements (permutations of firing order) were trimmed for computational reasons.': '\n\n注意：为控制计算量，已省略 {} 种可能的备选摆放方案（发射顺序的排列）。',
     '1+2*{} = {}-Dimensional (projected down) plot<br>for total desired {} fungi for {} dispensers': '1+2*{} = {} 维（降维投影）图<br>共 {} 株目标菌，{} 个发射器',
     'Active range: {}–{} (efficient ◀ ▶ max fungi)': '有效范围：{}–{}（高效率 ◀ ▶ 最大产菌量）',
@@ -529,7 +529,7 @@ TEMPLATES: dict[str, str] = {
     '{} Fungi Produced': '{}菌产量',
     '{} Fungi at ({}, {})': '{}菌，位置 ({}, {})',
     '{} Weighted Total': '{} 加权总计',
-    '{}Starting Exact Branch-and-Bound...': '{}正在启动 Exact Branch-and-Bound...',
+    '{}Starting Branch-and-Bound (Exact)...': '{}正在启动 Branch-and-Bound (Exact)...',
     '{}Starting Simulated Annealing ({})...': '{}正在启动 Simulated Annealing（{}）...',
     '{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter': '{}x{} {} 平台  •  {} {}  •  {} {}  •  按位置分组  •  无标号/共用编号及绿色箭头 = 发射顺序无关',
     '~{}h {}m left': '剩余 ~{}时 {}分',
@@ -643,60 +643,60 @@ TRANSLATIONS.update({
 
 # Optimiser availability and Exact Tracking search messages
 TRANSLATIONS.update({
-    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Exact Brute Force or Simulated Annealing.': 'Branch-and-Bound 不支持被阻挡的方块；请将优化器改为 Exact Brute Force 或 Simulated Annealing。',
-    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Exact Brute Force.': 'Branch-and-Bound 不支持被阻挡的方块；请将优化器改为 Exact Brute Force。',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force or Simulated Annealing.': 'Branch-and-Bound 不支持被阻挡的方块；请将优化器改为 Brute Force 或 Simulated Annealing。',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force.': 'Branch-and-Bound 不支持被阻挡的方块；请将优化器改为 Brute Force。',
     'Branch-and-Bound searches for the best layout (ignores Run Time).': 'Branch-and-Bound 搜索最佳布局（忽略运行时间）。',
     'Works out all correlation sets (can be very slow).': '计算所有相关集合（可能非常慢）。',
-    'Exact Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).': 'Exact Brute Force 会评估每种布局和发射顺序。计算所有相关集合（可能非常慢）。',
+    'Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).': 'Brute Force 会评估每种布局和发射顺序。计算所有相关集合（可能非常慢）。',
     'Foliage Model: Exact Tracking (2^N, Very Slow)': 'Foliage 模型：Exact Tracking（2^N，极慢）',
     'Foliage Model: Kirkwood (accurate but slower)': 'Foliage 模型：Kirkwood（准确但较慢）',
     'Foliage Model: Light (Native Warped)': 'Foliage 模型：Light（原生诡异）',
     'Simulated Annealing with Kirkwood does not support blocked blocks yet.': '使用 Kirkwood 的 Simulated Annealing 暂不支持被阻挡的方块。',
     'Blocked Blocks Not Supported': '不支持被阻挡的方块',
-    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '原生诡异使用 Simulated Annealing（每次运行会尝试不同的发射顺序），因此只显示最优布局的一个子集，而不是全部。Exact Branch-and-Bound 暂不支持诡异。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Branch-and-Bound (Exact) is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '原生诡异使用 Simulated Annealing（每次运行会尝试不同的发射顺序），因此只显示最优布局的一个子集，而不是全部。Branch-and-Bound (Exact) 暂不支持诡异。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
 })
 
 # Foliage model limits
 TRANSLATIONS.update({
-    'Exact Brute Force evaluates every layout and firing order. Uses native Warped calculations.': 'Exact Brute Force 会评估每种布局和发射顺序。使用原生诡异计算。',
+    'Brute Force evaluates every layout and firing order. Uses native Warped calculations.': 'Brute Force 会评估每种布局和发射顺序。使用原生诡异计算。',
     'Exact Tracking does not support cleared dispensers yet; switch Foliage Model to Light.': 'Exact Tracking 暂不支持清除发射器；请将 Foliage 模型改为 Light。',
     'Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood 暂不支持被阻挡的方块和清除发射器；请将 Foliage 模型改为 Light。',
     'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact Tracking.': 'Kirkwood 暂不支持被阻挡的方块；请将 Foliage 模型改为 Light 或 Exact Tracking。',
     'Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood 暂不支持清除发射器；请将 Foliage 模型改为 Light。',
-    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light or Exact Tracking.': 'Branch-and-Bound 和 Kirkwood 都暂不支持被阻挡的方块；请将优化器改为 Exact Brute Force 或 Simulated Annealing，并将 Foliage 模型改为 Light 或 Exact Tracking。',
+    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light or Exact Tracking.': 'Branch-and-Bound 和 Kirkwood 都暂不支持被阻挡的方块；请将优化器改为 Brute Force 或 Simulated Annealing，并将 Foliage 模型改为 Light 或 Exact Tracking。',
     'Unavailable because:': '不可用的原因：',
     'Cycles must be 2 or more.': '周期数必须为 2 或更多。',
-    'Exact Branch-and-Bound does not support cleared dispensers yet.': 'Exact Branch-and-Bound 暂不支持清除发射器。',
+    'Branch-and-Bound (Exact) does not support cleared dispensers yet.': 'Branch-and-Bound (Exact) 暂不支持清除发射器。',
     'The Exact Tracking foliage model does not support cleared dispensers yet.': 'Exact Tracking Foliage 模型暂不支持清除发射器。',
     'The Kirkwood foliage model does not support cleared dispensers yet.': 'Kirkwood Foliage 模型暂不支持清除发射器。',
     'Foliage model unavailable for this layout': '该布局无法使用此 Foliage 模型',
     'Foliage Model Unavailable': 'Foliage 模型不可用',
     'Uses native Warped calculations.': '使用原生诡异计算。',
-    'Warped is optimised with Simulated Annealing or Exact Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '诡异使用 Simulated Annealing 或 Exact Brute Force 进行优化，并采用原生诡异计算。Annealing 每次运行会尝试不同的发射顺序，因此只显示最优布局的一个子集。Exact Branch-and-Bound 暂不支持诡异。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
+    'Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Branch-and-Bound (Exact) is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': '诡异使用 Simulated Annealing 或 Brute Force 进行优化，并采用原生诡异计算。Annealing 每次运行会尝试不同的发射顺序，因此只显示最优布局的一个子集。Branch-and-Bound (Exact) 暂不支持诡异。对于大多数多发射器/多周期布局，绯红也能产出更多菌。',
 })
 
 # Foliage model descriptions
 TRANSLATIONS.update({
     'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap.': 'Light 使用快速的无相关计算；发射器重叠时精度略低。',
-    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order.': 'Light 使用快速的无相关计算；发射器重叠时精度略低。Exact Brute Force 会评估每种布局和发射顺序。',
+    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'Light 使用快速的无相关计算；发射器重叠时精度略低。Brute Force 会评估每种布局和发射顺序。',
     'Kirkwood uses multi-dispenser overlap correlations accurately.': 'Kirkwood 准确使用多发射器重叠相关性。',
-    'Kirkwood uses multi-dispenser overlap correlations accurately. Exact Brute Force evaluates every layout and firing order.': 'Kirkwood 准确使用多发射器重叠相关性。Exact Brute Force 会评估每种布局和发射顺序。',
+    'Kirkwood uses multi-dispenser overlap correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood 准确使用多发射器重叠相关性。Brute Force 会评估每种布局和发射顺序。',
     'Exact Tracking works out all correlation sets (can be very slow).': 'Exact Tracking 计算所有相关集合（可能非常慢）。',
-    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order.': 'Exact Tracking 计算所有相关集合（可能非常慢）。Exact Brute Force 会评估每种布局和发射顺序。',
+    'Exact Tracking works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order.': 'Exact Tracking 计算所有相关集合（可能非常慢）。Brute Force 会评估每种布局和发射顺序。',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson).': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。',
-    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order.': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。Exact Brute Force 会评估每种布局和发射顺序。',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order.': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。Brute Force 会评估每种布局和发射顺序。',
 })
 
 # Light/Kirkwood wording and blocked block limits
 TRANSLATIONS.update({
     'Light model is faster but slightly less accurate when dispensers overlap.': 'Light 模型更快，但发射器重叠时精度略低。',
     'Kirkwood deals with multi-dispenser correlations accurately.': 'Kirkwood 能准确处理多发射器相关性。',
-    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light.': 'Branch-and-Bound 暂不支持被阻挡的方块，此 Foliage 模型也不支持；请将优化器改为 Exact Brute Force 或 Simulated Annealing，并将 Foliage 模型改为 Light。',
+    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light.': 'Branch-and-Bound 暂不支持被阻挡的方块，此 Foliage 模型也不支持；请将优化器改为 Brute Force 或 Simulated Annealing，并将 Foliage 模型改为 Light。',
     'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.': 'Kirkwood 暂不支持被阻挡的方块；请将 Foliage 模型改为 Light。',
     'Exact Tracking does not support blocked blocks yet; switch Foliage Model to Light.': 'Exact Tracking 暂不支持被阻挡的方块；请将 Foliage 模型改为 Light。',
     'Exact Tracking does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Exact Tracking 暂不支持被阻挡的方块和清除发射器；请将 Foliage 模型改为 Light。',
-    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order.': 'Light 模型更快，但发射器重叠时精度略低。Exact Brute Force 会评估每种布局和发射顺序。',
-    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order.': 'Kirkwood 能准确处理多发射器相关性。Exact Brute Force 会评估每种布局和发射顺序。',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'Light 模型更快，但发射器重叠时精度略低。Brute Force 会评估每种布局和发射顺序。',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood 能准确处理多发射器相关性。Brute Force 会评估每种布局和发射顺序。',
 })
 
 # Main menu tools and footer
@@ -709,23 +709,22 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.': '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“骨粉 / 菌”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
 })
 
 TRANSLATIONS.update({
-    'Exact Branch-and-Bound does not support blocked blocks; please use Exact Brute Force or Simulated Annealing.': 'Exact Branch-and-Bound 不支持被阻挡的方块；请使用 Exact Brute Force 或 Simulated Annealing。',
+    'Branch-and-Bound (Exact) does not support blocked blocks; please use Brute Force or Simulated Annealing.': 'Branch-and-Bound (Exact) 不支持被阻挡的方块；请使用 Brute Force 或 Simulated Annealing。',
     'Light model is faster but slightly less accurate when dispensers overlap. Cleared dispensers only apply on 2+ cycles.': 'Light 模型更快，但发射器重叠时精度略低。清除发射器仅在 2 个及以上周期时生效。',
-    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light 模型更快，但发射器重叠时精度略低。Exact Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light 模型更快，但发射器重叠时精度略低。Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
     'Kirkwood deals with multi-dispenser correlations accurately. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood 能准确处理多发射器相关性。清除发射器仅在 2 个及以上周期时生效。',
-    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood 能准确处理多发射器相关性。Exact Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood 能准确处理多发射器相关性。Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
     'Exact Tracking works out all correlation sets (can be very slow). Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking 计算所有相关集合（可能非常慢）。清除发射器仅在 2 个及以上周期时生效。',
-    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking 计算所有相关集合（可能非常慢）。Exact Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
+    'Exact Tracking works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking 计算所有相关集合（可能非常慢）。Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Cleared dispensers only apply on 2+ cycles.': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。清除发射器仅在 2 个及以上周期时生效。',
-    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。Exact Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light 使用原生诡异计算（只是比绯红稍慢一些）。Brute Force 会评估每种布局和发射顺序。清除发射器仅在 2 个及以上周期时生效。',
 })
 
 TEMPLATES.update({
-    'Exact Brute Force complete: {} layouts checked, best {}': 'Exact Brute Force 完成：已检查 {} 个布局，最佳值 {}',
+    'Brute Force complete: {} layouts checked, best {}': 'Brute Force 完成：已检查 {} 个布局，最佳值 {}',
 })
 
 TRANSLATIONS.update({
@@ -842,9 +841,9 @@ TEMPLATES.update({
 
 TRANSLATIONS.update({
     'Research': '研究版',
-    'Starting Exact Branch-and-Bound on the GPU...': '正在 GPU 上启动 Exact Branch-and-Bound...',
-    'Starting Exact Brute Force on the GPU...': '正在 GPU 上启动 Exact Brute Force...',
-    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound on the GPU...': '对诡异核心使用绯红数学模型 • 正在 GPU 上启动 Exact Branch-and-Bound...',
+    'Starting Branch-and-Bound (Exact) on the GPU...': '正在 GPU 上启动 Branch-and-Bound (Exact)...',
+    'Starting Brute Force on the GPU...': '正在 GPU 上启动 Brute Force...',
+    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact) on the GPU...': '对诡异核心使用绯红数学模型 • 正在 GPU 上启动 Branch-and-Bound (Exact)...',
 })
 
 TEMPLATES.update({
@@ -884,8 +883,8 @@ TRANSLATIONS.update({
         '使用 NVIDIA GPU（需要研究版）',
     'What Does the GPU Do?':
         'GPU 有什么用？',
-    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Exact Branch-and-Bound or Exact Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
-        '优化功能会寻找能长出最多菌的发射器位置和发射顺序。即使是很小的平台也有数百万种可能的布局，每一种都需要单独计算。\n\n通常由处理器（CPU）用少数几个核心来完成。显卡（GPU）拥有成千上万个小核心，可以同时对许多布局做同样的计算，因此研究版可以把这部分工作交给它。\n\nGPU 会用快速但略有舍入的数值，一次性为一大批发射器位置的所有发射顺序打分。然后 CPU 以完整精度重新计算最好的少数几个，所以结果与不使用 GPU 时相同，只是大型搜索会更快得到。\n\n它用于以下大型搜索：Exact Branch-and-Bound 或 Exact Brute Force、绯红菌岩、Kirkwood 植被模型、2 到 9 个发射器、没有被阻挡的方块且不搜索清理型发射器。其余情况（包括 Simulated Annealing）照常在 CPU 上运行。\n\n你需要 NVIDIA 显卡和研究版，并可在 设置 -> 使用 NVIDIA GPU 中开启或关闭。如果 GPU 无法使用，进度行会显示几秒原因，搜索继续在 CPU 上进行。',
+    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Branch-and-Bound (Exact) or Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
+        '优化功能会寻找能长出最多菌的发射器位置和发射顺序。即使是很小的平台也有数百万种可能的布局，每一种都需要单独计算。\n\n通常由处理器（CPU）用少数几个核心来完成。显卡（GPU）拥有成千上万个小核心，可以同时对许多布局做同样的计算，因此研究版可以把这部分工作交给它。\n\nGPU 会用快速但略有舍入的数值，一次性为一大批发射器位置的所有发射顺序打分。然后 CPU 以完整精度重新计算最好的少数几个，所以结果与不使用 GPU 时相同，只是大型搜索会更快得到。\n\n它用于以下大型搜索：Branch-and-Bound (Exact) 或 Brute Force、绯红菌岩、Kirkwood Foliage 模型、2 到 9 个发射器、没有被阻挡的方块且不搜索清理型发射器。其余情况（包括 Simulated Annealing）照常在 CPU 上运行。\n\n你需要 NVIDIA 显卡和研究版，并可在 设置 -> 使用 NVIDIA GPU 中开启或关闭。如果 GPU 无法使用，进度行会显示几秒原因，搜索继续在 CPU 上进行。',
 })
 
 TRANSLATIONS.update({
@@ -914,19 +913,17 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.':
-        '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n平台内部的清除发射器只产出植被。边缘上的还会催熟菌（每周期 40%），长出的菌柄会让它卡住。详情见 帮助 -> 信息。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“骨粉 / 菌”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
         '蓝色发射器是清除发射器：周期之间会被清空，除非被菌柄卡住（仅限边缘）。',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
-        'Exact Tracking 无法处理这么多重叠的边缘清除发射器；请把植被模型切换为 Kirkwood。',
+        'Exact Tracking 无法处理这么多重叠的边缘清除发射器；请把 Foliage 模型切换为 Kirkwood。',
 })
 
 TRANSLATIONS.update({
     "A piston clears the foliage off a cleared dispenser's nylium between cycles.\nOn the edge (a side touching the border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow, and its stem then jams the clearing piston until the core resets.\nInside the platform there's no room for one, so it never jams, but its fungi never grow.":
         '清除发射器的菌岩会在每个周期之间被活塞清理。\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌有 40% 的几率长大，长出的菌柄会卡住清理活塞，直到核心重置。\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。',
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nCleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nNot modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.":
-        '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n清除发射器\n\n每个周期之间，活塞会清掉清除发射器所在菌岩上的植被，让它可以再次产出。\n\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌每个周期有 40% 的几率长大，长出的菌柄会卡住清理活塞，因此这个发射器在最后一个周期后核心重置之前不会再产出任何东西。\n\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。它产出的所有东西都会被堆肥。\n\n尚未模拟：长大的菌产生的下界疣块填满附近空隙，以及清除发射器旁边被阻挡的方块。在诡异菌岩上，清除发射器会在周期之间清空，但还没有模拟催熟发射器。',
+        '本工具评估并优化菌岩平台上发射器的摆放位置与发射顺序，在满足骨粉效率阈值的前提下最大化真菌产量。\n\n清除发射器\n\n每个周期之间，活塞会清掉清除发射器所在菌岩上的 Foliage，让它可以再次产出。\n\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌每个周期有 40% 的几率长大，长出的菌柄会卡住清理活塞，因此这个发射器在最后一个周期后核心重置之前不会再产出任何东西。\n\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。它产出的所有东西都会被堆肥。\n\n尚未模拟：长大的菌产生的下界疣块填满附近空隙，以及清除发射器旁边被阻挡的方块。在诡异菌岩上，清除发射器会在周期之间清空，但还没有模拟催熟发射器。',
 })
 
 TRANSLATIONS.update({
@@ -955,7 +952,7 @@ TRANSLATIONS.update({
     'Counted as grown':
         '算作已长成',
     'Inside: foliage only, never jams':
-        '内部：只产生植被，从不卡住',
+        '内部：只产生 Foliage，从不卡住',
     'Only compost, none grown':
         '只用于堆肥，不会长成',
     'Emptied between cycles':
@@ -965,7 +962,7 @@ TRANSLATIONS.update({
     'Not modelled yet on Warped':
         '诡异菌岩上尚未建模',
     "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston until the core resets. Inside the platform there's no room for one, so it never jams, but its fungi never grow and all its foliage is composted.":
-        '在边缘（一侧紧贴平台边界）时，清除发射器旁可以放一个生长发射器。在那里生成的菌每个周期有 40% 的概率长成，其菌柄随后会卡住清除活塞，直到核心重置。在平台内部没有放它的空间，所以不会卡住，但其中的菌永远不会长成，所有植被都被堆肥。',
+        '在边缘（一侧紧贴平台边界）时，清除发射器旁可以放一个生长发射器。在那里生成的菌每个周期有 40% 的概率长成，其菌柄随后会卡住清除活塞，直到核心重置。在平台内部没有放它的空间，所以不会卡住，但其中的菌永远不会长成，所有 Foliage 都被堆肥。',
     'A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.':
         '金色小方块标记完全锁定的发射器，带边框的小方块标记位置锁定的发射器。',
     'More locked dispensers than the fewest dispensers searched.':
@@ -1036,8 +1033,77 @@ TEMPLATES.update({
     '(0 = self-sustaining, 1–3 = safety buffer for blast chamber & collection losses).\n'
     'Double-click the slider to reset to {}.':
         '最优布局所需的每次收获最低净骨粉盈余\n'
-        '（0 = 自给自足，1–3 = 抵消爆破室与收集损耗的安全缓冲）。\n'
+        '（0 = 自给自足，1–3 = 抵消 Blast Chamber 与收集损耗的安全缓冲）。\n'
         '双击滑块可重置为 {}。',
     'Active threshold: ~{} (max fungi ◀ ▶ efficient)': '有效阈值：~{}（最大产菌量 ◀ ▶ 高效率）',
     'Active range: {}–{} (max fungi ◀ ▶ efficient)': '有效范围：{}–{}（最大产菌量 ◀ ▶ 高效率）',
+})
+
+TRANSLATIONS.update({
+    'Alternate Layout Tolerance': '备选布局容差',
+    'GPU in use': 'GPU 使用中',
+    'GPU not in use (this search runs on the CPU)': 'GPU 未使用（本次搜索在 CPU 上运行）',
+    'GPU: not checked yet': 'GPU：尚未检测',
+    "Another optimisation is running, so this one can't resume yet.\n\nPause it, cancel it or wait for it to finish first.":
+        '另一个优化正在运行，因此此优化暂时无法继续。\n\n请先暂停、取消该优化，或等待其完成。',
+})
+
+TEMPLATES.update({
+    'GPU in use ({})': 'GPU 使用中（{}）',
+    'GPU in use • {}% busy': 'GPU 使用中 • 占用 {}%',
+    'GPU in use ({}) • {}% busy': 'GPU 使用中（{}） • 占用 {}%',
+    'GPU ready ({})': 'GPU 就绪（{}）',
+    'GPU off in Config ({})': 'GPU 已在设置中关闭（{}）',
+    'GPU unavailable ({})': 'GPU 不可用（{}）',
+})
+
+
+TRANSLATIONS.update({
+    'The file does not look like a Stemlight layout (a field is missing, unknown or of the wrong type).': '该文件看起来不是 Stemlight 布局（缺少字段、字段未知或类型错误）。',
+    "The blast chamber efficiency and run time can't be negative.": 'Blast Chamber 的效率和运行时间不能为负数。',
+    'The platform size is not valid.': '平台尺寸无效。',
+    'That file could not be found.': '找不到该文件。',
+    'That file could not be opened (permission denied).': '无法打开该文件（权限被拒绝）。',
+    "That file isn't a valid .litematic schematic. The file looks truncated or corrupted.": '该文件不是有效的 .litematic Schematic。文件似乎被截断或已损坏。',
+    "That file isn't a valid .litematic schematic. It isn't a compressed Litematica file.": '该文件不是有效的 .litematic Schematic。它不是压缩的 Litematica 文件。',
+    "That file isn't a valid .litematic schematic. The file could not be read.": '该文件不是有效的 .litematic Schematic。无法读取该文件。',
+    "That file isn't a valid .litematic schematic. It doesn't contain readable Litematica data.": '该文件不是有效的 .litematic Schematic。其中没有可读取的 Litematica 数据。',
+    'Copy Image': '复制图片',
+    'Copied!': '已复制！',
+    'Zoom:': '缩放：',
+    'Saves the view as it is now: current zoom, angle and slice.': '按当前状态保存视图：当前缩放、角度和切片。',
+    'Copies the view as it is now (current zoom, angle and slice) to the clipboard as an image.': '按当前状态将视图（当前缩放、角度和切片）以图片形式复制到剪贴板。',
+    'Zoom the 3D view out (or scroll down over it).': '缩小 3D 视图（或在其上向下滚动）。',
+    'Zoom the 3D view in (or scroll up over it).': '放大 3D 视图（或在其上向上滚动）。',
+    'Show the whole platform again.': '重新显示整个平台。',
+    'Copying images to the clipboard is not supported on macOS yet. Use Save Image instead.': 'macOS 暂不支持将图片复制到剪贴板。请改用“保存图片”。',
+    'Install wl-clipboard (Wayland) or xclip (X11) to copy images.': '请安装 wl-clipboard（Wayland）或 xclip（X11）以复制图片。',
+    'Copy Error': '复制出错',
+    'No-clear brush': '禁清除画笔',
+    "A blocked block can't be marked.": '被阻挡的方块无法标记。',
+    "A block holding a cleared dispenser can't be marked as unable to be cleared.": '放有清除发射器的方块无法标记为不可清除。',
+    "A block marked as unable to be cleared can't hold a cleared dispenser.": '标记为不可清除的方块无法放置清除发射器。',
+    "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound 暂时无法在已标记的方块上避开清除发射器；请使用 Simulated Annealing 或 Brute Force。',
+    'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': '禁清除画笔：点击或拖过方块，将其标记为无法支持清除发射器（点击已标记的方块可取消标记）。搜索绝不会在这些位置放置清除发射器；未清除的发射器仍可放在那里。按住 Alt 点击可不使用画笔而标记单个方块。\n只有 Simulated Annealing 和 Brute Force 会避开已标记的方块。',
+    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark': '左键：发射器   •   右键：查看方块\n中键（或 Ctrl+点击）：已清除 / 阻挡\nAlt+点击：禁清除标记',
+    'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': '清除已放置的发射器、阻挡方块和禁清除标记。\nShift+点击：同时重置所有参数。',
+    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n平台内部的清除发射器只产出 Foliage。边缘上的还会催熟菌（每周期 40%），长出的菌柄会让它卡住。详情见 帮助 -> 信息。\n\n周期数为 2 及以上时，打开网格下方的“禁清除画笔”（或按住 Alt 点击方块），然后点击或拖过无法支持清除发射器的方块来标记它们。此后 Simulated Annealing 和 Brute Force 绝不会在那里放置清除发射器；Branch-and-Bound 暂时还做不到。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“骨粉 / 菌”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
+})
+
+TEMPLATES.update({
+    "The file is missing the required field '{}'.": '文件缺少必需字段“{}”。',
+    "Unknown nylium type '{}' (expected 0 = Warped or 1 = Crimson).": '未知的菌岩类型“{}”（应为 0 = 诡异 或 1 = 绯红）。',
+    "The value of '{}' is not a number.": '“{}”的值不是数字。',
+    "The value of '{}' is not a finite number.": '“{}”的值不是有限数字。',
+    'Imported layout ({} dispensers outside the grid were skipped)': '已导入布局（已跳过 {} 个位于网格之外的发射器）',
+    'Limited to layers 1-{}': '限制为第 1-{} 层',
+    'Could not copy the image:\n{}': '无法复制图片：\n{}',
+})
+
+TRANSLATIONS.update({
+    'Branch-and-Bound Not Available': 'Branch-and-Bound 不可用',
+})
+TEMPLATES.update({
+    'Imported layout ({} no-clear marks were skipped)': '已导入布局（已跳过 {} 个禁清除标记）',
+    'Imported layout ({} dispensers outside the grid and {} no-clear marks were skipped)': '已导入布局（已跳过 {} 个位于网格之外的发射器和 {} 个禁清除标记）',
 })

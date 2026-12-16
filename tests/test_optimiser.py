@@ -158,3 +158,30 @@ def test_acceptance_probability_is_metropolis():
     # worse moves are likelier when hot, and small drops are likelier than big ones
     assert acceptance_probability(2.0, 1.0, 1.0) > acceptance_probability(2.0, 1.0, 0.1)
     assert acceptance_probability(2.0, 1.5, 0.5) > acceptance_probability(2.0, 1.0, 0.5)
+
+
+def test_paused_search_does_not_block_another_but_cannot_resume_over_it():
+    import queue
+    import threading
+    from src.optimiser.manager import BackgroundOptimisationJob, OptimiserManager
+
+    def make(jid):
+        return BackgroundOptimisationJob(
+            job_id=jid, session_key="k", embedded=False, platform_label="x", chosen_mode="bnb", eval_nylium=1,
+            nylium_type=1, include_cleared=False, cancel_event=threading.Event(), pause_event=threading.Event(),
+            progress_queue=queue.Queue(), start_time=0.0, active_run_time=1,
+        )
+
+    mgr = OptimiserManager()
+    a, b = make(1), make(2)
+    mgr.register_job(a)
+    assert mgr.can_start_new()[0] is False
+    mgr.toggle_pause(a)
+    assert mgr.can_start_new()[0] is True  # a paused search leaves room for another
+    mgr.register_job(b)
+    assert mgr.toggle_pause(a) is None and a.status == "paused"  # ...but a can't resume while b runs
+    mgr.toggle_pause(b)
+    assert mgr.toggle_pause(a) is a and a.status == "running" and b.status == "paused"
+    mgr.cancel_active(a)
+    mgr.mark_delivered(a)
+    assert mgr.active_job is b

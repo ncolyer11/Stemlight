@@ -86,8 +86,8 @@ def _shown_at_every_dp(monkeypatch, out):
 def test_full_layout_is_exactly_100_percent(monkeypatch, tmp_path):
     shipped = vrm.schem_layout_to_efficiency_and_vrms(settings.resource_path(FULL_LAYOUT))
     assert _efficiencies(shipped) == (1.0, 1.0, 1.0)
-    for texts, _held in _shown_at_every_dp(monkeypatch, shipped).values():
-        assert texts == ("100.0%", "100.0%", "100.0%")
+    for d_p, (texts, _held) in _shown_at_every_dp(monkeypatch, shipped).items():
+        assert texts == (f"{100:.{d_p}f}%",) * 3
 
     # The Rates Calculator decodes the same file to exactly 100% too
     stems, _, _, stem_e, shroom_e, wart_e = vrm.schem_layout_to_rates_data(
@@ -113,7 +113,7 @@ def test_decimal_places_only_change_the_display(monkeypatch):
     original = decoder._unpack_layout_values(out)
     for d_p, (texts, held) in _shown_at_every_dp(monkeypatch, out).items():
         assert held == original
-        assert texts == tuple(f"{round(100 * value, d_p)}%" for value in _efficiencies(out))
+        assert texts == tuple(f"{100 * value:.{d_p}f}%" for value in _efficiencies(out))
 
 
 def test_random_layouts_never_exceed_100_percent(monkeypatch):
@@ -163,3 +163,12 @@ def test_layout_preview_layers_count_up_from_the_nylium(tmp_path):
     assert len(layers) == const.NT_MAX_HT
     assert {i: layer for i, layer in enumerate(layers) if layer} == {5: {(2, 5): RED}}
     assert load_layers("") == load_layers(str(tmp_path / "missing.litematic")) == []
+
+
+def test_unreadable_litematic_gives_one_friendly_error(tmp_path):
+    junk = tmp_path / "junk.litematic"
+    junk.write_bytes(b"hello, not a schematic")
+    with pytest.raises(vrm.SchematicLoadError, match="isn't a valid .litematic schematic"):
+        vrm.schem_layout_to_efficiency_and_vrms(str(junk))
+    with pytest.raises(vrm.SchematicLoadError, match="isn't a valid .litematic schematic"):
+        vrm.schem_layout_to_rates_data(str(junk))

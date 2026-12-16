@@ -7,28 +7,28 @@ Minecraft terms follow the official es_es lang file (see GLOSSARY.md).
 TRANSLATIONS: dict[str, str] = {
     'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!': 'C = número de ciclos\nB = número de bloques (largo × ancho − bloqueados)\nN = número de dispensadores\nP(B,N) = permutaciones: B! / (B−N)!',
     'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not': 'C = número de ciclos\nB = número de bloques (largo × ancho − bloqueados)\nN = número de dispensadores\nP(B,N) = permutaciones: B! / (B−N)!\n2^N = cada dispensador despejado o no',
-    "Exact Branch-and-Bound (Recommended)": "Exact Branch-and-Bound (recomendado)",
+    "Branch-and-Bound (Exact) (Recommended)": "Branch-and-Bound (Exact) (recomendado)",
     "Simulated Annealing (Versatile)": "Simulated Annealing (versátil)",
-    "Exact Brute Force (C·P(B,N))": "Exact Brute Force (C·P(B,N))",
-    "Exact Brute Force (C·2^N·P(B,N))": "Exact Brute Force (C·2^N·P(B,N))",
+    "Brute Force (C·P(B,N))": "Brute Force (C·P(B,N))",
+    "Brute Force (C·2^N·P(B,N))": "Brute Force (C·2^N·P(B,N))",
     "Estimated optimisation time for current layout: ≥ 50 hours (too long!!)": "Tiempo estimado de optimización para el diseño actual: ≥ 50 horas (¡¡demasiado!!)",
-    'Exact Brute Force checks every layout and firing order.': 'Exact Brute Force revisa todos los diseños y órdenes de disparo.',
-    'Exact Brute Force evaluates every layout and firing order.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo.',
-    'Exact Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan).',
-    'Exact Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan). Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
-    'Exact Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Modelo Exact Tracking activado para todos los diseños.',
-    'Exact Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Modelo Exact Tracking activado para todos los diseños. Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
-    'Exact Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Modelo de Kirkwood activado (preciso con dispensadores solapados).',
-    'Exact Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Modelo de Kirkwood activado (preciso con dispensadores solapados). Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan).',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan). Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo Exact Tracking activado para todos los diseños.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo Exact Tracking activado para todos los diseños. Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo de Kirkwood activado (preciso con dispensadores solapados).',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo de Kirkwood activado (preciso con dispensadores solapados). Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
-    'Foliage Collected...': 'Follaje recogido...',
-    'Foliage Collected': 'Follaje recogido',
-    'Percentage of excess foliage collected and composted (0-100):': 'Porcentaje del exceso de follaje que se recoge y se composta (0-100):',
+    'Brute Force checks every layout and firing order.': 'Brute Force revisa todos los diseños y órdenes de disparo.',
+    'Brute Force evaluates every layout and firing order.': 'Brute Force evalúa todos los diseños y órdenes de disparo.',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).': 'Brute Force evalúa todos los diseños y órdenes de disparo. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan).',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan). Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
+    'Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Modelo Exact Tracking activado para todos los diseños.',
+    'Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Modelo Exact Tracking activado para todos los diseños. Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).': 'Brute Force evalúa todos los diseños y órdenes de disparo. Modelo de Kirkwood activado (preciso con dispensadores solapados).',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Modelo de Kirkwood activado (preciso con dispensadores solapados). Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).': 'Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan).',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo Light activado (algo menos preciso cuando los dispensadores se solapan). Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo Exact Tracking activado para todos los diseños.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo Exact Tracking activado para todos los diseños. Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).': 'Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo de Kirkwood activado (preciso con dispensadores solapados).',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Optimiza usando los cálculos de Crimson. Modelo de Kirkwood activado (preciso con dispensadores solapados). Los dispensadores despejadores solo se aplican con 2 o más ciclos.',
+    'Foliage Collected...': 'Foliage recogido...',
+    'Foliage Collected': 'Foliage recogido',
+    'Percentage of excess foliage collected and composted (0-100):': 'Porcentaje del exceso de foliage que se recoge y se composta (0-100):',
     'Enter a number from 0 to 100.': 'Introduce un número de 0 a 100.',
     'Wait for the current optimisation to finish, or cancel it, before changing this.': 'Espera a que termine la optimización actual, o cancélala, antes de cambiar esto.',
     'Reset to 82.5%': 'Restablecer a 82.5 %',
@@ -36,13 +36,13 @@ TRANSLATIONS: dict[str, str] = {
     'OK': 'Aceptar',
     'Restart': 'Reiniciar',
     'An optimisation is still running. Restart anyway and cancel it?': 'Todavía hay una optimización en curso. ¿Reiniciar de todos modos y cancelarla?',
-    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.': 'Esta herramienta evalúa y optimiza la colocación y el orden de disparo de los dispensadores sobre una plataforma de necelio para maximizar la producción de hongos cumpliendo un umbral de eficiencia de polvo de hueso.\n\nLimitación conocida (dispensadores despejadores): con 2 o más ciclos, los dispensadores de crecimiento disparan un instante antes que los pistones de despeje en cada ciclo, así que los hongos pueden crecer al final de todos los ciclos, no solo del último. Un hongo que crece también puede generar bloques de verrugas en huecos de aire cercanos, lo que impide que se genere follaje en esos lugares en ciclos posteriores. Esto aún no está modelado, por lo que los resultados de diseños de varios ciclos con dispensadores despejadores son aproximados. Actualmente el follaje de un bloque despejado solo se cuenta desde el último ciclo, mientras que en la realidad se despeja justo después de cada intento de crecimiento y sigue contando para el follaje que se composta.',
-    "Exact Brute Force": "Exact Brute Force",
+    'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.': 'Esta herramienta evalúa y optimiza la colocación y el orden de disparo de los dispensadores sobre una plataforma de necelio para maximizar la producción de hongos cumpliendo un umbral de eficiencia de polvo de hueso.\n\nLimitación conocida (dispensadores despejadores): con 2 o más ciclos, los dispensadores de crecimiento disparan un instante antes que los pistones de despeje en cada ciclo, así que los hongos pueden crecer al final de todos los ciclos, no solo del último. Un hongo que crece también puede generar bloques de verrugas en huecos de aire cercanos, lo que impide que se genere foliage en esos lugares en ciclos posteriores. Esto aún no está modelado, por lo que los resultados de diseños de varios ciclos con dispensadores despejadores son aproximados. Actualmente el foliage de un bloque despejado solo se cuenta desde el último ciclo, mientras que en la realidad se despeja justo después de cada intento de crecimiento y sigue contando para el foliage que se composta.',
+    "Brute Force": "Brute Force",
     "Font size updated. Reopen this tool (or restart Stemlight) to apply it to open windows.": "Tamaño de fuente actualizado. Vuelve a abrir esta herramienta (o reinicia Stemlight) para aplicarlo.",
-    "Starting Exact Brute Force...": "Iniciando Exact Brute Force...",
+    "Starting Brute Force...": "Iniciando Brute Force...",
     "Simulated Annealing": "Simulated Annealing",
-    "Exact Brute Force unavailable with blocked blocks": "Exact Brute Force no está disponible con bloques bloqueados",
-    "Exact Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.": "Exact Brute Force no admite bloques bloqueados; cambia el optimizador a Simulated Annealing.",
+    "Brute Force unavailable with blocked blocks": "Brute Force no está disponible con bloques bloqueados",
+    "Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.": "Brute Force no admite bloques bloqueados; cambia el optimizador a Simulated Annealing.",
     # ------------------------------------------------------------------ Main menu / shared
     "STEMLIGHT": "STEMLIGHT",
     "Stemlight": "Stemlight",
@@ -136,9 +136,9 @@ TRANSLATIONS: dict[str, str] = {
     "Estimated Farm Output": "Producción estimada de la granja",
     "Wart Blocks/h": "Bloques de verrugas/h",
     "Fungus Used/h": "Hongos usados/h",
-    "Bonemeal Produced/h": "Polvo de hueso producido/h",
-    "Bonemeal Used/h": "Polvo de hueso usado/h",
-    "Bonemeal Required/h": "Polvo de hueso necesario/h",
+    "Bone Meal Produced/h": "Polvo de hueso producido/h",
+    "Bone Meal Used/h": "Polvo de hueso usado/h",
+    "Bone Meal Required/h": "Polvo de hueso necesario/h",
     "Stems/h": "Tallos/h",
     "Shrooms/h": "Brillongos/h",
     "Stem Efficiency": "Eficiencia de tallos",
@@ -204,7 +204,7 @@ TRANSLATIONS: dict[str, str] = {
     "Advanced Features": "Funciones avanzadas",
     "Show firing order arrows": "Mostrar flechas del orden de disparo",
     "Parameters & Model": "Parámetros y modelo",
-    "Foliage Model": "Modelo de follaje",
+    "Foliage Model": "Modelo de Foliage",
     "Optimiser Mode": "Modo del optimizador",
     "Optimiser": "Optimizador",
     "Optimise": "Optimizar",
@@ -224,7 +224,7 @@ TRANSLATIONS: dict[str, str] = {
     "Cleared": "Despejado",
     "Disable BM efficiency check": "Desactivar límite de polvo de hueso",
     "Include cleared in search": "Incluir despejados en la búsqueda",
-    "Blast Chamber Eff.": "Efic. cámara de explosión",
+    "Blast Chamber Eff.": "Efic. Blast Chamber",
     "Bone Meal Used": "Polvo de hueso usado",
     "Bone Meal per Fungi": "Polvo de hueso por hongo",
     "Block Stats": "Estadísticas del bloque",
@@ -234,7 +234,7 @@ TRANSLATIONS: dict[str, str] = {
     "Bone Meal:": "Polvo de hueso:",
     "  • Crimson Fungi": "  • Hongos carmesí",
     "  • Warped Fungi": "  • Hongos distorsionados",
-    "  • Foliage": "  • Follaje",
+    "  • Foliage": "  • Foliage",
     "  • Wart Blocks": "  • Bloques de verrugas",
     "  • to Produce a Fungus": "  • para producir un hongo",
     "  • for Production": "  • para producción",
@@ -285,21 +285,21 @@ TRANSLATIONS: dict[str, str] = {
     "Type a Bone Meal / Fungus threshold (2.5–10.0) or 'Off', then press Enter.":
         "Escribe un umbral de polvo de hueso / hongo (2.5–10.0) o 'Off' y pulsa Intro.",
     "Percentage of wart blocks recovered by the blast chamber (0-100%).\nDouble-click the slider to reset to 100%.":
-        "Porcentaje de bloques de verrugas recuperados por la cámara de explosión (0-100 %).\nHaz doble clic en el control deslizante para restablecerlo al 100 %.",
+        "Porcentaje de bloques de verrugas recuperados por la Blast Chamber (0-100 %).\nHaz doble clic en el control deslizante para restablecerlo al 100 %.",
     "Type Blast Chamber efficiency percentage (0–100%), then press Enter.":
-        "Escribe el porcentaje de eficiencia de la cámara de explosión (0–100 %) y pulsa Intro.",
+        "Escribe el porcentaje de eficiencia de la Blast Chamber (0–100 %) y pulsa Intro.",
     "Average bone meal required to grow the generated desired fungi into huge fungi.":
         "Polvo de hueso medio necesario para convertir los hongos deseados generados en hongos gigantes.",
     "Total compostable foliage produced excluding sprouts and desired fungi.":
-        "Follaje compostable total producido, sin contar rastrojo ni hongos deseados.",
+        "Foliage compostable total producido, sin contar rastrojo ni hongos deseados.",
     "Surplus bone meal after 1 global cycle of the core and harvest.\nTakes bone meal from composted wart blocks minus production and growth bone meal.":
         "Polvo de hueso sobrante tras 1 ciclo global del núcleo y la cosecha.\nToma el polvo de hueso de los bloques de verrugas compostados menos el polvo de hueso de producción y crecimiento.",
     "All other foliage generated at this position (excluding desired fungi).":
-        "Todo el resto del follaje generado en esta posición (excluyendo los hongos deseados).",
+        "Todo el resto del foliage generado en esta posición (excluyendo los hongos deseados).",
     "Branch-and-Bound proves optimality automatically (ignores Run Time).":
         "Branch-and-Bound demuestra la optimalidad automáticamente (ignora el tiempo de Annealing).",
     "Simulated Annealing (Timed Cooling)": "Simulated Annealing (enfriamiento temporizado)",
-    "Exact Branch-and-Bound": "Exact Branch-and-Bound",
+    "Branch-and-Bound (Exact)": "Branch-and-Bound (Exact)",
     "Kirkwood (Recommended)": "Kirkwood (recomendado)",
     "Exact Tracking (2^N, Very Slow)": "Exact Tracking (2^N, muy lento)",
     "Light (Uncorrelated Fast)": "Light (rápido, sin correlación)",
@@ -307,9 +307,9 @@ TRANSLATIONS: dict[str, str] = {
     "Stems": "Tallos",
     "Shroomlights": "Brillongos",
     "Wart Blocks": "Bloques de verrugas",
-    "All Foliage": "Todo el follaje",
-    "Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Exact Branch-and-Bound (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.":
-        "El cálculo nativo para necelio distorsionado usa Simulated Annealing (que prueba distintos órdenes de disparo en cada ejecución), por lo que muestra un subconjunto de los diseños óptimos en lugar de todos, como hace Exact Branch-and-Bound (que usa necelio carmesí). Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.",
+    "All Foliage": "Todo el foliage",
+    "Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Branch-and-Bound (Exact) (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.":
+        "El cálculo nativo para necelio distorsionado usa Simulated Annealing (que prueba distintos órdenes de disparo en cada ejecución), por lo que muestra un subconjunto de los diseños óptimos en lugar de todos, como hace Branch-and-Bound (Exact) (que usa necelio carmesí). Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.",
     "Warped Nylium Optimisation Note": "Nota sobre la optimización con necelio distorsionado",
 
     # ------------------------------------------------------------------ Playerless: estimates (headline / detail pieces)
@@ -355,18 +355,18 @@ TRANSLATIONS: dict[str, str] = {
     "Light (Fast)": "Light (rápido)",
     "Fastest baseline model (1x speed).": "Modelo base más rápido (velocidad 1x).",
     "Captures overlapping foliage correlations; ~5-30x slower than Light.":
-        "Capta las correlaciones de follaje solapado; ~5-30x más lento que Light.",
+        "Capta las correlaciones de foliage solapado; ~5-30x más lento que Light.",
     "Exact Tracking (2^N, exponential in overlap size; compare with Light/Kirkwood).":
         "Exact Tracking (2^N, exponencial según el tamaño del solapamiento; compáralo con Light/Kirkwood).",
-    "Foliage Model: Native Warped": "Modelo de follaje: distorsionado nativo",
-    "Foliage Model: Light (Fast)": "Modelo de follaje: Light (rápido)",
-    "Foliage Model: Kirkwood": "Modelo de follaje: Kirkwood",
+    "Foliage Model: Native Warped": "Modelo de Foliage: distorsionado nativo",
+    "Foliage Model: Light (Fast)": "Modelo de Foliage: Light (rápido)",
+    "Foliage Model: Kirkwood": "Modelo de Foliage: Kirkwood",
     "Fastest updates; slightly less accurate when dispensers overlap.":
         "Actualizaciones más rápidas; algo menos preciso cuando los dispensadores se solapan.",
     "Captures multi-dispenser overlap correlations accurately.":
         "Capta con precisión las correlaciones de solapamiento entre varios dispensadores.",
     "100% exact foliage math (exponential in overlap size; check estimated time above).":
-        "Cálculo de follaje 100 % exacto (exponencial según el tamaño del solapamiento; consulta el tiempo estimado arriba).",
+        "Cálculo de foliage 100 % exacto (exponencial según el tamaño del solapamiento; consulta el tiempo estimado arriba).",
 
     # ------------------------------------------------------------------ Playerless: progress / dialogs
     "Using native Warped evaluation • ": "Usando evaluación nativa de necelio distorsionado • ",
@@ -393,8 +393,6 @@ TRANSLATIONS: dict[str, str] = {
     # ------------------------------------------------------------------ Playerless: help dialogs
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.":
         "Esta herramienta evalúa y optimiza la colocación y el orden de disparo de los dispensadores sobre una plataforma de necelio para maximizar la producción de hongos cumpliendo un umbral de eficiencia de polvo de hueso.",
-    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.":
-        "Haz clic central o Ctrl+clic izquierdo en un dispensador para alternar un dispensador despejador, o en necelio para alternar un bloque bloqueado.\n\nHaz clic derecho en cualquier casilla para inspeccionar las estadísticas del bloque y del dispensador.\n\nHaz clic en la insignia de la esquina inferior derecha de un dispensador colocado (cuando hay 2+ dispensadores) para intercambiar su orden de disparo.\n\nMayús+clic en Restablecer cuadrícula (o usa Restablecer todo) para restaurar los valores predeterminados de necelio carmesí.\n\nMayús+clic en Exportar YAML / Importar YAML para copiar o pegar el YAML del diseño mediante el portapapeles.\n\nHaz doble clic en el control deslizante de Polvo de hueso / hongo o de Efic. cámara de explosión para restablecerlo a su valor predeterminado.",
 
     # ------------------------------------------------------------------ Heatmap preview
     "Block:": "Bloque:",
@@ -583,15 +581,15 @@ TRANSLATIONS: dict[str, str] = {
     "Invalid schematic: unexpected Nylium inside the 7x27x7 concrete encoding volume (check bottom Y alignment).":
         "Esquema no válido: hay necelio inesperado dentro del volumen de codificación de hormigón de 7x27x7 (comprueba la alineación Y inferior).",
     "Cycles must be at least 1.": "Los ciclos deben ser al menos 1.",
-    "Exact Branch-and-Bound requires at least 1 dispenser.": "Exact Branch-and-Bound requiere al menos 1 dispensador.",
+    "Branch-and-Bound (Exact) requires at least 1 dispenser.": "Branch-and-Bound (Exact) requiere al menos 1 dispensador.",
     "Platform dimensions must be positive.": "Las dimensiones de la plataforma deben ser positivas.",
-    "Exact Branch-and-Bound does not support blocked blocks; please use Simulated Annealing.":
-        "Exact Branch-and-Bound no admite bloques bloqueados; usa Simulated Annealing.",
+    "Branch-and-Bound (Exact) does not support blocked blocks; please use Simulated Annealing.":
+        "Branch-and-Bound (Exact) no admite bloques bloqueados; usa Simulated Annealing.",
     "Background job": "Tarea en segundo plano",
 }
 
 TEMPLATES: dict[str, str] = {
-    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound, Simulated Annealing, or Exact Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": 'Cada núcleo de granja de árboles del Nether sin jugador usa una plataforma de necelio con 1 o más dispensadores.\n\n1. Ajusta Largo, Ancho y Ciclos con los botones - / + o con los cuadros de texto.\n2. Haz clic izquierdo en las casillas para colocar dispensadores (en orden de disparo) y consulta los resultados en vivo a la derecha. Haz clic en el número de orden de la esquina inferior derecha de un dispensador colocado para intercambiar el orden de disparo.\n3. Elige el modelo de follaje ({}, {} o {}) y el modo del optimizador (Exact Branch-and-Bound, Simulated Annealing o Exact Brute Force) antes de pulsar Optimizar.\n4. Usa Pausar / Reanudar o Cancelar mientras optimiza, y ajusta Configuración -> Decimales (1-5) en cualquier momento.',
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": 'Cada núcleo de granja de árboles del Nether sin jugador usa una plataforma de necelio con 1 o más dispensadores.\n\n1. Ajusta Largo, Ancho y Ciclos con los botones - / + o con los cuadros de texto.\n2. Haz clic izquierdo en las casillas para colocar dispensadores (en orden de disparo) y consulta los resultados en vivo a la derecha. Haz clic en el número de orden de la esquina inferior derecha de un dispensador colocado para intercambiar el orden de disparo.\n3. Elige el modelo de Foliage ({}, {} o {}) y el modo del optimizador (Branch-and-Bound (Exact), Simulated Annealing o Brute Force) antes de pulsar Optimizar.\n4. Usa Pausar / Reanudar o Cancelar mientras optimiza, y ajusta Configuración -> Decimales (1-5) en cualquier momento.',
     # ------------------------------------------------------------------ Main menu
     "Background Optimisation Complete — {}": "Optimización en segundo plano completada — {}",
     "Background Optimisation Paused — {}": "Optimización en segundo plano en pausa — {}",
@@ -628,11 +626,11 @@ TEMPLATES: dict[str, str] = {
     "Exported layout to {}": "Diseño exportado a {}",
     "Imported layout: {}": "Diseño importado: {}",
     "Feasible ({} canonical {}).": "Viable ({} {} canónicos).",
-    "Foliage at ({}, {})": "Follaje en ({}, {})",
+    "Foliage at ({}, {})": "Foliage en ({}, {})",
     "{} Fungi at ({}, {})": "Hongos {} en ({}, {})",
     "{} Fungi Produced": "Hongos {} producidos",
     "  • {} Fungi": "  • Hongos {}",
-    "Foliage Model: {}": "Modelo de follaje: {}",
+    "Foliage Model: {}": "Modelo de Foliage: {}",
     "Native Warped ({})": "Distorsionado nativo ({})",
     "Light ({})": "Light ({})",
     "Kirkwood ({})": "Kirkwood ({})",
@@ -645,7 +643,7 @@ TEMPLATES: dict[str, str] = {
     "Simulated Annealing runs timed cooling for {}.": "Simulated Annealing realiza un enfriamiento temporizado durante {}.",
     "Simulated Annealing runs timed cooling for {} (recommended).": "Simulated Annealing realiza un enfriamiento temporizado durante {} (recomendado).",
     "{}\n\nRun Simulated Annealing for {} instead?": "{}\n\n¿Ejecutar en su lugar Simulated Annealing durante {}?",
-    "{}Starting Exact Branch-and-Bound...": "{}Iniciando Exact Branch-and-Bound...",
+    "{}Starting Branch-and-Bound (Exact)...": "{}Iniciando Branch-and-Bound (Exact)...",
     "{}Starting Simulated Annealing ({})...": "{}Iniciando Simulated Annealing ({})...",
     "{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter":
         "Plataforma {}x{} {}  •  {} {}  •  {} {}  •  Agrupados por posición  •  Números sin etiqueta / compartidos y flechas verdes = el orden no importa",
@@ -673,7 +671,7 @@ TEMPLATES: dict[str, str] = {
     "Peak Slice X = {}": "Corte X máximo = {}",
     "Centre Slice X = {}": "Corte X central = {}",
     "Expected Total: {} / run": "Total esperado: {} / ejecución",
-    "Generated: {}  ({} @ {}% Blast Eff.)": "Generado: {}  ({} con {} % de efic. de explosión)",
+    "Generated: {}  ({} @ {}% Blast Eff.)": "Generado: {}  ({} con {} % de Blast-efic.)",
     "3D Sliced Heatmap ({})  •  Drag to Rotate": "Mapa de calor 3D en cortes ({})  •  Arrastra para girar",
     "Top-Down Column Yield  •  Max Col: {}": "Rendimiento por columna (vista cenital)  •  Col. máx.: {}",
     "Peak Y={} ({})": "Y máx.={} ({})",
@@ -691,8 +689,8 @@ TEMPLATES: dict[str, str] = {
     "Chart Viewer — {}": "Visor de gráficos — {}",
 
     # Help text whose Foliage Model names are interpolated at runtime
-    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound or Simulated Annealing) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.":
-        "Cada núcleo de granja de árboles del Nether sin jugador usa una plataforma de necelio con 1 o más dispensadores.\n\n1. Ajusta Largo, Ancho y Ciclos con los botones - / + o con los cuadros de texto.\n2. Haz clic izquierdo en las casillas para colocar dispensadores (en orden de disparo) y consulta los resultados en vivo a la derecha. Haz clic en el número de orden de la esquina inferior derecha de un dispensador colocado para intercambiar el orden de disparo.\n3. Elige el modelo de follaje ({}, {} o {}) y el modo del optimizador (Exact Branch-and-Bound o Simulated Annealing) antes de pulsar Optimizar.\n4. Usa Pausar / Reanudar o Cancelar mientras optimiza, y ajusta Configuración -> Decimales (1-5) en cualquier momento.",
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact) or Simulated Annealing) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.":
+        "Cada núcleo de granja de árboles del Nether sin jugador usa una plataforma de necelio con 1 o más dispensadores.\n\n1. Ajusta Largo, Ancho y Ciclos con los botones - / + o con los cuadros de texto.\n2. Haz clic izquierdo en las casillas para colocar dispensadores (en orden de disparo) y consulta los resultados en vivo a la derecha. Haz clic en el número de orden de la esquina inferior derecha de un dispensador colocado para intercambiar el orden de disparo.\n3. Elige el modelo de Foliage ({}, {} o {}) y el modo del optimizador (Branch-and-Bound (Exact) o Simulated Annealing) antes de pulsar Optimizar.\n4. Usa Pausar / Reanudar o Cancelar mientras optimiza, y ajusta Configuración -> Decimales (1-5) en cualquier momento.",
 
     # ------------------------------------------------------------------ Runtime-formatted help text
     "Created: May 11, 2023\n{}\nMade by: ncolyer": "Creado: 11 de mayo de 2023\n{}\nHecho por: ncolyer",
@@ -700,7 +698,7 @@ TEMPLATES: dict[str, str] = {
     "Restrict optimal layouts to meet a bone meal self-sustainability threshold.\nDouble-click the slider to reset to {}.":
         "Limita los diseños óptimos a los que cumplan un umbral de autosuficiencia de polvo de hueso.\nHaz doble clic en el control deslizante para restablecerlo a {}.",
     "Bone meal spent by the nylium dispensers that creates the fungi.\nFactors in {}% of bone meal retrieved from composting excess foliage.":
-        "Polvo de hueso gastado por los dispensadores de necelio que crean los hongos.\nTiene en cuenta el {} % del polvo de hueso recuperado al compostar el exceso de follaje.",
+        "Polvo de hueso gastado por los dispensadores de necelio que crean los hongos.\nTiene en cuenta el {} % del polvo de hueso recuperado al compostar el exceso de foliage.",
     "Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with {}.":
         "Branch-and-Bound encuentra el mejor diseño garantizado buscando con Kirkwood y comprobando los mejores diseños con {}.",
     "Searches with Kirkwood, then checks top layouts with {}.":
@@ -731,60 +729,60 @@ TRANSLATIONS.update({
 
 # Optimiser availability and Exact Tracking search messages
 TRANSLATIONS.update({
-    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Exact Brute Force or Simulated Annealing.': 'Branch-and-Bound no admite bloques bloqueados; cambia el optimizador a Exact Brute Force o Simulated Annealing.',
-    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Exact Brute Force.': 'Branch-and-Bound no admite bloques bloqueados; cambia el optimizador a Exact Brute Force.',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force or Simulated Annealing.': 'Branch-and-Bound no admite bloques bloqueados; cambia el optimizador a Brute Force o Simulated Annealing.',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force.': 'Branch-and-Bound no admite bloques bloqueados; cambia el optimizador a Brute Force.',
     'Branch-and-Bound searches for the best layout (ignores Run Time).': 'Branch-and-Bound busca el mejor diseño (ignora el tiempo de ejecución).',
     'Works out all correlation sets (can be very slow).': 'Calcula todos los conjuntos de correlación (puede ser muy lento).',
-    'Exact Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).': 'Exact Brute Force evalúa cada diseño y orden de disparo. Calcula todos los conjuntos de correlación (puede ser muy lento).',
-    'Foliage Model: Exact Tracking (2^N, Very Slow)': 'Modelo de follaje: Exact Tracking (2^N, muy lento)',
-    'Foliage Model: Kirkwood (accurate but slower)': 'Modelo de follaje: Kirkwood (preciso pero más lento)',
-    'Foliage Model: Light (Native Warped)': 'Modelo de follaje: Light (distorsionado nativo)',
+    'Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).': 'Brute Force evalúa cada diseño y orden de disparo. Calcula todos los conjuntos de correlación (puede ser muy lento).',
+    'Foliage Model: Exact Tracking (2^N, Very Slow)': 'Modelo de Foliage: Exact Tracking (2^N, muy lento)',
+    'Foliage Model: Kirkwood (accurate but slower)': 'Modelo de Foliage: Kirkwood (preciso pero más lento)',
+    'Foliage Model: Light (Native Warped)': 'Modelo de Foliage: Light (distorsionado nativo)',
     'Simulated Annealing with Kirkwood does not support blocked blocks yet.': 'Simulated Annealing con Kirkwood todavía no admite bloques bloqueados.',
     'Blocked Blocks Not Supported': 'Bloques bloqueados no admitidos',
-    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'El cálculo nativo para necelio distorsionado usa Simulated Annealing (que prueba distintos órdenes de disparo en cada ejecución), por lo que muestra un subconjunto de los diseños óptimos en lugar de todos. Exact Branch-and-Bound todavía no está disponible para necelio distorsionado. Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Branch-and-Bound (Exact) is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'El cálculo nativo para necelio distorsionado usa Simulated Annealing (que prueba distintos órdenes de disparo en cada ejecución), por lo que muestra un subconjunto de los diseños óptimos en lugar de todos. Branch-and-Bound (Exact) todavía no está disponible para necelio distorsionado. Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.',
 })
 
 # Foliage model limits
 TRANSLATIONS.update({
-    'Exact Brute Force evaluates every layout and firing order. Uses native Warped calculations.': 'Exact Brute Force evalúa todos los diseños y órdenes de disparo. Usa los cálculos nativos de distorsionado.',
-    'Exact Tracking does not support cleared dispensers yet; switch Foliage Model to Light.': 'Exact Tracking todavía no admite dispensadores despejados; cambia el modelo de follaje a Light.',
-    'Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite bloques bloqueados ni dispensadores despejados; cambia el modelo de follaje a Light.',
-    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact Tracking.': 'Kirkwood todavía no admite bloques bloqueados; cambia el modelo de follaje a Light o Exact Tracking.',
-    'Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite dispensadores despejados; cambia el modelo de follaje a Light.',
-    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light or Exact Tracking.': 'Ni Branch-and-Bound ni Kirkwood admiten bloques bloqueados todavía; cambia el optimizador a Exact Brute Force o Simulated Annealing y el modelo de follaje a Light o Exact Tracking.',
+    'Brute Force evaluates every layout and firing order. Uses native Warped calculations.': 'Brute Force evalúa todos los diseños y órdenes de disparo. Usa los cálculos nativos de distorsionado.',
+    'Exact Tracking does not support cleared dispensers yet; switch Foliage Model to Light.': 'Exact Tracking todavía no admite dispensadores despejados; cambia el modelo de Foliage a Light.',
+    'Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite bloques bloqueados ni dispensadores despejados; cambia el modelo de Foliage a Light.',
+    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact Tracking.': 'Kirkwood todavía no admite bloques bloqueados; cambia el modelo de Foliage a Light o Exact Tracking.',
+    'Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite dispensadores despejados; cambia el modelo de Foliage a Light.',
+    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light or Exact Tracking.': 'Ni Branch-and-Bound ni Kirkwood admiten bloques bloqueados todavía; cambia el optimizador a Brute Force o Simulated Annealing y el modelo de Foliage a Light o Exact Tracking.',
     'Unavailable because:': 'No disponible porque:',
     'Cycles must be 2 or more.': 'Los ciclos deben ser 2 o más.',
-    'Exact Branch-and-Bound does not support cleared dispensers yet.': 'Exact Branch-and-Bound todavía no admite dispensadores despejados.',
-    'The Exact Tracking foliage model does not support cleared dispensers yet.': 'El modelo de follaje Exact Tracking todavía no admite dispensadores despejados.',
-    'The Kirkwood foliage model does not support cleared dispensers yet.': 'El modelo de follaje Kirkwood todavía no admite dispensadores despejados.',
-    'Foliage model unavailable for this layout': 'Modelo de follaje no disponible para este diseño',
-    'Foliage Model Unavailable': 'Modelo de follaje no disponible',
+    'Branch-and-Bound (Exact) does not support cleared dispensers yet.': 'Branch-and-Bound (Exact) todavía no admite dispensadores despejados.',
+    'The Exact Tracking foliage model does not support cleared dispensers yet.': 'El modelo de Foliage Exact Tracking todavía no admite dispensadores despejados.',
+    'The Kirkwood foliage model does not support cleared dispensers yet.': 'El modelo de Foliage Kirkwood todavía no admite dispensadores despejados.',
+    'Foliage model unavailable for this layout': 'Modelo de Foliage no disponible para este diseño',
+    'Foliage Model Unavailable': 'Modelo de Foliage no disponible',
     'Uses native Warped calculations.': 'Usa los cálculos nativos de distorsionado.',
-    'Warped is optimised with Simulated Annealing or Exact Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'El necelio distorsionado se optimiza con Simulated Annealing o Exact Brute Force usando sus cálculos nativos. Annealing prueba distintos órdenes de disparo en cada ejecución, por lo que muestra un subconjunto de los diseños óptimos. Exact Branch-and-Bound todavía no está disponible para necelio distorsionado. Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.',
+    'Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Branch-and-Bound (Exact) is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'El necelio distorsionado se optimiza con Simulated Annealing o Brute Force usando sus cálculos nativos. Annealing prueba distintos órdenes de disparo en cada ejecución, por lo que muestra un subconjunto de los diseños óptimos. Branch-and-Bound (Exact) todavía no está disponible para necelio distorsionado. Además, el necelio carmesí produce más hongos en la mayoría de los diseños con varios dispensadores o varios ciclos.',
 })
 
 # Foliage model descriptions
 TRANSLATIONS.update({
     'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap.': 'Light usa cálculos rápidos sin correlación; algo menos preciso cuando los dispensadores se solapan.',
-    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order.': 'Light usa cálculos rápidos sin correlación; algo menos preciso cuando los dispensadores se solapan. Exact Brute Force evalúa todos los diseños y órdenes de disparo.',
+    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'Light usa cálculos rápidos sin correlación; algo menos preciso cuando los dispensadores se solapan. Brute Force evalúa todos los diseños y órdenes de disparo.',
     'Kirkwood uses multi-dispenser overlap correlations accurately.': 'Kirkwood usa con precisión las correlaciones de solapamiento entre varios dispensadores.',
-    'Kirkwood uses multi-dispenser overlap correlations accurately. Exact Brute Force evaluates every layout and firing order.': 'Kirkwood usa con precisión las correlaciones de solapamiento entre varios dispensadores. Exact Brute Force evalúa todos los diseños y órdenes de disparo.',
+    'Kirkwood uses multi-dispenser overlap correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood usa con precisión las correlaciones de solapamiento entre varios dispensadores. Brute Force evalúa todos los diseños y órdenes de disparo.',
     'Exact Tracking works out all correlation sets (can be very slow).': 'Exact Tracking calcula todos los conjuntos de correlación (puede ser muy lento).',
-    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order.': 'Exact Tracking calcula todos los conjuntos de correlación (puede ser muy lento). Exact Brute Force evalúa todos los diseños y órdenes de disparo.',
+    'Exact Tracking works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order.': 'Exact Tracking calcula todos los conjuntos de correlación (puede ser muy lento). Brute Force evalúa todos los diseños y órdenes de disparo.',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson).': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí).',
-    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Exact Brute Force evalúa todos los diseños y órdenes de disparo.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Brute Force evalúa todos los diseños y órdenes de disparo.',
 })
 
 # Light/Kirkwood wording and blocked block limits
 TRANSLATIONS.update({
     'Light model is faster but slightly less accurate when dispensers overlap.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan.',
     'Kirkwood deals with multi-dispenser correlations accurately.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores.',
-    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light.': 'Branch-and-Bound todavía no admite bloques bloqueados, ni tampoco este modelo de follaje; cambia el optimizador a Exact Brute Force o Simulated Annealing y el modelo de follaje a Light.',
-    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite bloques bloqueados; cambia el modelo de follaje a Light.',
-    'Exact Tracking does not support blocked blocks yet; switch Foliage Model to Light.': 'Exact Tracking todavía no admite bloques bloqueados; cambia el modelo de follaje a Light.',
-    'Exact Tracking does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Exact Tracking todavía no admite bloques bloqueados ni dispensadores despejados; cambia el modelo de follaje a Light.',
-    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Exact Brute Force evalúa todos los diseños y órdenes de disparo.',
-    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Exact Brute Force evalúa todos los diseños y órdenes de disparo.',
+    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light.': 'Branch-and-Bound todavía no admite bloques bloqueados, ni tampoco este modelo de Foliage; cambia el optimizador a Brute Force o Simulated Annealing y el modelo de Foliage a Light.',
+    'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.': 'Kirkwood todavía no admite bloques bloqueados; cambia el modelo de Foliage a Light.',
+    'Exact Tracking does not support blocked blocks yet; switch Foliage Model to Light.': 'Exact Tracking todavía no admite bloques bloqueados; cambia el modelo de Foliage a Light.',
+    'Exact Tracking does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Exact Tracking todavía no admite bloques bloqueados ni dispensadores despejados; cambia el modelo de Foliage a Light.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Brute Force evalúa todos los diseños y órdenes de disparo.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Brute Force evalúa todos los diseños y órdenes de disparo.',
 })
 
 # Main menu tools and footer
@@ -813,19 +811,19 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    'Exact Branch-and-Bound does not support blocked blocks; please use Exact Brute Force or Simulated Annealing.': 'Exact Branch-and-Bound no admite bloques bloqueados; usa Exact Brute Force o Simulated Annealing.',
+    'Branch-and-Bound (Exact) does not support blocked blocks; please use Brute Force or Simulated Annealing.': 'Branch-and-Bound (Exact) no admite bloques bloqueados; usa Brute Force o Simulated Annealing.',
     'Light model is faster but slightly less accurate when dispensers overlap. Cleared dispensers only apply on 2+ cycles.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
-    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Exact Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'El modelo Light es más rápido pero algo menos preciso cuando los dispensadores se solapan. Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
     'Kirkwood deals with multi-dispenser correlations accurately. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
-    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Exact Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood maneja con precisión las correlaciones entre varios dispensadores. Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
     'Exact Tracking works out all correlation sets (can be very slow). Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking calcula todos los conjuntos de correlación (puede ser muy lento). Los dispensadores despejados solo se aplican con 2 o más ciclos.',
-    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking calcula todos los conjuntos de correlación (puede ser muy lento). Exact Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Exact Tracking works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking calcula todos los conjuntos de correlación (puede ser muy lento). Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Cleared dispensers only apply on 2+ cycles.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Los dispensadores despejados solo se aplican con 2 o más ciclos.',
-    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Exact Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light usa los cálculos nativos de distorsionado (solo tarda un poco más que en carmesí). Brute Force evalúa todos los diseños y órdenes de disparo. Los dispensadores despejados solo se aplican con 2 o más ciclos.',
 })
 
 TEMPLATES.update({
-    'Exact Brute Force complete: {} layouts checked, best {}': 'Exact Brute Force completado: {} diseños comprobados, mejor {}',
+    'Brute Force complete: {} layouts checked, best {}': 'Brute Force completado: {} diseños comprobados, mejor {}',
 })
 
 TRANSLATIONS.update({
@@ -946,9 +944,9 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Research': 'Investigación',
-    'Starting Exact Branch-and-Bound on the GPU...': 'Iniciando Exact Branch-and-Bound en la GPU...',
-    'Starting Exact Brute Force on the GPU...': 'Iniciando Exact Brute Force en la GPU...',
-    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound on the GPU...': 'Usando cálculos de carmesí para un núcleo distorsionado • Iniciando Exact Branch-and-Bound en la GPU...',
+    'Starting Branch-and-Bound (Exact) on the GPU...': 'Iniciando Branch-and-Bound (Exact) en la GPU...',
+    'Starting Brute Force on the GPU...': 'Iniciando Brute Force en la GPU...',
+    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact) on the GPU...': 'Usando cálculos de carmesí para un núcleo distorsionado • Iniciando Branch-and-Bound (Exact) en la GPU...',
 })
 
 TEMPLATES.update({
@@ -988,8 +986,8 @@ TRANSLATIONS.update({
         'Usar GPU NVIDIA (requiere la Edición de investigación)',
     'What Does the GPU Do?':
         '¿Para qué sirve la GPU?',
-    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Exact Branch-and-Bound or Exact Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
-        'Optimizar busca las posiciones y el orden de disparo de los dispensadores que hacen crecer más hongos. Incluso una plataforma pequeña tiene millones de diseños posibles, y cada uno hay que calcularlo por separado.\n\nNormalmente lo hace el procesador (CPU) con unos pocos núcleos. Una tarjeta gráfica (GPU) tiene miles de núcleos pequeños que pueden hacer el mismo cálculo en muchos diseños a la vez, así que la Edición de investigación puede encargarle esa parte del trabajo.\n\nLa GPU puntúa a la vez todos los órdenes de disparo de un gran lote de posiciones, con números rápidos y algo redondeados. Después la CPU vuelve a calcular los pocos mejores con precisión completa, así que obtienes la misma respuesta que sin la GPU, solo que antes en búsquedas grandes.\n\nSe usa en búsquedas grandes con Exact Branch-and-Bound o Exact Brute Force, en nylium carmesí, con el modelo de follaje Kirkwood, de 2 a 9 dispensadores, sin bloques bloqueados y sin buscar dispensadores despejados. Todo lo demás se ejecuta en la CPU como siempre, incluido Simulated Annealing.\n\nNecesitas una tarjeta gráfica NVIDIA y la Edición de investigación, y puedes activarla o desactivarla en Configuración -> Usar GPU NVIDIA. Si la GPU no se puede usar, la línea de progreso explica el motivo durante unos segundos y la búsqueda continúa con la CPU.',
+    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Branch-and-Bound (Exact) or Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
+        'Optimizar busca las posiciones y el orden de disparo de los dispensadores que hacen crecer más hongos. Incluso una plataforma pequeña tiene millones de diseños posibles, y cada uno hay que calcularlo por separado.\n\nNormalmente lo hace el procesador (CPU) con unos pocos núcleos. Una tarjeta gráfica (GPU) tiene miles de núcleos pequeños que pueden hacer el mismo cálculo en muchos diseños a la vez, así que la Edición de investigación puede encargarle esa parte del trabajo.\n\nLa GPU puntúa a la vez todos los órdenes de disparo de un gran lote de posiciones, con números rápidos y algo redondeados. Después la CPU vuelve a calcular los pocos mejores con precisión completa, así que obtienes la misma respuesta que sin la GPU, solo que antes en búsquedas grandes.\n\nSe usa en búsquedas grandes con Branch-and-Bound (Exact) o Brute Force, en nylium carmesí, con el modelo de Foliage Kirkwood, de 2 a 9 dispensadores, sin bloques bloqueados y sin buscar dispensadores despejados. Todo lo demás se ejecuta en la CPU como siempre, incluido Simulated Annealing.\n\nNecesitas una tarjeta gráfica NVIDIA y la Edición de investigación, y puedes activarla o desactivarla en Configuración -> Usar GPU NVIDIA. Si la GPU no se puede usar, la línea de progreso explica el motivo durante unos segundos y la búsqueda continúa con la CPU.',
 })
 
 TRANSLATIONS.update({
@@ -1018,19 +1016,17 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.':
-        'Haz clic central o Ctrl+clic izquierdo en un dispensador para alternar un dispensador despejador, o en necelio para alternar un bloque bloqueado.\n\nUn dispensador despejado dentro de la plataforma solo produce follaje. Uno en el borde además cultiva hongos (40% por ciclo) y un tallo crecido lo atasca. Los detalles están en Ayuda -> Información.\n\nHaz clic derecho en cualquier casilla para inspeccionar las estadísticas del bloque y del dispensador.\n\nHaz clic en la insignia de la esquina inferior derecha de un dispensador colocado (cuando hay 2+ dispensadores) para intercambiar su orden de disparo.\n\nMayús+clic en Restablecer cuadrícula (o usa Restablecer todo) para restaurar los valores predeterminados de necelio carmesí.\n\nMayús+clic en Exportar YAML / Importar YAML para copiar o pegar el YAML del diseño mediante el portapapeles.\n\nHaz doble clic en el control deslizante de Polvo de hueso / hongo o de Efic. cámara de explosión para restablecerlo a su valor predeterminado.',
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
         'Un dispensador azul está despejado: se vacía entre ciclos, salvo que un tallo lo atasque (solo en el borde).',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
-        'Exact Tracking no puede manejar tantos dispensadores despejados superpuestos en el borde; cambia el modelo de follaje a Kirkwood.',
+        'Exact Tracking no puede manejar tantos dispensadores despejados superpuestos en el borde; cambia el modelo de Foliage a Kirkwood.',
 })
 
 TRANSLATIONS.update({
     "A piston clears the foliage off a cleared dispenser's nylium between cycles.\nOn the edge (a side touching the border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow, and its stem then jams the clearing piston until the core resets.\nInside the platform there's no room for one, so it never jams, but its fungi never grow.":
         'Un pistón despeja el necelio de un dispensador despejado entre ciclos.\nEn el borde (con un lado tocando el borde), cabe un dispensador de crecimiento al lado. Un hongo que aparezca ahí tiene un 40% de probabilidad de crecer, y su tallo atasca el pistón despejador hasta que el núcleo se reinicia.\nDentro de la plataforma no hay sitio para uno, así que nunca se atasca, pero sus hongos nunca crecen.',
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nCleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nNot modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.":
-        'Esta herramienta evalúa y optimiza la colocación y el orden de disparo de los dispensadores sobre una plataforma de necelio para maximizar la producción de hongos cumpliendo un umbral de eficiencia de polvo de hueso.\n\nDispensadores despejados\n\nUn pistón quita el follaje del necelio de un dispensador despejado entre ciclos, para que pueda volver a producir.\n\nEn el borde (con un lado tocando el borde de la plataforma), cabe un dispensador de crecimiento al lado. Un hongo que aparezca ahí tiene un 40% de probabilidad de crecer en cada ciclo, y su tallo atasca entonces el pistón despejador, así que ese dispensador no produce nada más hasta que el núcleo se reinicia tras el último ciclo.\n\nDentro de la plataforma no hay sitio para un dispensador de crecimiento, así que nunca se atasca, pero sus hongos tampoco crecen nunca. Todo lo que produce se composta.\n\nAún sin modelar: los bloques de verrugas del Nether de hongos crecidos que llenan huecos cercanos, y los bloques bloqueados junto a un dispensador despejado. En necelio distorsionado, los dispensadores despejados se vacían entre ciclos, pero el dispensador de crecimiento aún no está modelado.',
+        'Esta herramienta evalúa y optimiza la colocación y el orden de disparo de los dispensadores sobre una plataforma de necelio para maximizar la producción de hongos cumpliendo un umbral de eficiencia de polvo de hueso.\n\nDispensadores despejados\n\nUn pistón quita el foliage del necelio de un dispensador despejado entre ciclos, para que pueda volver a producir.\n\nEn el borde (con un lado tocando el borde de la plataforma), cabe un dispensador de crecimiento al lado. Un hongo que aparezca ahí tiene un 40% de probabilidad de crecer en cada ciclo, y su tallo atasca entonces el pistón despejador, así que ese dispensador no produce nada más hasta que el núcleo se reinicia tras el último ciclo.\n\nDentro de la plataforma no hay sitio para un dispensador de crecimiento, así que nunca se atasca, pero sus hongos tampoco crecen nunca. Todo lo que produce se composta.\n\nAún sin modelar: los bloques de verrugas del Nether de hongos crecidos que llenan huecos cercanos, y los bloques bloqueados junto a un dispensador despejado. En necelio distorsionado, los dispensadores despejados se vacían entre ciclos, pero el dispensador de crecimiento aún no está modelado.',
 })
 
 TRANSLATIONS.update({
@@ -1059,7 +1055,7 @@ TRANSLATIONS.update({
     'Counted as grown':
         'Cuentan como crecidos',
     'Inside: foliage only, never jams':
-        'Interior: solo follaje, nunca se atasca',
+        'Interior: solo foliage, nunca se atasca',
     'Only compost, none grown':
         'Solo compost, no crece ninguno',
     'Emptied between cycles':
@@ -1069,7 +1065,7 @@ TRANSLATIONS.update({
     'Not modelled yet on Warped':
         'Aún no modelado en Warped',
     "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston until the core resets. Inside the platform there's no room for one, so it never jams, but its fungi never grow and all its foliage is composted.":
-        'En el borde (un lado toca el límite de la plataforma) cabe un dispensador de crecimiento junto a un dispensador despejado. Un hongo que se genera ahí tiene un 40% de probabilidad de crecer cada ciclo, y su tallo atasca entonces el pistón de despeje hasta que el núcleo se reinicia. En el interior de la plataforma no hay sitio para uno, así que nunca se atasca, pero sus hongos nunca crecen y todo su follaje se composta.',
+        'En el borde (un lado toca el límite de la plataforma) cabe un dispensador de crecimiento junto a un dispensador despejado. Un hongo que se genera ahí tiene un 40% de probabilidad de crecer cada ciclo, y su tallo atasca entonces el pistón de despeje hasta que el núcleo se reinicia. En el interior de la plataforma no hay sitio para uno, así que nunca se atasca, pero sus hongos nunca crecen y todo su foliage se composta.',
     'A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.':
         'Un pequeño cuadrado dorado marca un dispensador totalmente bloqueado y uno con contorno, un dispensador con la posición bloqueada.',
     'More locked dispensers than the fewest dispensers searched.':
@@ -1140,7 +1136,7 @@ TRANSLATIONS.update({
     'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
     'Double-click the slider to reset to 100%.\n'
     'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
-        'Porcentaje de bloques de verrugas recuperados por la cámara de explosión (0-100%).\n'
+        'Porcentaje de bloques de verrugas recuperados por la Blast Chamber (0-100%).\n'
         'Haz doble clic en el control deslizante para restablecerlo al 100%.\n'
         'Empieza en 75% para plataformas de ancho 2 o menos y en 65% para las más grandes, hasta que lo cambies.',
     'Use Linear Wart Blocks for Net BM': 'Usar bloques de verrugas lineales para polvo neto',
@@ -1167,4 +1163,73 @@ TEMPLATES.update({
         'Haz doble clic en el control deslizante para restablecerlo a {}.',
     'Active threshold: ~{} (max fungi ◀ ▶ efficient)': 'Umbral activo: ~{} (máx. hongos ◀ ▶ eficiente)',
     'Active range: {}–{} (max fungi ◀ ▶ efficient)': 'Rango activo: {}–{} (máx. hongos ◀ ▶ eficiente)',
+})
+
+TRANSLATIONS.update({
+    'Alternate Layout Tolerance': 'Tolerancia de diseños alternativos',
+    'GPU in use': 'GPU en uso',
+    'GPU not in use (this search runs on the CPU)': 'GPU sin uso (esta búsqueda se ejecuta en la CPU)',
+    'GPU: not checked yet': 'GPU: aún sin comprobar',
+    "Another optimisation is running, so this one can't resume yet.\n\nPause it, cancel it or wait for it to finish first.":
+        "Hay otra optimización en curso, así que esta aún no puede reanudarse.\n\nPausa o cancela la otra, o espera a que termine.",
+})
+
+TEMPLATES.update({
+    'GPU in use ({})': 'GPU en uso ({})',
+    'GPU in use • {}% busy': 'GPU en uso • {} % ocupada',
+    'GPU in use ({}) • {}% busy': 'GPU en uso ({}) • {} % ocupada',
+    'GPU ready ({})': 'GPU lista ({})',
+    'GPU off in Config ({})': 'GPU desactivada en Configuración ({})',
+    'GPU unavailable ({})': 'GPU no disponible ({})',
+})
+
+
+TRANSLATIONS.update({
+    'The file does not look like a Stemlight layout (a field is missing, unknown or of the wrong type).': 'El archivo no parece un diseño de Stemlight (falta un campo, es desconocido o tiene un tipo incorrecto).',
+    "The blast chamber efficiency and run time can't be negative.": 'La eficiencia y el tiempo de ejecución de la Blast Chamber no pueden ser negativos.',
+    'The platform size is not valid.': 'El tamaño de la plataforma no es válido.',
+    'That file could not be found.': 'No se encontró el archivo.',
+    'That file could not be opened (permission denied).': 'No se pudo abrir el archivo (permiso denegado).',
+    "That file isn't a valid .litematic schematic. The file looks truncated or corrupted.": 'Ese archivo no es un esquema .litematic válido. El archivo parece estar truncado o dañado.',
+    "That file isn't a valid .litematic schematic. It isn't a compressed Litematica file.": 'Ese archivo no es un esquema .litematic válido. No es un archivo de Litematica comprimido.',
+    "That file isn't a valid .litematic schematic. The file could not be read.": 'Ese archivo no es un esquema .litematic válido. No se pudo leer el archivo.',
+    "That file isn't a valid .litematic schematic. It doesn't contain readable Litematica data.": 'Ese archivo no es un esquema .litematic válido. No contiene datos de Litematica legibles.',
+    'Copy Image': 'Copiar imagen',
+    'Copied!': '¡Copiado!',
+    'Zoom:': 'Zoom:',
+    'Saves the view as it is now: current zoom, angle and slice.': 'Guarda la vista tal como está ahora: zoom, ángulo y corte actuales.',
+    'Copies the view as it is now (current zoom, angle and slice) to the clipboard as an image.': 'Copia la vista tal como está ahora (zoom, ángulo y corte actuales) al portapapeles como imagen.',
+    'Zoom the 3D view out (or scroll down over it).': 'Aleja la vista 3D (o desplázate hacia abajo sobre ella).',
+    'Zoom the 3D view in (or scroll up over it).': 'Acerca la vista 3D (o desplázate hacia arriba sobre ella).',
+    'Show the whole platform again.': 'Vuelve a mostrar toda la plataforma.',
+    'Copying images to the clipboard is not supported on macOS yet. Use Save Image instead.': 'Copiar imágenes al portapapeles aún no es compatible con macOS. Usa Guardar imagen en su lugar.',
+    'Install wl-clipboard (Wayland) or xclip (X11) to copy images.': 'Instala wl-clipboard (Wayland) o xclip (X11) para copiar imágenes.',
+    'Copy Error': 'Error al copiar',
+    'No-clear brush': 'Pincel de no despejar',
+    "A blocked block can't be marked.": 'Un bloque bloqueado no se puede marcar.',
+    "A block holding a cleared dispenser can't be marked as unable to be cleared.": 'Un bloque con un dispensador despejado no se puede marcar como no despejable.',
+    "A block marked as unable to be cleared can't hold a cleared dispenser.": 'Un bloque marcado como no despejable no puede contener un dispensador despejado.',
+    "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound aún no puede evitar dispensadores despejados en bloques marcados; usa Simulated Annealing o Brute Force.',
+    'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': 'Pincel de no despejar: haz clic o arrastra sobre los bloques para marcarlos como incapaces de admitir un dispensador despejado (haz clic en un bloque marcado para desmarcarlo). Las búsquedas nunca despejan allí un dispensador; uno sin despejar sí puede colocarse. Alt+clic marca un solo bloque sin el pincel.\nSolo Simulated Annealing y Brute Force evitan los bloques marcados.',
+    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark': 'Clic izquierdo: dispensador   •   Clic derecho: inspeccionar bloque\nClic central (o Ctrl+clic): despejado / bloqueado\nAlt+clic: marca de no despejar',
+    'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': 'Elimina los dispensadores colocados, los bloques bloqueados y las marcas de no despejar.\nMayús+clic: restablece también todos los parámetros.',
+    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": 'Haz clic central o Ctrl+clic izquierdo en un dispensador para alternar un dispensador despejador, o en necelio para alternar un bloque bloqueado.\n\nUn dispensador despejado dentro de la plataforma solo produce foliage. Uno en el borde además cultiva hongos (40% por ciclo) y un tallo crecido lo atasca. Los detalles están en Ayuda -> Información.\n\nCon 2+ ciclos, activa el pincel de no despejar bajo la cuadrícula (o Alt+clic en una casilla) y haz clic o arrastra sobre los bloques que no pueden admitir un dispensador despejado para marcarlos. Simulated Annealing y Brute Force no despejarán entonces ningún dispensador allí; Branch-and-Bound todavía no puede.\n\nHaz clic derecho en cualquier casilla para inspeccionar las estadísticas del bloque y del dispensador.\n\nHaz clic en la insignia de la esquina inferior derecha de un dispensador colocado (cuando hay 2+ dispensadores) para intercambiar su orden de disparo.\n\nMayús+clic en Restablecer cuadrícula (o usa Restablecer todo) para restaurar los valores predeterminados de necelio carmesí.\n\nMayús+clic en Exportar YAML / Importar YAML para copiar o pegar el YAML del diseño mediante el portapapeles.\n\nHaz doble clic en el control deslizante de Polvo de hueso / hongo o de Efic. Blast Chamber para restablecerlo a su valor predeterminado.',
+})
+
+TEMPLATES.update({
+    "The file is missing the required field '{}'.": "Falta el campo obligatorio '{}' en el archivo.",
+    "Unknown nylium type '{}' (expected 0 = Warped or 1 = Crimson).": "Tipo de necelio desconocido '{}' (se esperaba 0 = distorsionado o 1 = carmesí).",
+    "The value of '{}' is not a number.": "El valor de '{}' no es un número.",
+    "The value of '{}' is not a finite number.": "El valor de '{}' no es un número finito.",
+    'Imported layout ({} dispensers outside the grid were skipped)': 'Diseño importado (se omitieron {} dispensadores fuera de la cuadrícula)',
+    'Limited to layers 1-{}': 'Limitado a las capas 1-{}',
+    'Could not copy the image:\n{}': 'No se pudo copiar la imagen:\n{}',
+})
+
+TRANSLATIONS.update({
+    'Branch-and-Bound Not Available': 'Branch-and-Bound no disponible',
+})
+TEMPLATES.update({
+    'Imported layout ({} no-clear marks were skipped)': 'Diseño importado (se omitieron {} marcas de no despejar)',
+    'Imported layout ({} dispensers outside the grid and {} no-clear marks were skipped)': 'Diseño importado (se omitieron {} dispensadores fuera de la cuadrícula y {} marcas de no despejar)',
 })

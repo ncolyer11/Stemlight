@@ -25,6 +25,25 @@ def _isolated_outputs_dir(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_preferences(request, monkeypatch, tmp_path):
+    """Tests save preferences (e.g. decimal places); they must not land in the developer's own files."""
+    from src.core import settings
+
+    if request.node.get_closest_marker("real_prefs_path"):
+        return
+    monkeypatch.setattr(settings, "_preferences_path", lambda: tmp_path / "preferences.json")
+    monkeypatch.setattr(settings, "_fallback_preferences_path", lambda: tmp_path / "fallback_preferences.json")
+
+
+@pytest.fixture(autouse=True)
+def _english_ui(monkeypatch):
+    """Tests assert English messages, whatever language the developer has saved."""
+    from src import i18n
+
+    monkeypatch.setattr(i18n, "_language", i18n.DEFAULT_LANGUAGE)
+
+
+@pytest.fixture(autouse=True)
 def _default_foliage_collection(monkeypatch):
     """Ignore the developer's saved foliage collection percentage."""
     from src.core import settings

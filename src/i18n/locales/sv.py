@@ -9,44 +9,44 @@ TRANSLATIONS: dict[str, str] = {
         'C = antal cykler\nB = antal block (längd × bredd − blockerade)\nN = antal automater\nP(B,N) = permutationer: B! / (B−N)!',
     'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not':
         'C = antal cykler\nB = antal block (längd × bredd − blockerade)\nN = antal automater\nP(B,N) = permutationer: B! / (B−N)!\n2^N = varje automat rensad eller inte',
-    'Exact Branch-and-Bound (Recommended)':
-        'Exact Branch-and-Bound (rekommenderas)',
+    'Branch-and-Bound (Exact) (Recommended)':
+        'Branch-and-Bound (Exact) (rekommenderas)',
     'Simulated Annealing (Versatile)':
         'Simulated Annealing (mångsidig)',
-    'Exact Brute Force (C·P(B,N))':
-        'Exact Brute Force (C·P(B,N))',
-    'Exact Brute Force (C·2^N·P(B,N))':
-        'Exact Brute Force (C·2^N·P(B,N))',
+    'Brute Force (C·P(B,N))':
+        'Brute Force (C·P(B,N))',
+    'Brute Force (C·2^N·P(B,N))':
+        'Brute Force (C·2^N·P(B,N))',
     'Estimated optimisation time for current layout: ≥ 50 hours (too long!!)':
         'Beräknad optimeringstid för aktuell layout: ≥ 50 timmar (för lång tid!!)',
-    'Exact Brute Force checks every layout and firing order.':
-        'Exact Brute Force kontrollerar varje layout och avfyrningsordning.',
-    'Exact Brute Force evaluates every layout and firing order.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning.',
-    'Exact Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Light-modellen är aktiverad (något mindre noggrann när automater överlappar).',
-    'Exact Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Light-modellen är aktiverad (något mindre noggrann när automater överlappar). Rensade automater gäller bara vid 2+ cykler.',
-    'Exact Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Exact Tracking-modellen är aktiverad för varje layout.',
-    'Exact Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Exact Tracking-modellen är aktiverad för varje layout. Rensade automater gäller bara vid 2+ cykler.',
-    'Exact Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Kirkwood-modellen är aktiverad (noggrann för överlappande automater).',
-    'Exact Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Kirkwood-modellen är aktiverad (noggrann för överlappande automater). Rensade automater gäller bara vid 2+ cykler.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Light-modellen är aktiverad (något mindre noggrann när automater överlappar).',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Light-modellen är aktiverad (något mindre noggrann när automater överlappar). Rensade automater gäller bara vid 2+ cykler.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Exact Tracking-modellen är aktiverad för varje layout.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Exact Tracking-modellen är aktiverad för varje layout. Rensade automater gäller bara vid 2+ cykler.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Kirkwood-modellen är aktiverad (noggrann för överlappande automater).',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Kirkwood-modellen är aktiverad (noggrann för överlappande automater). Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force checks every layout and firing order.':
+        'Brute Force kontrollerar varje layout och avfyrningsordning.',
+    'Brute Force evaluates every layout and firing order.':
+        'Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Light-modellen är aktiverad (något mindre noggrann när automater överlappar).',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Light-modellen är aktiverad (något mindre noggrann när automater överlappar). Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Exact Tracking-modellen är aktiverad för varje layout.',
+    'Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Exact Tracking-modellen är aktiverad för varje layout. Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Kirkwood-modellen är aktiverad (noggrann för överlappande automater).',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Kirkwood-modellen är aktiverad (noggrann för överlappande automater). Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Light-modellen är aktiverad (något mindre noggrann när automater överlappar).',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Light-modellen är aktiverad (något mindre noggrann när automater överlappar). Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Exact Tracking-modellen är aktiverad för varje layout.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Exact Tracking-modellen är aktiverad för varje layout. Rensade automater gäller bara vid 2+ cykler.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Kirkwood-modellen är aktiverad (noggrann för överlappande automater).',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Optimerar med karmosinberäkningar. Kirkwood-modellen är aktiverad (noggrann för överlappande automater). Rensade automater gäller bara vid 2+ cykler.',
     'Foliage Collected...':
         'Insamlad Foliage...',
     'Foliage Collected':
@@ -69,18 +69,18 @@ TRANSLATIONS: dict[str, str] = {
         'En optimering körs fortfarande. Starta om ändå och avbryt den?',
     'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.':
         'Det här verktyget utvärderar och optimerar automaternas placering och avfyrningsordning på en plattform av nycel för att maximera svampproduktionen och samtidigt uppfylla ett tröskelvärde för benmjölseffektivitet.\n\nKänd begränsning (rensade automater): vid 2+ cykler avfyras tillväxtautomaterna ett ögonblick före rensningskolvarna i varje cykel, så svampar kan växa i slutet av varje cykel, inte bara den sista. En svamp som växer kan också generera vårtblock i närliggande luftluckor, vilket hindrar senare Foliage från att genereras på de platserna. Detta är inte modellerat ännu, så resultaten för layouter med flera cykler och rensade automater är ungefärliga. Foliage på ett rensat block räknas för närvarande bara från den sista cykeln, medan den i verkligheten rensas direkt efter varje tillväxtförsök och ändå räknas med i den komposterade Foliage-mängden.',
-    'Exact Brute Force':
-        'Exact Brute Force',
+    'Brute Force':
+        'Brute Force',
     'Font size updated. Reopen this tool (or restart Stemlight) to apply it to open windows.':
         'Teckenstorleken har uppdaterats. Öppna verktyget igen (eller starta om Stemlight) för att tillämpa den på öppna fönster.',
-    'Starting Exact Brute Force...':
-        'Startar Exact Brute Force...',
+    'Starting Brute Force...':
+        'Startar Brute Force...',
     'Simulated Annealing':
         'Simulated Annealing',
-    'Exact Brute Force unavailable with blocked blocks':
-        'Exact Brute Force är inte tillgänglig med blockerade block',
-    'Exact Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.':
-        'Exact Brute Force stöder inte blockerade block; byt Optimerare till Simulated Annealing.',
+    'Brute Force unavailable with blocked blocks':
+        'Brute Force är inte tillgänglig med blockerade block',
+    'Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.':
+        'Brute Force stöder inte blockerade block; byt Optimerare till Simulated Annealing.',
     'STEMLIGHT':
         'STEMLIGHT',
     'Stemlight':
@@ -231,11 +231,11 @@ TRANSLATIONS: dict[str, str] = {
         'Vårtblock/h',
     'Fungus Used/h':
         'Använda svampar/h',
-    'Bonemeal Produced/h':
+    'Bone Meal Produced/h':
         'Producerat benmjöl/h',
-    'Bonemeal Used/h':
+    'Bone Meal Used/h':
         'Använt benmjöl/h',
-    'Bonemeal Required/h':
+    'Bone Meal Required/h':
         'Benmjölsbehov/h',
     'Stems/h':
         'Stamblock/h',
@@ -503,8 +503,8 @@ TRANSLATIONS: dict[str, str] = {
         'Branch-and-Bound bevisar optimalitet automatiskt (ignorerar körtiden).',
     'Simulated Annealing (Timed Cooling)':
         'Simulated Annealing (tidsstyrd avkylning)',
-    'Exact Branch-and-Bound':
-        'Exact Branch-and-Bound',
+    'Branch-and-Bound (Exact)':
+        'Branch-and-Bound (Exact)',
     'Kirkwood (Recommended)':
         'Kirkwood (rekommenderas)',
     'Exact Tracking (2^N, Very Slow)':
@@ -521,8 +521,8 @@ TRANSLATIONS: dict[str, str] = {
         'Vårtblock',
     'All Foliage':
         'All Foliage',
-    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Exact Branch-and-Bound (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
-        'Nativ förvrängd beräkning använder Simulated Annealing (som provar olika avfyrningsordningar mellan körningarna), så den visar en delmängd av de optimala layouterna i stället för alla, som Exact Branch-and-Bound (som använder karmosin) gör. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Branch-and-Bound (Exact) (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
+        'Nativ förvrängd beräkning använder Simulated Annealing (som provar olika avfyrningsordningar mellan körningarna), så den visar en delmängd av de optimala layouterna i stället för alla, som Branch-and-Bound (Exact) (som använder karmosin) gör. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
     'Warped Nylium Optimisation Note':
         'Om optimering av förvrängd nycel',
     'Place ≥1 dispenser to see estimated optimisation time.':
@@ -629,8 +629,6 @@ TRANSLATIONS: dict[str, str] = {
         'Layout-YAML kopierad till urklipp',
     'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.':
         'Det här verktyget utvärderar och optimerar automaternas placering och avfyrningsordning på en plattform av nycel för att maximera svampproduktionen och samtidigt uppfylla ett tröskelvärde för benmjölseffektivitet.',
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.':
-        'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Benmjöl / svamp eller Blast Chamber-eff. för att återställa det till standardvärdet.',
     'Block:':
         'Block:',
     '3D Slice:':
@@ -907,26 +905,26 @@ TRANSLATIONS: dict[str, str] = {
         'Ogiltig Schematic: oväntad nycel inuti betongkodningsvolymen 7x27x7 (kontrollera justeringen i Y-led längst ned).',
     'Cycles must be at least 1.':
         'Antalet cykler måste vara minst 1.',
-    'Exact Branch-and-Bound requires at least 1 dispenser.':
-        'Exact Branch-and-Bound kräver minst 1 automat.',
+    'Branch-and-Bound (Exact) requires at least 1 dispenser.':
+        'Branch-and-Bound (Exact) kräver minst 1 automat.',
     'Platform dimensions must be positive.':
         'Plattformens mått måste vara positiva.',
-    'Exact Branch-and-Bound does not support blocked blocks; please use Simulated Annealing.':
-        'Exact Branch-and-Bound stöder inte blockerade block; använd Simulated Annealing.',
+    'Branch-and-Bound (Exact) does not support blocked blocks; please use Simulated Annealing.':
+        'Branch-and-Bound (Exact) stöder inte blockerade block; använd Simulated Annealing.',
     'Background job':
         'Bakgrundsjobb',
     'Left-click any tool: Open inside the main window\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool':
         'Vänsterklicka på ett verktyg: öppna i huvudfönstret\nMittenklicka eller Ctrl+vänsterklicka på ett verktyg: öppna i ett separat fönster\nMusens bakåtknapp eller Alt+Vänsterpil: gå tillbaka till menyn\nMusens framåtknapp eller Alt+Högerpil: öppna det senaste verktyget igen',
-    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Exact Brute Force or Simulated Annealing.':
-        'Branch-and-Bound stöder inte blockerade block; byt Optimerare till Exact Brute Force eller Simulated Annealing.',
-    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Exact Brute Force.':
-        'Branch-and-Bound stöder inte blockerade block; byt Optimerare till Exact Brute Force.',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force or Simulated Annealing.':
+        'Branch-and-Bound stöder inte blockerade block; byt Optimerare till Brute Force eller Simulated Annealing.',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force.':
+        'Branch-and-Bound stöder inte blockerade block; byt Optimerare till Brute Force.',
     'Branch-and-Bound searches for the best layout (ignores Run Time).':
         'Branch-and-Bound söker efter den bästa layouten (ignorerar körtiden).',
     'Works out all correlation sets (can be very slow).':
         'Räknar ut alla korrelationsmängder (kan ta mycket lång tid).',
-    'Exact Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Räknar ut alla korrelationsmängder (kan ta mycket lång tid).',
+    'Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Räknar ut alla korrelationsmängder (kan ta mycket lång tid).',
     'Foliage Model: Exact Tracking (2^N, Very Slow)':
         'Foliage-modell: Exact Tracking (2^N, mycket långsam)',
     'Foliage Model: Kirkwood (accurate but slower)':
@@ -937,10 +935,10 @@ TRANSLATIONS: dict[str, str] = {
         'Simulated Annealing med Kirkwood stöder inte blockerade block ännu.',
     'Blocked Blocks Not Supported':
         'Blockerade block stöds inte',
-    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
-        'Nativ förvrängd beräkning använder Simulated Annealing (som provar olika avfyrningsordningar mellan körningarna), så den visar en delmängd av de optimala layouterna i stället för alla. Exact Branch-and-Bound är inte tillgänglig för förvrängd nycel ännu. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
-    'Exact Brute Force evaluates every layout and firing order. Uses native Warped calculations.':
-        'Exact Brute Force utvärderar varje layout och avfyrningsordning. Använder nativa förvrängda beräkningar.',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Branch-and-Bound (Exact) is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
+        'Nativ förvrängd beräkning använder Simulated Annealing (som provar olika avfyrningsordningar mellan körningarna), så den visar en delmängd av de optimala layouterna i stället för alla. Branch-and-Bound (Exact) är inte tillgänglig för förvrängd nycel ännu. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
+    'Brute Force evaluates every layout and firing order. Uses native Warped calculations.':
+        'Brute Force utvärderar varje layout och avfyrningsordning. Använder nativa förvrängda beräkningar.',
     'Exact Tracking does not support cleared dispensers yet; switch Foliage Model to Light.':
         'Exact Tracking stöder inte rensade automater ännu; byt Foliage-modell till Light.',
     'Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.':
@@ -949,14 +947,14 @@ TRANSLATIONS: dict[str, str] = {
         'Kirkwood stöder inte blockerade block ännu; byt Foliage-modell till Light eller Exact Tracking.',
     'Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.':
         'Kirkwood stöder inte rensade automater ännu; byt Foliage-modell till Light.',
-    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light or Exact Tracking.':
-        'Varken Branch-and-Bound eller Kirkwood stöder blockerade block ännu; byt Optimerare till Exact Brute Force eller Simulated Annealing och Foliage-modell till Light eller Exact Tracking.',
+    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light or Exact Tracking.':
+        'Varken Branch-and-Bound eller Kirkwood stöder blockerade block ännu; byt Optimerare till Brute Force eller Simulated Annealing och Foliage-modell till Light eller Exact Tracking.',
     'Unavailable because:':
         'Kan inte väljas eftersom:',
     'Cycles must be 2 or more.':
         'Antalet cykler måste vara 2 eller fler.',
-    'Exact Branch-and-Bound does not support cleared dispensers yet.':
-        'Exact Branch-and-Bound stöder inte rensade automater ännu.',
+    'Branch-and-Bound (Exact) does not support cleared dispensers yet.':
+        'Branch-and-Bound (Exact) stöder inte rensade automater ännu.',
     'The Exact Tracking foliage model does not support cleared dispensers yet.':
         'Foliage-modellen Exact Tracking stöder inte rensade automater ännu.',
     'The Kirkwood foliage model does not support cleared dispensers yet.':
@@ -967,40 +965,40 @@ TRANSLATIONS: dict[str, str] = {
         'Foliage-modellen är inte tillgänglig',
     'Uses native Warped calculations.':
         'Använder nativa förvrängda beräkningar.',
-    'Warped is optimised with Simulated Annealing or Exact Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
-        'Förvrängd nycel optimeras med Simulated Annealing eller Exact Brute Force med nativa förvrängda beräkningar. Annealing provar olika avfyrningsordningar mellan körningarna, så den visar en delmängd av de optimala layouterna. Exact Branch-and-Bound är inte tillgänglig för förvrängd nycel ännu. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
+    'Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Branch-and-Bound (Exact) is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.':
+        'Förvrängd nycel optimeras med Simulated Annealing eller Brute Force med nativa förvrängda beräkningar. Annealing provar olika avfyrningsordningar mellan körningarna, så den visar en delmängd av de optimala layouterna. Branch-and-Bound (Exact) är inte tillgänglig för förvrängd nycel ännu. Karmosin ger dessutom fler svampar i de flesta layouter med flera automater eller cykler.',
     'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap.':
         'Light använder snabb okorrelerad matematik; något mindre noggrann när automater överlappar.',
-    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order.':
-        'Light använder snabb okorrelerad matematik; något mindre noggrann när automater överlappar. Exact Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.':
+        'Light använder snabb okorrelerad matematik; något mindre noggrann när automater överlappar. Brute Force utvärderar varje layout och avfyrningsordning.',
     'Kirkwood uses multi-dispenser overlap correlations accurately.':
         'Kirkwood använder överlappskorrelationer mellan flera automater korrekt.',
-    'Kirkwood uses multi-dispenser overlap correlations accurately. Exact Brute Force evaluates every layout and firing order.':
-        'Kirkwood använder överlappskorrelationer mellan flera automater korrekt. Exact Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Kirkwood uses multi-dispenser overlap correlations accurately. Brute Force evaluates every layout and firing order.':
+        'Kirkwood använder överlappskorrelationer mellan flera automater korrekt. Brute Force utvärderar varje layout och avfyrningsordning.',
     'Exact Tracking works out all correlation sets (can be very slow).':
         'Exact Tracking räknar ut alla korrelationsmängder (kan ta mycket lång tid).',
-    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order.':
-        'Exact Tracking räknar ut alla korrelationsmängder (kan ta mycket lång tid). Exact Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Exact Tracking works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order.':
+        'Exact Tracking räknar ut alla korrelationsmängder (kan ta mycket lång tid). Brute Force utvärderar varje layout och avfyrningsordning.',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson).':
         'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin).',
-    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order.':
-        'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin). Exact Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order.':
+        'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin). Brute Force utvärderar varje layout och avfyrningsordning.',
     'Light model is faster but slightly less accurate when dispensers overlap.':
         'Light-modellen är snabbare men något mindre noggrann när automater överlappar.',
     'Kirkwood deals with multi-dispenser correlations accurately.':
         'Kirkwood hanterar korrelationer mellan flera automater korrekt.',
-    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light.':
-        'Varken Branch-and-Bound eller den här Foliage-modellen stöder blockerade block ännu; byt Optimerare till Exact Brute Force eller Simulated Annealing och Foliage-modell till Light.',
+    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light.':
+        'Varken Branch-and-Bound eller den här Foliage-modellen stöder blockerade block ännu; byt Optimerare till Brute Force eller Simulated Annealing och Foliage-modell till Light.',
     'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.':
         'Kirkwood stöder inte blockerade block ännu; byt Foliage-modell till Light.',
     'Exact Tracking does not support blocked blocks yet; switch Foliage Model to Light.':
         'Exact Tracking stöder inte blockerade block ännu; byt Foliage-modell till Light.',
     'Exact Tracking does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.':
         'Exact Tracking stöder inte blockerade block eller rensade automater ännu; byt Foliage-modell till Light.',
-    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order.':
-        'Light-modellen är snabbare men något mindre noggrann när automater överlappar. Exact Brute Force utvärderar varje layout och avfyrningsordning.',
-    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order.':
-        'Kirkwood hanterar korrelationer mellan flera automater korrekt. Exact Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.':
+        'Light-modellen är snabbare men något mindre noggrann när automater överlappar. Brute Force utvärderar varje layout och avfyrningsordning.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.':
+        'Kirkwood hanterar korrelationer mellan flera automater korrekt. Brute Force utvärderar varje layout och avfyrningsordning.',
     'Playerful Core Tools':
         'Verktyg för kärnor med spelare',
     'Dual Core Tools':
@@ -1031,12 +1029,12 @@ TRANSLATIONS: dict[str, str] = {
         'Branch-and-Bound hittar den garanterat bästa layouten genom att söka med Kirkwood och kontrollera de bästa layouterna med Exact Tracking (2^N, mycket långsam).',
     'Searches with Kirkwood, then checks top layouts with Exact Tracking (2^N, Very Slow).':
         'Söker med Kirkwood och kontrollerar sedan de bästa layouterna med Exact Tracking (2^N, mycket långsam).',
-    'Starting Exact Branch-and-Bound...':
-        'Startar Exact Branch-and-Bound...',
-    'Using native Warped evaluation • Starting Exact Branch-and-Bound...':
-        'Använder nativ förvrängd utvärdering • Startar Exact Branch-and-Bound...',
-    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound...':
-        'Använder karmosinmatematik för förvrängd kärna • Startar Exact Branch-and-Bound...',
+    'Starting Branch-and-Bound (Exact)...':
+        'Startar Branch-and-Bound (Exact)...',
+    'Using native Warped evaluation • Starting Branch-and-Bound (Exact)...':
+        'Använder nativ förvrängd utvärdering • Startar Branch-and-Bound (Exact)...',
+    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact)...':
+        'Använder karmosinmatematik för förvrängd kärna • Startar Branch-and-Bound (Exact)...',
     'Crimson Fungi Produced':
         'Producerade karmosinsvampar',
     'Warped Fungi Produced':
@@ -1062,8 +1060,8 @@ TRANSLATIONS: dict[str, str] = {
 }
 
 TEMPLATES: dict[str, str] = {
-    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound, Simulated Annealing, or Exact Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.":
-        'Varje spelarlös kärna i en Netherträdfarm använder en plattform av nycel med 1 eller flera automater.\n\n1. Ställ in Längd, Bredd och Cykler med knapparna - / + eller textrutorna.\n2. Vänsterklicka på rutor för att placera automater (i avfyrningsordning) och se resultaten direkt till höger. Klicka på ordningsnumret nere till höger på en placerad automat för att byta avfyrningsordning.\n3. Välj Foliage-modell ({}, {} eller {}) och Optimeringsläge (Exact Branch-and-Bound, Simulated Annealing eller Exact Brute Force) innan du klickar på Optimera.\n4. Använd Pausa / Fortsätt eller Avbryt under optimeringen, och ändra Inställningar -> Decimaler (1-5) när du vill.',
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.":
+        'Varje spelarlös kärna i en Netherträdfarm använder en plattform av nycel med 1 eller flera automater.\n\n1. Ställ in Längd, Bredd och Cykler med knapparna - / + eller textrutorna.\n2. Vänsterklicka på rutor för att placera automater (i avfyrningsordning) och se resultaten direkt till höger. Klicka på ordningsnumret nere till höger på en placerad automat för att byta avfyrningsordning.\n3. Välj Foliage-modell ({}, {} eller {}) och Optimeringsläge (Branch-and-Bound (Exact), Simulated Annealing eller Brute Force) innan du klickar på Optimera.\n4. Använd Pausa / Fortsätt eller Avbryt under optimeringen, och ändra Inställningar -> Decimaler (1-5) när du vill.',
     'Background Optimisation Complete — {}':
         'Optimeringen i bakgrunden är klar — {}',
     'Background Optimisation Paused — {}':
@@ -1152,8 +1150,8 @@ TEMPLATES: dict[str, str] = {
         'Simulated Annealing kör tidsstyrd avkylning i {} (rekommenderas).',
     '{}\n\nRun Simulated Annealing for {} instead?':
         '{}\n\nVill du köra Simulated Annealing i {} i stället?',
-    '{}Starting Exact Branch-and-Bound...':
-        '{}Startar Exact Branch-and-Bound...',
+    '{}Starting Branch-and-Bound (Exact)...':
+        '{}Startar Branch-and-Bound (Exact)...',
     '{}Starting Simulated Annealing ({})...':
         '{}Startar Simulated Annealing ({})...',
     '{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
@@ -1220,8 +1218,8 @@ TEMPLATES: dict[str, str] = {
         '{} × {} px',
     'Chart Viewer — {}':
         'Diagramvisare — {}',
-    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound or Simulated Annealing) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.":
-        'Varje spelarlös kärna i en Netherträdfarm använder en plattform av nycel med 1 eller flera automater.\n\n1. Ställ in Längd, Bredd och Cykler med knapparna - / + eller textrutorna.\n2. Vänsterklicka på rutor för att placera automater (i avfyrningsordning) och se resultaten direkt till höger. Klicka på ordningsnumret nere till höger på en placerad automat för att byta avfyrningsordning.\n3. Välj Foliage-modell ({}, {} eller {}) och Optimeringsläge (Exact Branch-and-Bound eller Simulated Annealing) innan du klickar på Optimera.\n4. Använd Pausa / Fortsätt eller Avbryt under optimeringen, och ändra Inställningar -> Decimaler (1-5) när du vill.',
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact) or Simulated Annealing) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.":
+        'Varje spelarlös kärna i en Netherträdfarm använder en plattform av nycel med 1 eller flera automater.\n\n1. Ställ in Längd, Bredd och Cykler med knapparna - / + eller textrutorna.\n2. Vänsterklicka på rutor för att placera automater (i avfyrningsordning) och se resultaten direkt till höger. Klicka på ordningsnumret nere till höger på en placerad automat för att byta avfyrningsordning.\n3. Välj Foliage-modell ({}, {} eller {}) och Optimeringsläge (Branch-and-Bound (Exact) eller Simulated Annealing) innan du klickar på Optimera.\n4. Använd Pausa / Fortsätt eller Avbryt under optimeringen, och ändra Inställningar -> Decimaler (1-5) när du vill.',
     'Created: May 11, 2023\n{}\nMade by: ncolyer':
         'Skapad: 11 maj 2023\n{}\nSkapad av: ncolyer',
     'Bone Meal (WB ÷ {}) / Fungus':
@@ -1425,19 +1423,19 @@ TEMPLATES: dict[str, str] = {
 }
 
 TRANSLATIONS.update({
-    'Exact Branch-and-Bound does not support blocked blocks; please use Exact Brute Force or Simulated Annealing.': 'Exact Branch-and-Bound stöder inte blockerade block; använd Exact Brute Force eller Simulated Annealing.',
+    'Branch-and-Bound (Exact) does not support blocked blocks; please use Brute Force or Simulated Annealing.': 'Branch-and-Bound (Exact) stöder inte blockerade block; använd Brute Force eller Simulated Annealing.',
     'Light model is faster but slightly less accurate when dispensers overlap. Cleared dispensers only apply on 2+ cycles.': 'Light-modellen är snabbare men något mindre noggrann när automater överlappar. Rensade automater gäller bara vid 2+ cykler.',
-    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light-modellen är snabbare men något mindre noggrann när automater överlappar. Exact Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light-modellen är snabbare men något mindre noggrann när automater överlappar. Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
     'Kirkwood deals with multi-dispenser correlations accurately. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood hanterar korrelationer mellan flera automater korrekt. Rensade automater gäller bara vid 2+ cykler.',
-    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood hanterar korrelationer mellan flera automater korrekt. Exact Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood hanterar korrelationer mellan flera automater korrekt. Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
     'Exact Tracking works out all correlation sets (can be very slow). Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking räknar ut alla korrelationsmängder (kan ta mycket lång tid). Rensade automater gäller bara vid 2+ cykler.',
-    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking räknar ut alla korrelationsmängder (kan ta mycket lång tid). Exact Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
+    'Exact Tracking works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking räknar ut alla korrelationsmängder (kan ta mycket lång tid). Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Cleared dispensers only apply on 2+ cycles.': 'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin). Rensade automater gäller bara vid 2+ cykler.',
-    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin). Exact Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light använder nativa förvrängda beräkningar (det tar bara lite längre tid än med karmosin). Brute Force utvärderar varje layout och avfyrningsordning. Rensade automater gäller bara vid 2+ cykler.',
 })
 
 TEMPLATES.update({
-    'Exact Brute Force complete: {} layouts checked, best {}': 'Exact Brute Force klar: {} layouter kontrollerade, bäst {}',
+    'Brute Force complete: {} layouts checked, best {}': 'Brute Force klar: {} layouter kontrollerade, bäst {}',
 })
 
 TRANSLATIONS.update({
@@ -1538,7 +1536,7 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Brighter blocks are more likely to be filled.': 'Ljusare block fylls mer sannolikt.',
-    'A blue dispenser is a cleared one: its block is emptied between cycles.': 'En blå dispenser är en röjd: dess block töms mellan cyklerna.',
+    'A blue dispenser is a cleared one: its block is emptied between cycles.': 'En blå automat är en rensad automat: dess block töms mellan cyklerna.',
     'Show all searches at once': 'Visa alla sökningar samtidigt',
 })
 
@@ -1554,9 +1552,9 @@ TEMPLATES.update({
 
 TRANSLATIONS.update({
     'Research': 'Forskning',
-    'Starting Exact Branch-and-Bound on the GPU...': 'Exact Branch-and-Bound startar på GPU...',
-    'Starting Exact Brute Force on the GPU...': 'Exact Brute Force startar på GPU...',
-    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound on the GPU...': 'Använder karmosinmatematik för förvrängd kärna • Exact Branch-and-Bound startar på GPU...',
+    'Starting Branch-and-Bound (Exact) on the GPU...': 'Branch-and-Bound (Exact) startar på GPU...',
+    'Starting Brute Force on the GPU...': 'Brute Force startar på GPU...',
+    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact) on the GPU...': 'Använder karmosinmatematik för förvrängd kärna • Branch-and-Bound (Exact) startar på GPU...',
 })
 
 TEMPLATES.update({
@@ -1596,8 +1594,8 @@ TRANSLATIONS.update({
         'Använd NVIDIA-GPU (kräver forskningsutgåvan)',
     'What Does the GPU Do?':
         'Vad gör GPU:n?',
-    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Exact Branch-and-Bound or Exact Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
-        'Optimera letar efter de utmatarpositioner och den avfyrningsordning som får flest svampar att växa. Även en liten plattform har miljontals möjliga layouter, och var och en måste räknas ut för sig.\n\nNormalt gör processorn (CPU) det med en handfull kärnor. Ett grafikkort (GPU) har tusentals små kärnor som kan göra samma uträkning på många layouter samtidigt, så forskningsutgåvan kan lämna över den delen av arbetet till det.\n\nGPU:n poängsätter alla avfyrningsordningar för en stor sats utmatarpositioner på en gång, med snabba, lätt avrundade tal. Sedan räknar CPU:n om de få bästa med full precision, så du får samma svar som utan GPU:n, bara tidigare vid stora sökningar.\n\nDen används vid stora sökningar med Exact Branch-and-Bound eller Exact Brute Force, på karmosinnylium, med bladverksmodellen Kirkwood, 2 till 9 utmatare, utan blockerade block och utan sökning efter rensande utmatare. Allt annat körs på CPU:n som vanligt, även Simulated Annealing.\n\nDu behöver ett NVIDIA-grafikkort och forskningsutgåvan, och kan slå på eller av det under Inställningar -> Använd NVIDIA-GPU. Om GPU:n inte kan användas visar förloppsraden varför i några sekunder och sökningen fortsätter på CPU:n.',
+    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Branch-and-Bound (Exact) or Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
+        'Optimera letar efter de automatpositioner och den avfyrningsordning som får flest svampar att växa. Även en liten plattform har miljontals möjliga layouter, och var och en måste räknas ut för sig.\n\nNormalt gör processorn (CPU) det med en handfull kärnor. Ett grafikkort (GPU) har tusentals små kärnor som kan göra samma uträkning på många layouter samtidigt, så forskningsutgåvan kan lämna över den delen av arbetet till det.\n\nGPU:n poängsätter alla avfyrningsordningar för en stor sats automatpositioner på en gång, med snabba, lätt avrundade tal. Sedan räknar CPU:n om de få bästa med full precision, så du får samma svar som utan GPU:n, bara tidigare vid stora sökningar.\n\nDen används vid stora sökningar med Branch-and-Bound (Exact) eller Brute Force, på karmosinnylium, med Foliage-modellen Kirkwood, 2 till 9 automater, utan blockerade block och utan sökning efter rensande automater. Allt annat körs på CPU:n som vanligt, även Simulated Annealing.\n\nDu behöver ett NVIDIA-grafikkort och forskningsutgåvan, och kan slå på eller av det under Inställningar -> Använd NVIDIA-GPU. Om GPU:n inte kan användas visar förloppsraden varför i några sekunder och sökningen fortsätter på CPU:n.',
 })
 
 TRANSLATIONS.update({
@@ -1626,19 +1624,17 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.':
-        'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nEn rensad dispenser inne på plattformen producerar bara växtlighet. En på kanten odlar också svampar (40% per cykel), och en uppvuxen stam blockerar den. Detaljer finns under Hjälp -> Information.\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Benmjöl / svamp eller Blast Chamber-eff. för att återställa det till standardvärdet.',
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
-        'En blå dispenser är rensad: den töms mellan cykler, om inte en stam blockerar den (bara på kanten).',
+        'En blå automat är rensad: den töms mellan cykler, om inte en stam blockerar den (bara på kanten).',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
-        'Exact Tracking klarar inte så många överlappande rensade dispensrar på kanten; byt växtlighetsmodell till Kirkwood.',
+        'Exact Tracking klarar inte så många överlappande rensade dispensrar på kanten; byt Foliage-modell till Kirkwood.',
 })
 
 TRANSLATIONS.update({
     "A piston clears the foliage off a cleared dispenser's nylium between cycles.\nOn the edge (a side touching the border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow, and its stem then jams the clearing piston until the core resets.\nInside the platform there's no room for one, so it never jams, but its fungi never grow.":
         'En kolv rensar nyclet vid en rensad automat mellan cyklerna.\nPå kanten (en sida mot plattformens kant) får en odlingsautomat plats bredvid. En svamp som uppstår där har 40% chans att växa, och dess stjälk blockerar då rensningskolven tills kärnan återställs.\nInne på plattformen finns ingen plats för en, så den fastnar aldrig, men dess svampar växer aldrig.',
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nCleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nNot modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.":
-        'Det här verktyget utvärderar och optimerar automaternas placering och avfyrningsordning på en plattform av nycel för att maximera svampproduktionen och samtidigt uppfylla ett tröskelvärde för benmjölseffektivitet.\n\nRensade automater\n\nEn kolv rensar bort växtligheten från en rensad automats nycel mellan cyklerna, så att den kan producera igen.\n\nPå kanten (en sida mot plattformens kant) får en odlingsautomat plats bredvid. En svamp som uppstår där har 40% chans att växa varje cykel, och dess stjälk blockerar då rensningskolven, så den automaten producerar inget mer förrän kärnan återställs efter sista cykeln.\n\nInne på plattformen finns ingen plats för en odlingsautomat, så den fastnar aldrig, men dess svampar växer heller aldrig. Allt den producerar komposteras.\n\nÄnnu inte modellerat: netherväxtblock från uppvuxna svampar som fyller luckor i närheten, och blockerade block bredvid en rensad automat. På förvrängd nycel töms rensade automater mellan cyklerna, men odlingsautomaten är ännu inte modellerad.',
+        'Det här verktyget utvärderar och optimerar automaternas placering och avfyrningsordning på en plattform av nycel för att maximera svampproduktionen och samtidigt uppfylla ett tröskelvärde för benmjölseffektivitet.\n\nRensade automater\n\nEn kolv rensar bort Foliage från en rensad automats nycel mellan cyklerna, så att den kan producera igen.\n\nPå kanten (en sida mot plattformens kant) får en odlingsautomat plats bredvid. En svamp som uppstår där har 40% chans att växa varje cykel, och dess stjälk blockerar då rensningskolven, så den automaten producerar inget mer förrän kärnan återställs efter sista cykeln.\n\nInne på plattformen finns ingen plats för en odlingsautomat, så den fastnar aldrig, men dess svampar växer heller aldrig. Allt den producerar komposteras.\n\nÄnnu inte modellerat: netherväxtblock från uppvuxna svampar som fyller luckor i närheten, och blockerade block bredvid en rensad automat. På förvrängd nycel töms rensade automater mellan cyklerna, men odlingsautomaten är ännu inte modellerad.',
 })
 
 TRANSLATIONS.update({
@@ -1667,7 +1663,7 @@ TRANSLATIONS.update({
     'Counted as grown':
         'Räknas som vuxna',
     'Inside: foliage only, never jams':
-        'Inne: bara bladverk, fastnar aldrig',
+        'Inne: bara Foliage, fastnar aldrig',
     'Only compost, none grown':
         'Bara kompost, inget växer',
     'Emptied between cycles':
@@ -1677,7 +1673,7 @@ TRANSLATIONS.update({
     'Not modelled yet on Warped':
         'Ännu inte modellerad på Warped',
     "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston until the core resets. Inside the platform there's no room for one, so it never jams, but its fungi never grow and all its foliage is composted.":
-        'På kanten (en sida mot plattformens kant) får en tillväxtautomat plats bredvid en rensad automat. En svamp som genereras där har 40 % chans att växa varje cykel, och dess stam fastnar sedan i rensningskolven tills kärnan återställs. Inne på plattformen finns inte plats för en, så den fastnar aldrig, men dess svampar växer aldrig och allt bladverk komposteras.',
+        'På kanten (en sida mot plattformens kant) får en tillväxtautomat plats bredvid en rensad automat. En svamp som genereras där har 40 % chans att växa varje cykel, och dess stam fastnar sedan i rensningskolven tills kärnan återställs. Inne på plattformen finns inte plats för en, så den fastnar aldrig, men dess svampar växer aldrig och allt Foliage komposteras.',
     'A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.':
         'En liten guldfärgad ruta markerar en helt låst automat, en med kontur en positionslåst automat.',
     'More locked dispensers than the fewest dispensers searched.':
@@ -1744,11 +1740,11 @@ TRANSLATIONS.update({
         '  • Blått streck: nuvarande rutnätslayout',
     'Disable Net BM check': 'Stäng av netto-benmjölskontroll',
     'Place ≥1 dispenser to highlight active Net BM range':
-        'Placera ≥1 utmatare för att markera aktivt netto-benmjölsintervall',
+        'Placera ≥1 automater för att markera aktivt netto-benmjölsintervall',
     'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
     'Double-click the slider to reset to 100%.\n'
     'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
-        'Andel vårtblock som sprängkammaren tar till vara (0–100 %).\n'
+        'Andel vårtblock som Blast Chamber tar till vara (0–100 %).\n'
         'Dubbelklicka på reglaget för att återställa till 100 %.\n'
         'Börjar på 75 % för plattformar med bredd 2 eller mindre och 65 % för större, tills du ändrar det.',
     'Use Linear Wart Blocks for Net BM': 'Använd linjära vårtblock för netto-benmjöl',
@@ -1762,7 +1758,7 @@ TRANSLATIONS.update({
         'Under netto-benmjölsgränsen, så den räknas inte',
     'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium '
     'to maximise fungus production while meeting a minimum Net Bone Meal buffer.':
-        'Det här verktyget utvärderar och optimerar utmatarnas placering och avfyrningsordning på en nyliumplattform '
+        'Det här verktyget utvärderar och optimerar automaternas placering och avfyrningsordning på en nyliumplattform '
         'för att maximera svampproduktionen samtidigt som en minsta nettobuffert av benmjöl uppnås.',
 })
 
@@ -1771,8 +1767,77 @@ TEMPLATES.update({
     '(0 = self-sustaining, 1–3 = safety buffer for blast chamber & collection losses).\n'
     'Double-click the slider to reset to {}.':
         'Minsta nettoöverskott av benmjöl per skörd som krävs för optimala layouter\n'
-        '(0 = självförsörjande, 1–3 = säkerhetsmarginal för sprängkammar- och insamlingsförluster).\n'
+        '(0 = självförsörjande, 1–3 = säkerhetsmarginal för Blast Chamber- och insamlingsförluster).\n'
         'Dubbelklicka på reglaget för att återställa till {}.',
     'Active threshold: ~{} (max fungi ◀ ▶ efficient)': 'Aktiv gräns: ~{} (max svampar ◀ ▶ effektiv)',
     'Active range: {}–{} (max fungi ◀ ▶ efficient)': 'Aktivt intervall: {}–{} (max svampar ◀ ▶ effektiv)',
+})
+
+TRANSLATIONS.update({
+    'Alternate Layout Tolerance': 'Tolerans för alternativa layouter',
+    'GPU in use': 'GPU används',
+    'GPU not in use (this search runs on the CPU)': 'GPU används inte (den här sökningen körs på CPU)',
+    'GPU: not checked yet': 'GPU: inte kontrollerad än',
+    "Another optimisation is running, so this one can't resume yet.\n\nPause it, cancel it or wait for it to finish first.":
+        'En annan optimering körs, så den här kan inte återupptas än.\n\nPausa eller avbryt den, eller vänta tills den är klar.',
+})
+
+TEMPLATES.update({
+    'GPU in use ({})': 'GPU används ({})',
+    'GPU in use • {}% busy': 'GPU används • {} % belastning',
+    'GPU in use ({}) • {}% busy': 'GPU används ({}) • {} % belastning',
+    'GPU ready ({})': 'GPU redo ({})',
+    'GPU off in Config ({})': 'GPU av i Inställningar ({})',
+    'GPU unavailable ({})': 'GPU inte tillgänglig ({})',
+})
+
+
+TRANSLATIONS.update({
+    'The file does not look like a Stemlight layout (a field is missing, unknown or of the wrong type).': 'Filen ser inte ut som en Stemlight-layout (ett fält saknas, är okänt eller har fel typ).',
+    "The blast chamber efficiency and run time can't be negative.": 'Effektiviteten och körtiden för Blast Chamber får inte vara negativa.',
+    'The platform size is not valid.': 'Plattformens storlek är ogiltig.',
+    'That file could not be found.': 'Filen hittades inte.',
+    'That file could not be opened (permission denied).': 'Filen kunde inte öppnas (åtkomst nekad).',
+    "That file isn't a valid .litematic schematic. The file looks truncated or corrupted.": 'Filen är inte en giltig .litematic-Schematic. Filen verkar vara avkortad eller skadad.',
+    "That file isn't a valid .litematic schematic. It isn't a compressed Litematica file.": 'Filen är inte en giltig .litematic-Schematic. Det är inte en komprimerad Litematica-fil.',
+    "That file isn't a valid .litematic schematic. The file could not be read.": 'Filen är inte en giltig .litematic-Schematic. Filen kunde inte läsas.',
+    "That file isn't a valid .litematic schematic. It doesn't contain readable Litematica data.": 'Filen är inte en giltig .litematic-Schematic. Den innehåller inga läsbara Litematica-data.',
+    'Copy Image': 'Kopiera bild',
+    'Copied!': 'Kopierat!',
+    'Zoom:': 'Zoom:',
+    'Saves the view as it is now: current zoom, angle and slice.': 'Sparar vyn som den är nu: aktuell zoom, vinkel och snitt.',
+    'Copies the view as it is now (current zoom, angle and slice) to the clipboard as an image.': 'Kopierar vyn som den är nu (aktuell zoom, vinkel och snitt) till urklipp som en bild.',
+    'Zoom the 3D view out (or scroll down over it).': 'Zooma ut 3D-vyn (eller scrolla nedåt över den).',
+    'Zoom the 3D view in (or scroll up over it).': 'Zooma in 3D-vyn (eller scrolla uppåt över den).',
+    'Show the whole platform again.': 'Visa hela plattformen igen.',
+    'Copying images to the clipboard is not supported on macOS yet. Use Save Image instead.': 'Det går inte att kopiera bilder till urklipp i macOS än. Använd Spara bild i stället.',
+    'Install wl-clipboard (Wayland) or xclip (X11) to copy images.': 'Installera wl-clipboard (Wayland) eller xclip (X11) för att kopiera bilder.',
+    'Copy Error': 'Kopieringsfel',
+    'No-clear brush': 'Rensa-inte-pensel',
+    "A blocked block can't be marked.": 'Ett blockerat block kan inte markeras.',
+    "A block holding a cleared dispenser can't be marked as unable to be cleared.": 'Ett block med en rensad automat kan inte markeras som omöjligt att rensa.',
+    "A block marked as unable to be cleared can't hold a cleared dispenser.": 'Ett block som markerats som omöjligt att rensa kan inte rymma en rensad automat.',
+    "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound kan ännu inte undvika rensade automater på markerade block; använd Simulated Annealing eller Brute Force.',
+    'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': 'Rensa-inte-pensel: klicka eller dra över block för att markera dem som oförmögna att bära en rensad automat (klicka på ett markerat block för att avmarkera det). Sökningar gör aldrig en automat där rensad; en orensad kan ändå placeras där. Alt+klick markerar ett enskilt block utan penseln.\nBara Simulated Annealing och Brute Force undviker markerade block.',
+    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark': 'Vänsterklick: automat   •   Högerklick: inspektera block\nMittenklick (eller Ctrl+klick): rensad / blockerad\nAlt+klick: Rensa-inte-markering',
+    'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': 'Ta bort placerade automater, blockerade block och Rensa-inte-markeringar.\nSkift-klick: återställ även alla parametrar.',
+    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": 'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nEn rensad automat inne på plattformen producerar bara Foliage. En på kanten odlar också svampar (40% per cykel), och en uppvuxen stam blockerar den. Detaljer finns under Hjälp -> Information.\n\nMed 2+ cykler: slå på Rensa-inte-penseln under rutnätet (eller Alt+klicka på en ruta) och klicka eller dra över block som inte kan bära en rensad automat för att markera dem. Simulated Annealing och Brute Force rensar sedan aldrig en automat där; Branch-and-Bound kan det inte än.\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Benmjöl / svamp eller Blast Chamber-eff. för att återställa det till standardvärdet.',
+})
+
+TEMPLATES.update({
+    "The file is missing the required field '{}'.": "Filen saknar det obligatoriska fältet '{}'.",
+    "Unknown nylium type '{}' (expected 0 = Warped or 1 = Crimson).": "Okänd nyceltyp '{}' (förväntade 0 = förvrängd eller 1 = karmosin).",
+    "The value of '{}' is not a number.": "Värdet för '{}' är inte ett tal.",
+    "The value of '{}' is not a finite number.": "Värdet för '{}' är inte ett ändligt tal.",
+    'Imported layout ({} dispensers outside the grid were skipped)': 'Layout importerad ({} automater utanför rutnätet hoppades över)',
+    'Limited to layers 1-{}': 'Begränsad till lager 1-{}',
+    'Could not copy the image:\n{}': 'Bilden kunde inte kopieras:\n{}',
+})
+
+TRANSLATIONS.update({
+    'Branch-and-Bound Not Available': 'Branch-and-Bound är inte tillgängligt',
+})
+TEMPLATES.update({
+    'Imported layout ({} no-clear marks were skipped)': 'Layout importerad ({} markeringar för ej rensning hoppades över)',
+    'Imported layout ({} dispensers outside the grid and {} no-clear marks were skipped)': 'Layout importerad ({} automater utanför rutnätet och {} markeringar för ej rensning hoppades över)',
 })

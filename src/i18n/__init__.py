@@ -146,6 +146,14 @@ _DISPLAY_WIDGETS = {"label", "message", "button", "ttk::label", "ttk::button"}
 _display_vars: set = set()
 
 
+_VALUE_GAP = re.compile(r"(?<=\w:) (?=[\d~<\u2265+-])")
+
+
+def glue_values(text: str) -> str:
+    """Join each "Label: value" so a wrapping line moves the whole pair down, not just the number."""
+    return _VALUE_GAP.sub("\u00a0", text)
+
+
 def english_of(var) -> str:
     """What a StringVar was set to before it was translated for display."""
     text = getattr(var, "_english", None)
@@ -199,6 +207,8 @@ def install_tk_hooks() -> None:
         self._english = value
         if isinstance(value, str) and _language != DEFAULT_LANGUAGE and str(self) in _display_vars:
             value = tr(value)
+        if isinstance(value, str) and getattr(self, "_glue_values", False):
+            value = glue_values(value)
         return orig_var_set(self, value)
 
     tk.StringVar.set = var_set

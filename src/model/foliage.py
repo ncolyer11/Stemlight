@@ -18,7 +18,7 @@ from src.core.data_classes import (
     PlayerlessCoreOutput,
 )
 from typing import Optional, Tuple
-from src.model.foliage_grid import _check_not_blocked, calc_crimson_grid, crimson_fungus_chances
+from src.model.foliage_grid import _check_not_blocked, calc_crimson_grid, crimson_fungus_chances_per_cycle
 from .heatmaps import calc_3d_wart_blocks, compute_custom_heatmap_grids
 
 
@@ -48,11 +48,15 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             solver_type=solver_type,
             return_per_step=True,
             return_disp_bm=True,
+            wart_occlusion=bool(getattr(L, "wart_occlusion", False)),
+            root_popping=bool(getattr(L, "root_popping", False)),
         )
-        # [P1 Eq. 24 (eq:freal)] fungi per block = G_tot x gamma / 9 (see crimson_fungus_chances)
-        chances = crimson_fungus_chances(L.size.length, L.size.width, disps)
-        total_des_fungi_grid = total_foliage_grid * chances
-        disp_des_fungi_grids = disp_foliage_grids * chances
+        # [P1 Eq. 24 (eq:freal), Eq. (eq:freal_timed)] per-cycle fungi: sum_c G^(c)(x) * gamma_c(x) / 9
+        chances_c = crimson_fungus_chances_per_cycle(
+            L.size.length, L.size.width, disps, L.cycles, getattr(L, "post_growth_cycles", None)
+        )
+        disp_des_fungi_grids = disp_foliage_grids * chances_c[None, :, :, :]
+        total_des_fungi_grid = np.sum(disp_des_fungi_grids, axis=(0, 1))
         zeros = np.zeros((L.size.length, L.size.width), dtype=np.float64)
         return PlayerlessCoreDistOutput(
             total_foliage_grid=total_foliage_grid,
@@ -202,6 +206,35 @@ def calculate_fungus_distribution(L: PlayerlessCore) -> PlayerlessCoreOutput:
     )
 
 
+def _cleared_piston_cells(L: PlayerlessCore):
+    disps = L.disp_coords[:L.num_disps] if L.num_disps <= len(L.disp_coords) else L.disp_coords
+    return [(d.row, d.col) for d in disps if d.cleared == CLEARED]
+
+
+def calc_3d_stems_and_warts(
+    L: PlayerlessCore,
+    dist_data: PlayerlessCoreOutput = None,
+) -> Tuple[float, float, float]:
+    """Return ``(total_stems, total_wart_blocks, bm_for_prod)`` from the 3D overlapping heatmap
+    accounting for cleared-piston (y=1) and overhead layer (y=1, y=2) obstructions."""
+    if len(L.disp_coords) == 0 or L.num_disps == 0:
+        return 0.0, 0.0, 0.0
+    if dist_data is None:
+        dist_data = calculate_fungus_distribution(L)
+    des_fungi_grid = np.sum(dist_data.disp_des_fungi_grids, axis=(0, 1))
+    bm_for_prod = dist_data.bm_for_prod
+    hf_grids = compute_custom_heatmap_grids(
+        L.size.length,
+        L.size.width,
+        des_fungi_grid,
+        cleared_cells=_cleared_piston_cells(L),
+        overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
+    )
+    total_stems = float(np.sum(hf_grids[0]))
+    total_wb = float(np.sum(hf_grids[2])) * L.blast_chamber_effic
+    return total_stems, total_wb, bm_for_prod
+
+
 def calc_huge_fungus_distribution(
     L: PlayerlessCore, 
     dist_data: PlayerlessCoreOutput = None
@@ -211,33 +244,17 @@ def calc_huge_fungus_distribution(
 
     [Heuristic — non-paper] wart blocks from the measured huge fungus heatmap, times blast chamber efficiency.
     """
-    # Only approximately as calculating the expected wart block distribution given an expected 
-    # warped fungi distribution relies on a heap of interacting variables and also that's not even
-    # inclduing the fact wart blocks from some early-grown fungi can act as pre-placed wart blocks
-    # and can cause VRM in later grown fungi
-
-    # Return early if grid is empty
-    if len(L.disp_coords) == 0 or L.num_disps == 0:
-        return 0.0, 0.0
-    # Growing after all produced, makes the same output as growing after each cycle
-    # Avoid recalculating fungus distribution if it's already been calculated
-    if dist_data is None:
-        dist_data = calculate_fungus_distribution(L)
-    
-    des_fungi_grid = np.sum(dist_data.disp_des_fungi_grids, axis=(0, 1))
-    bm_for_prod = dist_data.bm_for_prod
-    hf_grids = compute_custom_heatmap_grids(L.size.length, L.size.width, des_fungi_grid)
-    total_wb = float(np.sum(hf_grids[2])) * L.blast_chamber_effic
+    _, total_wb, bm_for_prod = calc_3d_stems_and_warts(L, dist_data)
     return total_wb, bm_for_prod
 
 
 def linear_beta_eff(blast_chamber_effic: float) -> float:
-    """Linear net bone meal surplus per grown fungus before production bone meal: AVG_WARTS * eta_blast / (137/17) - 2.5."""
+    """[P1 Prop. 10 (prop:wald), P2 Eq. 13 (eq:bm_feas)] Linear net bone meal surplus per grown fungus before production bone meal: AVG_WARTS * eta_blast / (137/17) - 2.5 (AVG_WARTS is [Paper 03 — deferred])."""
     return (AVG_WARTS * float(blast_chamber_effic)) / WARTS_PER_BM - AVG_BM_TO_GROW_FUNG
 
 
 def linear_net_bm(fungi: float, bm_for_prod: float, blast_chamber_effic: float) -> float:
-    """Per-harvest Net Bone Meal under the linear AVG_WARTS approximation (also an exact upper bound on 3D Net BM)."""
+    """[P1 Eq. 25 (eq:wald), P2 Eq. 13-14 (eq:bm_feas, eq:bm_pred)] Per-harvest Net Bone Meal under the linear AVG_WARTS approximation (also an exact upper bound on 3D Net BM)."""
     return linear_beta_eff(blast_chamber_effic) * float(fungi) - float(bm_for_prod)
 
 
@@ -247,7 +264,7 @@ def calc_net_bm(
     *,
     use_linear: Optional[bool] = None,
 ) -> float:
-    """Per-harvest Net Bone Meal for layout ``L`` (exact 3D heatmap by default, or linear AVG_WARTS if configured)."""
+    """[P1 Eq. 25 (eq:wald), P2 Eq. 13-14 (eq:bm_feas, eq:bm_pred)] Per-harvest Net Bone Meal for layout ``L`` (exact 3D heatmap [Paper 03 — deferred] by default, or linear AVG_WARTS if configured)."""
     if len(L.disp_coords) == 0 or L.num_disps == 0:
         return 0.0
     if dist_data is None:
@@ -257,5 +274,11 @@ def calc_net_bm(
     if get_net_bm_use_linear() if use_linear is None else bool(use_linear):
         return linear_net_bm(fungi, bm_for_prod, L.blast_chamber_effic)
     des_fungi_grid = np.sum(dist_data.disp_des_fungi_grids, axis=(0, 1))
-    total_wb = calc_3d_wart_blocks(L.size.length, L.size.width, des_fungi_grid) * float(L.blast_chamber_effic)
+    total_wb = calc_3d_wart_blocks(
+        L.size.length,
+        L.size.width,
+        des_fungi_grid,
+        cleared_cells=_cleared_piston_cells(L),
+        overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
+    ) * float(L.blast_chamber_effic)
     return total_wb / WARTS_PER_BM - float(dist_data.bm_total)

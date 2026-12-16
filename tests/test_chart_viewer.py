@@ -179,6 +179,15 @@ def test_zoom_and_rotation_math():
     assert chart_viewer.compute_fit_zoom(2000, 1000, 1000, 500, angle=270) == pytest.approx(0.25)
 
 
+def test_zoomed_view_renders_only_the_visible_tile():
+    # a 484% view of a 4347x2312 chart must draw a view-sized tile, not a 21000 px image
+    full_w, full_h = int(4347 * 4.84), int(2312 * 4.84)
+    for left, top in ((0, 0), (9000, 4000), (full_w, full_h)):
+        x0, y0, x1, y1 = chart_viewer.compute_tile_box(left, top, 1200, 800, full_w, full_h)
+        assert 0 <= x0 <= x1 <= full_w and 0 <= y0 <= y1 <= full_h
+        assert x1 - x0 <= 1200 * 1.5 + 1 and y1 - y0 <= 800 * 1.5 + 1
+
+
 def test_save_chart_copy_writes_and_rotates(tmp_path):
     src_img = Image.new("RGBA", (40, 20), (10, 150, 140, 255))
     src_path = tmp_path / "sample_chart.png"
@@ -194,6 +203,12 @@ def test_save_chart_copy_writes_and_rotates(tmp_path):
     with Image.open(rotated_jpg) as check_rot:
         assert check_rot.size == (20, 40)
         assert check_rot.mode == "RGB"
+
+    # an unknown or missing extension saves a PNG instead of raising
+    for name in ("no_extension", "odd.zzz"):
+        written = chart_viewer.save_chart_copy(str(src_path), str(tmp_path / name), angle=90)
+        with Image.open(written) as check_png:
+            assert check_png.format == "PNG" and check_png.size == (20, 40)
 
 
 # ---------------------------------------------------------------------------
@@ -316,6 +331,7 @@ def test_headless_open_image_viewer_controls_and_cleanup(monkeypatch, tmp_path):
     assert len(ctrl["open_popups"]) == 0
 
 
+@pytest.mark.real_prefs_path
 @pytest.mark.skipif(sys.platform.startswith("win"), reason="pathlib cannot pretend to be POSIX on Windows")
 def test_preferences_load_get_save_and_error_resilience(monkeypatch, tmp_path):
     # POSIX path resolution and fallback when ~/.config is not a directory

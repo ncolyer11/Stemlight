@@ -7,25 +7,25 @@ Minecraft terms follow the official de_de lang file (see GLOSSARY.md).
 TRANSLATIONS: dict[str, str] = {
     'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!': 'C = Anzahl Zyklen\nB = Anzahl Blöcke (Länge × Breite − blockierte)\nN = Anzahl Werfer\nP(B,N) = Permutationen: B! / (B−N)!',
     'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!\n2^N = each dispenser cleared or not': 'C = Anzahl Zyklen\nB = Anzahl Blöcke (Länge × Breite − blockierte)\nN = Anzahl Werfer\nP(B,N) = Permutationen: B! / (B−N)!\n2^N = jeder Werfer als Räum-Werfer oder nicht',
-    'Exact Branch-and-Bound (Recommended)': 'Exact Branch-and-Bound (empfohlen)',
+    'Branch-and-Bound (Exact) (Recommended)': 'Branch-and-Bound (Exact) (empfohlen)',
     'Simulated Annealing (Versatile)': 'Simulated Annealing (vielseitig)',
-    'Exact Brute Force (C·P(B,N))': 'Exact Brute Force (C·P(B,N))',
-    'Exact Brute Force (C·2^N·P(B,N))': 'Exact Brute Force (C·2^N·P(B,N))',
+    'Brute Force (C·P(B,N))': 'Brute Force (C·P(B,N))',
+    'Brute Force (C·2^N·P(B,N))': 'Brute Force (C·2^N·P(B,N))',
     'Estimated optimisation time for current layout: ≥ 50 hours (too long!!)': 'Geschätzte Optimierungszeit für aktuelles Layout: ≥ 50 Stunden (zu lang!!)',
-    'Exact Brute Force checks every layout and firing order.': 'Exact Brute Force prüft jedes Layout und jede Feuerreihenfolge.',
-    'Exact Brute Force evaluates every layout and firing order.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
-    'Exact Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Light-Modell aktiv (etwas ungenauer, wenn sich Werfer überlappen).',
-    'Exact Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Light-Modell aktiv (etwas ungenauer, wenn sich Werfer überlappen). Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Exact Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Modell Exact Tracking für jedes Layout aktiv.',
-    'Exact Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Modell Exact Tracking für jedes Layout aktiv. Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Exact Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Kirkwood-Modell aktiv (genau bei überlappenden Werfern).',
-    'Exact Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Kirkwood-Modell aktiv (genau bei überlappenden Werfern). Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Light-Modell aktiv (etwas ungenauer, wenn sich Werfer überlappen).',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Light-Modell aktiv (etwas ungenauer, wenn sich Werfer überlappen). Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Modell Exact Tracking für jedes Layout aktiv.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Modell Exact Tracking für jedes Layout aktiv. Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Kirkwood-Modell aktiv (genau bei überlappenden Werfern).',
-    'Exact Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Kirkwood-Modell aktiv (genau bei überlappenden Werfern). Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Brute Force checks every layout and firing order.': 'Brute Force prüft jedes Layout und jede Feuerreihenfolge.',
+    'Brute Force evaluates every layout and firing order.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap).': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Light-Modell aktiv (etwas ungenauer, wenn sich Werfer überlappen).',
+    'Brute Force evaluates every layout and firing order. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Light-Modell aktiv (etwas ungenauer, wenn sich Werfer überlappen). Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Modell Exact Tracking für jedes Layout aktiv.',
+    'Brute Force evaluates every layout and firing order. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Modell Exact Tracking für jedes Layout aktiv. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers).': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Kirkwood-Modell aktiv (genau bei überlappenden Werfern).',
+    'Brute Force evaluates every layout and firing order. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Kirkwood-Modell aktiv (genau bei überlappenden Werfern). Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap).': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Light-Modell aktiv (etwas ungenauer, wenn sich Werfer überlappen).',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Light model enabled (slightly less accurate when dispensers overlap). Cleared dispensers only apply on 2+ cycles.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Light-Modell aktiv (etwas ungenauer, wenn sich Werfer überlappen). Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Modell Exact Tracking für jedes Layout aktiv.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Exact Tracking model enabled for every layout. Cleared dispensers only apply on 2+ cycles.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Modell Exact Tracking für jedes Layout aktiv. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers).': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Kirkwood-Modell aktiv (genau bei überlappenden Werfern).',
+    'Brute Force evaluates every layout and firing order. Optimises using Crimson calculations. Kirkwood model enabled (accurate for overlapping dispensers). Cleared dispensers only apply on 2+ cycles.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Optimiert mit Karmesin-Berechnungen. Kirkwood-Modell aktiv (genau bei überlappenden Werfern). Räum-Werfer wirken erst ab 2 Zyklen.',
     'Foliage Collected...': 'Eingesammeltes Foliage...',
     'Foliage Collected': 'Eingesammeltes Foliage',
     'Percentage of excess foliage collected and composted (0-100):': 'Anteil des überschüssigen Foliage, das gesammelt und kompostiert wird (0-100):',
@@ -37,12 +37,12 @@ TRANSLATIONS: dict[str, str] = {
     'Restart': 'Neu starten',
     'An optimisation is still running. Restart anyway and cancel it?': 'Eine Optimierung läuft noch. Trotzdem neu starten und sie abbrechen?',
     'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nKnown limitation (cleared dispensers): over 2+ cycles the growth dispensers fire an instant before the clearing pistons every cycle, so fungi can grow at the end of every cycle, not just the last. A fungus that grows can also generate wart blocks in nearby air gaps, which blocks later foliage from generating in those spots. This is not modelled yet, so results for multi-cycle layouts with cleared dispensers are approximate. Foliage on a cleared block is currently only counted from the final cycle, whereas in reality it is cleared directly after each growth attempt and still counts towards the composted foliage pool.': 'Dieses Werkzeug bewertet und optimiert Platzierung und Feuerreihenfolge von Werfern auf einer Nezel-Plattform, um die Pilzproduktion zu maximieren und dabei einen Schwellenwert für die Knochenmehl-Effizienz einzuhalten.\n\nBekannte Einschränkung (Räum-Werfer): Bei 2 oder mehr Zyklen feuern die Wachstumswerfer in jedem Zyklus einen Augenblick vor den Räumkolben, sodass Pilze am Ende jedes Zyklus wachsen können, nicht nur am Ende des letzten. Ein wachsender Pilz kann außerdem Warzenblöcke in nahe gelegenen Luftlücken erzeugen, wodurch an diesen Stellen später kein Foliage mehr entstehen kann. Das ist noch nicht modelliert, daher sind die Ergebnisse für Layouts mit mehreren Zyklen und Räum-Werfern nur Näherungen. Foliage auf einem geräumten Block wird derzeit nur aus dem letzten Zyklus gezählt, während es in Wirklichkeit direkt nach jedem Wachstumsversuch geräumt wird und trotzdem zum kompostierten Foliage zählt.',
-    'Exact Brute Force': 'Exact Brute Force',
+    'Brute Force': 'Brute Force',
     'Font size updated. Reopen this tool (or restart Stemlight) to apply it to open windows.': 'Schriftgröße geändert. Öffne dieses Werkzeug neu (oder starte Stemlight neu), um sie auf offene Fenster anzuwenden.',
-    'Starting Exact Brute Force...': 'Exact Brute Force startet...',
+    'Starting Brute Force...': 'Brute Force startet...',
     'Simulated Annealing': 'Simulated Annealing',
-    'Exact Brute Force unavailable with blocked blocks': 'Exact Brute Force mit blockierten Blöcken nicht verfügbar',
-    'Exact Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.': 'Exact Brute Force unterstützt keine blockierten Blöcke; stelle den Optimierer auf Simulated Annealing.',
+    'Brute Force unavailable with blocked blocks': 'Brute Force mit blockierten Blöcken nicht verfügbar',
+    'Brute Force does not support blocked blocks; switch Optimiser to Simulated Annealing.': 'Brute Force unterstützt keine blockierten Blöcke; stelle den Optimierer auf Simulated Annealing.',
     'STEMLIGHT': 'STEMLIGHT',
     'Stemlight': 'Stemlight',
     'File': 'Datei',
@@ -118,9 +118,9 @@ TRANSLATIONS: dict[str, str] = {
     'Estimated Farm Output': 'Geschätzter Farmertrag',
     'Wart Blocks/h': 'Warzenblöcke/h',
     'Fungus Used/h': 'Pilze verbraucht/h',
-    'Bonemeal Produced/h': 'Knochenmehl erzeugt/h',
-    'Bonemeal Used/h': 'Knochenmehl verbraucht/h',
-    'Bonemeal Required/h': 'Knochenmehl benötigt/h',
+    'Bone Meal Produced/h': 'Knochenmehl erzeugt/h',
+    'Bone Meal Used/h': 'Knochenmehl verbraucht/h',
+    'Bone Meal Required/h': 'Knochenmehl benötigt/h',
     'Stems/h': 'Stiele/h',
     'Shrooms/h': 'Pilzlichter/h',
     'Stem Efficiency': 'Stieleffizienz',
@@ -254,7 +254,7 @@ TRANSLATIONS: dict[str, str] = {
     'All other foliage generated at this position (excluding desired fungi).': 'Alles andere an dieser Position erzeugte Foliage (ohne gewünschte Pilze).',
     'Branch-and-Bound proves optimality automatically (ignores Run Time).': 'Branch-and-Bound beweist die Optimalität automatisch (ignoriert die Laufzeit).',
     'Simulated Annealing (Timed Cooling)': 'Simulated Annealing (zeitgesteuerte Abkühlung)',
-    'Exact Branch-and-Bound': 'Exact Branch-and-Bound',
+    'Branch-and-Bound (Exact)': 'Branch-and-Bound (Exact)',
     'Kirkwood (Recommended)': 'Kirkwood (empfohlen)',
     'Exact Tracking (2^N, Very Slow)': 'Exact Tracking (2^N, sehr langsam)',
     'Light (Uncorrelated Fast)': 'Light (unkorreliert, schnell)',
@@ -263,7 +263,7 @@ TRANSLATIONS: dict[str, str] = {
     'Shroomlights': 'Pilzlichter',
     'Wart Blocks': 'Warzenblöcke',
     'All Foliage': 'Gesamtes Foliage',
-    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Exact Branch-and-Bound (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'Der native Wirr-Modus nutzt Simulated Annealing (das je Lauf andere Feuerreihenfolgen probiert) und zeigt daher nur eine Teilmenge der optimalen Layouts statt aller optimalen Layouts wie Exact Branch-and-Bound (das Karmesin nutzt). Bei den meisten Layouts mit mehreren Werfern/Zyklen erzeugt Karmesin außerdem mehr Pilze.',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all optimal layouts like Branch-and-Bound (Exact) (which uses Crimson). Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'Der native Wirr-Modus nutzt Simulated Annealing (das je Lauf andere Feuerreihenfolgen probiert) und zeigt daher nur eine Teilmenge der optimalen Layouts statt aller optimalen Layouts wie Branch-and-Bound (Exact) (das Karmesin nutzt). Bei den meisten Layouts mit mehreren Werfern/Zyklen erzeugt Karmesin außerdem mehr Pilze.',
     'Warped Nylium Optimisation Note': 'Hinweis zur Wirr-Nezel-Optimierung',
     'Place ≥1 dispenser to see estimated optimisation time.': 'Platziere ≥1 Werfer, um die geschätzte Optimierungszeit zu sehen.',
     'Place ≥1 dispenser to highlight active BM range': 'Platziere ≥1 Werfer für den aktiven Knochenmehlbereich',
@@ -317,7 +317,6 @@ TRANSLATIONS: dict[str, str] = {
     'Clipboard is empty or does not contain text.': 'Die Zwischenablage ist leer oder enthält keinen Text.',
     'Copied layout YAML to clipboard': 'Layout-YAML in die Zwischenablage kopiert',
     'This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.': 'Dieses Werkzeug bewertet und optimiert Platzierung und Feuerreihenfolge von Werfern auf einer Nezel-Plattform, um die Pilzproduktion zu maximieren und dabei einen Schwellenwert für die Knochenmehl-Effizienz einzuhalten.',
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.': 'Mittelklick oder Strg+Linksklick auf einen Werfer macht ihn zum Räum-Werfer oder wieder zum normalen Werfer; auf Nezel wird damit ein Block blockiert oder freigegeben.\n\nRechtsklicke auf ein Feld, um Block- und Werferwerte anzusehen.\n\nKlicke auf die Nummer unten rechts an einem platzierten Werfer (ab 2 Werfern), um seine Feuerreihenfolge zu tauschen.\n\nUmschalt-Klick auf Raster zurücksetzen (oder Alles zurücksetzen) stellt die Karmesin-Standardwerte wieder her.\n\nUmschalt-Klick auf YAML-Export / YAML-Import kopiert Layout-YAML in die Zwischenablage bzw. fügt es daraus ein.\n\nDoppelklicke auf den Regler Knochenmehl / Pilz oder Blast-Chamber-Eff., um ihn auf den Standard zurückzusetzen.',
     'Block:': 'Block:',
     '3D Slice:': '3D-Schnitt:',
     '3D View:': '3D-Ansicht:',
@@ -456,53 +455,53 @@ TRANSLATIONS: dict[str, str] = {
     'Invalid 7x28x7 schematic: missing Crimson or Warped Nylium at center base position (3, 0, 3).': 'Ungültige 7x28x7-Schematic: Karmesin- oder Wirr-Nezel an der mittleren Basisposition (3, 0, 3) fehlt.',
     'Invalid schematic: unexpected Nylium inside the 7x27x7 concrete encoding volume (check bottom Y alignment).': 'Ungültige Schematic: unerwarteter Nezel im 7x27x7-Beton-Kodierungsvolumen (prüfe die untere Y-Ausrichtung).',
     'Cycles must be at least 1.': 'Die Zyklenzahl muss mindestens 1 sein.',
-    'Exact Branch-and-Bound requires at least 1 dispenser.': 'Exact Branch-and-Bound benötigt mindestens 1 Werfer.',
+    'Branch-and-Bound (Exact) requires at least 1 dispenser.': 'Branch-and-Bound (Exact) benötigt mindestens 1 Werfer.',
     'Platform dimensions must be positive.': 'Die Plattformmaße müssen positiv sein.',
-    'Exact Branch-and-Bound does not support blocked blocks; please use Simulated Annealing.': 'Exact Branch-and-Bound unterstützt keine blockierten Blöcke; bitte nutze Simulated Annealing.',
+    'Branch-and-Bound (Exact) does not support blocked blocks; please use Simulated Annealing.': 'Branch-and-Bound (Exact) unterstützt keine blockierten Blöcke; bitte nutze Simulated Annealing.',
     'Background job': 'Hintergrundaufgabe',
     'Left-click any tool: Open inside the main window\nMiddle-click or Ctrl+Left-click any tool: Open in a separate window\nMouse back button or Alt+Left: Return to the menu\nMouse forward button or Alt+Right: Reopen the last tool': 'Linksklick auf ein Werkzeug: im Hauptfenster öffnen\nMittelklick oder Strg+Linksklick auf ein Werkzeug: in eigenem Fenster öffnen\nMaus-Zurücktaste oder Alt+Links: zurück zum Menü\nMaus-Vorwärtstaste oder Alt+Rechts: letztes Werkzeug erneut öffnen',
-    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Exact Brute Force or Simulated Annealing.': 'Branch-and-Bound unterstützt keine blockierten Blöcke; stelle den Optimierer auf Exact Brute Force oder Simulated Annealing.',
-    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Exact Brute Force.': 'Branch-and-Bound unterstützt keine blockierten Blöcke; stelle den Optimierer auf Exact Brute Force.',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force or Simulated Annealing.': 'Branch-and-Bound unterstützt keine blockierten Blöcke; stelle den Optimierer auf Brute Force oder Simulated Annealing.',
+    'Branch-and-Bound does not support blocked blocks; switch Optimiser to Brute Force.': 'Branch-and-Bound unterstützt keine blockierten Blöcke; stelle den Optimierer auf Brute Force.',
     'Branch-and-Bound searches for the best layout (ignores Run Time).': 'Branch-and-Bound sucht das beste Layout (ignoriert die Laufzeit).',
     'Works out all correlation sets (can be very slow).': 'Berechnet alle Korrelationsmengen (kann sehr langsam sein).',
-    'Exact Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Berechnet alle Korrelationsmengen (kann sehr langsam sein).',
+    'Brute Force evaluates every layout and firing order. Works out all correlation sets (can be very slow).': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Berechnet alle Korrelationsmengen (kann sehr langsam sein).',
     'Foliage Model: Exact Tracking (2^N, Very Slow)': 'Foliage-Modell: Exact Tracking (2^N, sehr langsam)',
     'Foliage Model: Kirkwood (accurate but slower)': 'Foliage-Modell: Kirkwood (genau, aber langsamer)',
     'Foliage Model: Light (Native Warped)': 'Foliage-Modell: Light (Wirr nativ)',
     'Simulated Annealing with Kirkwood does not support blocked blocks yet.': 'Simulated Annealing mit Kirkwood unterstützt noch keine blockierten Blöcke.',
     'Blocked Blocks Not Supported': 'Blockierte Blöcke nicht unterstützt',
-    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'Der native Wirr-Modus nutzt Simulated Annealing (das je Lauf andere Feuerreihenfolgen probiert) und zeigt daher nur eine Teilmenge der optimalen Layouts statt aller. Exact Branch-and-Bound ist für Wirr noch nicht verfügbar. Bei den meisten Layouts mit mehreren Werfern/Zyklen erzeugt Karmesin außerdem mehr Pilze.',
-    'Exact Brute Force evaluates every layout and firing order. Uses native Warped calculations.': 'Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Nutzt native Wirr-Berechnungen.',
+    'Native Warped uses Simulated Annealing (which tries different firing orders across runs), so it shows a subset of optimal layouts rather than all of them. Branch-and-Bound (Exact) is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'Der native Wirr-Modus nutzt Simulated Annealing (das je Lauf andere Feuerreihenfolgen probiert) und zeigt daher nur eine Teilmenge der optimalen Layouts statt aller. Branch-and-Bound (Exact) ist für Wirr noch nicht verfügbar. Bei den meisten Layouts mit mehreren Werfern/Zyklen erzeugt Karmesin außerdem mehr Pilze.',
+    'Brute Force evaluates every layout and firing order. Uses native Warped calculations.': 'Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Nutzt native Wirr-Berechnungen.',
     'Exact Tracking does not support cleared dispensers yet; switch Foliage Model to Light.': 'Exact Tracking unterstützt noch keine Räum-Werfer; stelle das Foliage-Modell auf Light.',
     'Kirkwood does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood unterstützt noch keine blockierten Blöcke und keine Räum-Werfer; stelle das Foliage-Modell auf Light.',
     'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light or Exact Tracking.': 'Kirkwood unterstützt noch keine blockierten Blöcke; stelle das Foliage-Modell auf Light oder Exact Tracking.',
     'Kirkwood does not support cleared dispensers yet; switch Foliage Model to Light.': 'Kirkwood unterstützt noch keine Räum-Werfer; stelle das Foliage-Modell auf Light.',
-    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light or Exact Tracking.': 'Weder Branch-and-Bound noch Kirkwood unterstützt bisher blockierte Blöcke; stelle den Optimierer auf Exact Brute Force oder Simulated Annealing und das Foliage-Modell auf Light oder Exact Tracking.',
+    'Neither Branch-and-Bound nor Kirkwood supports blocked blocks yet; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light or Exact Tracking.': 'Weder Branch-and-Bound noch Kirkwood unterstützt bisher blockierte Blöcke; stelle den Optimierer auf Brute Force oder Simulated Annealing und das Foliage-Modell auf Light oder Exact Tracking.',
     'Unavailable because:': 'Nicht verfügbar, weil:',
     'Cycles must be 2 or more.': 'Die Zyklenzahl muss mindestens 2 sein.',
-    'Exact Branch-and-Bound does not support cleared dispensers yet.': 'Exact Branch-and-Bound unterstützt noch keine Räum-Werfer.',
+    'Branch-and-Bound (Exact) does not support cleared dispensers yet.': 'Branch-and-Bound (Exact) unterstützt noch keine Räum-Werfer.',
     'The Exact Tracking foliage model does not support cleared dispensers yet.': 'Das Foliage-Modell Exact Tracking unterstützt noch keine Räum-Werfer.',
     'The Kirkwood foliage model does not support cleared dispensers yet.': 'Das Foliage-Modell Kirkwood unterstützt noch keine Räum-Werfer.',
     'Foliage model unavailable for this layout': 'Foliage-Modell für dieses Layout nicht verfügbar',
     'Foliage Model Unavailable': 'Foliage-Modell nicht verfügbar',
     'Uses native Warped calculations.': 'Nutzt native Wirr-Berechnungen.',
-    'Warped is optimised with Simulated Annealing or Exact Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Exact Branch-and-Bound is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'Wirr wird mit Simulated Annealing oder Exact Brute Force und nativen Wirr-Berechnungen optimiert. Annealing probiert je Lauf andere Feuerreihenfolgen und zeigt daher nur eine Teilmenge der optimalen Layouts. Exact Branch-and-Bound ist für Wirr noch nicht verfügbar. Bei den meisten Layouts mit mehreren Werfern/Zyklen erzeugt Karmesin außerdem mehr Pilze.',
+    'Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. Branch-and-Bound (Exact) is not available for Warped yet. Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts.': 'Wirr wird mit Simulated Annealing oder Brute Force und nativen Wirr-Berechnungen optimiert. Annealing probiert je Lauf andere Feuerreihenfolgen und zeigt daher nur eine Teilmenge der optimalen Layouts. Branch-and-Bound (Exact) ist für Wirr noch nicht verfügbar. Bei den meisten Layouts mit mehreren Werfern/Zyklen erzeugt Karmesin außerdem mehr Pilze.',
     'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap.': 'Light nutzt schnelle unkorrelierte Mathematik; etwas ungenauer, wenn sich Werfer überlappen.',
-    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order.': 'Light nutzt schnelle unkorrelierte Mathematik; etwas ungenauer, wenn sich Werfer überlappen. Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
+    'Light uses fast uncorrelated math; slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'Light nutzt schnelle unkorrelierte Mathematik; etwas ungenauer, wenn sich Werfer überlappen. Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
     'Kirkwood uses multi-dispenser overlap correlations accurately.': 'Kirkwood nutzt Überlappungs-Korrelationen mehrerer Werfer genau.',
-    'Kirkwood uses multi-dispenser overlap correlations accurately. Exact Brute Force evaluates every layout and firing order.': 'Kirkwood nutzt Überlappungs-Korrelationen mehrerer Werfer genau. Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
+    'Kirkwood uses multi-dispenser overlap correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood nutzt Überlappungs-Korrelationen mehrerer Werfer genau. Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
     'Exact Tracking works out all correlation sets (can be very slow).': 'Exact Tracking berechnet alle Korrelationsmengen (kann sehr langsam sein).',
-    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order.': 'Exact Tracking berechnet alle Korrelationsmengen (kann sehr langsam sein). Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
+    'Exact Tracking works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order.': 'Exact Tracking berechnet alle Korrelationsmengen (kann sehr langsam sein). Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson).': 'Light nutzt native Wirr-Berechnungen (dauert nur etwas länger als Karmesin).',
-    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order.': 'Light nutzt native Wirr-Berechnungen (dauert nur etwas länger als Karmesin). Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order.': 'Light nutzt native Wirr-Berechnungen (dauert nur etwas länger als Karmesin). Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
     'Light model is faster but slightly less accurate when dispensers overlap.': 'Das Light-Modell ist schneller, aber etwas ungenauer, wenn sich Werfer überlappen.',
     'Kirkwood deals with multi-dispenser correlations accurately.': 'Kirkwood behandelt Korrelationen mehrerer Werfer genau.',
-    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Exact Brute Force or Simulated Annealing and Foliage Model to Light.': 'Branch-and-Bound unterstützt noch keine blockierten Blöcke, dieses Foliage-Modell auch nicht; stelle den Optimierer auf Exact Brute Force oder Simulated Annealing und das Foliage-Modell auf Light.',
+    'Branch-and-Bound does not support blocked blocks yet, nor does this foliage model; switch Optimiser to Brute Force or Simulated Annealing and Foliage Model to Light.': 'Branch-and-Bound unterstützt noch keine blockierten Blöcke, dieses Foliage-Modell auch nicht; stelle den Optimierer auf Brute Force oder Simulated Annealing und das Foliage-Modell auf Light.',
     'Kirkwood does not support blocked blocks yet; switch Foliage Model to Light.': 'Kirkwood unterstützt noch keine blockierten Blöcke; stelle das Foliage-Modell auf Light.',
     'Exact Tracking does not support blocked blocks yet; switch Foliage Model to Light.': 'Exact Tracking unterstützt noch keine blockierten Blöcke; stelle das Foliage-Modell auf Light.',
     'Exact Tracking does not support blocked blocks or cleared dispensers yet; switch Foliage Model to Light.': 'Exact Tracking unterstützt noch keine blockierten Blöcke und keine Räum-Werfer; stelle das Foliage-Modell auf Light.',
-    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order.': 'Das Light-Modell ist schneller, aber etwas ungenauer, wenn sich Werfer überlappen. Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
-    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order.': 'Kirkwood behandelt Korrelationen mehrerer Werfer genau. Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order.': 'Das Light-Modell ist schneller, aber etwas ungenauer, wenn sich Werfer überlappen. Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order.': 'Kirkwood behandelt Korrelationen mehrerer Werfer genau. Brute Force bewertet jedes Layout und jede Feuerreihenfolge.',
     'Playerful Core Tools': 'Core-Tools mit Spieler',
     'Dual Core Tools': 'Dual-Core-Tools',
     'Ncore VUNTF Tools': 'Ncore-VUNTF-Tools',
@@ -518,9 +517,9 @@ TRANSLATIONS: dict[str, str] = {
     'estimating...': 'wird geschätzt...',
     'Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with Exact Tracking (2^N, Very Slow).': 'Branch-and-Bound findet garantiert das beste Layout: Suche mit Kirkwood, Prüfung der besten Layouts mit Exact Tracking (2^N, sehr langsam).',
     'Searches with Kirkwood, then checks top layouts with Exact Tracking (2^N, Very Slow).': 'Sucht mit Kirkwood und prüft dann die besten Layouts mit Exact Tracking (2^N, sehr langsam).',
-    'Starting Exact Branch-and-Bound...': 'Exact Branch-and-Bound startet...',
-    'Using native Warped evaluation • Starting Exact Branch-and-Bound...': 'Native Wirr-Auswertung • Exact Branch-and-Bound startet...',
-    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound...': 'Karmesin-Mathematik für Wirr-Core • Exact Branch-and-Bound startet...',
+    'Starting Branch-and-Bound (Exact)...': 'Branch-and-Bound (Exact) startet...',
+    'Using native Warped evaluation • Starting Branch-and-Bound (Exact)...': 'Native Wirr-Auswertung • Branch-and-Bound (Exact) startet...',
+    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact)...': 'Karmesin-Mathematik für Wirr-Core • Branch-and-Bound (Exact) startet...',
     'Crimson Fungi Produced': 'Erzeugte Karmesinpilze',
     'Warped Fungi Produced': 'Erzeugte Wirrpilze',
     'Huge Fungus Wart Blocks Heatmap Preview': 'Huge-Fungus-Warzenblock-Heatmap-Vorschau',
@@ -535,7 +534,7 @@ TRANSLATIONS: dict[str, str] = {
 }
 
 TEMPLATES: dict[str, str] = {
-    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound, Simulated Annealing, or Exact Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": 'Jeder spielerlose Core einer Nether-Baumfarm nutzt eine Nezel-Plattform mit 1 oder mehr Werfern.\n\n1. Stelle Länge, Breite und Zyklen mit den Tasten - / + oder den Textfeldern ein.\n2. Linksklicke auf Felder, um Werfer zu platzieren (in Feuerreihenfolge), und sieh rechts die Live-Ergebnisse. Klicke auf die Reihenfolgenummer unten rechts an einem platzierten Werfer, um die Feuerreihenfolge zu tauschen.\n3. Wähle Foliage-Modell ({}, {} oder {}) und Optimierungsmodus (Exact Branch-and-Bound, Simulated Annealing oder Exact Brute Force), bevor du auf Optimieren klickst.\n4. Nutze während der Optimierung Pause / Fortsetzen oder Abbrechen und ändere jederzeit Einstellungen -> Nachkommastellen (1-5).',
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": 'Jeder spielerlose Core einer Nether-Baumfarm nutzt eine Nezel-Plattform mit 1 oder mehr Werfern.\n\n1. Stelle Länge, Breite und Zyklen mit den Tasten - / + oder den Textfeldern ein.\n2. Linksklicke auf Felder, um Werfer zu platzieren (in Feuerreihenfolge), und sieh rechts die Live-Ergebnisse. Klicke auf die Reihenfolgenummer unten rechts an einem platzierten Werfer, um die Feuerreihenfolge zu tauschen.\n3. Wähle Foliage-Modell ({}, {} oder {}) und Optimierungsmodus (Branch-and-Bound (Exact), Simulated Annealing oder Brute Force), bevor du auf Optimieren klickst.\n4. Nutze während der Optimierung Pause / Fortsetzen oder Abbrechen und ändere jederzeit Einstellungen -> Nachkommastellen (1-5).',
     'Background Optimisation Complete — {}': 'Hintergrund-Optimierung abgeschlossen — {}',
     'Background Optimisation Paused — {}': 'Hintergrund-Optimierung pausiert — {}',
     'Background Optimisation {} — {}': 'Hintergrund-Optimierung {} — {}',
@@ -580,7 +579,7 @@ TEMPLATES: dict[str, str] = {
     'Simulated Annealing runs timed cooling for {}.': 'Simulated Annealing kühlt zeitgesteuert über {} ab.',
     'Simulated Annealing runs timed cooling for {} (recommended).': 'Simulated Annealing kühlt zeitgesteuert über {} ab (empfohlen).',
     '{}\n\nRun Simulated Annealing for {} instead?': '{}\n\nStattdessen Simulated Annealing für {} ausführen?',
-    '{}Starting Exact Branch-and-Bound...': '{}Exact Branch-and-Bound startet...',
+    '{}Starting Branch-and-Bound (Exact)...': '{}Branch-and-Bound (Exact) startet...',
     '{}Starting Simulated Annealing ({})...': '{}Simulated Annealing startet ({})...',
     '{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter': '{}x{} {}-Plattform  •  {} {}  •  {} {}  •  Nach Position gruppiert  •  Ohne Nummer / gleiche Nummer & grüne Pfeile = Reihenfolge egal',
     '{}Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': '{}{} / {} Positionen geprüft ({} %)  •  {} vergangen, {}  •  Verworfen: {}  •  Bestwert: {}',
@@ -614,7 +613,7 @@ TEMPLATES: dict[str, str] = {
     'Fit ({}%)': 'Anpassen ({} %)',
     '{} × {} px': '{} × {} px',
     'Chart Viewer — {}': 'Diagrammansicht — {}',
-    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Exact Branch-and-Bound or Simulated Annealing) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": 'Jeder spielerlose Core einer Nether-Baumfarm nutzt eine Nezel-Plattform mit 1 oder mehr Werfern.\n\n1. Stelle Länge, Breite und Zyklen mit den Tasten - / + oder den Textfeldern ein.\n2. Linksklicke auf Felder, um Werfer zu platzieren (in Feuerreihenfolge), und sieh rechts die Live-Ergebnisse. Klicke auf die Reihenfolgenummer unten rechts an einem platzierten Werfer, um die Feuerreihenfolge zu tauschen.\n3. Wähle Foliage-Modell ({}, {} oder {}) und Optimierungsmodus (Exact Branch-and-Bound oder Simulated Annealing), bevor du auf Optimieren klickst.\n4. Nutze während der Optimierung Pause / Fortsetzen oder Abbrechen und ändere jederzeit Einstellungen -> Nachkommastellen (1-5).',
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact) or Simulated Annealing) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": 'Jeder spielerlose Core einer Nether-Baumfarm nutzt eine Nezel-Plattform mit 1 oder mehr Werfern.\n\n1. Stelle Länge, Breite und Zyklen mit den Tasten - / + oder den Textfeldern ein.\n2. Linksklicke auf Felder, um Werfer zu platzieren (in Feuerreihenfolge), und sieh rechts die Live-Ergebnisse. Klicke auf die Reihenfolgenummer unten rechts an einem platzierten Werfer, um die Feuerreihenfolge zu tauschen.\n3. Wähle Foliage-Modell ({}, {} oder {}) und Optimierungsmodus (Branch-and-Bound (Exact) oder Simulated Annealing), bevor du auf Optimieren klickst.\n4. Nutze während der Optimierung Pause / Fortsetzen oder Abbrechen und ändere jederzeit Einstellungen -> Nachkommastellen (1-5).',
     'Created: May 11, 2023\n{}\nMade by: ncolyer': 'Erstellt: 11. Mai 2023\n{}\nErstellt von: ncolyer',
     'Bone Meal (WB ÷ {}) / Fungus': 'Knochenmehl (WB ÷ {}) / Pilz',
     'Restrict optimal layouts to meet a bone meal self-sustainability threshold.\nDouble-click the slider to reset to {}.': 'Beschränkt optimale Layouts auf solche, die einen Schwellenwert für die Knochenmehl-Selbstversorgung erreichen.\nDoppelklicke auf den Regler, um ihn auf {} zurückzusetzen.',
@@ -718,19 +717,19 @@ TEMPLATES: dict[str, str] = {
 }
 
 TRANSLATIONS.update({
-    'Exact Branch-and-Bound does not support blocked blocks; please use Exact Brute Force or Simulated Annealing.': 'Exact Branch-and-Bound unterstützt keine blockierten Blöcke; bitte nutze Exact Brute Force oder Simulated Annealing.',
+    'Branch-and-Bound (Exact) does not support blocked blocks; please use Brute Force or Simulated Annealing.': 'Branch-and-Bound (Exact) unterstützt keine blockierten Blöcke; bitte nutze Brute Force oder Simulated Annealing.',
     'Light model is faster but slightly less accurate when dispensers overlap. Cleared dispensers only apply on 2+ cycles.': 'Das Light-Modell ist schneller, aber etwas ungenauer, wenn sich Werfer überlappen. Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Light model is faster but slightly less accurate when dispensers overlap. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Das Light-Modell ist schneller, aber etwas ungenauer, wenn sich Werfer überlappen. Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Light model is faster but slightly less accurate when dispensers overlap. Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Das Light-Modell ist schneller, aber etwas ungenauer, wenn sich Werfer überlappen. Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
     'Kirkwood deals with multi-dispenser correlations accurately. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood behandelt Korrelationen mehrerer Werfer genau. Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Kirkwood deals with multi-dispenser correlations accurately. Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood behandelt Korrelationen mehrerer Werfer genau. Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Kirkwood deals with multi-dispenser correlations accurately. Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Kirkwood behandelt Korrelationen mehrerer Werfer genau. Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
     'Exact Tracking works out all correlation sets (can be very slow). Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking berechnet alle Korrelationsmengen (kann sehr langsam sein). Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Exact Tracking works out all correlation sets (can be very slow). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking berechnet alle Korrelationsmengen (kann sehr langsam sein). Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Exact Tracking works out all correlation sets (can be very slow). Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Exact Tracking berechnet alle Korrelationsmengen (kann sehr langsam sein). Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
     'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Cleared dispensers only apply on 2+ cycles.': 'Light nutzt native Wirr-Berechnungen (dauert nur etwas länger als Karmesin). Räum-Werfer wirken erst ab 2 Zyklen.',
-    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Exact Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light nutzt native Wirr-Berechnungen (dauert nur etwas länger als Karmesin). Exact Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
+    'Light uses native Warped calculations (it just takes a bit longer versus Crimson). Brute Force evaluates every layout and firing order. Cleared dispensers only apply on 2+ cycles.': 'Light nutzt native Wirr-Berechnungen (dauert nur etwas länger als Karmesin). Brute Force bewertet jedes Layout und jede Feuerreihenfolge. Räum-Werfer wirken erst ab 2 Zyklen.',
 })
 
 TEMPLATES.update({
-    'Exact Brute Force complete: {} layouts checked, best {}': 'Exact Brute Force fertig: {} Layouts geprüft, bester Wert {}',
+    'Brute Force complete: {} layouts checked, best {}': 'Brute Force fertig: {} Layouts geprüft, bester Wert {}',
 })
 
 TRANSLATIONS.update({
@@ -847,9 +846,9 @@ TEMPLATES.update({
 
 TRANSLATIONS.update({
     'Research': 'Forschung',
-    'Starting Exact Branch-and-Bound on the GPU...': 'Exact Branch-and-Bound startet auf der GPU...',
-    'Starting Exact Brute Force on the GPU...': 'Exact Brute Force startet auf der GPU...',
-    'Using Crimson maths for Warped core • Starting Exact Branch-and-Bound on the GPU...': 'Karmesin-Mathematik für Wirr-Core • Exact Branch-and-Bound startet auf der GPU...',
+    'Starting Branch-and-Bound (Exact) on the GPU...': 'Branch-and-Bound (Exact) startet auf der GPU...',
+    'Starting Brute Force on the GPU...': 'Brute Force startet auf der GPU...',
+    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact) on the GPU...': 'Karmesin-Mathematik für Wirr-Core • Branch-and-Bound (Exact) startet auf der GPU...',
 })
 
 TEMPLATES.update({
@@ -889,8 +888,8 @@ TRANSLATIONS.update({
         'NVIDIA-GPU verwenden (benötigt die Forschungsausgabe)',
     'What Does the GPU Do?':
         'Wozu dient die GPU?',
-    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Exact Branch-and-Bound or Exact Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
-        'Optimieren sucht die Werferpositionen und die Feuerreihenfolge, mit denen die meisten Pilze wachsen. Schon eine kleine Plattform hat Millionen möglicher Layouts, und jedes muss einzeln berechnet werden.\n\nNormalerweise erledigt das der Prozessor (CPU) mit einer Handvoll Kerne. Eine Grafikkarte (GPU) hat Tausende kleiner Kerne, die dieselbe Rechnung für viele Layouts gleichzeitig ausführen können, deshalb kann die Forschungsausgabe ihr diesen Teil der Arbeit übergeben.\n\nDie GPU bewertet alle Feuerreihenfolgen für einen großen Stapel von Werferpositionen gemeinsam, mit schnellen, leicht gerundeten Zahlen. Die CPU rechnet dann die wenigen besten mit voller Genauigkeit nach. Du erhältst also dasselbe Ergebnis wie ohne GPU, bei großen Suchen nur früher.\n\nGenutzt wird sie bei großen Suchen mit Exact Branch-and-Bound oder Exact Brute Force, auf Karmesin-Nezel, mit dem Foliage-Modell Kirkwood, 2 bis 9 Werfern, ohne blockierte Blöcke und ohne Suche nach Räum-Werfern. Alles andere läuft wie gewohnt auf der CPU, auch Simulated Annealing.\n\nDu brauchst eine NVIDIA-Grafikkarte und die Forschungsausgabe und kannst die GPU unter Einstellungen -> NVIDIA-GPU verwenden ein- oder ausschalten. Lässt sie sich nicht nutzen, nennt die Fortschrittszeile einige Sekunden lang den Grund, und die Suche läuft auf der CPU weiter.',
+    "Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\nNormally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\nThe GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\nIt is used on large searches with Branch-and-Bound (Exact) or Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\nYou need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.":
+        'Optimieren sucht die Werferpositionen und die Feuerreihenfolge, mit denen die meisten Pilze wachsen. Schon eine kleine Plattform hat Millionen möglicher Layouts, und jedes muss einzeln berechnet werden.\n\nNormalerweise erledigt das der Prozessor (CPU) mit einer Handvoll Kerne. Eine Grafikkarte (GPU) hat Tausende kleiner Kerne, die dieselbe Rechnung für viele Layouts gleichzeitig ausführen können, deshalb kann die Forschungsausgabe ihr diesen Teil der Arbeit übergeben.\n\nDie GPU bewertet alle Feuerreihenfolgen für einen großen Stapel von Werferpositionen gemeinsam, mit schnellen, leicht gerundeten Zahlen. Die CPU rechnet dann die wenigen besten mit voller Genauigkeit nach. Du erhältst also dasselbe Ergebnis wie ohne GPU, bei großen Suchen nur früher.\n\nGenutzt wird sie bei großen Suchen mit Branch-and-Bound (Exact) oder Brute Force, auf Karmesin-Nezel, mit dem Foliage-Modell Kirkwood, 2 bis 9 Werfern, ohne blockierte Blöcke und ohne Suche nach Räum-Werfern. Alles andere läuft wie gewohnt auf der CPU, auch Simulated Annealing.\n\nDu brauchst eine NVIDIA-Grafikkarte und die Forschungsausgabe und kannst die GPU unter Einstellungen -> NVIDIA-GPU verwenden ein- oder ausschalten. Lässt sie sich nicht nutzen, nennt die Fortschrittszeile einige Sekunden lang den Grund, und die Suche läuft auf der CPU weiter.',
 })
 
 TRANSLATIONS.update({
@@ -919,19 +918,17 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.':
-        'Mittelklick oder Strg+Linksklick auf einen Werfer macht ihn zum Räum-Werfer oder wieder zum normalen Werfer; auf Nezel wird damit ein Block blockiert oder freigegeben.\n\nEin geräumter Dispenser im Inneren der Plattform erzeugt nur Bewuchs. Einer am Rand zieht außerdem Pilze (40% pro Zyklus), und ein gewachsener Stamm blockiert ihn. Details unter Hilfe -> Information.\n\nRechtsklicke auf ein Feld, um Block- und Werferwerte anzusehen.\n\nKlicke auf die Nummer unten rechts an einem platzierten Werfer (ab 2 Werfern), um seine Feuerreihenfolge zu tauschen.\n\nUmschalt-Klick auf Raster zurücksetzen (oder Alles zurücksetzen) stellt die Karmesin-Standardwerte wieder her.\n\nUmschalt-Klick auf YAML-Export / YAML-Import kopiert Layout-YAML in die Zwischenablage bzw. fügt es daraus ein.\n\nDoppelklicke auf den Regler Knochenmehl / Pilz oder Blast-Chamber-Eff., um ihn auf den Standard zurückzusetzen.',
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
-        'Ein blauer Dispenser ist geräumt: Er wird zwischen Zyklen geleert, außer ein Stamm blockiert ihn (nur am Rand).',
+        'Ein blauer Werfer ist ein Räum-Werfer: Er wird zwischen Zyklen geleert, außer ein Stamm blockiert ihn (nur am Rand).',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
-        'Exact Tracking kann so viele überlappende geräumte Dispenser am Rand nicht verarbeiten; wechsle das Bewuchsmodell zu Kirkwood.',
+        'Exact Tracking kann so viele überlappende Räum-Werfer am Rand nicht verarbeiten; wechsle das Foliage-Modell zu Kirkwood.',
 })
 
 TRANSLATIONS.update({
     "A piston clears the foliage off a cleared dispenser's nylium between cycles.\nOn the edge (a side touching the border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow, and its stem then jams the clearing piston until the core resets.\nInside the platform there's no room for one, so it never jams, but its fungi never grow.":
         'Bei einem Räum-Werfer räumt ein Kolben das Nezel zwischen den Zyklen frei.\nAm Rand (eine Seite berührt den Rand der Plattform) passt ein Wachstums-Werfer daneben. Ein dort entstandener Pilz wächst mit 40% Chance, und sein Stiel blockiert dann den Räumkolben, bis der Kern zurückgesetzt wird.\nIm Inneren der Plattform ist dafür kein Platz, also klemmt er nie, aber seine Pilze wachsen nie.',
     "This tool evaluates and optimises dispenser placement and firing order on a platform of nylium to maximise fungus production while satisfying a bone meal efficiency threshold.\n\nCleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nNot modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.":
-        'Dieses Werkzeug bewertet und optimiert Platzierung und Feuerreihenfolge von Werfern auf einer Nezel-Plattform, um die Pilzproduktion zu maximieren und dabei einen Schwellenwert für die Knochenmehl-Effizienz einzuhalten.\n\nRäum-Werfer\n\nEin Kolben räumt zwischen den Zyklen den Bewuchs vom Nezel eines Räum-Werfers, damit er wieder produzieren kann.\n\nAm Rand (eine Seite berührt den Rand der Plattform) passt ein Wachstums-Werfer daneben. Ein dort entstandener Pilz wächst pro Zyklus mit 40% Chance, und sein Stiel blockiert dann den Räumkolben, sodass dieser Werfer bis zum Zurücksetzen des Kerns nach dem letzten Zyklus nichts mehr produziert.\n\nIm Inneren der Plattform ist kein Platz für einen Wachstums-Werfer, also klemmt er nie, aber seine Pilze wachsen auch nie. Alles, was er erzeugt, wird kompostiert.\n\nNoch nicht modelliert: Netherwarzenblöcke gewachsener Pilze, die nahe Lücken füllen, und blockierte Blöcke neben einem Räum-Werfer. Auf Wirr-Nezel werden Räum-Werfer zwischen den Zyklen geleert, der Wachstums-Werfer ist aber noch nicht modelliert.',
+        'Dieses Werkzeug bewertet und optimiert Platzierung und Feuerreihenfolge von Werfern auf einer Nezel-Plattform, um die Pilzproduktion zu maximieren und dabei einen Schwellenwert für die Knochenmehl-Effizienz einzuhalten.\n\nRäum-Werfer\n\nEin Kolben räumt zwischen den Zyklen den Foliage vom Nezel eines Räum-Werfers, damit er wieder produzieren kann.\n\nAm Rand (eine Seite berührt den Rand der Plattform) passt ein Wachstums-Werfer daneben. Ein dort entstandener Pilz wächst pro Zyklus mit 40% Chance, und sein Stiel blockiert dann den Räumkolben, sodass dieser Werfer bis zum Zurücksetzen des Kerns nach dem letzten Zyklus nichts mehr produziert.\n\nIm Inneren der Plattform ist kein Platz für einen Wachstums-Werfer, also klemmt er nie, aber seine Pilze wachsen auch nie. Alles, was er erzeugt, wird kompostiert.\n\nNoch nicht modelliert: Netherwarzenblöcke gewachsener Pilze, die nahe Lücken füllen, und blockierte Blöcke neben einem Räum-Werfer. Auf Wirr-Nezel werden Räum-Werfer zwischen den Zyklen geleert, der Wachstums-Werfer ist aber noch nicht modelliert.',
 })
 
 TRANSLATIONS.update({
@@ -960,7 +957,7 @@ TRANSLATIONS.update({
     'Counted as grown':
         'Zählen als gewachsen',
     'Inside: foliage only, never jams':
-        'Innen: nur Bewuchs, klemmt nie',
+        'Innen: nur Foliage, klemmt nie',
     'Only compost, none grown':
         'Nur Kompost, nichts wächst',
     'Emptied between cycles':
@@ -970,7 +967,7 @@ TRANSLATIONS.update({
     'Not modelled yet on Warped':
         'Auf Wirr-Nezel noch nicht modelliert',
     "On the edge (a side touching the platform's border) a growth dispenser fits beside a cleared dispenser. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston until the core resets. Inside the platform there's no room for one, so it never jams, but its fungi never grow and all its foliage is composted.":
-        'Am Rand (eine Seite berührt den Rand der Plattform) passt ein Wachstums-Werfer neben einen Räum-Werfer. Ein dort entstandener Pilz wächst pro Zyklus mit 40% Chance, und sein Stiel blockiert dann den Räumkolben, bis der Kern zurückgesetzt wird. Im Inneren der Plattform ist dafür kein Platz, also klemmt er nie, aber seine Pilze wachsen nie und aller Bewuchs wird kompostiert.',
+        'Am Rand (eine Seite berührt den Rand der Plattform) passt ein Wachstums-Werfer neben einen Räum-Werfer. Ein dort entstandener Pilz wächst pro Zyklus mit 40% Chance, und sein Stiel blockiert dann den Räumkolben, bis der Kern zurückgesetzt wird. Im Inneren der Plattform ist dafür kein Platz, also klemmt er nie, aber seine Pilze wachsen nie und aller Foliage wird kompostiert.',
     'A small gold square marks a Fully Locked dispenser, an outlined one a Position Locked dispenser.':
         'Ein kleines goldenes Quadrat markiert einen vollständig gesperrten Werfer, ein umrandetes einen positionsgesperrten Werfer.',
     'More locked dispensers than the fewest dispensers searched.':
@@ -1049,4 +1046,73 @@ TEMPLATES.update({
         'Doppelklicke auf den Regler, um ihn auf {} zurückzusetzen.',
     'Active threshold: ~{} (max fungi ◀ ▶ efficient)': 'Aktiver Schwellenwert: ~{} (max. Pilze ◀ ▶ effizient)',
     'Active range: {}–{} (max fungi ◀ ▶ efficient)': 'Aktiver Bereich: {}–{} (max. Pilze ◀ ▶ effizient)',
+})
+
+TRANSLATIONS.update({
+    'Alternate Layout Tolerance': 'Toleranz für alternative Layouts',
+    'GPU in use': 'GPU in Verwendung',
+    'GPU not in use (this search runs on the CPU)': 'GPU nicht in Verwendung (diese Suche läuft auf der CPU)',
+    'GPU: not checked yet': 'GPU: noch nicht geprüft',
+    "Another optimisation is running, so this one can't resume yet.\n\nPause it, cancel it or wait for it to finish first.":
+        'Eine andere Optimierung läuft, daher kann diese noch nicht fortgesetzt werden.\n\nPausiere oder brich sie ab oder warte, bis sie fertig ist.',
+})
+
+TEMPLATES.update({
+    'GPU in use ({})': 'GPU in Verwendung ({})',
+    'GPU in use • {}% busy': 'GPU in Verwendung • {} % ausgelastet',
+    'GPU in use ({}) • {}% busy': 'GPU in Verwendung ({}) • {} % ausgelastet',
+    'GPU ready ({})': 'GPU bereit ({})',
+    'GPU off in Config ({})': 'GPU in den Einstellungen aus ({})',
+    'GPU unavailable ({})': 'GPU nicht verfügbar ({})',
+})
+
+
+TRANSLATIONS.update({
+    'The file does not look like a Stemlight layout (a field is missing, unknown or of the wrong type).': 'Die Datei sieht nicht wie ein Stemlight-Layout aus (ein Feld fehlt, ist unbekannt oder hat den falschen Typ).',
+    "The blast chamber efficiency and run time can't be negative.": 'Effizienz und Laufzeit der Blast Chamber dürfen nicht negativ sein.',
+    'The platform size is not valid.': 'Die Plattformgröße ist ungültig.',
+    'That file could not be found.': 'Die Datei wurde nicht gefunden.',
+    'That file could not be opened (permission denied).': 'Die Datei konnte nicht geöffnet werden (Zugriff verweigert).',
+    "That file isn't a valid .litematic schematic. The file looks truncated or corrupted.": 'Diese Datei ist keine gültige .litematic-Schematic. Sie scheint abgeschnitten oder beschädigt zu sein.',
+    "That file isn't a valid .litematic schematic. It isn't a compressed Litematica file.": 'Diese Datei ist keine gültige .litematic-Schematic. Sie ist keine komprimierte Litematica-Datei.',
+    "That file isn't a valid .litematic schematic. The file could not be read.": 'Diese Datei ist keine gültige .litematic-Schematic. Die Datei konnte nicht gelesen werden.',
+    "That file isn't a valid .litematic schematic. It doesn't contain readable Litematica data.": 'Diese Datei ist keine gültige .litematic-Schematic. Sie enthält keine lesbaren Litematica-Daten.',
+    'Copy Image': 'Bild kopieren',
+    'Copied!': 'Kopiert!',
+    'Zoom:': 'Zoom:',
+    'Saves the view as it is now: current zoom, angle and slice.': 'Speichert die Ansicht, wie sie jetzt ist: aktueller Zoom, Blickwinkel und Schnitt.',
+    'Copies the view as it is now (current zoom, angle and slice) to the clipboard as an image.': 'Kopiert die Ansicht, wie sie jetzt ist (aktueller Zoom, Blickwinkel und Schnitt), als Bild in die Zwischenablage.',
+    'Zoom the 3D view out (or scroll down over it).': '3D-Ansicht verkleinern (oder darüber nach unten scrollen).',
+    'Zoom the 3D view in (or scroll up over it).': '3D-Ansicht vergrößern (oder darüber nach oben scrollen).',
+    'Show the whole platform again.': 'Die ganze Plattform wieder anzeigen.',
+    'Copying images to the clipboard is not supported on macOS yet. Use Save Image instead.': 'Das Kopieren von Bildern in die Zwischenablage wird unter macOS noch nicht unterstützt. Nutze stattdessen Bild speichern.',
+    'Install wl-clipboard (Wayland) or xclip (X11) to copy images.': 'Installiere wl-clipboard (Wayland) oder xclip (X11), um Bilder zu kopieren.',
+    'Copy Error': 'Kopierfehler',
+    'No-clear brush': 'Kein-Räumen-Pinsel',
+    "A blocked block can't be marked.": 'Ein blockierter Block kann nicht markiert werden.',
+    "A block holding a cleared dispenser can't be marked as unable to be cleared.": 'Ein Block mit einem Räum-Werfer kann nicht als nicht räumbar markiert werden.',
+    "A block marked as unable to be cleared can't hold a cleared dispenser.": 'Ein als nicht räumbar markierter Block kann keinen Räum-Werfer aufnehmen.',
+    "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound kann Räum-Werfer auf markierten Blöcken noch nicht vermeiden; nutze Simulated Annealing oder Brute Force.',
+    'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': 'Kein-Räumen-Pinsel: Klicke oder ziehe über Blöcke, um sie als ungeeignet für einen Räum-Werfer zu markieren (klicke auf einen markierten Block, um die Markierung zu entfernen). Suchen machen dort nie einen Werfer zum Räum-Werfer; ein normaler Werfer kann trotzdem dorthin. Alt+Klick markiert einen einzelnen Block ohne den Pinsel.\nNur Simulated Annealing und Brute Force meiden markierte Blöcke.',
+    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark': 'Linksklick: Werfer   •   Rechtsklick: Block ansehen\nMittelklick (oder Strg+Klick): Geräumt / Blockiert\nAlt+Klick: Kein-Räumen-Markierung',
+    'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': 'Platzierte Werfer, blockierte Blöcke und Kein-Räumen-Markierungen entfernen.\nUmschalt-Klick: auch alle Parameter zurücksetzen.',
+    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": 'Mittelklick oder Strg+Linksklick auf einen Werfer macht ihn zum Räum-Werfer oder wieder zum normalen Werfer; auf Nezel wird damit ein Block blockiert oder freigegeben.\n\nEin Räum-Werfer im Inneren der Plattform erzeugt nur Foliage. Einer am Rand zieht außerdem Pilze (40% pro Zyklus), und ein gewachsener Stamm blockiert ihn. Details unter Hilfe -> Information.\n\nSchalte bei 2+ Zyklen unter dem Raster den Kein-Räumen-Pinsel ein (oder Alt+Klick auf ein Feld) und klicke oder ziehe über Blöcke, die keinen Räum-Werfer tragen können, um sie zu markieren. Simulated Annealing und Brute Force machen dort dann nie einen Werfer zum Räum-Werfer; Branch-and-Bound kann das noch nicht.\n\nRechtsklicke auf ein Feld, um Block- und Werferwerte anzusehen.\n\nKlicke auf die Nummer unten rechts an einem platzierten Werfer (ab 2 Werfern), um seine Feuerreihenfolge zu tauschen.\n\nUmschalt-Klick auf Raster zurücksetzen (oder Alles zurücksetzen) stellt die Karmesin-Standardwerte wieder her.\n\nUmschalt-Klick auf YAML-Export / YAML-Import kopiert Layout-YAML in die Zwischenablage bzw. fügt es daraus ein.\n\nDoppelklicke auf den Regler Knochenmehl / Pilz oder Blast-Chamber-Eff., um ihn auf den Standard zurückzusetzen.',
+})
+
+TEMPLATES.update({
+    "The file is missing the required field '{}'.": "In der Datei fehlt das Pflichtfeld '{}'.",
+    "Unknown nylium type '{}' (expected 0 = Warped or 1 = Crimson).": "Unbekannter Nezel-Typ '{}' (erwartet: 0 = Wirr oder 1 = Karmesin).",
+    "The value of '{}' is not a number.": "Der Wert von '{}' ist keine Zahl.",
+    "The value of '{}' is not a finite number.": "Der Wert von '{}' ist keine endliche Zahl.",
+    'Imported layout ({} dispensers outside the grid were skipped)': 'Layout importiert ({} Werfer außerhalb des Rasters übersprungen)',
+    'Limited to layers 1-{}': 'Auf Ebenen 1-{} begrenzt',
+    'Could not copy the image:\n{}': 'Das Bild konnte nicht kopiert werden:\n{}',
+})
+
+TRANSLATIONS.update({
+    'Branch-and-Bound Not Available': 'Branch-and-Bound nicht verfügbar',
+})
+TEMPLATES.update({
+    'Imported layout ({} no-clear marks were skipped)': 'Layout importiert ({} Markierungen „Nicht räumen“ übersprungen)',
+    'Imported layout ({} dispensers outside the grid and {} no-clear marks were skipped)': 'Layout importiert ({} Werfer außerhalb des Rasters und {} Markierungen „Nicht räumen“ übersprungen)',
 })

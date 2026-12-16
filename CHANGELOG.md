@@ -55,9 +55,9 @@ for several cycles. You can now choose how that's handled:
 ### Optimisers
 | Mode | What it does |
 |---|---|
-| **Exact Branch-and-Bound** (new, default) | Finds the true best layout, skipping options that can't win. Supports blocked blocks and cleared dispensers. |
+| **Branch-and-Bound (Exact)** (new, default) | Finds the true best layout, skipping options that can't win. Supports blocked blocks and cleared dispensers. |
 | **Simulated Annealing** (rebuilt) | Quick, flexible search for large platforms. |
-| **Exact Brute Force** (new) | Checks every layout and firing order. Supports blocked blocks. |
+| **Brute Force** (new) | Checks every layout and firing order. Supports blocked blocks. |
 
 - Optional search over cleared dispensers, in every optimiser.
 - Time estimate before you start, which says when a search is too long to be worth it.

@@ -4,9 +4,11 @@ n dispensers on a custom size grid of nylium as fast as possible"""
 import numpy as np
 
 from src.core.constants import (
-    CLEARED, CLEARED_EDGE_GROWTH_CHANCE, CRMS_FUNG_CHANCE, FOLIAGE_PER_BM, MAX_EXACT_STATE_BITS, NETHER_FOLIAGE_SEL_CACHE,
+    CLEARED, CLEARED_EDGE_GROWTH_CHANCE, CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE,
+    FOLIAGE_PER_BM, FUNG_GROWTH_CHANCE, MAX_EXACT_STATE_BITS, NETHER_FOLIAGE_SEL_CACHE,
     NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD, SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT,
-    TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE
+    TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE,
+    WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
 from src.model.heatmap_loader import heatmap_array_xyz
 from src.model.batch_orders import clear_pairs
@@ -23,7 +25,7 @@ def cleared_growth_chance(row, col, length, width) -> float:
     """Chance foliage on a cleared dispenser's block gets grown into a fungus each cycle (Crimson).
 
     On the platform's edge there's a growth dispenser beside it, inside there's no room for one."""
-    # [P1 §12.2, Eq. 24 (eq:freal)] gamma = 0.4 on exterior (border) cleared targets, 0 inside
+    # [P1 §10.2, Eq. 24 (eq:freal)] gamma = 0.4 on exterior (border) cleared targets, 0 inside
     on_edge = row in (0, length - 1) or col in (0, width - 1)
     # [P2 Prop. 10.2 (prop:jam_box)] lambda_d = gamma(t_d) / 9
     return CLEARED_EDGE_GROWTH_CHANCE * CRMS_FUNG_CHANCE if on_edge else 0.0
@@ -40,8 +42,33 @@ def crimson_fungus_chances(length, width, disp_coords) -> np.ndarray:
     return chances
 
 
+def crimson_fungus_chances_per_cycle(
+    length, width, disp_coords, cycles, post_growth_cycles=None
+) -> np.ndarray:
+    """[P1 §10.4, Eq. (eq:gamma_c), Eq. (eq:freal_timed)] Per-cycle crimson fungus growth fraction (cycles, L, W).
+
+    When ``post_growth_cycles`` is None, every cycle uses the static ``crimson_fungus_chances``.
+    When ``post_growth_cycles`` is an int r_pre >= 0, uncleared cells in cycle c receive
+    (cycles - c) + r_pre stop-on-grow attempts (gamma_c = 1 - (1 - 0.4)^r_c), while cleared
+    targets keep their per-cycle side-growth chance.
+    """
+    base = crimson_fungus_chances(length, width, disp_coords)
+    if post_growth_cycles is None:
+        return np.broadcast_to(base, (cycles, length, width)).copy()
+    r_pre = max(0, int(post_growth_cycles))
+    cleared_pos = {(r, c) for r, c, cl in _extract_disp_specs(disp_coords) if cl and 0 <= r < length and 0 <= c < width}
+    out = np.empty((cycles, length, width), dtype=np.float64)
+    for c in range(cycles):
+        attempts = (cycles - c) + r_pre
+        gamma_unclr = 1.0 - (1.0 - FUNG_GROWTH_CHANCE) ** attempts
+        out[c] = CRMS_FUNG_CHANCE * gamma_unclr
+        for cr, cc in cleared_pos:
+            out[c, cr, cc] = base[cr, cc]
+    return out
+
+
 def _light_cleared(length, width, disp_coords):
-    """[row, col, jam chance, chance not jammed, foliage so far] for each cleared dispenser."""
+    """[P1 §10.3, P2 Prop. A.1] [row, col, jam chance, chance not jammed, foliage so far] for each cleared dispenser."""
     return [[d.row, d.col, cleared_growth_chance(d.row, d.col, length, width), 1.0, 0.0]
             for d in disp_coords if d.cleared == CLEARED]
 
@@ -50,7 +77,7 @@ def _clear_light(foliage_grid, cleared):
     """Break what's on the cleared blocks after a cycle, apart from where a stem has jammed one."""
     for state in cleared:
         row, col, lam, unjammed, _ = state
-        # [P1 §12.2 Remark (stem jamming)] clearable occupancy a_d - Q(t_d), then
+        # [P1 §10.3, Eq. 26 (eq:jam_marginal); P2 Prop. A.1 (prop:light_box)] clearable occupancy a_d - Q(t_d), then
         # a'_d = (1 - lambda_d) a_d + lambda_d Q(t_d) = Q'(t_d); lambda_d = 0 is the plain clear of P1 Eq. 19 (eq:clear_kw)
         occupied = max(0.0, unjammed - (1.0 - foliage_grid[row, col]))
         new_unjammed = unjammed - lam * occupied
@@ -67,7 +94,7 @@ def _harvest_light(foliage_grid, cleared):
 
 
 def _check_not_blocked(disp_coords, blocked_blocks):
-    """[P1 §10] dispensers stand on active blocks only (T in A), so one on a blocked block is refused."""
+    """[P1 §8] dispensers stand on active blocks only (T in A), so one on a blocked block is refused."""
     blocked = {(int(r), int(c)) for r, c in blocked_blocks}
     if blocked and any(spec[:2] in blocked for spec in _extract_disp_specs(disp_coords)):
         raise ValueError("Dispenser cannot be placed on a blocked block")
@@ -107,7 +134,7 @@ def _build_windows(length, width, disp_coords, blocked_blocks):
                 sel_chance[row2 - row0, col2 - col0] = 0
 
         centre_row, centre_col = disp_row - row0, disp_col - col0
-        # [P1 §10] dispensers stand on active blocks only (T in A): the grid never keeps a blocked block under one
+        # [P1 §8] dispensers stand on active blocks only (T in A): the grid never keeps a blocked block under one
         windows.append((disp_row, disp_col, (slice(row0, row1), slice(col0, col1)), sel_chance,
                         centre_row, centre_col, sel_chance[centre_row, centre_col]))
     return windows
@@ -257,7 +284,7 @@ def _crimson_foliage_grid_per_step(
 def _collect_active_cells(length, width, disp_specs, blocked_set):
     """Collect sorted unique unblocked cells covered by at least one dispenser's 5x5 window.
 
-    [P2 Prop. 7.1 (prop:compact_engine)] state lives on active cells only; cells no window reaches never change."""
+    [P2 Prop. D.1 (prop:compact_engine); P1 §8, Prop. 4 (prop:blocked_inv)] state lives on active cells only; cells no window reaches never change."""
     act_set = set()
     for dr, dc, _ in disp_specs:
         r0, r1 = max(0, dr - 2), min(length, dr + 3)
@@ -283,7 +310,8 @@ def _format_crimson_output(
 
 
 def _crimson_kirkwood_grid(
-    length, width, disp_specs, cycles, blocked_set, return_per_step, return_disp_bm=False
+    length, width, disp_specs, cycles, blocked_set, return_per_step, return_disp_bm=False,
+    wart_occlusion=False, root_popping=False,
 ):
     """Vectorised Pairs + Frechet-clipped Kirkwood closure for crimson nylium."""
     m = len(disp_specs)
@@ -319,6 +347,10 @@ def _crimson_kirkwood_grid(
 
     q = np.ones(n_act, dtype=np.float64)
     p_mat = np.ones((m, n_act), dtype=np.float64)
+    avail = np.ones(n_act, dtype=np.float64)
+    g_tot = np.zeros(n_act, dtype=np.float64)
+    use_3d_y1 = bool(wart_occlusion or root_popping)
+    cleared_t_set = {int(t_idx[d]) for d in cleared_lam}
     disp_foliage_grids = (
         np.zeros((m, cycles, length, width), dtype=np.float64) if return_per_step else None
     )
@@ -357,7 +389,7 @@ def _crimson_kirkwood_grid(
                 qed = p0[ov, td_i][:, None]
 
                 # [P1 Eq. 12 (eq:kirk), P2 Eq. 5 (eq:kappa)] Kirkwood triple, clipped to its Frechet range
-                # [Heuristic — non-paper] 0/0 guard: below 1e-15 kappa falls to its Frechet floor
+                # [P2 Prop. D.1(2) (prop:compact_engine)] 0/0 guard: below 1e-15 kappa falls to its Frechet floor
                 denom = qx * qte * qtd
                 mask_pos = denom > 1e-15
                 raw = np.zeros_like(qxe)
@@ -379,25 +411,85 @@ def _crimson_kirkwood_grid(
                 p_other[np.arange(len(ov)), te_i] = q[te_i]
                 p_mat[ov] = p_other
 
+            if use_3d_y1:
+                g_tot += q0 - q
             if return_per_step:
                 disp_foliage_grids[d, cyc, act_r, act_c] = q0 - q
 
-        # [P1 §11, Prop. 6 (prop:clear_kw); §12.2 Remark (stem jamming)] clear between cycles only, see clear_pairs
+        # [P1 §9, Prop. 6 (prop:clear_kw); §10.3, Eq. 26-27 (eq:jam_marginal, eq:jam_pair)] clear between cycles only, see clear_pairs
         if cyc < cycles - 1 and cleared_lam:
             # [P2 Prop. 10.2 (prop:jam_box)] applied one at a time, in firing order; on reachable states this equals its simultaneous clear (measured: order changes nothing)
+            grown_z = []
             for d, lam in cleared_lam.items():  # in firing order
                 others = [e for e in range(m) if e != d]
                 occupied, new_a = clear_pairs(q[None], p_mat[None], d, t_idx[d], others, t_idx[others],
                                               unjammed[d:d + 1].copy(), lam)
                 unjammed[d] = new_a[0]
                 items[d] += occupied[0]
+                if use_3d_y1 and lam > 0.0:
+                    grown_z.append((d, float(lam * occupied[0])))
+
+            if use_3d_y1 and grown_z:
+                # [P1 §11.1 (subsec:wart_replacement)] y_plat+1 canopy effects from grown edge huge fungi:
+                # 1) placeHat air-space root-popping (frees 87/99 crimson roots on non-cleared active cells)
+                # 2) PBLOCK ring-2 wart-block occlusion sigma^(c)(y) + wart-induced jamming of cleared targets
+                sigma_wart = np.ones(n_act, dtype=np.float64)
+                pop_miss = np.ones(n_act, dtype=np.float64)
+                for d, p_grow in grown_z:
+                    if p_grow <= 0.0:
+                        continue
+                    zr, zc, _ = disp_specs[d]
+                    cheb = np.maximum(np.abs(act_r - zr), np.abs(act_c - zc))
+                    ring1 = cheb == 1
+                    ring2 = cheb == 2
+                    if wart_occlusion:
+                        sigma_wart[ring2] *= (1.0 - p_grow * WART_Y1_RING2_PROB)
+                    if root_popping:
+                        pop_miss[ring1] *= (1.0 - p_grow * WART_Y1_LOW_PROB)
+                        air_r2 = WART_Y1_RING2_AIR_PROB if wart_occlusion else WART_Y1_LOW_PROB
+                        pop_miss[ring2] *= (1.0 - p_grow * air_r2)
+
+                if root_popping:
+                    theta_pop = 1.0 - pop_miss
+                    r_pop = theta_pop * CRMS_ROOTS_CHANCE
+                    # Do not pop cleared targets (they were just cleared; any remaining occupancy is jammed stem)
+                    for idx_c in cleared_t_set:
+                        r_pop[idx_c] = 0.0
+                    occ_roots = np.maximum(0.0, avail - q)
+                    delta_q = r_pop * occ_roots
+                    mask_pop = delta_q > 1e-15
+                    if mask_pop.any():
+                        q_new = np.minimum(avail, q + delta_q)
+                        frac = np.zeros(n_act, dtype=np.float64)
+                        frac[mask_pop] = (q_new[mask_pop] - q[mask_pop]) / np.maximum(1e-15, avail[mask_pop] - q[mask_pop])
+                        q_te = q[t_idx][:, None]
+                        p_target = np.minimum(q_new[None, :], q_te * avail[None, :])
+                        p_mat[:, mask_pop] = p_mat[:, mask_pop] + frac[None, mask_pop] * (p_target[:, mask_pop] - p_mat[:, mask_pop])
+                        q = q_new
+                        for e in range(m):
+                            te_i = int(t_idx[e])
+                            p_mat[e, te_i] = q[te_i]
+                            p_mat[e] = np.clip(p_mat[e], 0.0, np.minimum(q, q[te_i]))
+
+                if wart_occlusion:
+                    avail *= sigma_wart
+                    q *= sigma_wart
+                    p_mat *= sigma_wart[None, :] * sigma_wart[t_idx][:, None]
+                    for e in range(m):
+                        p_mat[e, int(t_idx[e])] = q[int(t_idx[e])]
+                    for e in cleared_lam:
+                        unjammed[e] *= sigma_wart[int(t_idx[e])]
 
     foliage_grid = np.zeros((length, width), dtype=np.float64)
-    foliage_grid[act_r, act_c] = 1.0 - q
-    for d in cleared_lam:
-        dr, dc, _ = disp_specs[d]
-        # [P1 Eq. 21 (eq:conservation)] G_tot on a cleared target
-        foliage_grid[dr, dc] = items[d] + max(0.0, unjammed[d] - q[t_idx[d]])
+    if use_3d_y1:
+        # [P1 §11.1] under PBLOCK, sum foliage via firing-step accumulator G_tot(x), never 1 - Q_N(x)
+        foliage_grid[act_r, act_c] = g_tot
+    else:
+        foliage_grid[act_r, act_c] = 1.0 - q
+        for d in cleared_lam:
+            dr, dc, _ = disp_specs[d]
+            # [P1 Eq. 21 (eq:conservation)] G_tot on a cleared target
+            foliage_grid[dr, dc] = items[d] + max(0.0, unjammed[d] - q[t_idx[d]])
     return _format_crimson_output(
         foliage_grid, bm_for_prod, disp_foliage_grids, disp_bm_used, return_per_step, return_disp_bm
     )
@@ -537,7 +629,7 @@ def _crimson_exact_grid(
                 lam = cleared_growth_chance(dr, dc, length, width)
                 cleared.append((1 << t_cell_to_bit[(dr, dc)], lam, dr, dc, 1 << jam_bits if lam > 0.0 else 0))
                 jam_bits += lam > 0.0
-        # [P1 §12.2 Remark (stem jamming)] exact in 2^M with one jam bit per growing cleared target
+        # [P1 §10.3 (subsec:stem_jam)] exact in 2^M with one jam bit per growing cleared target
         # [Heuristic — non-paper] memory cap on the state bits
         if jam_bits and k + jam_bits > MAX_EXACT_STATE_BITS:
             raise ValueError("Exact Tracking has too many overlapping dispensers that can jam")
@@ -624,6 +716,8 @@ def calc_crimson_grid(
     solver_type=SOLVER_KIRKWOOD,
     return_per_step=False,
     return_disp_bm=False,
+    wart_occlusion=False,
+    root_popping=False,
 ):
     """Evaluate Crimson nylium foliage grid and bone meal using the requested solver.
 
@@ -657,7 +751,8 @@ def calc_crimson_grid(
     }
     if solver_type == SOLVER_KIRKWOOD:
         return _crimson_kirkwood_grid(
-            length, width, disp_specs, cycles, blocked_set, return_per_step, return_disp_bm=return_disp_bm
+            length, width, disp_specs, cycles, blocked_set, return_per_step,
+            return_disp_bm=return_disp_bm, wart_occlusion=wart_occlusion, root_popping=root_popping,
         )
     return _crimson_exact_grid(
         length, width, disp_specs, cycles, blocked_set, return_per_step, return_disp_bm=return_disp_bm
@@ -687,17 +782,26 @@ def calc_crimson_grid_with_bm(
 
 
 def fast_calc_fung_dist(length, width, nylium_type, disp_coords, cycles, blocked_blocks,
-                        solver_type=SOLVER_LIGHT, compost_effic=1.0):
+                        solver_type=SOLVER_LIGHT, compost_effic=1.0,
+                        post_growth_cycles=None, wart_occlusion=False, root_popping=False):
     """Calculate the distribution of foliage for a given set of dispenser offsets fast"""
     if nylium_type == WARPED:
         return warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks, compost_effic)
 
-    foliage_grid, bm_for_prod = calc_crimson_grid(
-        length, width, disp_coords, cycles, blocked_blocks, solver_type=solver_type
+    need_per_step = post_growth_cycles is not None
+    out = calc_crimson_grid(
+        length, width, disp_coords, cycles, blocked_blocks,
+        solver_type=solver_type, return_per_step=need_per_step,
+        wart_occlusion=wart_occlusion, root_popping=root_popping,
     )
-
-    # [P1 Eq. 24 (eq:freal)] F_real
-    fungi = np.sum(foliage_grid * crimson_fungus_chances(length, width, disp_coords))
+    if need_per_step:
+        foliage_grid, bm_for_prod, disp_foliage_grids = out
+        chances_c = crimson_fungus_chances_per_cycle(length, width, disp_coords, cycles, post_growth_cycles)
+        fungi = float(np.sum(disp_foliage_grids * chances_c[None, :, :, :]))
+    else:
+        foliage_grid, bm_for_prod = out
+        # [P1 Eq. 24 (eq:freal)] F_real
+        fungi = np.sum(foliage_grid * crimson_fungus_chances(length, width, disp_coords))
     # [P1 Eq. 22-23 (eq:compost, eq:bprod)] theta = 1: C_comp = G_tot - F_real, B_prod = B_raw - eta C_comp / (133/13)
     bm_from_compost = compost_effic * (np.sum(foliage_grid) - fungi) / FOLIAGE_PER_BM
     return fungi, bm_for_prod - bm_from_compost

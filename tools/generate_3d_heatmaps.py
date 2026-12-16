@@ -35,7 +35,8 @@ import heatmap_data
 N_LAYERS = 27
 VRM_RANGE = 28  # Y = 0..27 inclusive
 
-# Exact Java Edition (totalHeight, hatHeight, probability) distribution for planted=True
+# [P1 §11.1 (subsec:wart_replacement)] Exact Java Edition (totalHeight, hatHeight, probability) distribution for planted=True
+# (Full Y=1..27 3D region/vine/VRM DP below is [Paper 03 — deferred])
 _TH_HH_PAIRS: list[tuple[int, int, float]] = []
 for _h0 in range(4, 14):
     for _mult, _pm in ((1, 11.0 / 12.0), (2, 1.0 / 12.0)):

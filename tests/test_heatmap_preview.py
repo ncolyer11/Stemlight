@@ -95,3 +95,25 @@ def test_figure_text_stays_inside_and_clear_of_the_colour_bar(monkeypatch):
         assert _extent(artist).y0 > bar_top, artist.get_text()
     if refs.empty_note is not None:
         assert not _extent(refs.empty_note).overlaps(_extent(refs.title3d))
+
+
+def test_view_zoom_scales_the_projected_box_and_survives_a_rebuild():
+    from mpl_toolkits.mplot3d import proj3d
+
+    from src.ui.playerless.heatmap_preview import set_view_zoom
+
+    data = compute_heatmap_preview_data(_layout())
+    fig = build_heatmap_preview_figure(data)
+    ax = fig._stemlight.ax3d
+    corners = np.array([(x, y, z) for x in ax.get_xlim3d() for y in ax.get_ylim3d() for z in ax.get_zlim3d()]).T
+
+    def extent():
+        xs, _, _ = proj3d.proj_transform(*corners, ax.get_proj())
+        return np.ptp(xs)
+
+    fitted = extent()
+    assert set_view_zoom(fig, 2.0) == 2.0
+    assert 1.7 * fitted < extent() < 2.3 * fitted  # perspective keeps it from being exactly double
+    assert set_view_zoom(fig, 100.0) == 8.0  # limited
+    rebuilt = build_heatmap_preview_figure(data, fig=fig, zoom=2.0)
+    assert rebuilt._stemlight.view_zoom == 2.0

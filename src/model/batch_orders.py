@@ -20,11 +20,11 @@ def clear_pairs(q, p, d, td, others, te, a, lam):
     which jams it. Returns (chance something was on the block, the new ``a``).
     """
     own = p[:, d]
-    # [P1 §12.2 Remark (stem jamming)] occupancy a_d - Q(t_d); a'_d = Q'(t_d) = (1 - lambda_d) a_d + lambda_d Q(t_d)
+    # [P1 §10.3, Eq. 26 (eq:jam_marginal)] occupancy a_d - Q(t_d); a'_d = Q'(t_d) = (1 - lambda_d) a_d + lambda_d Q(t_d)
     occupied = np.maximum(0.0, a - q[:, td])
     new_a = q[:, td] + (1.0 - lam) * occupied
-    # [P1 §12.2 Remark (stem jamming)] P'_d(x) = clip(P + (1 - lambda)(clip(a Q(x), P, Q(x)) - P), 0, min(Q(x), a'_d)),
-    # the first case of [P2 Prop. 10.2, Eq. 12 (eq:jam_pair_clear)] with P1's clips; lambda = 0 is [P1 Eq. 19 (eq:clear_kw)]
+    # [P1 §10.3, Eq. 27 (eq:jam_pair)] P'_d(x) = clip(P + (1 - lambda)(clip(a Q(x), P, Q(x)) - P), 0, min(Q(x), a'_d)),
+    # the first case of [P2 Prop. 10.2, Eq. 15 (eq:jam_pair_clear)] with P1's clips; lambda = 0 is [P1 Eq. 19 (eq:clear_kw)]
     # block x empty and the dispenser not jammed, only known exactly before any jamming
     unjammed = np.minimum(np.maximum(a[:, None] * q, own), q)
     row = np.maximum(0.0, np.minimum(own + (1.0 - lam) * (unjammed - own),
@@ -63,7 +63,7 @@ def score_all_orders(
     order = np.zeros((1, 0), dtype=np.intp)  # positions in `cells`, in firing order so far
     fired = np.zeros((1, m), dtype=bool)
     # what's left empty if every dispenser still to fire got to: no order can do better than this
-    # [P2 Prop. 8.2 (prop:exact_bounds)(1)] U_ind on the prefix state, sound as Q' >= (1 - s_d) Q [P2 Prop. A.1 (lem:inv)]
+    # [P2 Prop. 11.1 (prop:exact_bounds)(1)] U_ind on the prefix state, sound as Q' >= (1 - s_d) Q [P2 Prop. B.1 (lem:inv)]
     misses = 1.0 - engine.s_cell[cells]
 
     if cleared_cells:
@@ -112,7 +112,7 @@ def score_all_orders(
     a = np.ones((len(q), m))
     items = np.zeros((len(q), m))
     for _ in range(1, cycles):
-        # [P1 §11, Prop. 6 (prop:clear_kw); §12.2 Remark (stem jamming)] clear between cycles only
+        # [P1 §9, Prop. 6 (prop:clear_kw); §10.3 (subsec:stem_jam)] clear between cycles only
         # [P2 Prop. 10.2 (prop:jam_box)] applied one at a time, in firing order; on reachable states this equals its simultaneous clear (measured: order changes nothing)
         # one at a time in firing order, as each changes what the next one sees
         for h in range(m if clearing else 0):
@@ -193,7 +193,7 @@ def _step(engine, cells, td, k, q0, p0, others):
     qx = q0[:, None, :]
 
     # Kirkwood's estimate of all three being empty, held within what the pairs allow
-    # [P1 Eq. 12 (eq:kirk), P2 Eq. 5 (eq:kappa)]; [Heuristic — non-paper] 0/0 guard drops kappa to its floor
+    # [P1 Eq. 12 (eq:kirk), P2 Eq. 5 (eq:kappa), Prop. D.1(2) (prop:compact_engine)] 0/0 guard drops kappa to its floor
     denom = qx * (qte * qtd)
     positive = denom > 1e-15
     raw = np.where(positive, (qxe * qxd * qed) / np.where(positive, denom, 1.0), 0.0)

@@ -6,6 +6,7 @@ from random import random as rand
 from time import time
 from src.core.constants import CRMS_FUNG_CHANCE, FUNG_SPREAD_RAD
 
+# [Foundations §1, P1 §1 (sec:model)] Single-firing (K=1) Monte Carlo of 9 i.i.d. (rand(3)-rand(3)) draws and 11/99 crimson fungus chance
 # Define key points and weights
 A, B, C, D, E, F = (2, 2), (1, 2), (0, 2), (1, 1), (0, 1), (0, 0)
 keys = [A, B, C, D, E, F]

@@ -17,14 +17,34 @@ _HEATMAP_ALL_KERNEL_XZY = np.ascontiguousarray(np.sum(_HEATMAP_KERNEL_XZY, axis=
 _HEATMAP_WB_KERNEL_XZY = np.ascontiguousarray(_HEATMAP_KERNEL_XZY[2], dtype=np.float64)
 
 
+def _apply_3d_obstructions(
+    occ: np.ndarray,
+    length: int,
+    width: int,
+    cleared_cells=(),
+    overhead_occluded_layers: int = 0,
+) -> None:
+    """Pre-block voxels occupied by downward clearing pistons (y=1) and overhead core layers (y=1, y=2)."""
+    layers = max(0, min(2, int(overhead_occluded_layers)))
+    if layers >= 1:
+        occ[NT_MAX_RAD : NT_MAX_RAD + length, NT_MAX_RAD : NT_MAX_RAD + width, 1 : 1 + layers] = 1.0
+    for r, c in cleared_cells:
+        rr, cc = int(r), int(c)
+        if 0 <= rr < length and 0 <= cc < width:
+            occ[NT_MAX_RAD + rr, NT_MAX_RAD + cc, 1] = 1.0
+
+
 def calc_3d_wart_blocks(
     length: int,
     width: int,
     des_fungi_grid: np.ndarray,
+    cleared_cells=(),
+    overhead_occluded_layers: int = 0,
 ) -> float:
     """Fast scalar total expected wart blocks from the 3D overlapping heatmap (unscaled by blast chamber eff.).
 
-    Algebraically identical to ``float(np.sum(compute_custom_heatmap_grids(length, width, des_fungi_grid)[2]))``,
+    Algebraically identical to ``float(np.sum(compute_custom_heatmap_grids(length, width, des_fungi_grid,
+    cleared_cells=cleared_cells, overhead_occluded_layers=overhead_occluded_layers)[2]))``,
     avoiding the three per-block-type 3D output arrays.
     """
     p_length = int(length)
@@ -37,6 +57,7 @@ def calc_3d_wart_blocks(
         (NT_MAX_RAD + p_length + NT_MAX_RAD, NT_MAX_RAD + p_width + NT_MAX_RAD, NT_MAX_HT),
         dtype=np.float64,
     )
+    _apply_3d_obstructions(occ, p_length, p_width, cleared_cells, overhead_occluded_layers)
     total_wb = 0.0
     k_all = _HEATMAP_ALL_KERNEL_XZY
     k_wb = _HEATMAP_WB_KERNEL_XZY
@@ -58,13 +79,15 @@ def compute_custom_heatmap_grids(
     length: int,
     width: int,
     des_fungi_grid: np.ndarray,
+    cleared_cells=(),
+    overhead_occluded_layers: int = 0,
 ) -> np.ndarray:
     """Compute custom 3D block probability grids from a platform desired-fungi grid.
 
     Returns shape ``(len(BLOCK_TYPES) + 1, NT_MAX_RAD + length + NT_MAX_RAD,
     NT_MAX_RAD + width + NT_MAX_RAD, NT_MAX_HT)`` indexed ``[block_type, x, z, y]``
     where slices ``0..2`` are Stems, Shroomlights, Wart Blocks (VRM 0), and slice ``3``
-    is combined occupancy across those three block types.
+    is combined occupancy across those three block types (excluding static hardware obstructions).
     """
     p_length = int(length)
     p_width = int(width)
@@ -79,6 +102,8 @@ def compute_custom_heatmap_grids(
 
     grid = np.asarray(des_fungi_grid, dtype=np.float64)
     n_blocks = len(BLOCK_TYPES)
+    occ_total = np.zeros((hf_length, hf_width, NT_MAX_HT), dtype=np.float64)
+    _apply_3d_obstructions(occ_total, p_length, p_width, cleared_cells, overhead_occluded_layers)
     for nylium_x in range(min(p_length, grid.shape[0])):
         for nylium_z in range(min(p_width, grid.shape[1])):
             fungus_chance = float(grid[nylium_x, nylium_z])
@@ -86,7 +111,7 @@ def compute_custom_heatmap_grids(
                 continue
             x_sl = slice(nylium_x, nylium_x + NT_MAX_WD)
             z_sl = slice(nylium_z, nylium_z + NT_MAX_WD)
-            occ = hf_grids[n_blocks, x_sl, z_sl, :]
+            occ = occ_total[x_sl, z_sl, :]
             # one fungus puts at most one block type in each spot, so only earlier fungi can be in the way
             # of this one's blocks, not its own stem in the way of its own wart blocks
             free = 1.0 - occ
@@ -94,5 +119,6 @@ def compute_custom_heatmap_grids(
                 weighted_chance = fungus_chance * _HEATMAP_KERNEL_XZY[b]
                 gen_chance = free * weighted_chance
                 hf_grids[b, x_sl, z_sl, :] += gen_chance
+                hf_grids[n_blocks, x_sl, z_sl, :] += gen_chance
                 occ += gen_chance
     return hf_grids
