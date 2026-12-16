@@ -56,6 +56,39 @@ def test_fast_3d_wart_blocks_equal_the_heatmap_grid():
     assert calc_3d_wart_blocks(0, 3, np.zeros((0, 3))) == 0.0
 
 
+def test_3d_wart_blocks_are_the_same_for_rotated_and_mirrored_layouts():
+    # the platform has no preferred direction, so all 8 rotations/reflections score the same
+    grid = np.random.default_rng(7).uniform(0.0, 0.6, (5, 3))
+    grid[1, 2] = 0.0
+    cleared = [(0, 2), (3, 1)]
+    for layers in (0, 1, 2):
+        values = []
+        for turns in range(4):
+            for flip in (False, True):
+                g, cl = grid, cleared
+                for _ in range(turns):  # quarter turn: (r, c) -> (c, rows - 1 - r)
+                    cl = [(c, g.shape[0] - 1 - r) for r, c in cl]
+                    g = np.rot90(g, -1)
+                if flip:
+                    cl = [(r, g.shape[1] - 1 - c) for r, c in cl]
+                    g = g[:, ::-1]
+                values.append(calc_3d_wart_blocks(*g.shape, g, cleared_cells=cl, overhead_occluded_layers=layers))
+        assert max(values) - min(values) < 1e-12 * max(values)
+
+
+def test_3d_heatmap_quadrature_with_fewer_nodes_matches_the_exact_one(monkeypatch):
+    # with 49 fungi in reach, 25 Gauss nodes per layer integrate exactly; the error bound picks far fewer
+    from src.model import heatmaps
+    grid = np.random.default_rng(3).uniform(0.5, 1.3, (8, 8))
+    fewer = compute_custom_heatmap_grids(8, 8, grid, overhead_occluded_layers=1)
+    n_fewer = len(heatmaps._layer_nodes(1.0, 64)[1])
+    monkeypatch.setattr(heatmaps, "_NODE_CACHE", {})
+    monkeypatch.setattr(heatmaps, "_QUAD_RHO_CONST", heatmaps._QUAD_RHO_CONST + 1e6)  # bound never met: exact
+    exact = compute_custom_heatmap_grids(8, 8, grid, overhead_occluded_layers=1)
+    assert n_fewer * 2 < len(heatmaps._layer_nodes(1.0, 64)[1])
+    assert np.max(np.abs(fewer - exact)) < 1e-13
+
+
 def test_net_bm_3d_is_below_linear_and_the_toggle_switches_between_them(prefs):
     L = _core(4, 5, cycles=3, disps=_dense_layout())
     dist = calculate_fungus_distribution(L)

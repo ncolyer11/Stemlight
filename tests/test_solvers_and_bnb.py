@@ -667,6 +667,56 @@ def test_cleared_bounds_dominate_every_completion(engine_cls):
                 assert min(bounds) >= best - 1e-12, (sub, clear, prefix)
 
 
+@pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT])
+def test_y1_option_bounds_dominate_every_completion(solver):
+    """Wart occlusion and root popping (fungi grown between cycles on every block) can raise the fungi above the
+    static score, so the bounds follow them: every firing order of a placement, with no, a fixed or every set of
+    dispensers cleared and with finite post-round growth, scores under the placement bound (all three models) and
+    under the box bounds of a prefix (Light and Kirkwood)."""
+    length, width, m, cycles = 4, 3, 3, 4
+    eng = (_LightGridEngine if solver == SOLVER_LIGHT else _KirkwoodGridEngine)(length, width, {4})
+    rng = np.random.default_rng(5)
+    grid_of = {pos: (idx // width, idx % width) for pos, idx in enumerate(eng.cells)}
+    placements = list(itertools.combinations(range(eng.n), m))
+    for pick in rng.choice(len(placements), size=9, replace=False):
+        sub = placements[int(pick)]
+        wart, pop = [(True, False), (False, True), (True, True)][int(rng.integers(3))]
+        growth = (None, 0, 2)[int(rng.integers(3))]
+        gamma = 1.0 if growth is None else 1.0 - 0.6 ** (cycles + growth)
+        cleared = frozenset(c for c in sub if rng.random() < 0.5)
+        for clear, masks in (
+            (None, [()]),
+            ((cleared, False), [tuple(cleared)]),
+            ((frozenset(), True), [tuple(c for i, c in enumerate(sub) if k >> i & 1) for k in range(1 << m)]),
+        ):
+            slack = (1.0 - gamma) * cycles * float(np.sum(eng.cleared_growth[list(sub)])) if clear else 0.0
+            first = sub[1]
+            best_any = best_first = 0.0
+            for cl in masks:
+                for perm in itertools.permutations(sub):
+                    disps = [Dispenser(*grid_of[c], 0, CLEARED if c in cl else UNCLEARED) for c in perm]
+                    fungi = fast_calc_fung_dist(length, width, CRIMSON, disps, cycles, [(1, 1)], solver_type=solver,
+                                                post_growth_cycles=growth, wart_occlusion=wart, root_popping=pop)[0]
+                    best_any = max(best_any, fungi)
+                    if growth is None:  # and block by block, which is where the popped foliage is counted
+                        grid = calc_crimson_grid(length, width, disps, cycles, [(1, 1)], solver_type=solver,
+                                                 wart_occlusion=wart, root_popping=pop)[0]
+                        shown = (grid * crimson_fungus_chances(length, width, disps)).reshape(-1)[eng.cells]
+                        assert np.all(eng.y1_decay_blocks(sub, cycles, clear, wart, pop) >= shown - 1e-12), (sub, clear)
+                    if perm[0] == first:
+                        best_first = max(best_first, fungi)
+            assert gamma * eng.y1_decay_bound(sub, cycles, clear, wart, pop) + slack >= best_any - 1e-12, (sub, clear)
+            if solver != SOLVER_EXACT:
+                eng.y1_options = (wart, pop)
+                order = [first] + [c for c in sub if c != first]
+                st = eng.fresh_box(m)
+                eng.exact_step_box(order, m, 0, st)
+                bounds = (eng.run_1box_ub(st, order, m, 1, cycles, clear),
+                          eng.upper_bound_fast(st, order, m, 1, cycles, 0.0, True, clear))
+                eng.y1_options = None
+                assert gamma * min(bounds) + slack >= best_first - 1e-12, (sub, clear)
+
+
 @pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD])
 def test_blocks_marked_unable_to_be_cleared_never_get_a_cleared_dispenser(solver):
     """Unconstrained, the best 3x3 layout clears both dispensers at (0, 1) and (2, 1). With (0, 1) and (1, 2) marked,
@@ -1060,8 +1110,10 @@ def test_viable_coords_discovery_and_firing_prefix(tmp_path, monkeypatch):
     metrics, opt_val, worst = collect_viable_coords(core, best, opt)
     assert len(metrics) >= 1 and opt_val == pytest.approx(opt) and worst <= opt_val
     assert all(abs(f - opt) / opt <= OPTIMAL_TOL_EXACT for f, _, _ in metrics)  # only placements tying with the best
-    assert output_viable_coords(core, best, opt) == len(metrics)
-    assert (tmp_path / "outputs" / "alternate_dispenser_placements.txt").exists()
+    report = output_viable_coords(core, best, opt)
+    assert report == len(metrics) and report.text.startswith(f"Number of alternate placements: {len(metrics)}\n")
+    assert report.text.count("Coords: ") == len(metrics)
+    assert not list(tmp_path.rglob("*.txt"))  # nothing is written until the user saves it
 
     # Discovery on a roomy board: every returned layout ties with the optimum, and each
     # spatial geometry is reported once (not once per firing order)
@@ -1179,18 +1231,21 @@ def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, bl
 
 
 def test_model_options_searches_match_a_plain_enumeration_of_the_displayed_result():
-    """Brute Force (and Branch-and-Bound where allowed) with the y+1, post-round growth and overhead options
-    equals the best displayed result (calculate_fungus_distribution, calc_net_bm) over every layout."""
+    """Brute Force and Branch-and-Bound with the y+1, post-round growth and overhead options, on every Crimson
+    model, equal the best displayed result (calculate_fungus_distribution, calc_net_bm) over every layout."""
     from src.model.foliage import calc_net_bm
 
     length, width, m, cycles = 3, 3, 2, 3
     cells = [(r, c) for r in range(length) for c in range(width)]
-    cases = [{"wart_occlusion": True}, {"root_popping": True}, {"post_growth_cycles": 1},
-             {"overhead_occluded_layers": 1, "min_net_bm": 0.1},
-             {"wart_occlusion": True, "root_popping": True, "post_growth_cycles": 1, "overhead_occluded_layers": 1}]
+    cases = [({"wart_occlusion": True}, SOLVER_LIGHT), ({"root_popping": True}, SOLVER_KIRKWOOD),
+             ({"post_growth_cycles": 1}, SOLVER_KIRKWOOD),
+             ({"overhead_occluded_layers": 1, "min_net_bm": 0.1}, SOLVER_KIRKWOOD),
+             ({"wart_occlusion": True, "root_popping": True, "post_growth_cycles": 1, "overhead_occluded_layers": 1},
+              SOLVER_EXACT),
+             ({"root_popping": True, "post_growth_cycles": 0}, SOLVER_LIGHT)]
     static = PlayerlessCore(m, [], Dimensions(length, width), CRIMSON, cycles, [], 120000.0, 1.0, 1, False)
-    for opts in cases:
-        core = replace(static, **opts)
+    for opts, solver in cases:
+        core = replace(static, solver_type=solver, **opts)
         best = {False: 0.0, True: 0.0}
         for order in itertools.permutations(cells, m):
             for flags in itertools.product((0, 1), repeat=m):
@@ -1200,12 +1255,31 @@ def test_model_options_searches_match_a_plain_enumeration_of_the_displayed_resul
                 if core.min_net_bm is None or calc_net_bm(shown) >= core.min_net_bm:
                     for cleared in (True, False) if not any(flags) else (True,):
                         best[cleared] = max(best[cleared], fungi)
+        assert check_bnb_feasibility(core)[0]
         for cleared in (False, True):
             assert optimise_bnb(core, brute_force=True, include_cleared=cleared)[1] == pytest.approx(best[cleared], abs=1e-9)
-            if core.wart_occlusion or core.root_popping:
-                assert not check_bnb_feasibility(core)[0]
-            else:  # pruned with the static bounds, which post-round growth only lowers
-                assert optimise_bnb(core, include_cleared=cleared)[1] == pytest.approx(best[cleared], abs=1e-9)
+            assert optimise_bnb(core, include_cleared=cleared)[1] == pytest.approx(best[cleared], abs=1e-9)
+
+
+def test_y1_options_act_on_every_crimson_model_with_or_without_cleared_dispensers():
+    """Fungi grown between cycles (overhead growth on any block, side growth on edge cleared ones) pop roots and
+    drop wart blocks at y+1 in Light, Kirkwood and Exact alike; the two correlated models agree closely
+    (Monte Carlo of the game mechanics: about +17% fungi from root popping on the uncleared layout)."""
+    picks = [(0, 2), (2, 2), (2, 4), (4, 1)]
+    for cleared in ((), (0, 2)):
+        disps = [Dispenser(r, c, i, CLEARED if i in cleared else UNCLEARED) for i, (r, c) in enumerate(picks)]
+        base = PlayerlessCore(4, disps, Dimensions(5, 6), CRIMSON, 4, [], 0.0, 1.0, 1, False)
+        for opts in ({"root_popping": True}, {"wart_occlusion": True}, {"root_popping": True, "wart_occlusion": True}):
+            fungi = {}
+            for solver in (SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT):
+                off = calculate_fungus_distribution(replace(base, solver_type=solver)).total_des_fungi
+                fungi[solver] = calculate_fungus_distribution(replace(base, solver_type=solver, **opts)).total_des_fungi
+                change = fungi[solver] / off - 1.0
+                assert change > 0.05 if opts.get("root_popping") else -0.05 < change < -0.001
+                one_cycle = replace(base, solver_type=solver, cycles=1)
+                assert calculate_fungus_distribution(replace(one_cycle, **opts)).total_des_fungi == pytest.approx(
+                    calculate_fungus_distribution(one_cycle).total_des_fungi, abs=1e-12)
+            assert fungi[SOLVER_EXACT] == pytest.approx(fungi[SOLVER_KIRKWOOD], rel=5e-3)
 
 
 @pytest.mark.parametrize("length,width,m,cycles", [(4, 4, 3, 1), (3, 5, 2, 3)])

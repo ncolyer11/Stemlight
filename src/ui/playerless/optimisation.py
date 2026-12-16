@@ -295,6 +295,7 @@ class OptimisationMixin:
                 self.progress_pct_var.set(job.last_pct)
                 self.progress_text_var.set(job.last_text)
                 _, _mode, best_coords, best_val, _cnt, alt_count, unique_layouts, was_cancelled, error = payload
+                self._last_alt_placements_text = getattr(alt_count, "text", "")
                 if best_coords and error is None:
                     self._record_last_optimal_layouts(
                         unique_layouts or self._fallback_unique_d4_layouts(best_coords, best_val),
@@ -887,6 +888,7 @@ class OptimisationMixin:
 
     def _finish_optimisation(self, done_payload):
         _, mode, best_coords, best_val, count, alt_count, unique_layouts, was_cancelled, error = done_payload
+        self._last_alt_placements_text = getattr(alt_count, "text", "")
         if self._active_job is not None:
             get_optimiser_manager().mark_delivered(self._active_job)
             self._active_job = None

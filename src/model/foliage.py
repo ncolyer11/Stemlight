@@ -18,7 +18,9 @@ from src.core.data_classes import (
     PlayerlessCoreOutput,
 )
 from typing import Optional, Tuple
-from src.model.foliage_grid import _check_not_blocked, calc_crimson_grid, crimson_fungus_chances_per_cycle
+from src.model.foliage_grid import (
+    _check_not_blocked, calc_crimson_grid, crimson_fungus_chances_per_cycle, post_growth_factors,
+)
 from .heatmaps import calc_3d_wart_blocks, compute_custom_heatmap_grids
 
 
@@ -79,6 +81,8 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
         if 0 <= int(r) < L.size.length and 0 <= int(c) < L.size.width
     }
     fungi_weight = WARP_FUNG_CHANCE
+    # finite post-round growth: only gamma_c of a cycle's fungi grow before the reset
+    gamma_c = post_growth_factors(n_cycles, getattr(L, "post_growth_cycles", None))
     sprouts_grid = np.zeros((L.size.length, L.size.width))
     twisting_grid = np.zeros((L.size.length, L.size.width))
     # 4D array for storing distribution of foliage for all dispensers and cycles
@@ -105,7 +109,7 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             for row_b, col_b in valid_blocked:
                 foliage_chance[row_b, col_b] = 0
 
-            des_fungi_chance = foliage_chance * fungi_weight
+            des_fungi_chance = foliage_chance * (fungi_weight * gamma_c[cycle])
             disp_des_fungi_grids[disp_n][cycle] = (1 - total_foliage_grid) * des_fungi_chance
             total_des_fungi_grid += disp_des_fungi_grids[disp_n][cycle]
             

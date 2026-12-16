@@ -3,7 +3,8 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import tkinter as tk
 from tkinter import messagebox
 from src.optimiser.estimates import unsupported_model_reason
-from src.optimiser.bnb import BNB_3D_REASON, uses_3d_y1
+from src.optimiser.bnb import uses_3d_y1
+from src.model.foliage_grid import y1_unavailable_reasons
 from src.core.constants import (
     OPTIMISER_BNB,
     OPTIMISER_BRUTE_CLEARED_TOOLTIP,
@@ -71,6 +72,14 @@ NO_CLEAR_TOOLTIP = (
     "can still go there. Alt+click marks one block without the brush.\n"
     "Only Simulated Annealing and Brute Force avoid marked blocks."
 )
+
+
+_Y1_MENU_LABELS = {
+    "wart_occlusion": "3D Wart Occlusion & Jamming (y+1)",
+    "root_popping": "3D Air-Space Root Popping (y+1)",
+}
+# the option's menu label, then why it can't do anything right now
+Y1_MENU_UNAVAILABLE = "{} ({})"
 
 
 class ControlsMixin:
@@ -178,15 +187,33 @@ class ControlsMixin:
         return (self._normalize_optimiser(self.L.optimiser_mode) == OPTIMISER_BNB
                 and self.L.nylium_type != WARPED and self._marks_exclude_bnb())
 
-    def _bnb_model_reason(self):
-        """Why Branch-and-Bound can't search with the current model options (None when it can).
+    def _model_option_reasons(self) -> list:
+        """Why the y+1 wart occlusion and root popping options can't change anything right now ([] when they can)."""
+        return y1_unavailable_reasons(self.L.nylium_type, self.L.cycles)
 
-        Brute Force and Simulated Annealing score every layout with the outputs' maths, so they take them all."""
-        return BNB_3D_REASON if uses_3d_y1(self.L) else None
+    def _model_option_on(self, key: str) -> bool:
+        """Whether a y+1 option is both picked and doing something (the user's pick is kept either way)."""
+        return bool(getattr(self.L, key, False)) and not self._model_option_reasons()
+
+    def _show_effective_model_options(self):
+        """Grey out the y+1 options where they'd change nothing, saying why in the menu, and keep the user's pick."""
+        reasons = self._model_option_reasons()
+        entries = getattr(self, "_y1_menu_entries", None) or {}
+        for key, var in (("wart_occlusion", self.wart_occlusion_var), ("root_popping", self.root_popping_var)):
+            var.set(self._model_option_on(key))
+            if key not in entries:
+                continue
+            menu, index = entries[key]
+            label = _i18n.tr(_Y1_MENU_LABELS[key])
+            if reasons:
+                label = _i18n.tr(Y1_MENU_UNAVAILABLE).format(label, "; ".join(_i18n.tr(r) for r in reasons))
+            try:
+                menu.entryconfigure(index, label=label,
+                                    state=tk.DISABLED if reasons or self._is_optimising else tk.NORMAL)
+            except Exception:
+                pass
 
     def _optimiser_unavailable(self, mode: str) -> bool:
-        if mode == OPTIMISER_BNB and self._bnb_model_reason():
-            return True
         return mode == OPTIMISER_BNB and (self.L.nylium_type == WARPED or self._marks_exclude_bnb())
 
     def _show_effective_optimiser(self):
@@ -212,7 +239,7 @@ class ControlsMixin:
         """Why the current foliage model can't calculate the grid as it is, or ""."""
         return unsupported_model_reason(
             self.L.size.length, self.L.size.width, self.L.nylium_type, self._effective_solver(),
-            self.L.disp_coords, self.L.blocked_blocks,
+            self.L.disp_coords, self.L.blocked_blocks, wart_occlusion=self._model_option_on("wart_occlusion"),
         )
 
     def _cleared_reasons(self) -> list:
@@ -294,6 +321,7 @@ class ControlsMixin:
             else:
                 self.run_time_note_var.set("Branch-and-Bound searches for the best layout (ignores Run Time).")
         self._show_effective_cleared()
+        self._show_effective_model_options()
         self._refresh_rt_unit_buttons()
 
     def _dim_run_time_controls(self, dim: bool):
@@ -364,9 +392,6 @@ class ControlsMixin:
         if self._effective_optimiser() != OPTIMISER_BRUTE:
             if self._bnb_picked_but_marks_exclude_it():
                 return _i18n.tr(NO_CLEAR_BNB_REASON)
-            reason = self._bnb_model_reason()
-            if reason and self._normalize_optimiser(self.L.optimiser_mode) == OPTIMISER_BNB:
-                return _i18n.tr(reason)
             return ""
         cleared = self._include_cleared is True and self.L.cycles >= 2
         return _i18n.tr(OPTIMISER_BRUTE_CLEARED_TOOLTIP if cleared else OPTIMISER_BRUTE_TOOLTIP)
@@ -413,6 +438,7 @@ class ControlsMixin:
             include_cleared=self._search_cleared(),
             no_clear_blocks=self.L.no_clear_blocks,
             model_options=uses_3d_y1(self.L) or getattr(self.L, "post_growth_cycles", None) is not None,
+            y1_options=uses_3d_y1(self.L),
             **self._v110_estimate_args(),
         )
 
@@ -983,11 +1009,6 @@ class ControlsMixin:
         opt_key = self._normalize_optimiser(opt_key)
         if opt_key == OPTIMISER_BNB and self.L.nylium_type == WARPED:
             self._show_effective_optimiser()
-            return
-        reason = self._bnb_model_reason()
-        if opt_key == OPTIMISER_BNB and reason:
-            self._show_effective_optimiser()
-            messagebox.showinfo("Branch-and-Bound Not Available", _i18n.tr(reason), parent=self.host_window)
             return
         if opt_key == OPTIMISER_BNB and self._marks_exclude_bnb():
             self._show_effective_optimiser()

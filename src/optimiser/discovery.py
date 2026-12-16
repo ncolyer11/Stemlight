@@ -1,7 +1,6 @@
 from dataclasses import replace
 import itertools
 import numpy as np
-import os
 import time
 from src.core.constants import (
     OPTIMAL_TOL_EXACT,
@@ -18,7 +17,6 @@ from src.core.data_classes import (
     Dispenser,
     PlayerlessCore,
 )
-from src.core.settings import outputs_dir
 from typing import (
     List,
     Optional,
@@ -481,11 +479,23 @@ def discover_optimal_layouts(
     return all_metrics, unique_prioritized
 
 
+ALT_PLACEMENTS_FILE_NAME = "alternate_dispenser_placements.txt"
+
+
+class AltPlacements(int):
+    """How many alternate placements were found (it is that number), with ``text``: the report the user can
+    save as alternate_dispenser_placements.txt. Nothing is written to disk until they ask to save it."""
+
+    def __new__(cls, count: int, text: str = ""):
+        obj = super().__new__(cls, int(count))
+        obj.text = text
+        return obj
+
+
 def output_viable_coords(L: PlayerlessCore, optimal_coords, optimal_value, metrics_override=None,
-                         tol: float = OPTIMAL_TOL_EXACT):
+                         tol: float = OPTIMAL_TOL_EXACT) -> AltPlacements:
     """Run through all reflections, rotations, and permutations of the optimal coordinates
-    and record all solutions within ``tol`` of the best solution to a file."""
-    start_time = time.time()
+    and collect all solutions within ``tol`` of the best solution into a saveable report."""
     if metrics_override is not None:
         coords_list_metrics = list(metrics_override)
         opt_val = float(optimal_value)
@@ -494,46 +504,43 @@ def output_viable_coords(L: PlayerlessCore, optimal_coords, optimal_value, metri
         coords_list_metrics, opt_val, worst_value = collect_viable_coords(
             L, optimal_coords, optimal_value, tol=tol
         )
-    return export_alt_placements(
-        L.size, coords_list_metrics, opt_val, worst_value, start_time, L.blocked_blocks
-    )
+    text = alt_placements_text(L.size, coords_list_metrics, opt_val, worst_value, L.blocked_blocks)
+    return AltPlacements(len(coords_list_metrics), text)
 
 
-def export_alt_placements(size: Dimensions, metrics, optimal_value, worst_value, start_time,
-                          blocked_blocks) -> int:
-    """Write the sorted list to a file"""
+def alt_placements_text(size: Dimensions, metrics, optimal_value, worst_value, blocked_blocks) -> str:
+    """The sorted list of alternate placements as the text of alternate_dispenser_placements.txt"""
     num_alt_placements = len(metrics)
     blocked_set = {(int(r), int(c)) for r, c in blocked_blocks}
-    with open(os.path.join(outputs_dir(), "alternate_dispenser_placements.txt"), "w") as f:
-        f.write(f"Number of alternate placements: {num_alt_placements}\n")
-        lost_f = optimal_value - worst_value
-        worst_loss = round(lost_f / optimal_value * 100, 5) if optimal_value > 1e-12 else 0.0
-        lost_f = round(lost_f, 5)
-        f.write(f"Max efficiency loss without caring about order: {worst_loss}% ({lost_f} fungi/cycle)\n\n")
-        for i, (total_des_fungi, bm_for_prod, placements) in enumerate(metrics, start=1):
-            pos_map = {}
-            coords_parts = []
-            for j, pos in enumerate(placements, start=1):
-                r, c = int(pos[0]), int(pos[1])
-                cs = int(pos[2]) if len(pos) > 2 else int(UNCLEARED)
-                pos_map.setdefault((r, c), (j, cs))
-                coords_parts.append(f"{{{r}, {c}}}" if cs == CLEARED else f"[{r}, {c}]")
-            coords_str = "[" + ", ".join(coords_parts) + "]"
+    lines = [f"Number of alternate placements: {num_alt_placements}\n"]
+    lost_f = optimal_value - worst_value
+    worst_loss = round(lost_f / optimal_value * 100, 5) if optimal_value > 1e-12 else 0.0
+    lost_f = round(lost_f, 5)
+    lines.append(f"Max efficiency loss without caring about order: {worst_loss}% ({lost_f} fungi/cycle)\n\n")
+    for i, (total_des_fungi, bm_for_prod, placements) in enumerate(metrics, start=1):
+        pos_map = {}
+        coords_parts = []
+        for j, pos in enumerate(placements, start=1):
+            r, c = int(pos[0]), int(pos[1])
+            cs = int(pos[2]) if len(pos) > 2 else int(UNCLEARED)
+            pos_map.setdefault((r, c), (j, cs))
+            coords_parts.append(f"{{{r}, {c}}}" if cs == CLEARED else f"[{r}, {c}]")
+        coords_str = "[" + ", ".join(coords_parts) + "]"
 
-            f.write(f"#{i}:\n")
-            f.write(f"Desired Fungi: {round(total_des_fungi, 5)}\n"
-                    f"Bone Meal Used: {round(bm_for_prod, 5)}\n")
-            f.write(f"Coords: {coords_str}\n")
-            for row in range(size.length):
-                for col in range(size.width):
-                    info = pos_map.get((row, col))
-                    if info is not None:
-                        order_idx, cs = info
-                        f.write(f"{{{order_idx}}}" if cs == CLEARED else f"[{order_idx}]")
-                    elif (row, col) in blocked_set:
-                        f.write("[/]")
-                    else:
-                        f.write("[ ]")
-                f.write("\n")
-            f.write("\n")
-    return num_alt_placements
+        lines.append(f"#{i}:\n")
+        lines.append(f"Desired Fungi: {round(total_des_fungi, 5)}\n"
+                     f"Bone Meal Used: {round(bm_for_prod, 5)}\n")
+        lines.append(f"Coords: {coords_str}\n")
+        for row in range(size.length):
+            for col in range(size.width):
+                info = pos_map.get((row, col))
+                if info is not None:
+                    order_idx, cs = info
+                    lines.append(f"{{{order_idx}}}" if cs == CLEARED else f"[{order_idx}]")
+                elif (row, col) in blocked_set:
+                    lines.append("[/]")
+                else:
+                    lines.append("[ ]")
+            lines.append("\n")
+        lines.append("\n")
+    return "".join(lines)
