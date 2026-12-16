@@ -57,7 +57,7 @@ class HelpMixin:
             "3. Choose Foliage Model "
             f"({i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD])}, {i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_LIGHT])}, or "
             f"{i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_EXACT])}) and Optimiser Mode "
-            "(Exact Branch-and-Bound, Simulated Annealing, or Exact Brute Force) before clicking Optimise.\n"
+            "(Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n"
             "4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.",
         )
 
@@ -67,7 +67,7 @@ class HelpMixin:
             'Optimise looks for the dispenser positions and firing order that grow the most fungi. Even a small platform has millions of possible layouts, and each has to be worked out separately.\n\n'
             'Normally your processor (CPU) does this on a handful of cores. A graphics card (GPU) has thousands of small cores that can do the same sum on many layouts at once, so the Research Edition can hand it that part of the work.\n\n'
             'The GPU scores every firing order for a large batch of dispenser positions together, using fast, slightly rounded numbers. The CPU then works out the few best again at full precision, so you get the same answer as without the GPU, only sooner on large searches.\n\n'
-            'It is used on large searches with Exact Branch-and-Bound or Exact Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\n'
+            'It is used on large searches with Branch-and-Bound (Exact) or Brute Force, on Crimson nylium, with the Kirkwood foliage model, 2 to 9 dispensers, no blocked blocks and no cleared dispensers being searched. Everything else runs on the CPU as usual, including Simulated Annealing.\n\n'
             "You need an NVIDIA graphics card and the Research Edition, and can turn it on or off with Config -> Use NVIDIA GPU. If the GPU can't be used, the progress line says why for a few seconds and the search carries on with the CPU.",
         )
 
@@ -83,6 +83,9 @@ class HelpMixin:
             "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\n"
             "A cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi "
             "(40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\n"
+            "With 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks "
+            "that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser "
+            "there; Branch-and-Bound can't yet.\n\n"
             "Right-click any tile to inspect block and dispenser stats.\n\n"
             "Click the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\n"
             "Shift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\n"

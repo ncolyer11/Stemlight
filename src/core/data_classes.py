@@ -63,6 +63,12 @@ class PlayerlessCore:
     min_disps: Optional[int] = None  # dispenser count range searched (None: just ``num_disps``)
     max_disps: Optional[int] = None
     min_net_bm: Optional[float] = None  # minimum per-harvest Net Bone Meal buffer (None = unconstrained)
+    no_clear_blocks: List[Tuple[int, int]] = field(default_factory=list)  # blocks that can't support a cleared dispenser
+    post_growth_cycles: Optional[int] = None  # extra 4gt growth cycles after K foliage cycles (None = unlimited, gamma_fin=1)
+    reset_ticks: int = 8  # Stage-2 reset duration in game ticks (4..30 gt), used for rounds/hr and stems/hr
+    wart_occlusion: bool = False  # [P1 §11.1] PBLOCK ring-2 wart occlusion & wart-induced cleared-dispenser jamming at y_plat+1
+    root_popping: bool = False  # [P1 §11.1] placeHat air-space root thinning at y_plat+1
+    overhead_occluded_layers: int = 0  # [Paper 03] 0=none, 1=layer 2 (dy=1 growth disps), 2=layers 2&3 (+ hoppers)
         
     def to_payload(self) -> dict:
         payload = asdict(self)
@@ -85,6 +91,15 @@ class PlayerlessCore:
         payload["additional_property"] = bool(self.additional_property)
         payload["size"] = {"length": int(self.size.length), "width": int(self.size.width)}
         payload["blocked_blocks"] = [[int(r), int(c)] for r, c in self.blocked_blocks]
+        if self.no_clear_blocks:  # only written when some are marked, so older readers still open the file
+            payload["no_clear_blocks"] = [[int(r), int(c)] for r, c in self.no_clear_blocks]
+        else:
+            payload.pop("no_clear_blocks", None)
+        for key, default in (("post_growth_cycles", None), ("reset_ticks", 8),
+                             ("wart_occlusion", False), ("root_popping", False),
+                             ("overhead_occluded_layers", 0)):
+            if payload.get(key) == default:
+                payload.pop(key, None)
         payload["disp_coords"] = [
             {
                 "row": int(d.row),
@@ -125,6 +140,16 @@ class PlayerlessCore:
         data = dict(data)
         data['disp_coords'] = [Dispenser(**disp) for disp in data['disp_coords']]
         data['size'] = Dimensions(**data['size'])
+        data['no_clear_blocks'] = [tuple(b) for b in (data.get('no_clear_blocks') or [])]
+        if 'post_growth_cycles' in data and data['post_growth_cycles'] is not None:
+            data['post_growth_cycles'] = max(0, int(data['post_growth_cycles']))
+        if 'reset_ticks' in data and data['reset_ticks'] is not None:
+            data['reset_ticks'] = max(4, min(60, int(data['reset_ticks'])))
+        for bkey in ('wart_occlusion', 'root_popping'):
+            if bkey in data:
+                data[bkey] = bool(data[bkey])
+        if 'overhead_occluded_layers' in data and data['overhead_occluded_layers'] is not None:
+            data['overhead_occluded_layers'] = max(0, min(2, int(data['overhead_occluded_layers'])))
         if 'wb_per_fungus' not in data:
             data['wb_per_fungus'] = 1_000_000.0
         if 'min_net_bm' in data:
@@ -134,30 +159,6 @@ class PlayerlessCore:
             wb = float(data['wb_per_fungus'])
             data['min_net_bm'] = None if (wb >= 10_000.0 or abs(wb - 120.0) < 0.5) else 1.0
         return cls(**data)
-    
-    def print_types(self):
-        print(f"num_disps: {type(self.num_disps)}")
-        print(f"disp_coords: {type(self.disp_coords)}")
-        print(f"size: {type(self.size)}")
-        print(f"nylium_type: {type(self.nylium_type)}")
-        print(f"cycles: {type(self.cycles)}")
-        print(f"blocked_blocks: {type(self.blocked_blocks)}")
-        print(f"wb_per_fungus: {type(self.wb_per_fungus)}")
-        print(f"blast_chamber_effic: {type(self.blast_chamber_effic)}")
-        print(f"run_time: {type(self.run_time)}")
-        print(f"additional_property: {type(self.additional_property)}")
-    
-    def print_values(self):
-        print(f"num_disps: {self.num_disps}")
-        print(f"disp_coords: {self.disp_coords}")
-        print(f"size: {self.size}")
-        print(f"nylium_type: {self.nylium_type}")
-        print(f"cycles: {self.cycles}")
-        print(f"blocked_blocks: {self.blocked_blocks}")
-        print(f"wb_per_fungus: {self.wb_per_fungus}")
-        print(f"blast_chamber_effic: {self.blast_chamber_effic}")
-        print(f"run_time: {self.run_time}")
-        print(f"additional_property: {self.additional_property}")
 
 @dataclass
 class PlayerlessCoreOutput:

@@ -127,13 +127,39 @@ class TilesMixin:
             draw.line([(cx, cy), (cx, cy + 2)], fill=edge, width=1)
         return img
 
-    def _get_tile_photo(self, tile_kind: str, tile_px: int, order_num: Optional[int] = None, lock: int = PIN_FREE):
+    @staticmethod
+    def _draw_no_clear_mark(tile_img: Image.Image, tile_px: int, desaturate: bool) -> Image.Image:
+        """Mark a block that can't support a cleared dispenser: the nylium is washed out and a small amber "C" with a
+        strike through it sits in the top right, clear of the lock (top left) and the order badge. (Amber, not the
+        red ringed slash of a blocked block, so the two can't be mixed up.)"""
+        img = tile_img.copy()
+        if desaturate:
+            grey = img.convert("LA").convert("RGBA")
+            img = Image.blend(img, grey, 0.68)
+            img = Image.blend(img, Image.new("RGBA", img.size, (30, 30, 34, 255)), 0.18)
+            img.putalpha(tile_img.getchannel("A"))
+        draw = ImageDraw.Draw(img)
+        d = max(13, int(round(tile_px * 0.36)))
+        x1, y0 = tile_px - 3, 3
+        x0, y1 = x1 - d, y0 + d
+        amber, ink = (255, 196, 56, 255), (24, 18, 6, 255)
+        draw.rounded_rectangle([(x0, y0), (x1, y1)], radius=max(2, d // 5), fill=amber, outline=ink, width=1)
+        pen = max(2, d // 7)
+        pad = max(3, d // 4)
+        draw.arc([(x0 + pad, y0 + pad), (x1 - pad, y1 - pad)], 40, 320, fill=ink, width=pen)
+        draw.line([(x0 + 2, y1 - 2), (x1 - 2, y0 + 2)], fill=(200, 30, 20, 255), width=pen)
+        return img
+
+    def _get_tile_photo(self, tile_kind: str, tile_px: int, order_num: Optional[int] = None, lock: int = PIN_FREE,
+                        no_clear: bool = False):
         key = (tile_kind, tile_px, order_num) if not lock else (tile_kind, tile_px, order_num, lock)
+        if no_clear:
+            key += ("no_clear",)
         if key in self._tile_photo_cache:
             return self._tile_photo_cache[key]
 
         # Match HEAD's exact 54x54 subsample(3, 3) native PhotoImage for unbadged <=8x8 tiles
-        if tile_px == NATIVE_TILE_PX and order_num is None and not lock:
+        if tile_px == NATIVE_TILE_PX and order_num is None and not lock and not no_clear:
             native = self._fallback_photos.get(tile_kind)
             if native is not None:
                 self._tile_photo_cache[key] = native
@@ -147,6 +173,8 @@ class TilesMixin:
                     tile_img = self._composite_order_badge(tile_img, order_num, tile_px)
                 if lock:
                     tile_img = self._draw_lock_icon(tile_img, tile_px, lock)
+                if no_clear:
+                    tile_img = self._draw_no_clear_mark(tile_img, tile_px, tile_kind in ("crimson", "warped"))
                 photo = _create_pil_photo(tile_img, master=self.host_window)
                 self._tile_photo_cache[key] = photo
                 self._keep_images.append(photo)
@@ -294,6 +322,7 @@ class TilesMixin:
             (int(b[0]), int(b[1])) for b in self.L.blocked_blocks
             if 0 <= int(b[0]) < rows and 0 <= int(b[1]) < cols and (int(b[0]), int(b[1])) not in taken
         ]
+        self._prune_no_clear_blocks()
 
         for row_btns in self.grid_buttons:
             for btn in row_btns:
@@ -306,8 +335,10 @@ class TilesMixin:
 
         disp_map = {(d.row, d.col): (idx + 1, d) for idx, d in enumerate(self.L.disp_coords)}
         blocked_set = set(self.L.blocked_blocks)
+        no_clear_set = set(self.L.no_clear_blocks)
         nylium_key = "warped" if self.L.nylium_type == WARPED else "crimson"
         tile_px = self._compute_tile_size(rows, cols)
+        self._tile_positions = {}
 
         for r in range(rows):
             row_widgets: List[tk.Button] = []
@@ -316,11 +347,11 @@ class TilesMixin:
                     order_num, disp = disp_map[(r, c)]
                     self.grid_states[r][c] = 1
                     kind = "cleared" if disp.cleared == CLEARED else "dispenser"
-                    photo = self._get_tile_photo(kind, tile_px, order_num, self._lock_of(disp))
+                    photo = self._get_tile_photo(kind, tile_px, order_num, self._lock_of(disp), (r, c) in no_clear_set)
                 elif (r, c) in blocked_set:
                     photo = self._get_tile_photo("blocked", tile_px)
                 else:
-                    photo = self._get_tile_photo(nylium_key, tile_px)
+                    photo = self._get_tile_photo(nylium_key, tile_px, no_clear=(r, c) in no_clear_set)
 
                 btn = tk.Button(
                     self.grid_frame,
@@ -334,6 +365,9 @@ class TilesMixin:
                 )
                 btn._photo = photo
                 btn.grid(row=r, column=c, padx=0, pady=0)
+                self._tile_positions[btn] = (r, c)
+                btn.bind("<ButtonPress-1>", lambda ev, rl=r, cl=c: self._on_tile_left_press(ev, rl, cl), add="+")
+                btn.bind("<B1-Motion>", self._on_tile_left_drag, add="+")
                 btn.bind("<ButtonRelease-1>", lambda ev, rl=r, cl=c, b=btn: self._on_tile_left_release(ev, rl, cl, b))
                 btn.bind("<Button-2>", lambda _ev, rl=r, cl=c: self.set_cleared_or_blocked(rl, cl))
                 btn.bind("<Button-3>", lambda _ev, rl=r, cl=c: self.display_block_info(rl, cl))
@@ -348,6 +382,7 @@ class TilesMixin:
         self.L.disp_coords.sort(key=lambda d: d.timestamp)
         disp_map = {(d.row, d.col): (idx + 1, d) for idx, d in enumerate(self.L.disp_coords)}
         blocked_set = set(map(tuple, self.L.blocked_blocks))
+        no_clear_set = set(map(tuple, self.L.no_clear_blocks))
         nylium_key = "warped" if self.L.nylium_type == WARPED else "crimson"
         tile_px = self._compute_tile_size(rows, cols)
 
@@ -358,12 +393,12 @@ class TilesMixin:
                     order_num, disp = disp_map[(r, c)]
                     self.grid_states[r][c] = 1
                     kind = "cleared" if disp.cleared == CLEARED else "dispenser"
-                    photo = self._get_tile_photo(kind, tile_px, order_num, self._lock_of(disp))
+                    photo = self._get_tile_photo(kind, tile_px, order_num, self._lock_of(disp), (r, c) in no_clear_set)
                 elif (r, c) in blocked_set:
                     self.grid_states[r][c] = 0
                     photo = self._get_tile_photo("blocked", tile_px)
                 else:
                     self.grid_states[r][c] = 0
-                    photo = self._get_tile_photo(nylium_key, tile_px)
+                    photo = self._get_tile_photo(nylium_key, tile_px, no_clear=(r, c) in no_clear_set)
                 btn.config(image=photo)
                 btn._photo = photo

@@ -18,7 +18,7 @@ def remove_duplicates(nested_list):
 
 
 def generate_transformations(coords, s: Dimensions, blocked=()):
-    """Generate all reflections, rotations, and permutations of the optimal coordinates
+    """[P2 Thm. 7.1 (thm:sym_blocked)] Generate all reflections, rotations, and permutations of the optimal coordinates.
 
     Only the rotations and reflections that leave the blocked blocks where they were are used: any
     other would move dispensers onto them, or to a layout on a different platform."""
@@ -84,7 +84,7 @@ def _symmetric_views(pts, length: int, width: int, blocked=()) -> list:
 def _align_and_key_d4(
     pts: List[Tuple[int, int, int]], length: int, width: int, blocked=()
 ) -> Tuple[Tuple[Tuple[int, int, int], ...], list]:
-    """Return ``(canonical_ordered_key, aligned_placements)`` under the platform's symmetries.
+    """[P2 Thm. 7.1 (thm:sym_blocked)] Return ``(canonical_ordered_key, aligned_placements)`` under the platform's symmetries.
 
     ``canonical_ordered_key`` deduplicates equivalent firing-ordered layouts, while
     ``aligned_placements`` applies the first symmetry that minimises the unordered
@@ -101,7 +101,7 @@ def _align_and_key_d4(
 def _align_and_key_geom_d4(
     pts: List[Tuple[int, int, int]], length: int, width: int, blocked=()
 ) -> Tuple[Tuple[Tuple[int, int, int], ...], list]:
-    """Return canonical unordered geometry key and aligned ordered list under the platform's symmetries."""
+    """[P2 Thm. 7.1 (thm:sym_blocked)] Return canonical unordered geometry key and aligned ordered list under the platform's symmetries."""
     if not pts:
         return (), []
     aligned = min(_symmetric_views(pts, length, width, blocked), key=lambda view: tuple(sorted(view)))
@@ -111,7 +111,7 @@ def _align_and_key_geom_d4(
 def _canonical_d4_layout_key(
     placements, length: int, width: int, blocked=()
 ) -> Tuple[Tuple[int, int, int], ...]:
-    """Return the canonical symmetry orbit key for a firing-ordered layout."""
+    """[P2 Thm. 7.1 (thm:sym_blocked)] Return the canonical symmetry orbit key for a firing-ordered layout."""
     pts = _normalize_placements(placements)
     ordered_key, _ = _align_and_key_d4(pts, length, width, blocked)
     return ordered_key
@@ -124,7 +124,7 @@ def _canonical_simplified_key_d4(
     width: int,
     blocked=(),
 ) -> tuple:
-    """Symmetry-canonical key fixing ordered ``pts[:fixed_k]`` and unordered ``pts[fixed_k:]``."""
+    """[P2 Thm. 7.1 (thm:sym_blocked)] Symmetry-canonical key fixing ordered ``pts[:fixed_k]`` and unordered ``pts[fixed_k:]``."""
     if not pts:
         return (0, (), ())
     k = max(0, min(len(pts), int(fixed_k)))

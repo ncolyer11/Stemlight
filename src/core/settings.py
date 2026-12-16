@@ -3,7 +3,7 @@ import os
 import sys
 from pathlib import Path
 
-from src.core.constants import FOLIAGE_COLLECTION_EFFIC
+from src.core.constants import FOLIAGE_COLLECTION_EFFIC, OPTIMAL_TOL_ANNEAL
 
 
 def _fallback_preferences_path() -> Path:
@@ -94,6 +94,10 @@ def save_preference(key: str, value) -> dict:
             os.replace(tmp_path, path)
             break
         except Exception:
+            try:  # (on Windows os.replace fails while another program has the file open)
+                tmp_path.unlink(missing_ok=True)
+            except Exception:
+                pass
             try:
                 path.write_text(payload, encoding="utf-8")
                 break
@@ -214,3 +218,21 @@ def outputs_dir(*parts):
     except OSError:
         return os.getcwd()
     return path
+
+
+ALT_LAYOUT_TOLERANCE_PREF = "alt_layout_tolerance_pct"
+ALT_LAYOUT_TOLERANCES_PCT = (0.01, 0.05, 0.1, 0.5, 1.0)
+
+
+def get_alt_layout_tolerance_pct() -> float:
+    """How close to the best (in percent) a Simulated Annealing layout must score to be listed as an alternative."""
+    try:
+        pct = float(get_preference(ALT_LAYOUT_TOLERANCE_PREF, OPTIMAL_TOL_ANNEAL * 100.0))
+    except (TypeError, ValueError):
+        return OPTIMAL_TOL_ANNEAL * 100.0
+    return pct if 0.0 < pct <= 5.0 else OPTIMAL_TOL_ANNEAL * 100.0
+
+
+def get_alt_layout_tolerance() -> float:
+    """``get_alt_layout_tolerance_pct`` as a fraction."""
+    return get_alt_layout_tolerance_pct() / 100.0

@@ -6,6 +6,7 @@ from src.core.constants import (
     SOLVER_DISPLAY_NAMES,
 )
 from src import i18n as _i18n
+from src.core import settings as _settings_mod
 from src.ui.common import colours
 from .constants import (
     CARD_BG,
@@ -122,6 +123,29 @@ class MenuMixin:
             variable=self.use_linear_net_bm_var,
             command=self._toggle_use_linear_net_bm_pref,
         )
+        config_menu.add_checkbutton(
+            label="3D Wart Occlusion & Jamming (y+1)",
+            variable=self.wart_occlusion_var,
+            command=self._toggle_wart_occlusion,
+        )
+        config_menu.add_checkbutton(
+            label="3D Air-Space Root Popping (y+1)",
+            variable=self.root_popping_var,
+            command=self._toggle_root_popping,
+        )
+        overhead_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Overhead Core Occlusion", menu=overhead_menu)
+        for val, lbl in (
+            (0, "None (0 layers)"),
+            (1, "Layer 2 (Growth Dispensers)"),
+            (2, "Layers 2 & 3 (+ Feeder Hoppers)"),
+        ):
+            overhead_menu.add_radiobutton(
+                label=lbl,
+                variable=self.overhead_layers_var,
+                value=val,
+                command=lambda v=val: self._set_overhead_layers(v),
+            )
 
         dp_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Decimal Places", menu=dp_menu)
@@ -131,6 +155,17 @@ class MenuMixin:
                 variable=self.dp_var,
                 value=dp,
                 command=lambda d=dp: self.set_decimal_places(d),
+            )
+
+        tol_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Alternate Layout Tolerance", menu=tol_menu)
+        self.alt_tol_var = tk.StringVar(value=f"{_settings_mod.get_alt_layout_tolerance_pct():g}")
+        for pct in _settings_mod.ALT_LAYOUT_TOLERANCES_PCT:
+            tol_menu.add_radiobutton(
+                label=f"{pct:g}%",
+                variable=self.alt_tol_var,
+                value=f"{pct:g}",
+                command=lambda p=pct: self._save_pref(_settings_mod.ALT_LAYOUT_TOLERANCE_PREF, p),
             )
 
         config_menu.add_separator()

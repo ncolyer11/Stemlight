@@ -1,10 +1,14 @@
 """Displays charts on various nether tree farm related statistics and phenomena."""
 
 import os
+import queue
 import shutil
 import sys
+import threading
+import time
+from collections import OrderedDict
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import TclError, filedialog, messagebox
 from PIL import Image, ImageTk
 
 from src.ui.common import colours
@@ -234,6 +238,10 @@ IMAGE_FILES = {
 }
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
+_BILINEAR = getattr(getattr(Image, "Resampling", Image), "BILINEAR", Image.BILINEAR)
+THUMB_WORKERS = 3
+THUMB_POLL_MS = 30  # how often finished thumbnails are collected from the decoder thread
+REFINE_DELAY_MS = 220  # idle time before the drawn tile is redone with the sharper filter
 
 
 def compute_grid_columns(available_width: int, cell_width: int, max_cols: int = MAX_COL) -> int:
@@ -378,20 +386,64 @@ def resolve_chart_path(filename: str) -> str:
     return resource_path(f"src/assets/images/charts/{filename}")
 
 
-def save_chart_copy(source_path: str, dest_path: str, *, angle: int = 0) -> None:
-    """Save a copy of `source_path` to `dest_path`, applying clockwise `angle` if non-zero."""
+def save_chart_copy(source_path: str, dest_path: str, *, angle: int = 0) -> str:
+    """Save a copy of `source_path` to `dest_path`, applying clockwise `angle` if non-zero.
+
+    A destination without a known image extension gets `.png` added. Returns the path written.
+    """
     norm_angle = angle % 360
     src_ext = os.path.splitext(source_path)[1].lower()
     dst_ext = os.path.splitext(dest_path)[1].lower()
-    if norm_angle == 0 and (not dst_ext or dst_ext == src_ext):
+    if dst_ext not in Image.registered_extensions():
+        dest_path += ".png"
+        dst_ext = ".png"
+    if norm_angle == 0 and dst_ext == src_ext:
         shutil.copy2(source_path, dest_path)
-        return
+        return dest_path
 
     with Image.open(source_path) as img:
         out_img = img.rotate(-norm_angle, expand=True) if norm_angle else img.copy()
         if dst_ext in (".jpg", ".jpeg") and getattr(out_img, "mode", "RGB") not in ("RGB", "L"):
             out_img = out_img.convert("RGB")
         out_img.save(dest_path)
+    return dest_path
+
+
+def compute_tile_box(left: float, top: float, vp_w: int, vp_h: int, full_w: int, full_h: int, margin: float = 0.25):
+    """Part of the `full_w` x `full_h` zoomed image to render: the view at (left, top) plus a margin.
+
+    Returns integer `(x0, y0, x1, y1)` clipped to the image, never wider than the view plus the margin
+    on each side, so memory and time stay flat however far the image is zoomed.
+    """
+    mx, my = int(vp_w * margin), int(vp_h * margin)
+    x0 = max(0, int(left) - mx)
+    y0 = max(0, int(top) - my)
+    x1 = min(full_w, int(left) + vp_w + mx + 1)
+    y1 = min(full_h, int(top) + vp_h + my + 1)
+    return x0, y0, x1, y1
+
+
+def _opaque_rgb(image, background: str = "#000000"):
+    """`image` as plain RGB (about twice as fast to resample and draw), flattening any transparency."""
+    if image.mode in ("RGBA", "LA", "P") and (image.mode != "P" or "transparency" in image.info):
+        rgba = image.convert("RGBA")
+        if rgba.getchannel("A").getextrema()[0] < 255:
+            flat = Image.new("RGBA", rgba.size, background)
+            flat.alpha_composite(rgba)
+            return flat.convert("RGB")
+        return rgba.convert("RGB")
+    return image.convert("RGB")
+
+
+def _rotate_image(image, angle: int):
+    """`image` turned clockwise by `angle` degrees (a multiple of 90)."""
+    transposes = {
+        90: Image.Transpose.ROTATE_270,
+        180: Image.Transpose.ROTATE_180,
+        270: Image.Transpose.ROTATE_90,
+    }
+    op = transposes.get(angle % 360)
+    return image.transpose(op) if op is not None else image.copy()
 
 
 def _load_scaled(path: str, max_w: int, max_h: int):
@@ -404,6 +456,38 @@ def _load_scaled(path: str, max_w: int, max_h: int):
             return thumb, orig_size
     except Exception:
         return None, None
+
+
+_THUMB_CACHE: dict = {}
+_PREVIEW_CACHE: OrderedDict = OrderedDict()
+_PREVIEW_CACHE_SIZE = 4
+_cache_lock = threading.Lock()
+
+
+def _peek_scaled(path: str, max_w: int, max_h: int):
+    """The remembered result of `_cached_scaled` for these arguments, or None if not decoded yet."""
+    with _cache_lock:
+        return (_PREVIEW_CACHE if max_w >= 800 else _THUMB_CACHE).get((path, max_w, max_h))
+
+
+def _cached_scaled(path: str, max_w: int, max_h: int):
+    """`_load_scaled` remembered across viewer opens: every thumbnail, and the last few big previews."""
+    key = (path, max_w, max_h)
+    big = max_w >= 800
+    store = _PREVIEW_CACHE if big else _THUMB_CACHE
+    with _cache_lock:
+        hit = store.get(key)
+        if hit is not None:
+            if big:
+                store.move_to_end(key)
+            return hit
+    result = _load_scaled(path, max_w, max_h)
+    if result[0] is not None:
+        with _cache_lock:
+            store[key] = result
+            while big and len(store) > _PREVIEW_CACHE_SIZE:
+                store.popitem(last=False)
+    return result
 
 
 def _fitted_photo(image, target_w: int, target_h: int, bg_colour: str, resample=_LANCZOS):
@@ -444,9 +528,10 @@ def _prompt_save_copy(source_path: str, parent_window, *, angle: int = 0) -> Non
     try:
         save_chart_copy(source_path, dest_path, angle=angle)
     except Exception as exc:
+        reason = (exc.strerror or str(exc)) if isinstance(exc, OSError) else str(exc)
         messagebox.showerror(
             "Error Saving Chart",
-            f"Could not save chart copy:\n{exc}",
+            f"Could not save chart copy:\n{reason}",
             parent=parent_window,
         )
 
@@ -752,6 +837,15 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             "photo_ref": None,
             "canvas_item": None,
             "last_viewport": (0, 0),
+            "rotated": None,
+            "levels": {},
+            "tile_key": None,
+            "tile_size": (0, 0),
+            "viewport": (1, 1),
+            "virtual": (1, 1),
+            "offset": (0, 0),
+            "refine_job": None,
+            "scroll_job": None,
         }
 
         def _load_chart_into_state(chart_path: str, chart_name: str, parent_for_err):
@@ -762,7 +856,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                         raise ValueError("Image has invalid dimensions.")
                     if isinstance(image2, Image.Image):
                         image2.load()
-                        base_img = image2.copy()
+                        base_img = _opaque_rgb(image2, colours.bg)
                     else:
                         base_img = image2
             except Exception as exc:
@@ -785,6 +879,9 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             viewer_state["path"] = chart_path
             viewer_state["filename"] = chart_name
             viewer_state["angle"] = 0
+            viewer_state["rotated"] = None
+            viewer_state["levels"] = {}
+            viewer_state["tile_key"] = None
             viewer_state["fit_mode"] = True
             return True
 
@@ -796,7 +893,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
         def _sync_window_title():
             meta = IMAGE_FILES.get(viewer_state["filename"])
-            display = meta["caption"].replace("\n", " ") if meta else os.path.basename(viewer_state["path"])
+            display = i18n.tr(meta["caption"]).replace("\n", " ") if meta else os.path.basename(viewer_state["path"])
             set_title_and_icon(new_window, f"Chart Viewer \u2014 {display}")
 
         _sync_window_title()
@@ -844,7 +941,6 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
         v_scroll = tk.Scrollbar(viewer_frame, orient="vertical", command=viewer_canvas.yview)
         h_scroll = tk.Scrollbar(viewer_frame, orient="horizontal", command=viewer_canvas.xview)
-        viewer_canvas.configure(xscrollcommand=h_scroll.set, yscrollcommand=v_scroll.set)
 
         def _get_viewport_size():
             try:
@@ -869,7 +965,141 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 parts.append(f"{viewer_state['angle'] % 360}\u00b0")
             status_lbl.configure(text=" \u2022 ".join(parts))
 
-        def _render_viewer_image():
+        def _view_origin():
+            """Canvas coordinates of the top-left corner of the view."""
+            left, top = viewer_canvas.canvasx(0), viewer_canvas.canvasy(0)
+            if isinstance(left, (int, float)) and isinstance(top, (int, float)):
+                return left, top
+            return 0, 0
+
+        def _rotated_base():
+            """The base image turned by the current angle (cached; quarter turns are lossless)."""
+            angle = viewer_state["angle"] % 360
+            base_img = viewer_state["base_image"]
+            if angle == 0 or base_img is None:
+                return base_img
+            cached = viewer_state["rotated"]
+            if cached is None or cached[0] != angle:
+                cached = (angle, _rotate_image(base_img, angle))
+                viewer_state["rotated"] = cached
+            return cached[1]
+
+        def _cancel_refine():
+            job = viewer_state["refine_job"]
+            viewer_state["refine_job"] = None
+            if job is not None:
+                try:
+                    new_window.after_cancel(job)
+                except Exception:
+                    pass
+
+        def _draw_tile(refine: bool = False):
+            """Resample only the visible part (plus a margin) of the virtual zoomed image."""
+            working = _rotated_base()
+            if working is None:
+                return
+            vp_w, vp_h = viewer_state["viewport"]
+            full_w, full_h = viewer_state["virtual"]
+            off_x, off_y = viewer_state["offset"]
+            zoom = viewer_state["zoom"]
+            left, top = _view_origin()
+            x0, y0, x1, y1 = compute_tile_box(left - off_x, top - off_y, vp_w, vp_h, full_w, full_h)
+            if x1 <= x0 or y1 <= y0:
+                return
+            key = (viewer_state["angle"] % 360, round(zoom, 6), x0, y0, x1, y1, refine)
+            if viewer_state["tile_key"] == key:
+                return
+            resample = _LANCZOS if refine else _BILINEAR
+            shrink = 1
+            if not refine:
+                while shrink < 8 and zoom * shrink * 2 <= 1:
+                    shrink *= 2
+            if shrink > 1:
+                # while zooming, shrink from a cheap half/quarter-size copy instead of the whole chart
+                level = viewer_state["levels"].get((viewer_state["angle"] % 360, shrink))
+                if level is None:
+                    level = working.reduce(shrink)
+                    viewer_state["levels"][(viewer_state["angle"] % 360, shrink)] = level
+                working = level
+            src_box = tuple(v * 1.0 / (zoom * shrink) for v in (x0, y0, x1, y1))
+            try:
+                tile = working.resize((x1 - x0, y1 - y0), resample, box=src_box)
+                photo = ImageTk.PhotoImage(tile)
+            except Exception:
+                photo = None
+            viewer_state["photo_ref"] = photo
+            viewer_state["tile_key"] = key
+            viewer_state["tile_size"] = (x1 - x0, y1 - y0)
+            if viewer_state["canvas_item"] is not None:
+                try:
+                    viewer_canvas.delete(viewer_state["canvas_item"])
+                except Exception:
+                    pass
+                viewer_state["canvas_item"] = None
+            if photo is not None:
+                viewer_state["canvas_item"] = viewer_canvas.create_image(
+                    off_x + x0, off_y + y0, image=photo, anchor="nw"
+                )
+            if not refine:
+                _cancel_refine()
+                viewer_state["refine_job"] = new_window.after(REFINE_DELAY_MS, _refine_tile)
+
+        def _refine_tile():
+            viewer_state["refine_job"] = None
+            try:
+                if viewer_state["base_image"] is not None and new_window.winfo_exists():
+                    _draw_tile(refine=True)
+            except TclError:
+                pass
+
+        def _tile_needs_update():
+            """True when panning has brought the edge of the drawn tile too close to the view."""
+            key = viewer_state["tile_key"]
+            if key is None:
+                return True
+            vp_w, vp_h = viewer_state["viewport"]
+            off_x, off_y = viewer_state["offset"]
+            left, top = _view_origin()
+            left -= off_x
+            top -= off_y
+            _, _, x0, y0, x1, y1, _ = key
+            full_w, full_h = viewer_state["virtual"]
+            slack_x, slack_y = vp_w // 16, vp_h // 16
+            return (
+                (left - slack_x < x0 and x0 > 0)
+                or (top - slack_y < y0 and y0 > 0)
+                or (left + vp_w + slack_x > x1 and x1 < full_w)
+                or (top + vp_h + slack_y > y1 and y1 < full_h)
+            )
+
+        def _on_view_scrolled():
+            viewer_state["scroll_job"] = None
+            try:
+                if viewer_state["base_image"] is not None and new_window.winfo_exists() and _tile_needs_update():
+                    _draw_tile()
+            except TclError:
+                pass
+
+        def _x_scrolled(first, last):
+            h_scroll.set(first, last)
+            _queue_scroll_update()
+
+        def _y_scrolled(first, last):
+            v_scroll.set(first, last)
+            _queue_scroll_update()
+
+        def _queue_scroll_update():
+            if viewer_state["scroll_job"] is None and viewer_state["base_image"] is not None:
+                viewer_state["scroll_job"] = new_window.after_idle(_on_view_scrolled)
+
+        viewer_canvas.configure(xscrollcommand=_x_scrolled, yscrollcommand=_y_scrolled)
+
+        def _render_viewer_image(anchor=None):
+            """Lay out the virtual image for the current zoom/angle and draw the visible part.
+
+            `anchor` is `(fx, fy, px, py)`: the image point (as fractions) to keep under canvas pixel
+            `(px, py)` while zooming.
+            """
             base_img = viewer_state["base_image"]
             if base_img is None:
                 return
@@ -891,30 +1121,26 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             )
             target_w = max(1, int(round(eff_w * viewer_state["zoom"])))
             target_h = max(1, int(round(eff_h * viewer_state["zoom"])))
-
-            working = base_img.rotate(-angle, expand=True) if angle != 0 else base_img
-            resized = working.resize((target_w, target_h), _LANCZOS)
-            try:
-                photo = ImageTk.PhotoImage(resized)
-            except Exception:
-                photo = None
-            viewer_state["photo_ref"] = photo
-
-            if viewer_state["canvas_item"] is not None:
-                try:
-                    viewer_canvas.delete(viewer_state["canvas_item"])
-                except Exception:
-                    pass
-                viewer_state["canvas_item"] = None
-
-            if photo is not None:
-                cx = max(vp_w // 2, target_w // 2)
-                cy = max(vp_h // 2, target_h // 2)
-                viewer_state["canvas_item"] = viewer_canvas.create_image(cx, cy, image=photo, anchor="center")
-
             scroll_w = max(vp_w, target_w)
             scroll_h = max(vp_h, target_h)
+            viewer_state["viewport"] = (vp_w, vp_h)
+            viewer_state["virtual"] = (target_w, target_h)
+            viewer_state["offset"] = ((scroll_w - target_w) // 2, (scroll_h - target_h) // 2)
+            viewer_state["tile_key"] = None
             viewer_canvas.configure(scrollregion=(0, 0, scroll_w, scroll_h))
+
+            if anchor is not None:
+                fx, fy, px, py = anchor
+                off_x, off_y = viewer_state["offset"]
+                want_left = off_x + fx * target_w - px
+                want_top = off_y + fy * target_h - py
+                viewer_canvas.xview_moveto(min(max(want_left, 0), max(0, scroll_w - vp_w)) / scroll_w)
+                viewer_canvas.yview_moveto(min(max(want_top, 0), max(0, scroll_h - vp_h)) / scroll_h)
+            elif target_w <= vp_w and target_h <= vp_h:
+                viewer_canvas.xview_moveto(0)
+                viewer_canvas.yview_moveto(0)
+
+            _draw_tile()
 
             if target_w > vp_w:
                 h_scroll.grid(row=1, column=0, sticky="ew")
@@ -928,15 +1154,29 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
             _update_status()
 
-        def _zoom_in(_event=None):
+        def _zoom_anchor(px=None, py=None):
+            """The image point under canvas pixel (px, py), default the middle of the view."""
+            full_w, full_h = viewer_state["virtual"]
+            vp_w, vp_h = viewer_state["viewport"]
+            if px is None:
+                px, py = vp_w / 2, vp_h / 2
+            off_x, off_y = viewer_state["offset"]
+            left, top = _view_origin()
+            fx = (left + px - off_x) / max(1, full_w)
+            fy = (top + py - off_y) / max(1, full_h)
+            return (min(max(fx, 0.0), 1.0), min(max(fy, 0.0), 1.0), px, py)
+
+        def _zoom_by(factor, px=None, py=None):
+            anchor = _zoom_anchor(px, py)
             viewer_state["fit_mode"] = False
-            viewer_state["zoom"] = clamp_zoom(viewer_state["zoom"] * ZOOM_STEP)
-            _render_viewer_image()
+            viewer_state["zoom"] = clamp_zoom(viewer_state["zoom"] * factor)
+            _render_viewer_image(anchor)
+
+        def _zoom_in(_event=None):
+            _zoom_by(ZOOM_STEP)
 
         def _zoom_out(_event=None):
-            viewer_state["fit_mode"] = False
-            viewer_state["zoom"] = clamp_zoom(viewer_state["zoom"] / ZOOM_STEP)
-            _render_viewer_image()
+            _zoom_by(1 / ZOOM_STEP)
 
         def _zoom_fit(_event=None):
             viewer_state["fit_mode"] = True
@@ -989,7 +1229,17 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 open_popups.remove(new_window)
 
         def _release_popup_resources():
+            _cancel_refine()
+            job = viewer_state["scroll_job"]
+            viewer_state["scroll_job"] = None
+            if job is not None:
+                try:
+                    new_window.after_cancel(job)
+                except Exception:
+                    pass
             viewer_state["photo_ref"] = None
+            viewer_state["rotated"] = None
+            viewer_state["levels"] = {}
             base_img = viewer_state["base_image"]
             viewer_state["base_image"] = None
             if base_img is not None and isinstance(base_img, Image.Image):
@@ -1072,10 +1322,13 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         def _wheel_zoom(event):
             num = getattr(event, "num", None)
             delta = getattr(event, "delta", 0)
+            px, py = getattr(event, "x", None), getattr(event, "y", None)
+            if not isinstance(px, (int, float)) or not isinstance(py, (int, float)):
+                px = py = None
             if num == 4 or delta > 0:
-                _zoom_in()
+                _zoom_by(ZOOM_STEP, px, py)
             elif num == 5 or delta < 0:
-                _zoom_out()
+                _zoom_by(1 / ZOOM_STEP, px, py)
 
         viewer_canvas.bind("<ButtonPress-1>", _pan_start, add="+")
         viewer_canvas.bind("<B1-Motion>", _pan_move, add="+")
@@ -1176,12 +1429,25 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
         details = IMAGE_FILES[filename]
         # kept so the preview can be rescaled while the pane is dragged without reloading the file
-        preview_source[0], dims = _load_scaled(resolve_chart_path(filename), 1600, 1600)
+        preview_path = resolve_chart_path(filename)
+        hit = _peek_scaled(preview_path, 1600, 1600)
+        if hit is None:
+            # decode off the Tk thread; _poll_thumbnails shows it when ready (the caption stands in)
+            preview_source[0], dims = None, None
+            loader["previews"].add(filename)
+            threading.Thread(
+                target=lambda: thumb_results.put((("preview", filename), _cached_scaled(preview_path, 1600, 1600))),
+                name="chart-preview",
+                daemon=True,
+            ).start()
+            _ensure_polling()
+        else:
+            preview_source[0], dims = hit
         if dims is not None:
             image_dimensions[filename] = dims
         dims = image_dimensions.get(filename)
 
-        preview_title_lbl.configure(text=details["caption"].replace("\n", " "))
+        preview_title_lbl.configure(text=i18n.tr(details["caption"]).replace("\n", " "))
         preview_cat_lbl.configure(text=details["category"])
         preview_dims_lbl.configure(text=f"{dims[0]} \u00d7 {dims[1]} px" if dims else "")
         preview_notes_lbl.configure(text=details.get("notes") or details.get("tooltip") or "No additional notes.")
@@ -1230,15 +1496,13 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     cell_width = thumb_w + (card_pad * 2) + (grid_pad * 2) + 2
     caption_font = _chart_font(9, "Semibold")
 
+    # blank placeholder keeps every card its final size until its thumbnail has been decoded
+    blank_thumb = tk.PhotoImage(width=thumb_w, height=thumb_h)
+    thumb_photos["__blank__"] = blank_thumb
+
     for filename, details in IMAGE_FILES.items():
         path = resolve_chart_path(filename)
-        thumb, dims = _load_scaled(path, thumb_w, thumb_h)
-        photo = None if thumb is None else _fitted_photo(thumb, thumb_w, thumb_h, colours.off_black)
-        if dims is not None:
-            image_dimensions[filename] = dims
-        if photo is not None:
-            thumb_photos[filename] = photo
-            thumb_sources[filename] = thumb
+        photo = blank_thumb
 
         card = tk.Frame(
             scrollable_frame,
@@ -1252,17 +1516,13 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             bg=colours.off_black,
             fg=colours.fg,
             cursor="hand2",
-            **(
-                {"image": photo}
-                if photo is not None
-                else {"text": details["caption"], "width": 20, "height": 7}
-            ),
+            image=photo,
         )
         thumb_lbl.pack(padx=card_pad, pady=(card_pad, 2))
 
         caption_lbl = tk.Label(
             card,
-            text=details["caption"].replace("\n", " "),
+            text=i18n.tr(details["caption"]).replace("\n", " "),
             bg=colours.off_black,
             fg=colours.fg,
             font=caption_font,
@@ -1308,6 +1568,77 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
         cards_by_filename[filename] = {"card": card, "path": path}
 
+    thumb_results = queue.Queue()
+    loader = {"stop": threading.Event(), "job": None, "previews": set()}
+
+    def _decode_thumbnails(todo):
+        for fname in todo:
+            if loader["stop"].is_set():
+                return
+            thumb_results.put((fname, _cached_scaled(resolve_chart_path(fname), thumb_w, thumb_h)))
+
+    def _show_thumbnail(fname, thumb, dims):
+        if dims is not None:
+            image_dimensions[fname] = dims
+        if thumb is None or fname not in thumb_labels:
+            return
+        width = shown_thumb_w[0]
+        photo = _fitted_photo(thumb, width, int(round(width * THUMB_HEIGHT / THUMB_WIDTH)), colours.off_black)
+        if photo is not None:
+            thumb_photos[fname] = photo
+            thumb_sources[fname] = thumb
+            thumb_labels[fname][0].configure(image=photo)
+
+    def _ensure_polling():
+        if loader["job"] is None and not loader["stop"].is_set():
+            loader["job"] = canvas.after(THUMB_POLL_MS, _poll_thumbnails)
+
+    def _show_preview(fname, thumb, dims):
+        if dims is not None:
+            image_dimensions[fname] = dims
+        if state["selected"] != fname or thumb is None:
+            return
+        preview_source[0] = thumb
+        if dims is not None:
+            preview_dims_lbl.configure(text=f"{dims[0]} \u00d7 {dims[1]} px")
+        _render_preview()
+
+    def _poll_thumbnails():
+        loader["job"] = None
+        if loader["stop"].is_set():
+            return
+        try:
+            while True:
+                fname, (thumb, dims) = thumb_results.get_nowait()
+                if isinstance(fname, tuple):
+                    loader["previews"].discard(fname[1])
+                    _show_preview(fname[1], thumb, dims)
+                else:
+                    if fname in pending_thumbs:
+                        pending_thumbs.remove(fname)
+                    _show_thumbnail(fname, thumb, dims)
+        except queue.Empty:
+            pass
+        except TclError:
+            return
+        if pending_thumbs or loader["previews"]:
+            _ensure_polling()
+
+    # decoded charts from an earlier open show at once; the rest load in the background
+    pending_thumbs = []
+    for fname in IMAGE_FILES:
+        hit = _THUMB_CACHE.get((resolve_chart_path(fname), thumb_w, thumb_h))
+        if hit is not None:
+            _show_thumbnail(fname, *hit)
+        else:
+            pending_thumbs.append(fname)
+    if pending_thumbs:
+        for first in range(THUMB_WORKERS):  # PNG decoding releases the GIL, so a few threads help
+            threading.Thread(
+                target=_decode_thumbnails, args=(pending_thumbs[first::THUMB_WORKERS],), name="chart-thumbs", daemon=True
+            ).start()
+        _ensure_polling()
+
     empty_label = tk.Label(
         scrollable_frame,
         text="No charts match the active category or search filter.",
@@ -1331,6 +1662,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     fit_job = [None]
     drag = {}
     stacked_rows = {}
+    flip_times = {}
 
     def _inspector_width() -> int:
         total = split_pane.winfo_width()
@@ -1356,6 +1688,14 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         stacked = first.winfo_reqwidth() + second.winfo_reqwidth() + pad > available
         if stacked == stacked_rows.get(row, False):
             return
+        # A window that sizes itself to its content can make this flip on every resize forever, so
+        # after a few quick flips the row stays as it is until the window settles.
+        now = time.monotonic()
+        recent = [t for t in flip_times.setdefault(row, []) if now - t < 1.0]
+        flip_times[row] = recent
+        if len(recent) >= 4:
+            return
+        recent.append(now)
         stacked_rows[row] = stacked
         first.pack_forget()
         second.pack_forget()
@@ -1763,6 +2103,13 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
 
     def cleanup():
         unbind_wheel()
+        loader["stop"].set()
+        if loader["job"] is not None:
+            try:
+                canvas.after_cancel(loader["job"])
+            except Exception:
+                pass
+            loader["job"] = None
         if fit_job[0] is not None:
             try:
                 inspector_inner.after_cancel(fit_job[0])

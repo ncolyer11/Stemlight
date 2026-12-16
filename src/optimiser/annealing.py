@@ -2,8 +2,8 @@
 Simulated annealing algorithm for optimising the distribution of dispensers on a nylium platform.
 
 The search itself is [Heuristic — non-paper]; the papers' optimiser is Branch-and-Bound
-([P2 Thm. A.1 (thm:opt)], in bnb). The objective and the bone meal limit follow
-[P2 Eq. 10-11 (eq:bm_feas, eq:bm_pred)], with [P1 Eq. 25 (eq:wald)] growth bone meal.
+([P2 Thm. B.1 (thm:opt)], in bnb). The objective and the bone meal limit follow
+[P2 Eq. 13-14 (eq:bm_feas, eq:bm_pred)], with [P1 Eq. 25 (eq:wald)] growth bone meal.
 """
 import math
 import multiprocessing
@@ -18,9 +18,8 @@ import numpy as np
 
 from src.optimiser.live_feed import LiveFeed, process_context
 from src.core import settings as _settings
-from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
+from src.core.settings import get_alt_layout_tolerance, get_foliage_collection_effic, get_net_bm_use_linear
 from src.core.constants import (
-    OPTIMAL_TOL_ANNEAL,
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRIMSON,
@@ -63,7 +62,7 @@ DROP_AVERAGE_WEIGHT = 0.01
 
 # A layout over the bone meal limit scores its fungi times (limit / its bone meal per fungus) to this
 # power, so the walk can pass through such layouts but is pulled back under the limit
-# [Heuristic — non-paper] soft penalty for layouts over the bone meal limit (the limit itself is [P2 Eq. 11 (eq:bm_pred)])
+# [Heuristic — non-paper] soft penalty for layouts over the bone meal limit (the limit itself is [P2 Eq. 14 (eq:bm_pred)])
 BM_PENALTY_EXPONENT = 8
 
 # [Heuristic — non-paper] at most 8 independent annealing restarts
@@ -79,7 +78,11 @@ def _call_optimise_func(
 
     Light and Kirkwood on Crimson are scored with the Branch-and-Bound engines, whose selection chances and
     pair factors are worked out once per platform (``_engine_for``), the same numbers as ``fast_calc_fung_dist``."""
-    engine = _engine_for(L, solver_type) if optimise_func is fast_calc_fung_dist else None
+    pg_cycles = getattr(L, "post_growth_cycles", None)
+    wart_occ = bool(getattr(L, "wart_occlusion", False))
+    root_pop = bool(getattr(L, "root_popping", False))
+    use_fast_engine = (pg_cycles is None and not wart_occ and not root_pop)
+    engine = _engine_for(L, solver_type) if (optimise_func is fast_calc_fung_dist and use_fast_engine) else None
     if engine is not None:
         cells = tuple(engine.raw_to_act[d.row * L.size.width + d.col] for d in solution)
         cleared = tuple(cell for cell, d in zip(cells, solution) if d.cleared == CLEARED)
@@ -99,6 +102,9 @@ def _call_optimise_func(
                 L.blocked_blocks,
                 solver_type=solver_type,
                 compost_effic=get_foliage_collection_effic(),
+                post_growth_cycles=pg_cycles,
+                wart_occlusion=wart_occ,
+                root_popping=root_pop,
             )
         except ValueError:
             return optimise_func(
@@ -110,6 +116,9 @@ def _call_optimise_func(
                 L.blocked_blocks,
                 solver_type="kirkwood",
                 compost_effic=get_foliage_collection_effic(),
+                post_growth_cycles=pg_cycles,
+                wart_occlusion=wart_occ,
+                root_popping=root_pop,
             )
     return optimise_func(
         L.size.length,
@@ -127,7 +136,7 @@ def _eval_with_net_bm(
     solution: List[Dispenser],
     solver_type: str,
 ) -> Tuple[float, float, float]:
-    """Evaluate (fungi, bm_for_prod, net_bm) using exact 3D wart blocks by default or linear if configured."""
+    """[P1 Eq. 25 (eq:wald), P2 Eq. 13-14 (eq:bm_feas, eq:bm_pred)] Evaluate (fungi, bm_for_prod, net_bm) using exact 3D wart blocks ([Paper 03 — deferred]) by default or linear if configured."""
     need_3d = L.min_net_bm is not None and not get_net_bm_use_linear() and optimise_func is fast_calc_fung_dist
     if not need_3d:
         fungi, bm_for_prod = _call_optimise_func(optimise_func, L, solution, solver_type)
@@ -244,7 +253,7 @@ def start_optimisation(
             results = _run_side_by_side(jobs, progress_callback, cancel_event, pause_event, live)
         except Exception as err:
             # Couldn't start (or lost) the worker processes, so just run them one after another
-            print(f"Parallel restarts unavailable ({type(err).__name__}), running serially")
+            results = None
 
     if results is None:
         if restarts == 1:
@@ -311,8 +320,8 @@ def start_optimisation(
     # [Heuristic — non-paper] the best restart wins (the first on ties)
     best_solution, best_energy, _ = max(results, key=lambda r: r[1])
     if candidate_out is not None and best_energy > 0:
-        # [Heuristic — non-paper] near-ties within OPTIMAL_TOL_ANNEAL are kept as candidates (the exact analogue is the margin of [P2 Thm. 8.2 (thm:global_opt_ext)])
-        tol_floor = best_energy * (1.0 - OPTIMAL_TOL_ANNEAL) - 1e-12
+        # [Heuristic — non-paper] near-ties within the Alternate Layout Tolerance (default OPTIMAL_TOL_ANNEAL) are kept as candidates (the exact analogue is the margin of [P2 Thm. 8.2 (thm:global_opt_ext)])
+        tol_floor = best_energy * (1.0 - get_alt_layout_tolerance()) - 1e-12
         for r_sol, r_energy, _ in results:
             if r_sol and r_energy >= tol_floor:
                 candidate_out.append([d.copy() for d in r_sol])
@@ -324,8 +333,6 @@ def start_optimisation(
             else total_iterations
         )
         progress_callback(total_iterations, max(total_iterations, final_total), float(best_energy))
-    print(f"Optimised in {time.perf_counter() - start_time:.1f} s over {total_iterations} "
-          f"iterations ({restarts} restarts)")
     return best_solution, best_energy, total_iterations
 
 
@@ -603,7 +610,8 @@ def simulated_annealing(
         temperature = typical_drop * S.start_temp * (S.end_temp / S.start_temp) ** progress
 
         neighbour_sol = generate_neighbour(
-            S.current_solution, L.size, has_cleared, L.blocked_blocks, rng, count_range
+            S.current_solution, L.size, has_cleared, L.blocked_blocks, rng, count_range,
+            no_clear_blocks=L.no_clear_blocks if has_cleared else (),
         )
         # Either desired fungi produced, or potential wart blocks generated
         neighbour_energy, bm_for_prod, neighbour_net = _eval_with_net_bm(
@@ -672,7 +680,7 @@ def meets_bm_requirement(
     *,
     net_bm: Optional[float] = None,
 ) -> bool:
-    """Whether a layout produces enough per-harvest Net Bone Meal to meet ``L.min_net_bm``.
+    """[P2 Eq. 13-14 (eq:bm_feas, eq:bm_pred), Thm. 9.1(1) (thm:bm_filter)] Whether a layout produces enough per-harvest Net Bone Meal to meet ``L.min_net_bm``.
 
     ``bm_for_prod`` is already net of composting at the user's foliage collection percentage.
     If ``net_bm`` is not supplied, falls back to the linear ``AVG_WARTS`` formula.
@@ -692,7 +700,7 @@ def _over_limit_score(
     *,
     net_bm: Optional[float] = None,
 ) -> float:
-    """Walk score of a layout below ``L.min_net_bm``: fungi scaled down smoothly with the Net BM deficit."""
+    """[Heuristic — non-paper] Walk score of a layout below ``L.min_net_bm``: fungi scaled down smoothly with the Net BM deficit."""
     if fungi <= 1e-12:
         return 0.0
     if L.min_net_bm is None:
@@ -730,16 +738,20 @@ def acceptance_probability(current_energy, neighbour_energy, temperature):
 def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStatus,
                        blocked_blocks: List[Tuple[int, int]],
                        rng: Optional[np.random.Generator] = None,
-                       count_range: Optional[Tuple[int, int]] = None) -> List[Dispenser]:
+                       count_range: Optional[Tuple[int, int]] = None,
+                       no_clear_blocks: Any = ()) -> List[Dispenser]:
     """Make one change to a layout: swap two dispensers in the firing order, flip one dispenser's
     cleared state (if has_cleared), or move one dispenser to a free block, usually one next to it.
 
     A locked dispenser (``pin``) is never moved or removed, and a fully locked one never has its cleared state
     flipped; the firing order is free for all. With a ``count_range`` (M_min, M_max), some steps instead add a
-    dispenser on a free block or remove an unlocked one, staying inside the range."""
+    dispenser on a free block or remove an unlocked one, staying inside the range.
+
+    A dispenser on one of the ``no_clear_blocks`` is never made cleared, and a cleared one never moves onto one."""
     if rng is None:
         rng = np.random.default_rng()
     neighbour = [Dispenser(d.row, d.col, NULL_TIME, d.cleared, d.pin) for d in solution]
+    no_clear = set(map(tuple, no_clear_blocks))
     count = len(neighbour)
     if count == 0:
         return neighbour
@@ -766,7 +778,8 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
         return neighbour
     if has_cleared and choice < SWAP_CHANCE + CLEARED_FLIP_CHANCE:
         # [P2 Cor. 7.1 (cor:pinned)] cleared bit may flip on Position Locked and free dispensers only; Fully Locked keeps its type
-        flippable = [i for i, d in enumerate(neighbour) if d.pin != PIN_FULL]
+        flippable = [i for i, d in enumerate(neighbour) if d.pin != PIN_FULL
+                     and (d.cleared == CLEARED or (d.row, d.col) not in no_clear)]
         if flippable:
             disp = neighbour[flippable[rng.integers(len(flippable))]]
             disp.cleared = UNCLEARED if disp.cleared == CLEARED else CLEARED
@@ -785,32 +798,11 @@ def generate_neighbour(solution: Any, size: Dimensions, has_cleared: ClearedStat
         spots = [(disp.row + dr, disp.col + dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)
                  if 0 <= disp.row + dr < size.length and 0 <= disp.col + dc < size.width
                  and (disp.row + dr, disp.col + dc) not in taken]
+    if disp.cleared == CLEARED:  # a block that can't support a cleared dispenser is out for it
+        taken |= no_clear
+        spots = [spot for spot in spots if spot not in no_clear]
     if not spots:  # anywhere free (also when nothing next to it is free)
         spots = [(r, c) for r in range(size.length) for c in range(size.width) if (r, c) not in taken]
     if spots:
         disp.row, disp.col = spots[rng.integers(len(spots))]
     return neighbour
-
-if __name__ == "__main__":
-    # Small example (run with: python -m src.optimiser.annealing)
-    # Places 3 dispensers on a 6x6 crimson platform for 3 seconds
-    multiprocessing.freeze_support()
-    example = PlayerlessCore(
-        num_disps=3,
-        disp_coords=[],
-        size=Dimensions(6, 6),
-        nylium_type=CRIMSON,
-        cycles=1,
-        blocked_blocks=[],
-        wb_per_fungus=120,
-        blast_chamber_effic=1.0,
-        run_time=3,
-        additional_property=False
-    )
-    best, energy, iterations = start_optimisation(example, seed=1)
-    print(f"Best energy: {energy:.4f} ({iterations} iterations)")
-    for row in range(example.size.length):
-        print("".join(
-            "[D]" if any(d.row == row and d.col == col for d in best) else "[ ]"
-            for col in range(example.size.width)
-        ))

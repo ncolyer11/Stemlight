@@ -42,6 +42,7 @@ from src.optimiser.bnb import (
     _KirkwoodGridEngine,
     count_blocked_subsets,
     count_canonical_subsets,
+    count_marked_subsets,
     search_processes,
 )
 from functools import lru_cache
@@ -77,7 +78,7 @@ LIGHT_DETAIL = "Light model is faster but slightly less accurate when dispensers
 KIRKWOOD_DETAIL = "Kirkwood deals with multi-dispenser correlations accurately."
 EXACT_DETAIL = "Exact Tracking works out all correlation sets (can be very slow)."
 WARPED_DETAIL = "Light uses native Warped calculations (it just takes a bit longer versus Crimson)."
-BRUTE_DETAIL = "Exact Brute Force evaluates every layout and firing order."
+BRUTE_DETAIL = "Brute Force evaluates every layout and firing order."
 
 
 def _model_detail(nylium_type: int, solver_type: str) -> str:
@@ -252,26 +253,28 @@ def _machine_slowness() -> float:
     return min(4.0, max(0.25, min(times) * 1000.0 / KIRKWOOD_BATCH_MS[5][0]))
 
 
-def _cleared_search_factor(num_disps: int, cycles: int, cells: int) -> float:
+def _cleared_search_factor(num_disps: int, cycles: int, cells: int, free: Optional[int] = None) -> float:
     """How much dearer Branch-and-Bound gets when cleared states are searched too (2+ cycles).
 
     Every cleared choice of a set of positions is a search of its own, but a bound over all of them at
     once (and then over each) rules most out: nearly all when few dispensers are spread over many
     blocks, hardly any when they're crowded. More cycles tell the bounds more. Fitted to real runs
-    (5x5 to 6x6, centre blocked and not, 2 to 5 dispensers, 2 to 4 cycles), never past all 2^N."""
+    (5x5 to 6x6, centre blocked and not, 2 to 5 dispensers, 2 to 4 cycles), never past all 2^N, where N is the
+    number whose cleared state is free (Fully Locked dispensers keep theirs)."""
     crowding = num_disps / max(1, cells)
-    return min(2.0 ** num_disps, 1.5 + 0.18 * math.exp(17.0 * crowding) * 0.27 ** (cycles - 2))
+    return min(2.0 ** (num_disps if free is None else free), 1.5 + 0.18 * math.exp(17.0 * crowding) * 0.27 ** (cycles - 2))
 
 
 def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, include_cleared: bool,
-                             cleared_factor: float = 0.0, table: Optional[dict] = None) -> float:
+                             cleared_factor: float = 0.0, table: Optional[dict] = None,
+                             free_cleared: Optional[int] = None) -> float:
     """``cleared_factor`` is ``_cleared_search_factor`` for Branch-and-Bound, 0 for Brute Force (every mask).
     ``table`` is ``KIRKWOOD_BATCH_MS`` unless given (``LIGHT_SET_MS`` for Light)."""
     one, two = (KIRKWOOD_BATCH_MS if table is None else table)[num_disps]
     # with one cycle, orders that fall behind are dropped part way
     per_position = one * 0.75 if cycles == 1 else two * (cycles / 2.0) ** 1.2
     if include_cleared and cycles >= 2:
-        per_position *= cleared_factor or 0.7 * 2 ** num_disps
+        per_position *= cleared_factor or 0.7 * 2 ** (num_disps if free_cleared is None else free_cleared)
     return positions * per_position * _machine_slowness() / 1000.0
 
 
@@ -302,19 +305,23 @@ def estimate_optimiser_compute_info(
     pinned: int = 0,
     min_disps: Optional[int] = None,
     max_disps: Optional[int] = None,
+    fixed_cleared: int = 0,
+    no_clear_blocks=(),
 ) -> dict:
     """Estimate optimiser runtime, feasibility, and subset count for BnB or SA.
 
-    ``pinned`` locked dispensers stay where they are, so only the others are placed. With ``min_disps`` and
-    ``max_disps`` every count in the range is searched, and the times add up."""
+    ``pinned`` locked dispensers stay where they are, so only the others are placed; ``fixed_cleared`` of them are
+    Fully Locked, so their cleared state isn't searched either. With ``min_disps`` and
+    ``max_disps`` every count in the range is searched, and the times add up. ``no_clear_blocks`` can't hold a cleared
+    dispenser, which shrinks Brute Force's cleared masks (and its symmetry)."""
     if min_disps is None and max_disps is None:
         return _estimate_fixed_count(length, width, num_disps, cycles, nylium_type, solver_type, optimiser_mode,
-                                     run_time, blocked_blocks, include_cleared, pinned)
+                                     run_time, blocked_blocks, include_cleared, pinned, fixed_cleared, no_clear_blocks)
     low = max(1, pinned, int(min_disps if min_disps is not None else num_disps))
     high = max(low, int(max_disps if max_disps is not None else num_disps))
     infos = [
         _estimate_fixed_count(length, width, count, cycles, nylium_type, solver_type, optimiser_mode, run_time,
-                              blocked_blocks, include_cleared, pinned)
+                              blocked_blocks, include_cleared, pinned, fixed_cleared, no_clear_blocks)
         for count in range(low, high + 1)
     ]
     info = dict(infos[-1])
@@ -347,6 +354,8 @@ def _estimate_fixed_count(
     blocked_blocks,
     include_cleared: bool,
     pinned: int = 0,
+    fixed_cleared: int = 0,
+    no_clear_blocks=(),
 ) -> dict:
     """``estimate_optimiser_compute_info`` for one number of dispensers."""
     if optimiser_mode not in (OPTIMISER_BNB, OPTIMISER_BRUTE, OPTIMISER_SA):
@@ -401,16 +410,22 @@ def _estimate_fixed_count(
             "subset_count": 0,
         }
 
-    if pinned:  # the locked dispensers stay put, which breaks most of the symmetry
+    if pinned:  # [Heuristic — non-paper] raw comb(...) approximation (exact pinned symmetry is [P2 Cor. 7.1 (cor:pinned)])
         subset_count = math.comb(max(0, n_cells - pinned), max(0, int(num_disps) - pinned))
     elif blocked:
-        subset_count = count_blocked_subsets(length, width, num_disps, blocked)
+        subset_count = count_blocked_subsets(length, width, num_disps, blocked)  # [P2 Thm. 7.1(2)]
     else:
-        subset_count = count_canonical_subsets(length, width, num_disps)
+        subset_count = count_canonical_subsets(length, width, num_disps)  # [P2 Thm. 7.1(2)]
     c_eff = max(1, int(cycles))
+    free_cleared = max(0, int(num_disps) - int(fixed_cleared))  # dispensers whose cleared state is searched
+    marks = _on_grid(no_clear_blocks, length, width) - blocked
+    if is_brute and marks and not pinned and include_cleared and c_eff >= 2:
+        # [P2 Cor. 7.2(1) (cor:clear_disabled)] blocks that can't be cleared leave fewer masks ([Heuristic — non-paper] average) and break symmetry
+        subset_count, masks = count_marked_subsets(length, width, int(num_disps), blocked, marks)
+        free_cleared = max(0.0, math.log2(masks))
     comb_count = math.comb(n_cells, num_disps)
 
-    # Empirical BnB model calibrated across real runs (M=1..5, C=1..4, 3x3..7x7 platforms)
+    # [Heuristic — non-paper] Empirical BnB model calibrated across real runs (M=1..5, C=1..4, 3x3..7x7 platforms)
     gen_cost = comb_count * 1.1e-6
     if solver_type == SOLVER_LIGHT:
         root_ub_cost = (0.000040 + 0.000010 * int(num_disps)) * (c_eff ** 0.45)
@@ -440,7 +455,7 @@ def _estimate_fixed_count(
         # Per-evaluation cost calibrated on real runs (Kirkwood ~55us per firing, Light ~2.8us), with
         # ~3x overhead for tree walking, symmetry bookkeeping and candidate collection.
         m_int = int(num_disps)
-        masks = (2 ** m_int) if (include_cleared and c_eff >= 2) else 1
+        masks = (2 ** free_cleared) if (include_cleared and c_eff >= 2) else 1
         evals = subset_count * math.factorial(m_int) * masks
         per_firing = 2.8e-6 if solver_type == SOLVER_LIGHT else 55e-6
         eval_cost = per_firing * m_int * c_eff + (8e-6 if solver_type == SOLVER_LIGHT else 20e-6)
@@ -452,14 +467,15 @@ def _estimate_fixed_count(
         # Brute Force scores every order, so it gets no benefit from dropping the ones behind
         est_sec = gen_cost + _kirkwood_search_seconds(
             subset_count, int(num_disps), c_eff, include_cleared,
-            0.0 if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells), table,
+            0.0 if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells, free_cleared), table,
+            free_cleared,
         ) * (1.35 if is_brute else 1.0)
 
     if is_brute and nylium_type == WARPED:
         # every layout is scored with the full model, as for a single output calculation
         evals = subset_count * math.factorial(int(num_disps))
         if include_cleared and c_eff >= 2:
-            evals *= 2 ** int(num_disps)
+            evals *= 2 ** free_cleared
         single = estimate_solver_compute_info(
             length, width, num_disps, cycles, nylium_type=nylium_type, solver_type=solver_type,
             blocked_blocks=sorted(blocked),
@@ -477,14 +493,14 @@ def _estimate_fixed_count(
         searched = 1.0 if is_brute else (0.6 if c_eff == 1 else 0.9)
         evals = subset_count * math.factorial(int(num_disps))
         if include_cleared and c_eff >= 2:  # Branch-and-Bound drops most of the cleared choices with its bounds
-            evals *= 2 ** int(num_disps) if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells)
+            evals *= 2 ** free_cleared if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells, free_cleared)
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
     gpu = gpu_scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known
     on_gpu = not pinned and gpu is not None and gpu.available and gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
         solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count
     )
-    layouts_each = 2 ** int(num_disps) if is_brute and include_cleared and c_eff >= 2 else 1
+    layouts_each = 2 ** free_cleared if is_brute and include_cleared and c_eff >= 2 else 1
     processes = 1 if on_gpu else min(
         search_processes(solver_type, subset_count * layouts_each, int(num_disps),
                          is_brute and nylium_type == WARPED), max(1, subset_count))

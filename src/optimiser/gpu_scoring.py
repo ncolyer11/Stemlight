@@ -82,6 +82,23 @@ def gpu_status_if_ready() -> Optional[GpuStatus]:
     return _switched_off() or _status
 
 
+def gpu_utilisation() -> Optional[int]:
+    """How busy the GPU is right now, in percent, from ``nvidia-smi`` (it comes with the driver). None if unknown.
+
+    Runs a program, so don't call it from the UI thread."""
+    import subprocess
+
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashing up on Windows
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits", "-i", "0"],
+            capture_output=True, text=True, timeout=3, creationflags=flags, stdin=subprocess.DEVNULL,
+        )
+        return max(0, min(100, int(out.stdout.strip().splitlines()[0]))) if out.returncode == 0 else None
+    except Exception:
+        return None
+
+
 def _probe() -> GpuStatus:
     # In a built app without the GPU build's runtime hook, CuPy's search for CUDA libraries
     # would start the app again
@@ -153,7 +170,7 @@ _orders: dict = {}  # dispensers -> every final order, over all the passes
 
 # One pair row's update: block x, and the dispenser at ``te``'s block, both empty after ``td`` fires
 # [P1 Eq. 10-12 (eq:c3, eq:c4, eq:kirk), P2 Eq. 3-5 (eq:kirk_Petd, eq:kirk_Pe, eq:kappa)], as in batch_orders._step;
-# [Heuristic — non-paper] 0/0 guard drops kappa to its Frechet floor
+# [P2 Prop. D.1(2) (prop:compact_engine)] 0/0 guard drops kappa to its Frechet floor
 _PAIR_ARGS = (
     "T qxe, T qxd, T qed, T qte, T qtd, T qx, T q1te, int64 td, int64 te, int64 x, int64 n, "
     "raw T alpha, raw T m9ps"
@@ -379,7 +396,7 @@ def screen_orders(
     if min_net_bm is None:
         loose = strict = fungi > 1e-12
     else:
-        # Linear upper bound on Net BM: (beta_eff + compost) * F - B_raw >= min_net_bm
+        # [P2 Eq. 13-14 (eq:bm_feas, eq:bm_pred)] Linear upper bound on Net BM: (beta_eff + compost) * F - B_raw >= min_net_bm
         net = (beta_eff + compost) * fungi - raw_bm
         loose = (fungi > 1e-12 - EPS_F) & (net >= min_net_bm - EPS_BM)
         if exact_3d:
@@ -390,5 +407,6 @@ def screen_orders(
     surest = np.where(strict, fungi, -np.inf).max(axis=1)
     top = float(surest.max(initial=-np.inf))
     if top > -np.inf:
+        # [P2 Thm. 8.2 (thm:global_opt_ext)] relative tolerance cutoff (1 - delta) F_inc
         floor = max(floor, (top - EPS_F) * (1.0 - OPTIMAL_TOL_EXACT if collect else 1.0))
     return loose & (fungi >= np.maximum(surest, floor)[:, None] - EPS_F)

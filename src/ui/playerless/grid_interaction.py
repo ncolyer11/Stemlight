@@ -1,4 +1,5 @@
 import math
+import sys
 import time
 import tkinter as tk
 from src.core import constants as _constants
@@ -17,6 +18,9 @@ from .constants import (
     CARD_BORDER,
 )
 from .utils import build_default_core
+
+# the event state bit of Alt: Mod1 on Linux, its own bit on Windows (where Mod1 is Num Lock)
+_ALT_MASK = 0x20000 if sys.platform == "win32" else 0x0008
 
 
 class GridInteractionMixin:
@@ -230,9 +234,78 @@ class GridInteractionMixin:
         finally:
             self._dismiss_order_popup()
 
+    # -- blocks that can't support a cleared dispenser ("no-clear" marks) ---------------------------------
+
+    def _no_clear_brush_on(self) -> bool:
+        return bool(self.no_clear_brush_var.get()) and not self._is_optimising
+
+    def _prune_no_clear_blocks(self):
+        """Marks only stand on nylium: off the grid, on a blocked block or under a cleared dispenser they go."""
+        rows, cols = self.L.size.length, self.L.size.width
+        blocked = set(map(tuple, self.L.blocked_blocks))
+        cleared = {(d.row, d.col) for d in self.L.disp_coords if d.cleared == CLEARED}
+        kept = []
+        for b in self.L.no_clear_blocks:
+            cell = (int(b[0]), int(b[1]))
+            if 0 <= cell[0] < rows and 0 <= cell[1] < cols and cell not in blocked and cell not in cleared \
+                    and cell not in kept:
+                kept.append(cell)
+        self.L.no_clear_blocks = kept
+
+    def set_no_clear_block(self, row: int, col: int, marked: bool, quiet: bool = False) -> bool:
+        """Mark (or unmark) a block as unable to support a cleared dispenser. Returns whether it changed.
+
+        A blocked block can't be marked, nor can one holding a cleared dispenser (unmark by clearing the
+        dispenser first); an uncleared dispenser can stand on a marked block."""
+        if self._is_optimising or not (0 <= row < self.L.size.length and 0 <= col < self.L.size.width):
+            return False
+        cell = (row, col)
+        if marked == (cell in self.L.no_clear_blocks):
+            return False
+        if marked:
+            if cell in set(map(tuple, self.L.blocked_blocks)):
+                if not quiet:
+                    self.progress_text_var.set("A blocked block can't be marked.")
+                return False
+            if any((d.row, d.col) == cell and d.cleared == CLEARED for d in self.L.disp_coords):
+                if not quiet:
+                    self.progress_text_var.set("A block holding a cleared dispenser can't be marked as unable to be cleared.")
+                return False
+            self.L.no_clear_blocks.append(cell)
+        else:
+            self.L.no_clear_blocks = [b for b in self.L.no_clear_blocks if tuple(b) != cell]
+        self._refresh_grid_tile_images()
+        self._refresh_no_clear_control()
+        self.update_compute_estimate()
+        return True
+
+    def _on_tile_left_press(self, event, row: int, col: int):
+        """With the no-clear brush on, a press marks the tile (or unmarks it if it was marked); dragging goes on."""
+        self._brush_stroke = None
+        if self._no_clear_brush_on():
+            self._brush_stroke = (row, col) not in self.L.no_clear_blocks
+            self.set_no_clear_block(row, col, self._brush_stroke)
+            return "break"
+        return None
+
+    def _on_tile_left_drag(self, event):
+        if self._brush_stroke is None or not self._no_clear_brush_on():
+            return None
+        widget = event.widget.winfo_containing(event.x_root, event.y_root)
+        cell = self._tile_positions.get(widget)
+        if cell is not None:
+            self.set_no_clear_block(cell[0], cell[1], self._brush_stroke, quiet=True)
+        return "break"
+
     def _on_tile_left_release(self, event, row: int, col: int, btn: tk.Button):
         self._dismiss_order_popup()
+        if self._brush_stroke is not None:  # the end of a brush stroke is not a click on the tile
+            self._brush_stroke = None
+            return "break"
         if self._is_optimising or not self._pointer_inside_widget(btn, event):
+            return "break"
+        if getattr(event, "state", 0) & _ALT_MASK:  # Alt+click toggles the mark
+            self.set_no_clear_block(row, col, (row, col) not in self.L.no_clear_blocks)
             return "break"
         if _constants.FEATURES_V1_1 and getattr(event, "state", 0) & 0x0001 and self.grid_states[row][col] == 1:
             return self.cycle_dispenser_lock(row, col)
@@ -270,6 +343,9 @@ class GridInteractionMixin:
         """Toggle a dispenser at (row, col), updating order numbers without label overlay bugs."""
         if self._is_optimising:
             return
+        if cleared and (row, col) in self.L.no_clear_blocks:
+            self.progress_text_var.set("A block marked as unable to be cleared can't hold a cleared dispenser.")
+            return
         if (row, col) in self.L.blocked_blocks:
             self.L.blocked_blocks.remove((row, col))
 
@@ -283,6 +359,7 @@ class GridInteractionMixin:
 
         self.L.num_disps = len(self.L.disp_coords)
         self._refresh_grid_tile_images()
+        self._update_range_controls()
         self.schedule_recalculate()
 
     def cycle_dispenser_lock(self, row: int, col: int):
@@ -307,10 +384,15 @@ class GridInteractionMixin:
                 self.L.blocked_blocks.remove((row, col))
             else:
                 self.L.blocked_blocks.append((row, col))
+                # blocked wins over a mark
+                self.L.no_clear_blocks = [b for b in self.L.no_clear_blocks if tuple(b) != (row, col)]
         else:
             for idx, disp in enumerate(self.L.disp_coords):
                 if (disp.row, disp.col) == (row, col):
                     new_status = UNCLEARED if disp.cleared == CLEARED else CLEARED
+                    if new_status == CLEARED and (row, col) in self.L.no_clear_blocks:
+                        self.progress_text_var.set("A block marked as unable to be cleared can't hold a cleared dispenser.")
+                        return "break"
                     self.L.disp_coords[idx] = Dispenser(row, col, disp.timestamp, new_status, disp.pin)
                     break
         self._refresh_grid_tile_images()
@@ -323,10 +405,12 @@ class GridInteractionMixin:
             return
         if remove_blocked:
             self.L.blocked_blocks = []
+            self.L.no_clear_blocks = []
         self.L.disp_coords = []
         self.L.num_disps = 0
         self.D.selected_block = ()
         self._refresh_grid_tile_images()
+        self._refresh_no_clear_control()
         self.recalculate_all()
 
     def _on_shift_reset(self, _event=None):

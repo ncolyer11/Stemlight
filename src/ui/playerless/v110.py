@@ -6,7 +6,7 @@ import tkinter as tk
 from src.ui.common import colours
 from src.core import constants as _constants
 from src import i18n as _i18n
-from src.core.constants import PIN_FREE
+from src.core.constants import PIN_FREE, PIN_FULL
 from src.ui.common.helpers import ToolTip
 
 from .constants import CARD_BG, MUTED_FG
@@ -39,8 +39,14 @@ class V110Mixin:
             return None
         cells = self.L.size.length * self.L.size.width - len(self.L.blocked_blocks)
         low = max(1, self._lock_count(), min(int(self.L.min_disps), cells))
-        high = max(low, min(int(self.L.max_disps), cells))
+        # placing more dispensers than the range's top raises it, so the range never ends below what is on the grid
+        high = max(low, min(max(int(self.L.max_disps), len(self.L.disp_coords)), cells))
         return low, high
+
+    def _disp_span(self):
+        """``(fewest, most)`` dispensers the search will use: the range when one is set, else the number placed."""
+        active = self._active_range()
+        return active if active else (self.L.num_disps, self.L.num_disps)
 
     def _v110_estimate_args(self) -> dict:
         """What the time estimate needs to know about locked dispensers and a range (nothing with the switch off)."""
@@ -48,6 +54,7 @@ class V110Mixin:
         args = {}
         if self._lock_count():
             args["pinned"] = self._lock_count()
+            args["fixed_cleared"] = sum(1 for d in self.L.disp_coords if d.pin == PIN_FULL)
         if active:
             args["min_disps"], args["max_disps"] = active
         return args
@@ -64,12 +71,12 @@ class V110Mixin:
                     buttonbackground=colours.bg_widget, insertbackground=colours.fg, relief=tk.FLAT,
                     highlightthickness=0, font=self._scaled_font("Segoe UI", 9))
         self.range_min_spin = tk.Spinbox(self._range_row, textvariable=self.range_min_var,
-                                         command=self._commit_range, **spin)
+                                         command=lambda: self._commit_range(which="min"), **spin)
         self.range_min_spin.pack(side=tk.LEFT, padx=(self._pad(6), 0))
         tk.Label(self._range_row, text="to", bg=CARD_BG, fg=MUTED_FG,
                  font=self._scaled_font("Segoe UI", 9)).pack(side=tk.LEFT, padx=self._pad(4))
         self.range_max_spin = tk.Spinbox(self._range_row, textvariable=self.range_max_var,
-                                         command=self._commit_range, **spin)
+                                         command=lambda: self._commit_range(which="max"), **spin)
         self.range_max_spin.pack(side=tk.LEFT)
         for widget in (self.range_min_spin, self.range_max_spin):
             widget.bind("<Return>", self._commit_range)
@@ -77,7 +84,7 @@ class V110Mixin:
         for widget in (label, self.range_min_spin, self.range_max_spin):
             ToolTip(widget, RANGE_TOOLTIP)
 
-    def _commit_range(self, _event=None):
+    def _commit_range(self, _event=None, which=None):
         """Take the two boxes as the range: kept at or above the locked dispensers, and none when both are the
         number placed."""
         if self._is_optimising or not self._features_on() or not hasattr(self, "range_min_var"):
@@ -90,7 +97,17 @@ class V110Mixin:
             self._update_range_controls()
             return
         low = max(1, self._lock_count(), min(low, cells))
-        high = max(low, min(high, cells))
+        high = max(1, min(high, cells))
+        if low > high:
+            # whichever box was edited pushes the other: the left one raised drags the right up, the right one
+            # lowered drags the left down (but never under the locked dispensers)
+            if which is None and getattr(_event, "widget", None) is self.range_max_spin:
+                which = "max"
+            if which == "max":
+                low = max(1, self._lock_count(), high)
+                high = max(low, high)
+            else:
+                high = low
         if low == high == placed:
             self.L.min_disps = self.L.max_disps = None
         else:

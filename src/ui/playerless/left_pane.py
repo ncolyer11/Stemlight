@@ -77,9 +77,12 @@ class LeftPaneMixin:
             pady=self._pad(3),
             cursor="hand2",
         )
-        self.reset_grid_btn.pack(side=tk.RIGHT, padx=(self._pad(6), 0))
+        self._flow_row(
+            dims_row, [self.row_spin, self.col_spin, self.cycles_spin], self._pad(8), self._pad(4),
+            right_items=[self.reset_grid_btn], pad_x=self._pad(10), pad_y=self._pad(7),
+        )
         self.reset_grid_btn.bind("<Shift-Button-1>", self._on_shift_reset)
-        ToolTip(self.reset_grid_btn, "Clear placed dispensers & blocked blocks.\nShift-click: reset all parameters too.")
+        ToolTip(self.reset_grid_btn, "Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.")
 
         # Second row inside top card: Nylium switch with explicit Crimson / Warped labels
         nylium_row = tk.Frame(top_card, bg=CARD_BG, padx=self._pad(10))
@@ -160,20 +163,41 @@ class LeftPaneMixin:
         grid_footer = tk.Frame(grid_card, bg=CARD_BG)
         grid_footer.grid(row=2, column=0, columnspan=2, sticky="ew")
 
-        self._legend_base = "Left-click: Dispenser   \u2022   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked"
+        self._legend_base = "Left-click: Dispenser   \u2022   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked\nAlt+click: No-clear mark"
         self.legend_lbl = tk.Label(
             grid_footer,
             text=self._legend_base,
             bg=CARD_BG,
             fg=MUTED_FG,
             font=self._scaled_font("Segoe UI", 9),
-            wraplength=int(round(440 * self.ui_scale)),
+            wraplength=int(round(300 * self.ui_scale)),
             pady=self._pad(4),
         )
         self.legend_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
         zoom_box = tk.Frame(grid_footer, bg=CARD_BG)
         zoom_box.pack(side=tk.RIGHT, padx=(self._pad(4), self._pad(6)), pady=self._pad(3))
+        # the brush that marks blocks unable to support a cleared dispenser (left-click and drag on tiles while on)
+        self.no_clear_btn = tk.Button(
+            grid_footer,
+            text="No-clear brush",
+            command=self._on_no_clear_brush_toggle,
+            bg=colours.bg_widget,
+            fg=colours.fg,
+            activebackground="#444443",
+            activeforeground=colours.fg,
+            disabledforeground=DISABLED_FG,
+            relief=tk.RAISED,
+            bd=2,
+            highlightthickness=0,
+            font=self._scaled_font("Segoe UI Semibold", 8),
+            padx=self._pad(6),
+            pady=1,
+            cursor="hand2",
+        )
+        self.no_clear_btn.pack(side=tk.RIGHT, padx=(self._pad(2), self._pad(2)), pady=self._pad(3))
+        self._utility_buttons.append(self.no_clear_btn)
+        self.no_clear_tooltip = ToolTip(self.no_clear_btn, "")
         zoom_btn_kwargs = dict(
             bg=colours.bg_widget,
             fg=colours.fg,
@@ -269,9 +293,9 @@ class LeftPaneMixin:
         self.warped_notice_body_lbl = tk.Label(
             self.warped_notice_frame,
             text=(
-                "Warped is optimised with Simulated Annealing or Exact Brute Force using native Warped calculations. "
+                "Warped is optimised with Simulated Annealing or Brute Force using native Warped calculations. "
                 "Annealing tries different firing orders across runs, so it shows a subset of optimal layouts. "
-                "Exact Branch-and-Bound is not available for Warped yet. "
+                "Branch-and-Bound (Exact) is not available for Warped yet. "
                 "Crimson also produces more fungi for most multi-dispenser/multi-cycle layouts."
             ),
             bg=CARD_BG,
@@ -313,7 +337,6 @@ class LeftPaneMixin:
             pady=self._pad(5),
             cursor="hand2",
         )
-        self.optimise_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
 
         self.pause_button = tk.Button(
             btn_row,
@@ -333,7 +356,6 @@ class LeftPaneMixin:
             state=tk.DISABLED,
             cursor="arrow",
         )
-        self.pause_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
 
         self.cancel_button = tk.Button(
             btn_row,
@@ -352,7 +374,6 @@ class LeftPaneMixin:
             state=tk.DISABLED,
             cursor="arrow",
         )
-        self.cancel_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
         self.cancel_button.bind("<Shift-Button-1>", self.cancel_now, add="+")
 
         self.live_view_button = tk.Button(
@@ -373,7 +394,6 @@ class LeftPaneMixin:
             state=tk.DISABLED,
             cursor="arrow",
         )
-        self.live_view_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
 
         self.preview_heatmap_button = tk.Button(
             btn_row,
@@ -392,7 +412,6 @@ class LeftPaneMixin:
             pady=self._pad(5),
             cursor="hand2",
         )
-        self.preview_heatmap_button.pack(side=tk.LEFT, padx=(0, self._pad(5)))
 
         self.heatmap_button = tk.Button(
             btn_row,
@@ -411,7 +430,12 @@ class LeftPaneMixin:
             pady=self._pad(5),
             cursor="hand2",
         )
-        self.heatmap_button.pack(side=tk.LEFT)
+        self._flow_row(
+            btn_row,
+            [self.optimise_button, self.pause_button, self.cancel_button, self.live_view_button,
+             self.preview_heatmap_button, self.heatmap_button],
+            self._pad(5), self._pad(5), pad_x=self._pad(10), pad_y=self._pad(8),
+        )
 
         # packed under the buttons only while Cancel is waiting for its second click
         self.cancel_prompt = tk.Label(
@@ -448,6 +472,7 @@ class LeftPaneMixin:
         )
         self.progress_label.pack(fill=tk.X)
         self._wrap_to_width(self.progress_label)
+        self._build_gpu_indicator(prog_box)
 
         self.alt_progress_frame = tk.Frame(prog_box, bg=CARD_BG)
         self.alt_progress_bar = ttk.Progressbar(

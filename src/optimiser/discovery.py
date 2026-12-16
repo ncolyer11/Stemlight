@@ -35,13 +35,18 @@ from .symmetry import (
 from src.model.foliage import calc_net_bm, calculate_fungus_distribution
 
 
+def _clears_marked_block(pts, marks) -> bool:
+    """Whether a layout of ``(row, col, cleared)`` has a cleared dispenser on a block marked as unable to take one."""
+    return bool(marks) and any(cs == CLEARED and (r, c) in marks for r, c, cs in pts)
+
+
 def compute_fixed_firing_prefix(
     L: PlayerlessCore,
     placements,
     *,
     tol_rel: Optional[float] = None,
 ) -> int:
-    """Find the smallest ``k`` (``0 <= k <= M``) such that sorting ``placements[k:]`` does not matter.
+    """[Heuristic — non-paper] Find the smallest ``k`` (``0 <= k <= M``) such that sorting ``placements[k:]`` does not matter (uses exact 5x5 overlap components of [P1 Sec. 5, Prop. 4 (prop:blocked_inv)(3)], then heuristic tail probing).
 
     - ``k == 0``: Firing order of all ``M`` dispensers is interchangeable (unlabelled).
     - ``0 < k < M - 1``: First ``k`` dispensers require order ``1..k``; remaining ``M - k`` share ``k + 1``.
@@ -55,7 +60,7 @@ def compute_fixed_firing_prefix(
     if m <= 1:
         return m
 
-    # Exact component check: two dispensers can only interact if 5x5 regions overlap (|dr|<=4 and |dc|<=4)
+    # [P1 Sec. 5, Prop. 4 (prop:blocked_inv)(3)] Exact component check: two dispensers can only interact if 5x5 regions overlap (|dr|<=4 and |dc|<=4)
     parent = list(range(m))
 
     def _find(x: int) -> int:
@@ -182,7 +187,7 @@ def collect_viable_coords(
     time_budget_sec: Optional[float] = None,
     tol: float = OPTIMAL_TOL_EXACT,
 ) -> Tuple[List[Tuple[float, float, list]], float, float]:
-    """Evaluate all reflections, rotations, and firing-order permutations of ``optimal_coords``.
+    """[P2 Thm. 7.1 (thm:sym_blocked), Cor. 7.2 (cor:clear_disabled), Thm. 8.2 (thm:global_opt_ext), Eq. 13-14 (eq:bm_feas, eq:bm_pred)] Evaluate all reflections, rotations, and firing-order permutations of ``optimal_coords``.
 
     Returns ``(metrics, optimal_value, worst_value)`` where ``metrics`` is sorted descending
     by desired fungi and contains ``(total_des_fungi, bm_for_prod, coords)`` entries within
@@ -191,6 +196,7 @@ def collect_viable_coords(
     With a ``time_budget_sec`` it stops there, having tried the firing orders of ``optimal_coords``
     as given before those of its rotations and reflections (which score the same).
     """
+    """[Heuristic — non-paper] BFS single-dispenser relocation search for gallery diversity; filters candidates via [P2 Thm. 7.1, Cor. 7.2, Thm. 8.2, Eq. 13-14]."""
     started = time.perf_counter()
     org_disp_coords = L.disp_coords
     worst_value = float(optimal_value)
@@ -202,9 +208,13 @@ def collect_viable_coords(
     if progress_callback is not None:
         progress_callback(0, total_transforms, 0)
     try:
+        marks = {(int(r), int(c)) for r, c in L.no_clear_blocks}
         for idx, coords in enumerate(transforms, start=1):
             if cancel_event is not None and cancel_event.is_set():
                 break
+            # [P2 Cor. 7.2 (cor:clear_disabled)] a rotation or reflection can land a cleared dispenser on a clear-disabled block
+            if _clears_marked_block(coords, marks):
+                continue
             if time_budget_sec is not None and idx > 1 and time.perf_counter() - started >= time_budget_sec:
                 break
             L.disp_coords = [
@@ -280,6 +290,7 @@ def discover_optimal_layouts(
     length, width = int(L.size.length), int(L.size.width)
     m = len(optimal_coords)
     blocked_set = {(int(r), int(c)) for r, c in L.blocked_blocks}
+    marks = {(int(r), int(c)) for r, c in L.no_clear_blocks}
     free_cells = [
         (r, c)
         for r in range(length)
@@ -315,6 +326,7 @@ def discover_optimal_layouts(
         solver_type=getattr(L, "solver_type", DEFAULT_SOLVER),
         optimiser_mode=getattr(L, "optimiser_mode", DEFAULT_OPTIMISER),
         min_net_bm=L.min_net_bm,
+        no_clear_blocks=L.no_clear_blocks,
     )
 
     def _eval_pts(pts: List[Tuple[int, int, int]]) -> Optional[Tuple[float, float]]:
@@ -341,7 +353,7 @@ def discover_optimal_layouts(
         pts = _normalize_placements(raw)
         if len(pts) != m or any((r, c) in blocked_set or not (0 <= r < length and 0 <= c < width) for r, c, _ in pts):
             continue
-        if len({(r, c) for r, c, _ in pts}) != m:
+        if len({(r, c) for r, c, _ in pts}) != m or _clears_marked_block(pts, marks):
             continue
         gkey, aligned = _align_and_key_geom_d4(pts, length, width, blocked_set)
         if gkey in seen_geom:
@@ -386,6 +398,8 @@ def discover_optimal_layouts(
                 tried += 1
                 cand = list(cur)
                 cand[idx] = (nr, nc, cs_i)
+                if _clears_marked_block(cand, marks):
+                    continue
                 gkey, aligned = _align_and_key_geom_d4(cand, length, width, blocked_set)
                 if gkey in seen_geom:
                     continue
@@ -537,5 +551,4 @@ def export_alt_placements(size: Dimensions, metrics, optimal_value, worst_value,
                         f.write("[ ]")
                 f.write("\n")
             f.write("\n")
-    print("Alternate placements calculated in:", round(time.time() - start_time, 3), "seconds")
     return num_alt_placements

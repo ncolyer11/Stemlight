@@ -1,6 +1,7 @@
 """Interactive matplotlib 3D + 2D huge-fungus heatmap preview dialog."""
 
 from dataclasses import dataclass, replace
+import io
 import os
 import tempfile
 import tkinter as tk
@@ -26,8 +27,10 @@ from src.ui.common.helpers import (
     get_font_scale_factor,
     get_monitor_work_area,
     place_window_safely,
+    ToolTip,
     set_title_and_icon,
 )
+from src.ui.common.clipboard import ClipboardUnavailable, copy_image_to_clipboard
 from src.core.settings import outputs_dir
 from src.i18n import tr
 from src.model.foliage import calculate_fungus_distribution
@@ -352,13 +355,13 @@ def _apply_slice(fig, active_slice_ix: Optional[int]) -> None:
     # Which X-slice to feature in the Cross-Section panel
     if active_slice_ix is not None and 0 <= active_slice_ix < hf_len:
         inspect_ix = int(active_slice_ix)
-        slice_subtitle = f"Selected Slice X = {inspect_ix - NT_MAX_RAD}"
+        slice_subtitle = tr(f"Selected Slice X = {inspect_ix - NT_MAX_RAD}")
     elif refs.cell_max > 0.0:
         inspect_ix = int(np.unravel_index(int(np.argmax(grid_3d)), grid_3d.shape)[0])
-        slice_subtitle = f"Peak Slice X = {inspect_ix - NT_MAX_RAD}"
+        slice_subtitle = tr(f"Peak Slice X = {inspect_ix - NT_MAX_RAD}")
     else:
         inspect_ix = NT_MAX_RAD + max(0, data.length // 2)
-        slice_subtitle = f"Centre Slice X = {inspect_ix - NT_MAX_RAD}"
+        slice_subtitle = tr(f"Centre Slice X = {inspect_ix - NT_MAX_RAD}")
     inspect_x_off = inspect_ix - NT_MAX_RAD
 
     # Top-down row highlight
@@ -406,10 +409,61 @@ def _apply_slice(fig, active_slice_ix: Optional[int]) -> None:
             zorder=8,
         ))
 
-    refs.slice_title = f"{slice_subtitle} (Z × Y)  •  Sum: {float(np.sum(slice_grid)):.2f}"
+    refs.slice_title = tr(f"{slice_subtitle} (Z × Y)  •  Sum: {float(np.sum(slice_grid)):.2f}")
     _fit_text(ax_slice.title, refs.slice_title, refs.slice_title_width, 9.2 * refs.font_k)
     for spine in ax_slice.spines.values():
         spine.set_edgecolor("#FFD166" if active_slice_ix is not None else "#3F3F46")
+
+
+_CJK_FONT_NAMES = (
+    "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
+    "WenQuanYi Zen Hei", "WenQuanYi Micro Hei", "Droid Sans Fallback",
+)
+_CJK_FONT_FILES = (
+    r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\simhei.ttf", r"C:\Windows\Fonts\msyh.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf", "/System/Library/Fonts/PingFang.ttc",
+)
+_cjk_font: Optional[str] = None
+_cjk_searched = False
+
+
+def _find_cjk_font() -> Optional[str]:
+    """Family name of an installed font with Chinese glyphs (registered with matplotlib if need be), or None."""
+    global _cjk_font, _cjk_searched
+    if _cjk_searched:
+        return _cjk_font
+    _cjk_searched = True
+    from matplotlib import font_manager
+
+    known = {f.name for f in font_manager.fontManager.ttflist}
+    for name in _CJK_FONT_NAMES:
+        if name in known:
+            _cjk_font = name
+            return name
+    for path in _CJK_FONT_FILES:
+        if os.path.isfile(path):
+            try:
+                font_manager.fontManager.addfont(path)
+                _cjk_font = font_manager.FontProperties(fname=path).get_name()
+                return _cjk_font
+            except (OSError, RuntimeError, ValueError):
+                continue
+    return None
+
+
+def _apply_figure_font() -> None:
+    """Chinese needs a CJK font behind matplotlib's default one (which then only fills in what it lacks)."""
+    import matplotlib
+
+    from src.i18n import get_language
+
+    families = list(matplotlib.rcParamsDefault["font.family"])
+    if str(get_language()).lower().startswith("zh"):
+        cjk = _find_cjk_font()
+        if cjk:
+            families = ["DejaVu Sans", cjk]  # each glyph comes from the first of these that has it
+    matplotlib.rcParams["font.family"] = families
 
 
 def _text_width(text: str, size: float, weight: str = "normal") -> float:
@@ -443,8 +497,11 @@ def _fit_text(artist, text: str, max_width: float, size: float) -> int:
     return wrapped.count("\n") + 1
 
 
-def _fit_3d_box(ax3d, box_aspect) -> None:
-    """Zoom the (tall) 3D box to fill its axes while leaving a margin for the tick and axis labels."""
+def _fit_3d_box(ax3d, box_aspect) -> float:
+    """Zoom the (tall) 3D box to fill its axes while leaving a margin for the tick and axis labels.
+
+    Returns that fitting zoom, the baseline the user's own zoom multiplies.
+    """
     from mpl_toolkits.mplot3d import proj3d
 
     limits = (ax3d.get_xlim3d(), ax3d.get_ylim3d(), ax3d.get_zlim3d())
@@ -464,6 +521,35 @@ def _fit_3d_box(ax3d, box_aspect) -> None:
     finally:
         ax3d.elev, ax3d.azim = view
     ax3d.set_box_aspect(box_aspect, zoom=zoom)
+    return zoom
+
+
+ZOOM_MIN, ZOOM_MAX, ZOOM_STEP = 1.0, 8.0, 1.25
+
+
+def set_view_zoom(fig, factor: float) -> float:
+    """Zoom the 3D panel to `factor` times the fitted view (1 = the whole platform); returns the factor used.
+
+    Only the projection changes (the axes clip what no longer fits), so this stays as fast as a rotation.
+    """
+    refs = fig._stemlight
+    factor = max(ZOOM_MIN, min(ZOOM_MAX, float(factor)))
+    refs.view_zoom = factor
+    refs.ax3d.set_box_aspect(refs.box_aspect, zoom=refs.base_zoom * factor)
+    _declutter_3d_axes(fig)
+    _clip_3d_decorations(refs.ax3d, factor > 1.0)
+    return factor
+
+
+def _clip_3d_decorations(ax3d, clip: bool) -> None:
+    """Keep the 3D panes, grid, tick numbers and axis titles inside their panel once the zoomed box outgrows it."""
+    for axis in (ax3d.xaxis, ax3d.yaxis, ax3d.zaxis):
+        artists = [axis.label, axis.offsetText, axis.pane, axis.line, axis.gridlines]
+        for tick in axis.get_major_ticks():
+            artists += [tick.label1, tick.tick1line, tick.gridline]
+        for artist in artists:
+            artist.set_clip_box(ax3d.bbox if clip else None)
+            artist.set_clip_on(clip)
 
 
 def _declutter_3d_axes(fig) -> bool:
@@ -495,6 +581,7 @@ def _declutter_3d_axes(fig) -> bool:
             axis.set_ticks(ticks)
             axis.label.set_text(label)
             changed = True
+    _clip_3d_decorations(ax3d, refs.view_zoom > 1.0)
     return changed
 
 
@@ -626,6 +713,7 @@ def build_heatmap_preview_figure(
     elev: float = 24.0,
     azim: float = -48.0,
     fig=None,
+    zoom: float = 1.0,
 ):
     """Populate and return a multi-panel matplotlib Figure previewing the 3D/2D heatmap."""
     from matplotlib import ticker
@@ -633,6 +721,7 @@ def build_heatmap_preview_figure(
     from matplotlib.figure import Figure
     from matplotlib.patches import Rectangle
 
+    _apply_figure_font()
     if fig is None:
         fig = Figure(figsize=(12.2, 7.2), dpi=100, facecolor=_PLOT_BG)
     else:
@@ -672,28 +761,29 @@ def build_heatmap_preview_figure(
     ax3d.view_init(elev=elev, azim=azim)
     # Sides proportional to the data ranges, so a block is a cube: X, Z and height share one scale
     refs.box_aspect = (x_hi - x_lo, z_hi - z_lo, float(n_ht) + 0.8)
-    _fit_3d_box(ax3d, refs.box_aspect)
+    refs.base_zoom = _fit_3d_box(ax3d, refs.box_aspect)
+    refs.view_zoom = 1.0
 
     x_ticks = np.arange(-NT_MAX_RAD, data.length + NT_MAX_RAD, max(2, (hf_len + 3) // 6))
     z_ticks = np.arange(-NT_MAX_RAD, data.width + NT_MAX_RAD, max(2, (hf_wid + 3) // 6))
     ax3d.set_xticks(x_ticks)
     ax3d.set_yticks(z_ticks)
     ax3d.tick_params(colors=_AXIS_FG)
-    ax3d.set_xlabel("X Slice Offset (Length)", color=_AXIS_FG)
-    ax3d.set_ylabel("Z Offset (Width)", color=_AXIS_FG)
-    ax3d.set_zlabel("Height Y (1-27)", color=_AXIS_FG)
+    ax3d.set_xlabel(tr("X Slice Offset (Length)"), color=_AXIS_FG)
+    ax3d.set_ylabel(tr("Z Offset (Width)"), color=_AXIS_FG)
+    ax3d.set_zlabel(tr("Height Y (1-27)"), color=_AXIS_FG)
     block_label = BLOCK_MODE_LABELS.get(int(block_mode), "Blocks")
     refs.axis_ticks = [list(x_ticks), list(z_ticks), [1, 5, 10, 15, 20, 25]]
     refs.axis_labels = [axis.get_label_text() for axis in (ax3d.xaxis, ax3d.yaxis, ax3d.zaxis)]
     refs.empty_note = None
-    refs.title3d_text = f"3D Sliced Heatmap ({block_label})  •  Drag to Rotate"
+    refs.title3d_text = tr(f"3D Sliced Heatmap ({tr(block_label)})  •  Drag to Rotate")
     refs.title3d = fig.text(0.2, 0.9, refs.title3d_text, color="#F4F4F5", fontweight="bold", ha="center", va="top")
 
     if len(data.disp_coords) == 0 or cell_max <= 0.0:
         refs.empty_note = ax3d.text2D(
             0.5,
             0.93,  # above the box, clear of its axis labels
-            "No active dispensers placed\nClick the grid to place dispensers",
+            tr("No active dispensers placed\nClick the grid to place dispensers"),
             transform=ax3d.transAxes,
             ha="center",
             va="center",
@@ -712,7 +802,7 @@ def build_heatmap_preview_figure(
     cbar.outline.set_edgecolor("#44444C")
     cbar.ax.tick_params(colors=_AXIS_FG)
     cbar.ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda v, _: f"{v * 100:.1f}%"))
-    cbar.set_label("Cell Block Chance per Activation", color=_AXIS_FG, labelpad=2)
+    cbar.set_label(tr("Cell Block Chance per Activation"), color=_AXIS_FG, labelpad=2)
 
     # 2) Top-Right: Top-Down Column Totals (X x Z, matching the Editor grid orientation)
     ax_top = fig.add_axes(placeholder)
@@ -799,10 +889,10 @@ def build_heatmap_preview_figure(
                         zorder=6,
                     ))
 
-    refs.top_title = f"Top-Down Column Yield  •  Max Col: {fp_max:.2f}"
+    refs.top_title = tr(f"Top-Down Column Yield  •  Max Col: {fp_max:.2f}")
     ax_top.set_title(refs.top_title, color="#F4F4F5", fontweight="bold", pad=4)
-    ax_top.set_xlabel("Width Z (Platform 0..W-1)", color=_AXIS_FG)
-    ax_top.set_ylabel("Length X", color=_AXIS_FG)
+    ax_top.set_xlabel(tr("Width Z (Platform 0..W-1)"), color=_AXIS_FG)
+    ax_top.set_ylabel(tr("Length X"), color=_AXIS_FG)
     ax_top.tick_params(colors=_AXIS_FG)
     for axis in (ax_top.xaxis, ax_top.yaxis):
         axis.set_major_locator(ticker.MaxNLocator(6, integer=True))
@@ -828,8 +918,8 @@ def build_heatmap_preview_figure(
     ax_slice.set_ylim(0.5, float(n_ht) + 0.5)
     ax_slice.set_autoscale_on(False)
     ax_slice.set_title(" ", color="#F4F4F5", fontweight="bold", pad=4)
-    ax_slice.set_xlabel("Width Z (Platform 0..W-1)", color=_AXIS_FG)
-    ax_slice.set_ylabel("Height Y", color=_AXIS_FG)
+    ax_slice.set_xlabel(tr("Width Z (Platform 0..W-1)"), color=_AXIS_FG)
+    ax_slice.set_ylabel(tr("Height Y"), color=_AXIS_FG)
     ax_slice.tick_params(colors=_AXIS_FG)
 
     # 4) Bottom-Right: Expected Yield by Height Layer Y=1..27
@@ -845,11 +935,11 @@ def build_heatmap_preview_figure(
     ax_prof.bar(y_levels, y_totals, color=bar_cols, edgecolor="#141416", linewidth=0.5, width=0.84)
     ax_prof.grid(axis="y", color="#2E2E36", linewidth=0.6, linestyle="--", alpha=0.8)
     ax_prof.set_xlim(0.3, n_ht + 0.7)
-    best_y_txt = f"Peak Y={int(np.argmax(y_totals)) + 1} ({y_peak:.2f})" if y_peak > 0.0 else "No yield"
-    refs.prof_title = f"Height Profile Y (1-27)  •  {best_y_txt}"
+    best_y_txt = tr(f"Peak Y={int(np.argmax(y_totals)) + 1} ({y_peak:.2f})") if y_peak > 0.0 else tr("No yield")
+    refs.prof_title = tr(f"Height Profile Y (1-27)  •  {best_y_txt}")
     ax_prof.set_title(refs.prof_title, color="#F4F4F5", fontweight="bold", pad=4)
-    ax_prof.set_xlabel("Height Y Above Nylium", color=_AXIS_FG)
-    ax_prof.set_ylabel("Blocks", color=_AXIS_FG)
+    ax_prof.set_xlabel(tr("Height Y Above Nylium"), color=_AXIS_FG)
+    ax_prof.set_ylabel(tr("Blocks"), color=_AXIS_FG)
     ax_prof.tick_params(colors=_AXIS_FG)
     for spine in ax_prof.spines.values():
         spine.set_edgecolor("#3F3F46")
@@ -858,17 +948,17 @@ def build_heatmap_preview_figure(
     nylium_word = "Warped" if data.nylium_type == WARPED else "Crimson"
     eff_pct = int(round(data.blast_chamber_effic * 100.0))
     if int(block_mode) == BLOCK_MODE_WART and abs(data.blast_chamber_effic - 1.0) > 1e-6:
-        yield_str = f"Generated: {total_raw:.2f}  ({total_raw * data.blast_chamber_effic:.2f} @ {eff_pct}% Blast Eff.)"
+        yield_str = tr(f"Generated: {total_raw:.2f}  ({total_raw * data.blast_chamber_effic:.2f} @ {eff_pct}% Blast Eff.)")
     else:
-        yield_str = f"Expected Total: {total_raw:.2f} / run"
+        yield_str = tr(f"Expected Total: {total_raw:.2f} / run")
     fallback_note = " [Kirkwood approx]" if data.eval_solver_fallback else ""
-    refs.title_text = f"Huge Fungus {block_label} Heatmap Preview"
+    refs.title_text = tr(f"Huge Fungus {block_label} Heatmap Preview")
     disp_word = "Dispenser" if len(data.disp_coords) == 1 else "Dispensers"
     cyc_word = "Cycle" if data.cycles == 1 else "Cycles"
-    refs.info_text = (
+    refs.info_text = tr(
         f"{data.length}x{data.width} {nylium_word} Platform  •  "
         f"{len(data.disp_coords)} {disp_word}  •  {data.cycles} {cyc_word}  •  "
-        f"Model: {data.solver_name}{fallback_note}  •  {yield_str}  •  Peak Cell: {cell_max * 100:.1f}%"
+        f"Model: {tr(data.solver_name)}{tr(fallback_note)}  •  {yield_str}  •  Peak Cell: {cell_max * 100:.1f}%"
     )
     refs.header = (
         fig.suptitle(refs.title_text, color="#FFFFFF", fontweight="bold", va="top"),
@@ -880,6 +970,8 @@ def build_heatmap_preview_figure(
     fig._stemlight = refs
     _apply_slice(fig, active_slice_ix)  # sets the slice title the layout measures
     _layout_figure(fig)
+    if zoom != 1.0:
+        set_view_zoom(fig, zoom)
     _apply_slice(fig, active_slice_ix)  # re-size the slice artists for that layout
     return fig
 
@@ -930,7 +1022,7 @@ class _SliceDragRenderer:
         refs = self.fig._stemlight
         ax3d, quads = refs.ax3d, refs.quads
         _apply_slice(self.fig, active_slice_ix)
-        key = (id(refs), ax3d.elev, ax3d.azim, tuple(self.fig.bbox.size), self.fig.dpi)
+        key = (id(refs), ax3d.elev, ax3d.azim, refs.view_zoom, tuple(self.fig.bbox.size), self.fig.dpi)
         if key != self._key:
             self._render_background(refs, active_slice_ix)
             self._key = key
@@ -1034,6 +1126,7 @@ def open_heatmap_preview(
         "hide_empty_air": True,
         "elev": 24.0,
         "azim": -48.0,
+        "zoom": 1.0,
         "ax3d": None,
         "drag_held": False,
         "frame_job": None,
@@ -1158,7 +1251,9 @@ def open_heatmap_preview(
             elev=float(state["elev"]),
             azim=float(state["azim"]),
             fig=fig,
+            zoom=float(state["zoom"]),
         )
+        fig.axes[0].mouse_init(zoom_btn=[])  # the wheel and the zoom buttons replace dragging to zoom
         state["ax3d"] = fig.axes[0] if fig.axes else None
         _refresh_toolbar_styles()
         canvas.draw_idle()
@@ -1242,7 +1337,7 @@ def open_heatmap_preview(
             cursor="hand2",
         ).pack(side=tk.RIGHT, padx=(0, _pad(6)))
 
-    tk.Button(
+    save_button = tk.Button(
         action_group,
         text="Save Image...",
         command=_save_png,
@@ -1256,7 +1351,46 @@ def open_heatmap_preview(
         bd=1,
         highlightthickness=0,
         cursor="hand2",
-    ).pack(side=tk.RIGHT, padx=(0, _pad(6)))
+    )
+    save_button.pack(side=tk.RIGHT, padx=(0, _pad(6)))
+    ToolTip(save_button, "Saves the view as it is now: current zoom, angle and slice.")
+
+    def _copy_image():
+        _apply_slice(fig, state["active_slice_ix"])
+        _sync_camera_from_axes()
+        try:
+            from PIL import Image
+
+            buffer = io.BytesIO()
+            fig.savefig(buffer, format="png", dpi=150, facecolor=fig.get_facecolor(), edgecolor="none")
+            buffer.seek(0)
+            copy_image_to_clipboard(Image.open(buffer), owner=win)
+        except ClipboardUnavailable as err:
+            messagebox.showinfo("Copy Image", str(err), parent=win)
+            return
+        except Exception as err:
+            messagebox.showerror("Copy Error", f"Could not copy the image:\n{err}", parent=win)
+            return
+        copy_button.configure(text="Copied!")
+        win.after(1500, lambda: copy_button.winfo_exists() and copy_button.configure(text="Copy Image"))
+
+    copy_button = tk.Button(
+        action_group,
+        text="Copy Image",
+        command=_copy_image,
+        bg=colours.bg_widget,
+        fg=colours.fg,
+        activebackground="#444446",
+        activeforeground=colours.fg,
+        font=_font(9, True),
+        padx=_pad(10),
+        pady=_pad(3),
+        bd=1,
+        highlightthickness=0,
+        cursor="hand2",
+    )
+    copy_button.pack(side=tk.RIGHT, padx=(0, _pad(6)))
+    ToolTip(copy_button, "Copies the view as it is now (current zoom, angle and slice) to the clipboard as an image.")
 
     # --- Slice Inspector + Camera Presets + Hide Empty Air ---
     tk.Label(slice_group, text="3D Slice:", bg=_CARD_BG, fg=colours.fg, font=_font(9, True)).pack(
@@ -1409,6 +1543,50 @@ def open_heatmap_preview(
             cursor="hand2",
         ).pack(side=tk.LEFT, padx=(_pad(4), 0))
 
+    def _set_zoom(factor: float):
+        if state["ax3d"] is None:
+            return
+        state["zoom"] = set_view_zoom(fig, factor)
+        canvas.draw_idle()
+
+    def _fit_view():
+        """Back to the whole platform: the zoom is reset, and so is anything dragged aside with the middle button."""
+        state["zoom"] = 1.0
+        _redraw()
+
+    def _on_scroll(event):
+        if event.inaxes is state["ax3d"] and event.step:
+            _set_zoom(state["zoom"] * ZOOM_STEP ** (1 if event.step > 0 else -1))
+
+    canvas.mpl_connect("scroll_event", _on_scroll)
+
+    tk.Label(view_group, text="Zoom:", bg=_CARD_BG, fg=_MUTED_FG, font=_font(9)).pack(
+        side=tk.LEFT, padx=(_pad(14), _pad(2))
+    )
+    zoom_buttons = (
+        ("\u2212", lambda: _set_zoom(state["zoom"] / ZOOM_STEP), "Zoom the 3D view out (or scroll down over it)."),
+        ("+", lambda: _set_zoom(state["zoom"] * ZOOM_STEP), "Zoom the 3D view in (or scroll up over it)."),
+        ("Fit", _fit_view, "Show the whole platform again."),
+    )
+    for label, command, tip in zoom_buttons:
+        zoom_button = tk.Button(
+            view_group,
+            text=label,
+            command=command,
+            bg=colours.bg_widget,
+            fg=colours.fg,
+            activebackground="#444446",
+            activeforeground=colours.fg,
+            font=_font(8, True),
+            padx=_pad(7),
+            pady=_pad(2),
+            bd=1,
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        zoom_button.pack(side=tk.LEFT, padx=(_pad(4), 0))
+        ToolTip(zoom_button, tip)
+
     def _reflow(width: Optional[int] = None):
         state["reflow_job"] = None
         _flow_toolbar(toolbar, toolbar_groups, gap_x=_pad(10), gap_y=_pad(6), width=width)
@@ -1454,12 +1632,25 @@ def open_heatmap_preview(
             max_w, max_h = int(sw) - 16, int(sh) - 72
             target_w = min(int(round(1300 * scale)), max_w)
             target_h = min(int(round(880 * scale)), max_h)
+            # Size and position in one go from the target size: a window that is not shown yet reports 1x1,
+            # which would leave place_window_safely free to put the far edge off the screen.
+            if parent_window is not None and parent_window.winfo_exists():
+                anchor_x, anchor_y = parent_window.winfo_x() + 24, parent_window.winfo_y() + 24
+            else:
+                anchor_x, anchor_y = mon_l, mon_t
+            # The monitor the window will start on, which may differ from the parent's work area above
+            area_l, area_t, area_r, area_b = get_monitor_work_area(win, x=anchor_x, y=anchor_y)
+            target_w = min(target_w, area_r - area_l - 16)
+            target_h = min(target_h, area_b - area_t - 72)
+            pos_x = max(area_l, min(anchor_x, area_r - target_w - 16))
+            pos_y = max(area_t, min(anchor_y, area_b - target_h - 56))
             win.minsize(min(int(round(760 * scale)), target_w), min(int(round(540 * scale)), target_h))
-            win.geometry(f"{target_w}x{target_h}")
+            win.geometry(f"{target_w}x{target_h}+{pos_x}+{pos_y}")
             win.update_idletasks()
             # Wrap the toolbar before showing, so the figure is first drawn at its final size
             _reflow(target_w - 4 * _pad(10) - 2)
-        place_window_safely(win, parent_window)
+        else:
+            place_window_safely(win, parent_window)
         win.deiconify()
         win.lift()
     except Exception:
