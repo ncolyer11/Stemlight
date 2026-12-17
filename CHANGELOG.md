@@ -112,6 +112,12 @@ for several cycles. You can now choose how that's handled:
 - Mirrored and rotated layouts are only searched once.
 - Branch-and-Bound and Brute Force are split across CPU cores.
 - Kirkwood scores firing orders in batches, and the most promising positions are searched first.
+- With wart occlusion, root popping or post-round growth on, Branch-and-Bound and Brute Force score all the firing
+  orders of a layout together (up to 7 dispensers). One core, 3 cycles: 4x4 with 5 dispensers 34 s to 1 s on Light and
+  136 s to 4 s on Kirkwood; 4x4 with 6 dispensers 113 s to 4 s on Light. Results are identical. Branch-and-Bound now
+  prunes little there, so it takes about as long as Brute Force on small platforms.
+- With a minimum Net Bone Meal set, layouts that can't beat the best one are no longer checked against the 3D wart
+  heatmap: 2 to 2.5 times faster on Exact and Warped Brute Force, same results.
 - Large searches start much sooner.
 - Simulated Annealing scores each step up to 2x faster.
 

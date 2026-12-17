@@ -31,6 +31,7 @@ from src.optimiser import gpu_scoring
 from src.core import settings
 from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.model.batch_orders import MAX_BATCH_DISPENSERS, clear_pairs, score_all_orders
+from src.model.batch_orders_y1 import MAX_Y1_DISPENSERS, score_all_orders_y1
 from src.optimiser.live_feed import SLOTS, LiveFeed, process_context
 from src.core.constants import (
     CRMS_FUNG_CHANCE,
@@ -73,7 +74,9 @@ MOST_ORDERED = 12_000_000  # positions; beyond this they aren't sorted, to save 
 PARALLEL_FROM_WORK = 2_000_000  # roughly positions x firing orders x how dear the model is
 # [Heuristic — non-paper] fewest dispensers for which the y+1 options' prefix bounds (not just the one at the root) pay
 # for themselves, measured on 4x4 (Light M5 K3: 36 s with them, 57 s without; M6 K2: 136 s against 361 s;
-# Kirkwood M5 K3: 60k leaves instead of 66k but 246 s instead of ~200 s, so it takes them from 6)
+# Kirkwood M5 K3: 60k leaves instead of 66k but 246 s instead of ~200 s, so it takes them from 6).
+# Only for searches that still score a leaf at a time, which with the model options is more than 7 dispensers:
+# up to 7 every order of a set is scored at once (``score_all_orders_y1``, 4x4 Light M6 K2: 136 s -> 4 s)
 Y1_NODE_BOUNDS_FROM = {SOLVER_LIGHT: 5}
 Y1_NODE_BOUNDS_FROM_DEFAULT = 6
 
@@ -81,6 +84,9 @@ Y1_NODE_BOUNDS_FROM_DEFAULT = 6
 # [Heuristic — non-paper] relative cost per model, only used to decide when to go parallel
 PARALLEL_WEIGHT = {SOLVER_LIGHT: 1, SOLVER_EXACT: 100}  # any other model is Kirkwood
 KIRKWOOD_WEIGHT = 6
+# the same with the model options on, all the orders of a set scored at once (measured about 15 us an order for Light,
+# 65 us for Kirkwood at 5 dispensers and 3 cycles on a 5x5)
+Y1_BATCH_WEIGHT = {SOLVER_LIGHT: 5, SOLVER_KIRKWOOD: 25}
 # [Warped v1.2.0 — unpapered] Warped is only scored (Brute Force), cost weight for the parallel decision
 WARPED_WEIGHT = 100  # Warped is scored a layout at a time
 
@@ -105,10 +111,17 @@ def score_to_beat(best: float, keep_ties: bool) -> float:
     return best * (1.0 - OPTIMAL_TOL_EXACT) if keep_ties else best
 
 
-def search_processes(solver_type: str, positions: int, num_disps: int, warped: bool = False) -> int:
-    """How many processes Branch-and-Bound uses: more than one only for searches that take a while."""
+def search_processes(solver_type: str, positions: int, num_disps: int, warped: bool = False,
+                     y1_batched: bool = False) -> int:
+    """How many processes Branch-and-Bound uses: more than one only for searches that take a while.
+
+    ``warped`` is for a search that scores a layout at a time with the outputs' maths, ``y1_batched`` for one that
+    scores all the orders of a set at once with the model options."""
     # [Heuristic — non-paper] go parallel only past a work estimate (positions x orders x model cost)
-    weight = WARPED_WEIGHT if warped else PARALLEL_WEIGHT.get(solver_type, KIRKWOOD_WEIGHT)
+    if y1_batched:
+        weight = Y1_BATCH_WEIGHT.get(solver_type, Y1_BATCH_WEIGHT[SOLVER_KIRKWOOD])
+    else:
+        weight = WARPED_WEIGHT if warped else PARALLEL_WEIGHT.get(solver_type, KIRKWOOD_WEIGHT)
     work = positions * min(math.factorial(num_disps), 5040) * weight
     return min(os.cpu_count() or 1, SLOTS) if work >= PARALLEL_FROM_WORK else 1
 
@@ -287,6 +300,35 @@ def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]
 
 
 CANONICAL_CHUNK = 200_000  # position sets filtered per numpy call while listing the canonical ones
+
+
+class _BoundGate:
+    """Decides whether a bound is worth computing before scoring a set: it pays while the chance that it rules the
+    set out times what scoring the set costs is more than what the bound costs. Both are running averages, and
+    a bound that stopped paying is tried again now and then (the incumbent keeps rising)."""
+    # [Heuristic — non-paper] only which bounds are computed; every bound used is a sound one, so the answer is unchanged
+    ALPHA = 0.1      # weight of the newest result
+    WARMUP = 16      # always computed this many times first
+    RETRY = 16       # when not worth it, one set in this many tries it anyway
+
+    def __init__(self) -> None:
+        self.rate = 1.0   # chance the bound rules a set out
+        self.cost = 0.0   # seconds a call takes
+        self.seen = 0
+        self.skipped = 0
+
+    def record(self, seconds: float, hit: bool) -> None:
+        weight = max(self.ALPHA, 1.0 / (self.seen + 1))
+        self.cost += weight * (seconds - self.cost)
+        self.rate += weight * (float(hit) - self.rate)
+        self.seen += 1
+
+    def worth(self, scoring: "_BoundGate") -> bool:
+        """Whether to compute the bound for the next set; ``scoring`` holds the cost of scoring a set in ``cost``."""
+        if self.seen < self.WARMUP or self.rate * scoring.cost >= self.cost:
+            return True
+        self.skipped += 1
+        return self.skipped % self.RETRY == 0
 
 
 def _spread_order(engine: "_GridEngineBase", smap: np.ndarray, m: int, cycles: int, total: int,
@@ -2637,8 +2679,12 @@ def optimise_bnb(
     # Kirkwood is dear enough per order that scoring a set's orders all at once beats pruning them one by one.
     # Light's bounds are cheap and tight, so only Brute Force (which prunes nothing) gains there
     # [Heuristic — non-paper] all firing orders of a set scored at once; with one cycle partial orders are dropped by the U_ind bound in batch_orders ([P2 Prop. 11.1 (prop:exact_bounds)], part 1)
-    score_in_batches = (not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
-                        and not (brute_force and model_opts) and not y1_on)
+    # With the model options (y+1 wart occlusion / root popping, finite post-round growth) every order of a set is
+    # scored with the outputs' maths at once by ``score_all_orders_y1`` (Light and Kirkwood, up to MAX_Y1_DISPENSERS)
+    y1_batched = model_opts and not full_eval and 2 <= m <= MAX_Y1_DISPENSERS
+    score_in_batches = y1_batched or (
+        not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
+        and not (brute_force and model_opts) and not y1_on)
     slot = _part[0] if _part else 0
 
     use_linear = get_net_bm_use_linear()
@@ -2787,6 +2833,10 @@ def optimise_bnb(
         return checked_layouts, max(checked_layouts,
                                     total_subsets * math.factorial(m) * (2 ** m if search_cleared else 1))
 
+    def _shown_cost(entry: tuple) -> float:
+        """The Net Bone Meal of a ``shown`` entry, worked out only when something displays it (3D wart blocks are dear)."""
+        return entry[2]() if callable(entry[2]) else entry[2]
+
     def _beat() -> None:
         """Show where the search is part way through a position, which can take many seconds."""
         nonlocal last_beat, last_cb_time
@@ -2796,7 +2846,7 @@ def optimise_bnb(
             return
         last_beat = now
         if live is not None and shown is not None:
-            live.current(slot, grid_cells(shown[1]), shown[0], shown[2], grid_cells(shown[3]))
+            live.current(slot, grid_cells(shown[1]), shown[0], _shown_cost(shown), grid_cells(shown[3]))
         if _part is not None:
             me, _, shared_best, counters = _part
             shared_best.value = max(shared_best.value, best_fungi)
@@ -2810,7 +2860,7 @@ def optimise_bnb(
         nonlocal shown
         fungi, bm, compost, grid = _score(order, cl_t)
         if shown is None or fungi > shown[0]:
-            shown = (fungi, order, _cost(fungi, bm, compost, grid, cl_t), cl_t)
+            shown = (fungi, order, lambda: _cost(fungi, bm, compost, grid, cl_t), cl_t)
         _beat()
         return fungi, bm, compost, grid
 
@@ -2850,6 +2900,9 @@ def optimise_bnb(
         """Score one firing order and keep it if it's allowed. Returns whether it was."""
         fungi, bm, compost, grid = _evaluate(order, cl_t)
         if only_better and fungi <= best_fungi:
+            return False
+        # a leaf under the incumbent (less the tie margin) would change nothing, so skip the exact 3D Net BM check
+        if exact_3d and fungi < to_beat() - 1e-12:
             return False
         if not _meets(fungi, bm, compost, grid, cl_t):
             return False
@@ -2931,6 +2984,59 @@ def optimise_bnb(
             seen_masks.append(cl)
         return seen_masks
 
+    y1_gates = (_BoundGate(), _BoundGate(), _BoundGate())  # placement bound, root cascade, (cost of scoring a set)
+
+    def _search_set_y1(
+        sub: Tuple[int, ...], cl_t: Tuple[int, ...], first_choices: List[int], clear: Any
+    ) -> bool:
+        """Every firing order of ``sub`` with the model options, scored at once with the outputs' maths
+        (``score_all_orders_y1``). The best ones are then run through ``_try``, which scores them one by one the way
+        the outputs do (and builds the per-block grid for the exact 3D Net BM check), so what is kept is exactly
+        what the per-leaf search would keep. Returns whether the set was pruned without scoring."""
+        nonlocal shown
+        if not brute_force:
+            # the placement bound holds for every firing order and is cheap; the root cascade is dearer.
+            # Each is only computed while it saves more scoring than it costs (``_BoundGate``)
+            if y1_gates[0].worth(y1_gates[2]):
+                began = time.perf_counter()
+                pruned = _decay_bound(sub, clear) < prune_floor(sub) - 1e-12
+                y1_gates[0].record(time.perf_counter() - began, pruned)
+                if pruned:
+                    return True
+            if y1_gates[1].worth(y1_gates[2]):
+                began = time.perf_counter()
+                pruned = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, clear) < prune_floor(sub) - 1e-12
+                y1_gates[1].record(time.perf_counter() - began, pruned)
+                if pruned:
+                    return True
+        if _wait_if_paused(pause_event, cancel_event):
+            return False
+        began = time.perf_counter()
+        orders, fungi, raw_bm, compost = score_all_orders_y1(
+            engine, sub, cycles, cl_t, wart_occlusion=wart_occ, root_popping=root_pop,
+            post_growth_cycles=post_growth, first_choices=first_choices)
+        if not fungi.size:
+            return False
+        top = int(np.argmax(fungi))
+        if shown is None or fungi[top] > shown[0]:
+            shown = (float(fungi[top]), tuple(orders[top].tolist()),
+                     lambda: _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])), cl_t)
+        # the scores are exact to ~1e-14, so anything within 1e-12 of the incumbent is run through the per-order maths
+        bar = to_beat() - 1e-12
+        ok = fungi >= bar
+        if L.min_net_bm is not None:
+            # the linear bound, loosened by 1e-9 so only _meets decides a borderline order
+            bm_prod = raw_bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
+            ok &= linear_beta_eff(L.blast_chamber_effic) * fungi - bm_prod >= float(L.min_net_bm) - 1e-9
+        for idx_c in np.flatnonzero(ok)[np.argsort(-fungi[ok], kind="stable")].tolist():
+            if fungi[idx_c] < to_beat() - 1e-12:
+                break
+            if _wait_if_paused(pause_event, cancel_event):
+                return False
+            _try(tuple(orders[idx_c].tolist()), cl_t)
+        y1_gates[2].record(time.perf_counter() - began, True)  # what scoring a set costs
+        return False
+
     def _search_fixed_mask(
         sub: Tuple[int, ...],
         cl_t: Tuple[int, ...],
@@ -2940,6 +3046,8 @@ def optimise_bnb(
         nonlocal shown
         # [P2 Prop. 8.1 (prop:fixed_clear_box)] one fixed cleared set: Clear^box with no union
         clear = (frozenset(cl_t), False) if cl_t else None
+        if y1_batched:
+            return _search_set_y1(sub, cl_t, first_choices, clear)
         if score_in_batches:
             if not brute_force:
                 # [P2 Sec. 4 Stage 1 (sec:bound), Thm. 8.2 (thm:global_opt_ext)] root 1-Box bound; prune under F_inc - 1e-12
@@ -3047,7 +3155,7 @@ def optimise_bnb(
                         f, raw_bm = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm)
                         grid = None
                     if shown is None or f > shown[0]:
-                        shown = (f, leaf_order, _cost(f, raw_bm, None, grid, cl_t), cl_t)
+                        shown = (f, leaf_order, lambda: _cost(f, raw_bm, None, grid, cl_t), cl_t)
                     _beat()
                     if (best_order is None or f >= to_beat() - 1e-12) and _meets(f, raw_bm, None, grid, cl_t):
                         _record_cand(f, leaf_order, cl_t, _cost(f, raw_bm, None, grid, cl_t))
@@ -3357,7 +3465,7 @@ def optimise_bnb(
     if gpu_wanted is None:
         gpu_wanted = gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
             solver_type, L.nylium_type, brute_force, m, cycles, total_subsets,
-            y1_on or (brute_force and model_opts), cleared_factor=(
+            not y1_batched and (y1_on or (brute_force and model_opts)), cleared_factor=(
                 (2.0 ** (m - m_pin) if brute_force else cleared_search_factor(m, cycles, engine.n, m - m_pin))
                 if search_cleared else 1.0),
         )
@@ -3378,14 +3486,17 @@ def optimise_bnb(
     if workers is None:
         layouts_each = 2 ** m if brute_force and search_cleared else 1
         # Brute Force with the model options scores a layout at a time, as on Warped
-        workers = 1 if _part else search_processes(solver_type, total_subsets * layouts_each, m,
-                                                   warped or y1_on or (brute_force and model_opts))
+        workers = 1 if _part else search_processes(
+            solver_type, total_subsets * layouts_each, m,
+            not y1_batched and (warped or y1_on or (brute_force and model_opts)), y1_batched)
     workers = min(workers, max(1, total_subsets))
 
     results = None
     # a long search that would otherwise share this process with the window drawing it
     move_out = own_process and (total_subsets * min(math.factorial(m), 5040)
-                                * (WARPED_WEIGHT if warped or y1_on or (brute_force and model_opts) else KIRKWOOD_WEIGHT)
+                                * (Y1_BATCH_WEIGHT.get(solver_type, Y1_BATCH_WEIGHT[SOLVER_KIRKWOOD]) if y1_batched
+                                   else WARPED_WEIGHT if warped or y1_on or (brute_force and model_opts)
+                                   else KIRKWOOD_WEIGHT)
                                 ) >= PARALLEL_FROM_WORK
     if not done_on_gpu and _part is None and (workers > 1 or move_out):
         if not brute_force:
@@ -3437,7 +3548,7 @@ def optimise_bnb(
                 if shown is None:
                     live.current(slot, grid_cells(sub))
                 else:
-                    live.current(slot, grid_cells(shown[1]), shown[0], shown[2], grid_cells(shown[3]))
+                    live.current(slot, grid_cells(shown[1]), shown[0], _shown_cost(shown), grid_cells(shown[3]))
             if _part is not None:
                 # no lock: losing a race only means pruning a little less for a moment
                 shared_best.value = max(shared_best.value, best_fungi)

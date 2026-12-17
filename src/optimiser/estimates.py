@@ -37,6 +37,7 @@ from src.model.foliage_grid import (
     cleared_growth_chance,
 )
 from src.model.batch_orders import score_all_orders
+from src.model.batch_orders_y1 import MAX_Y1_DISPENSERS
 from src.optimiser.bnb import (
     _KirkwoodGridEngine,
     count_blocked_subsets,
@@ -253,6 +254,27 @@ def _machine_slowness() -> float:
         score_all_orders(engine, (0, 7, 12, 18, 24), 1)
         times.append(time.perf_counter() - start)
     return min(4.0, max(0.25, min(times) * 1000.0 / KIRKWOOD_BATCH_MS[5][0]))
+
+
+# milliseconds to score every firing order of a set on a 5x5 with both y+1 options on (one cycle, two cycles), by
+# dispensers: Light and Kirkwood. From the second cycle on each further one costs about the same again (the hats' step)
+Y1_SET_MS = {
+    SOLVER_LIGHT: {2: (0.11, 0.41), 3: (0.13, 0.47), 4: (0.17, 0.61), 5: (0.24, 1.06), 6: (0.75, 4.4), 7: (5.8, 31.7)},
+    SOLVER_KIRKWOOD: {2: (0.19, 0.83), 3: (0.34, 1.15), 4: (0.53, 1.74), 5: (0.9, 4.3), 6: (2.6, 23.7), 7: (21.5, 373.0)},
+}
+
+
+def _y1_set_seconds(num_disps: int, cycles: int, cells: int, light: bool, hats: bool = True,
+                    cleared_cost: float = 1.0) -> float:
+    """Seconds ``score_all_orders_y1`` takes on one set of positions. Without the hats (finite post-round growth
+    only) it's about 0.45x (Light) or 0.85x (Kirkwood) of that."""
+    one, two = Y1_SET_MS[SOLVER_LIGHT if light else SOLVER_KIRKWOOD][num_disps]
+    per_set = one if cycles == 1 else two * (cycles / 2.0) ** 1.2
+    if not hats and cycles >= 2:
+        per_set *= 0.45 if light else 0.85
+    # bigger platforms mean longer rows of blocks, which tells more with more dispensers (measured 4x4 to 8x8)
+    per_set *= (cells / 25.0) ** min(1.0, max(0.05, 0.3 * (num_disps - 3) + 0.05))
+    return per_set * 1.25 * cleared_cost * _machine_slowness() / 1000.0  # 1.25: the search's own bookkeeping per set
 
 
 def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, include_cleared: bool,
@@ -501,32 +523,42 @@ def _estimate_fixed_count(
             evals *= 2 ** free_cleared if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells, free_cleared)
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
-    # Brute Force with the model options scores a layout at a time with the outputs' maths. Measured with both y+1
-    # options on (one process, 5x5, 2 to 6 dispensers, 2 to 5 cycles): a layout costs a little per firing and much
-    # more per cycle (the hats' step), Kirkwood ~62 us per firing + ~350 us per cycle (about 1.4x with cleared
-    # dispensers searched), Light ~21 us + ~150 us. Exact keeps its own figure above
-    per_layout = ((is_brute and model_options) or y1_options) and nylium_type != WARPED and solver_type != SOLVER_EXACT
-    if per_layout:
-        searching_masks = include_cleared and c_eff >= 2
+    # With the model options (the y+1 options, finite post-round growth) every order of a set is scored at once with
+    # the outputs' maths (``score_all_orders_y1``, up to 7 dispensers), Brute Force and Branch-and-Bound alike
+    model_on = (model_options or y1_options) and nylium_type != WARPED and solver_type != SOLVER_EXACT
+    batched = model_on and 2 <= int(num_disps) <= MAX_Y1_DISPENSERS
+    # past 7 dispensers (and with one) a layout is scored at a time. Measured with both y+1 options on (one
+    # process, 5x5, 2 to 6 dispensers, 2 to 5 cycles): a layout costs a little per firing and much more per cycle (the
+    # hats' step), Kirkwood ~62 us per firing + ~350 us per cycle (about 1.4x with cleared dispensers searched),
+    # Light ~21 us + ~150 us. Exact keeps its own figure above
+    per_layout = (is_brute or y1_options) and model_on and not batched
+    searching_masks = include_cleared and c_eff >= 2
+    if batched:
+        light = solver_type == SOLVER_LIGHT
+        # each set of positions with each cleared choice is scored whole; the clearing steps make that ~1.4x dearer
+        masks = (2.0 ** free_cleared) if searching_masks else 1.0
+        sets = subset_count * masks
+        est_sec = gen_cost + sets * _y1_set_seconds(
+            int(num_disps), c_eff, n_cells, light, y1_options, 1.4 if searching_masks else 1.0)
+        if not is_brute:
+            # Branch-and-Bound scores about as many sets as Brute Force once its bounds' own cost is counted
+            # (measured on 4x4 to 7x7, 3 to 5 dispensers, 3 cycles: 0.6 to 1.2x, less when the platform is roomy);
+            # with cleared dispensers it keeps 0.15x (roomy) to 0.75x (crowded) of Brute Force's work
+            crowding = int(num_disps) / max(1, n_cells)
+            est_sec = gen_cost + (est_sec - gen_cost) * (
+                min(1.0, 0.07 * math.exp(9.2 * crowding)) if searching_masks else 1.0 if crowding >= 0.115 else 0.6)
+    elif per_layout:
         evals = subset_count * math.factorial(int(num_disps)) * (2 ** free_cleared if searching_masks else 1)
         firing_us, cycle_us = (21.0, 150.0) if solver_type == SOLVER_LIGHT else (62.0, 350.0)
         cleared_cost = 1.4 if searching_masks and solver_type != SOLVER_LIGHT else 1.0
         layout_sec = (firing_us * int(num_disps) + cycle_us) * c_eff * cleared_cost / 1e6
         # Branch-and-Bound with the y+1 options still scores the layouts its bounds can't rule out, a layout at a
-        # time, and its bounds are loose (about 20% over the best). Measured against Brute Force on 4x4, 3 cycles
-        # (one process): Light 1.1x as slow with 4 dispensers (0.2x with cleared ones searched), 0.87x with 5 (half
-        # the layouts scored, the bounds cost the rest) and 0.15x with 6; Kirkwood scores 99.8% of the layouts
-        # (bounds included 1.1x as slow) up to 5 dispensers
-        if is_brute:
-            searched = 1.0
-        elif solver_type == SOLVER_LIGHT:
-            searched = 1.1 if int(num_disps) < 5 else 0.85 if int(num_disps) == 5 else 0.15
-        else:
-            searched = 1.1
+        # time, and its bounds are loose (about 20% over the best): Light with 8 dispensers or more scores about
+        # 0.15 of Brute Force's layouts, Kirkwood nearly all of them (bounds included 1.1x as slow)
+        searched = 1.0 if is_brute else 0.15 if solver_type == SOLVER_LIGHT else 1.1
         est_sec = gen_cost + evals * layout_sec * searched * _machine_slowness()
 
     gpu = gpu_scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known
-    searching_masks = include_cleared and c_eff >= 2
     on_gpu = gpu is not None and gpu.available and gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
         solver_type, nylium_type, is_brute, int(num_disps), c_eff, subset_count,
         (is_brute and model_options) or y1_options,
@@ -536,7 +568,8 @@ def _estimate_fixed_count(
     layouts_each = 2 ** free_cleared if is_brute and include_cleared and c_eff >= 2 else 1
     processes = 1 if on_gpu else min(
         search_processes(solver_type, subset_count * layouts_each, int(num_disps),
-                         (is_brute and (nylium_type == WARPED or model_options)) or y1_options), max(1, subset_count))
+                         not batched and ((is_brute and (nylium_type == WARPED or model_options)) or y1_options),
+                         batched), max(1, subset_count))
     if on_gpu:
         est_sec = _gpu_search_seconds(subset_count, int(num_disps), c_eff, n_cells, solver_type == SOLVER_LIGHT,
                                       2.0 ** free_cleared if searching_masks else 1.0)

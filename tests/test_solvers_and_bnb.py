@@ -1451,3 +1451,31 @@ def test_y1_bounds_weight_each_cycle_by_gamma_and_hold_with_pinned_clears(solver
             assert eng.run_1box_ub(eng.fresh_box(m), list(sub), m, 0, cycles, clear) >= best - 1e-12, (sub, growth)
             eng.y1_options = None
         eng.y1_gamma = None
+
+
+@pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD])
+def test_scoring_every_order_at_once_with_the_model_options_keeps_what_leaf_by_leaf_search_kept(monkeypatch, solver):
+    """With the model options on, a set's firing orders are scored together (``score_all_orders_y1``) and only the
+    best are rescored per order. Value and alternates must equal the leaf-by-leaf search (forced by capping the batch
+    at one dispenser), in Branch-and-Bound and Brute Force, with cleared dispensers, a pin, a blocked block, finite
+    post-round growth and an exact 3D Net BM minimum (which skips leaves under the incumbent)."""
+    import src.optimiser.bnb as bnb
+
+    base = replace(_make_core(3, 3, 4, disp_coords=[], cycles=3, blocked=[(1, 1)], solver_type=solver),
+                   wart_occlusion=True, root_popping=True)
+    best = optimise_bnb(base, brute_force=True)
+    from src.model.foliage import calc_net_bm
+    cases = [(base, False), (base, True), (replace(base, post_growth_cycles=1), True),
+             (replace(base, min_net_bm=0.9 * calc_net_bm(replace(base, disp_coords=best[0]))), False),
+             (replace(base, disp_coords=[Dispenser(0, 0, 0, UNCLEARED, 1)]), True)]
+    for core, cleared in cases:
+        for brute in (False, True):
+            found = {}
+            for cap in (7, 1):  # all orders at once, then one order at a time
+                monkeypatch.setattr(bnb, "MAX_Y1_DISPENSERS", cap)
+                cands = []
+                disps, value, _ = optimise_bnb(core, brute_force=brute, include_cleared=cleared, candidate_out=cands,
+                                               workers=1, use_gpu=False)
+                found[cap] = (value, sorted(tuple(sorted((d.row, d.col, d.cleared) for d in c)) for c in cands))
+            assert found[7][0] == pytest.approx(found[1][0], abs=1e-12)
+            assert found[7][1] == found[1][1]
