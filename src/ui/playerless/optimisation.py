@@ -532,8 +532,10 @@ class OptimisationMixin:
             if failed:
                 job.gpu_notice = "GPU unavailable (it stopped working), using the CPU"
             elif label == "CPU" and gpu_wanted:
-                status = gpu_scoring.gpu_status()
-                if not status.available:
+                status = gpu_scoring.gpu_status_if_ready()
+                if status is None:
+                    job.gpu_notice = "GPU still starting up, using the CPU"
+                elif not status.available:
                     job.gpu_notice = f"GPU unavailable ({status.reason}), using the CPU"
 
         def _on_sa_progress(checked: int, total: int, best_val: float):

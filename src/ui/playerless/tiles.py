@@ -295,6 +295,16 @@ class TilesMixin:
             if self.right_pane.winfo_reqheight() <= self.right_canvas.winfo_height():
                 self.right_canvas.yview_moveto(0)  # nothing left to scroll to
 
+        def _open():
+            folded = set(self._get_pref("collapsed_cards", None) or [])
+            if key in folded:
+                folded.discard(key)
+                self._save_pref("collapsed_cards", sorted(folded))
+                _show(False)
+
+        if not hasattr(self, "_card_openers"):
+            self._card_openers = {}
+        self._card_openers[key] = _open
         for widget in clickable:
             widget.configure(cursor="hand2")
             widget.bind("<Button-1>", _toggle)
@@ -303,6 +313,8 @@ class TilesMixin:
     def _build_and_place_card(self, parent, title: str, row: int):
         card, body = self._build_card(parent, title)
         card.grid(row=row, column=0, sticky="ew", pady=(0, self._pad(6)))
+        self._cards_by_title = getattr(self, "_cards_by_title", {})
+        self._cards_by_title[title] = card
         return card, body
 
     def rebuild_grid(self):

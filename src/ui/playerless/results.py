@@ -1,3 +1,4 @@
+import tkinter as tk
 import numpy as np
 from src.core.constants import (
     CLEARED,
@@ -250,4 +251,27 @@ class ResultsMixin:
             else:
                 lbl.grid_remove()
                 val_lbl.grid_remove()
+        self._reveal_block_stats()
         return dist_data
+
+    def _reveal_block_stats(self):
+        """Open the Block Stats card if it is folded and scroll the right pane until it is fully in view."""
+        try:
+            opener = getattr(self, "_card_openers", {}).get("Block Stats")
+            card = getattr(self, "_cards_by_title", {}).get("Block Stats")
+            if opener:
+                opener()
+            if card is None:
+                return
+            canvas = self.right_canvas
+            canvas.update_idletasks()
+            total = max(1, self.right_pane.winfo_reqheight())
+            view_h = canvas.winfo_height()
+            top = card.winfo_y()
+            bottom = top + card.winfo_reqheight()
+            cur_top = canvas.canvasy(0)
+            if bottom > cur_top + view_h:
+                new_top = min(bottom - view_h, top)
+                canvas.yview_moveto(max(0, new_top) / total)
+        except (tk.TclError, TypeError):  # the window is going away
+            pass

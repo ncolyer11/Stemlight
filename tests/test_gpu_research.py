@@ -242,14 +242,14 @@ def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path
     assert imported == "False"
 
     monkeypatch.setattr(gpu_scoring, "RESEARCH", True)
-    monkeypatch.setattr(gpu_scoring, "gpu_status", lambda: gpu_scoring.GpuStatus(False, "", "no NVIDIA GPU"))
+    monkeypatch.setattr(gpu_scoring, "gpu_status", lambda **_kw: gpu_scoring.GpuStatus(False, "", "no NVIDIA GPU"))
     monkeypatch.setattr(gpu_scoring, "score_sets", lambda *a, **k: pytest.fail("used the GPU"))
     devices = []
     assert optimise_bnb(_core(4, 1, 130.0), use_gpu=True, device_callback=devices.append)[1] == float(best)
     assert devices == ["CPU"]
 
     # a GPU that fails part way leaves the CPU to finish, with the same counts
-    monkeypatch.setattr(gpu_scoring, "gpu_status", lambda: gpu_scoring.GpuStatus(True, "test", ""))
+    monkeypatch.setattr(gpu_scoring, "gpu_status", lambda **_kw: gpu_scoring.GpuStatus(True, "test", ""))
 
     def _broken(*_args, **_kwargs):
         raise gpu_scoring.GpuUnavailable("broken")

@@ -1043,6 +1043,7 @@ TRANSLATIONS.update({
     'Alternate Layout Tolerance': '备选布局容差',
     'GPU in use': 'GPU 使用中',
     'GPU not in use (this search runs on the CPU)': 'GPU 未使用（本次搜索在 CPU 上运行）',
+    'GPU still starting up, using the CPU': 'GPU 仍在启动，正在使用 CPU',
     'GPU: not checked yet': 'GPU：尚未检测',
     "Another optimisation is running, so this one can't resume yet.\n\nPause it, cancel it or wait for it to finish first.":
         '另一个优化正在运行，因此此优化暂时无法继续。\n\n请先暂停、取消该优化，或等待其完成。',

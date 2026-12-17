@@ -24,7 +24,7 @@ class GpuMonitorMixin:
         )
         self.gpu_usage_label.pack(fill=tk.X)
         if gpu_scoring.gpu_wanted():  # look for the GPU now (it takes a while the first time), so the line is ready
-            threading.Thread(target=gpu_scoring.gpu_status, daemon=True).start()
+            gpu_scoring.start_probe()
         self._tick_gpu_indicator()
 
     def _sample_gpu(self):

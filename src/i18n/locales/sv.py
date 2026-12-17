@@ -1777,6 +1777,7 @@ TRANSLATIONS.update({
     'Alternate Layout Tolerance': 'Tolerans för alternativa layouter',
     'GPU in use': 'GPU används',
     'GPU not in use (this search runs on the CPU)': 'GPU används inte (den här sökningen körs på CPU)',
+    'GPU still starting up, using the CPU': 'GPU startar fortfarande, CPU används',
     'GPU: not checked yet': 'GPU: inte kontrollerad än',
     "Another optimisation is running, so this one can't resume yet.\n\nPause it, cancel it or wait for it to finish first.":
         'En annan optimering körs, så den här kan inte återupptas än.\n\nPausa eller avbryt den, eller vänta tills den är klar.',

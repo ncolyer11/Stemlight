@@ -1169,6 +1169,7 @@ TRANSLATIONS.update({
     'Alternate Layout Tolerance': 'Tolerancia de diseños alternativos',
     'GPU in use': 'GPU en uso',
     'GPU not in use (this search runs on the CPU)': 'GPU sin uso (esta búsqueda se ejecuta en la CPU)',
+    'GPU still starting up, using the CPU': 'La GPU aún se está iniciando, se usa la CPU',
     'GPU: not checked yet': 'GPU: aún sin comprobar',
     "Another optimisation is running, so this one can't resume yet.\n\nPause it, cancel it or wait for it to finish first.":
         "Hay otra optimización en curso, así que esta aún no puede reanudarse.\n\nPausa o cancela la otra, o espera a que termine.",

@@ -63,9 +63,15 @@ class RightPaneMixin:
             max_w = int(top.winfo_screenwidth() * 0.92)
             need = min(int(top.winfo_reqwidth()), max_w)
             min_w, min_h = top.minsize()
-            top.minsize(max(min_w, need), min_h)
-            if top.winfo_width() < need:
-                top.geometry(f"{need}x{top.winfo_height()}")
+            # tall enough that the grid viewport shows about five rows of tiles at this font size and zoom
+            rows = max(1, min(5, int(self.L.size.length)))
+            tile_h = self.grid_frame.winfo_reqheight() / max(1, int(self.L.size.length))
+            lack = int(rows * tile_h) + 2 * self._pad(16) - self.grid_canvas.winfo_height()
+            max_h = int(top.winfo_screenheight() * 0.9)
+            want_h = min(max_h, max(min_h, top.winfo_height() + lack))
+            top.minsize(max(min_w, need), want_h)
+            if top.winfo_width() < need or top.winfo_height() < want_h:
+                top.geometry(f"{max(need, top.winfo_width())}x{max(want_h, top.winfo_height())}")
         except tk.TclError:
             pass  # the window is going away
 
@@ -300,6 +306,7 @@ class RightPaneMixin:
         self.optimiser_combo.bind("<<ComboboxSelected>>", self._on_optimiser_combo_change)
         self.optimiser_tooltip = ToolTip(self.optimiser_combo, "")
         self.right_outer.after_idle(self._fit_right_pane_width)
+        self.right_outer.after(300, self._fit_window_to_content)  # the grid and panes have their real sizes by then
 
         # Run Time Slider (1..60) + [ s | min | hr ] unit selector (enabled for Simulated Annealing)
         rt_head = tk.Frame(params_body, bg=CARD_BG)

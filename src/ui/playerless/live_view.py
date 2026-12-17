@@ -505,16 +505,25 @@ class LiveViewWindow:
             self.key_caption.pack_forget()
 
     def _place_beside(self, host, left_pane):
-        """Start where the left pane ends, so the progress bar in it stays in view."""
+        """Beside the app, else over the grid area, never over the Parameters panel."""
         self.win.update_idletasks()
         width, height = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
-        x = left_pane.winfo_rootx() + left_pane.winfo_width()
         # but not off the side: of the screen, or of the app if that's on a screen further right
         left, top, right, bottom = popup_bounds(self.win, host.winfo_rootx() + host.winfo_width() // 2,
                                                 host.winfo_rooty() + host.winfo_height() // 2)
         if sys.platform != "win32":  # where the bounds are of one screen, the app may be on one further right
             right = max(right, host.winfo_rootx() + host.winfo_width())
-        x = min(x, right - width)
+        host_left, host_right = host.winfo_rootx(), host.winfo_rootx() + host.winfo_width()
+        if host_right + width <= right:
+            x = host_right  # beside the app on the right
+        elif host_left - width >= left:
+            x = host_left - width  # or on the left
+        else:  # over the grid area, ending where the Parameters panel starts so that panel and its buttons stay clear
+            try:
+                x = self.app.right_outer.winfo_rootx() - width
+            except tk.TclError:
+                x = left_pane.winfo_rootx() + left_pane.winfo_width() - width
+            x = max(x, left)
         y = host.winfo_rooty() + (host.winfo_height() - height) // 2
         y = min(y, min(bottom, top + self._usable_height()) - height)
         self.win.geometry(f"+{max(left, x)}+{max(top, y)}")

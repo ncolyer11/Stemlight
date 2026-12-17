@@ -80,16 +80,45 @@ def gpu_wanted() -> bool:
     return RESEARCH and gpu_preferred()
 
 
-def gpu_status() -> GpuStatus:
-    """Look for a usable GPU, once. Slow the first time (importing CuPy, compiling). Never raises."""
+_done = threading.Event()
+_thread: Optional[threading.Thread] = None
+
+
+def _run_probe():
     global _status
+    status = _probe()
+    with _lock:
+        _status = status
+    _done.set()
+
+
+def start_probe():
+    """Begin looking for a GPU in a background thread, if that hasn't started. Returns at once."""
+    global _thread
+    if _switched_off() is not None:
+        return
+    with _lock:
+        if _status is None and _thread is None:
+            _thread = threading.Thread(target=_run_probe, name="gpu-probe", daemon=True)
+            _thread.start()
+
+
+def gpu_status(cancel=None, patience: Optional[float] = None) -> GpuStatus:
+    """Look for a usable GPU, once. Slow the first time (importing CuPy, compiling). Never raises.
+
+    The look happens in a background thread, so waiting for it can be cut short: ``cancel`` is a function
+    that says to stop waiting, and ``patience`` the most seconds to wait. Either way the answer is then
+    "not available (still starting up)", and the probe carries on for next time."""
     off = _switched_off()
     if off is not None:
         return off
-    with _lock:
-        if _status is None:
-            _status = _probe()
-        return _status
+    start_probe()
+    waited = 0.0
+    while not _done.wait(0.05):
+        waited += 0.05
+        if (cancel is not None and cancel()) or (patience is not None and waited >= patience):
+            return GpuStatus(False, "", "still starting up")
+    return _status
 
 
 def gpu_status_if_ready() -> Optional[GpuStatus]:
