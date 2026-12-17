@@ -1,3 +1,4 @@
+import math
 import threading
 
 import numpy as np
@@ -67,6 +68,7 @@ _QUAD_RHO = np.array([1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0
 _QUAD_RHO_HALF_GAP = 0.5 * (0.5 * (_QUAD_RHO + 1.0 / _QUAD_RHO) - 1.0)
 _QUAD_RHO_CONST = np.log(32.0 / 15.0) - np.log(_QUAD_RHO ** 2 - 1.0) + _QUAD_LOG_TOL
 _QUAD_RHO_DENOM = 2.0 * np.log(_QUAD_RHO)
+_QUAD_CHANCE_STEPS = 128
 _NODE_CACHE = {}
 # per-thread scratch arrays, reused between calls (fresh multi-megabyte arrays cost more in page faults than the maths)
 _SCRATCH = threading.local()
@@ -84,12 +86,18 @@ def _gauss_legendre(m: int):
     return nodes
 
 
+def _quantised_chance(max_chance: float) -> float:
+    """``max_chance`` rounded UP to a multiple of 1/128 (at most 1). The node counts only grow with the chance, so the
+    error bound still holds, and neighbouring layouts share their node tables instead of each building its own."""
+    return min(1.0, math.ceil(max_chance * _QUAD_CHANCE_STEPS) / _QUAD_CHANCE_STEPS)
+
+
 def _layer_nodes(max_chance: float, n_fungi: int):
     """Gauss-Legendre nodes for every layer, flattened: (layer of each node, node t on [0, 1], weight).
 
     The integrand is a polynomial of degree below the fungi in reach d, so ceil(d / 2) nodes are exact;
-    fewer when the error bound above already allows it. Cached per (max chance, fungus count)."""
-    key = (max_chance, min(n_fungi, NT_MAX_WD * NT_MAX_WD))
+    fewer when the error bound above already allows it. Cached per (max chance rounded up, fungus count)."""
+    key = (_quantised_chance(max_chance), min(n_fungi, NT_MAX_WD * NT_MAX_WD))
     nodes = _NODE_CACHE.get(key)
     if nodes is not None:
         return nodes

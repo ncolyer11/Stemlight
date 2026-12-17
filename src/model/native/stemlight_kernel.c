@@ -22,7 +22,7 @@
 #define SL_EXPORT __attribute__((visibility("default")))
 #endif
 
-#define SL_ABI 1
+#define SL_ABI 2
 #define SL_MAX_M 255
 #define SL_MAX_N 4096
 #define SL_MAX_THREADS 64
@@ -409,79 +409,140 @@ SL_EXPORT int sl_score_sets(const sl_plat *P, const sl_opts *O, int m, int nsets
 }
 
 /* Expected wart blocks of the 3D overlapping heatmap (heatmaps._random_order_generation with wart_total_only), from the
- * fungi grid (length x width, row-major). The Gauss-Legendre nodes (layer, t, weight), the kernel offsets (flat shift,
- * column) and the kernel columns per layer come from the NumPy module, so both use the same tables.
+ * fungi grid (length x width, row-major). The Gauss-Legendre nodes, the kernel offsets (flat shift, column) and the
+ * kernel columns per layer come from the NumPy module, so both use the same tables.
+ * Nodes arrive in chunks of SL_WCHUNK nodes of ONE layer (tt, ww: n_chunks * SL_WCHUNK, padded with weight 0, t 0), so the
+ * arithmetic runs over a chunk's nodes at once. Per node and voxel the work is the product over the fungi in reach of
+ * (1 - t a) and the sum of c W / (1 - t a) over them: each voxel gets the list of (fungus, kernel column) pairs that reach
+ * it (rebuilt only when the layer's set of non-zero kernel columns changes) and runs down it with its product and sum in
+ * registers. Voxels no fungus reaches hold nothing and are skipped.
  * row = width + 6 is the voxel row length; static_free is (length + 6) * row x 3: 0 where a piston or overhead block
  * is in layer y = 0..2. Products stand in for exp(sum(log)); the result agrees to ~1e-15. */
-SL_EXPORT int sl_wart_blocks(int length, int width, const double *chances, int row, int n_nodes, const int *layer_of,
+#define SL_WCHUNK 4
+/* two doubles at once (GCC/Clang vector extension: SSE2 or NEON); loads may be unaligned */
+typedef double sl_v2 __attribute__((vector_size(16), aligned(8), may_alias));
+
+SL_EXPORT int sl_wart_blocks(int length, int width, const double *chances, int row, int n_chunks, const int *layer_of,
                              const double *tt, const double *ww, int n_off, const int *off_start, const int *off_col,
                              int n_layers, int n_cols, const double *col_all, const double *col_wart,
                              const double *static_free, double *out) {
-    long V = (long)(length + 6) * row, cells = (long)length * width, k, j, nz = 0;
-    int o, q, r, c;
-    double *allkeep, *sumw, *keepq, *invq, *cap, *cw, total = 0.0;
-    long *idx;
-    if (length < 1 || width < 1 || row < width + 6 || n_cols < 1 || n_cols > 16 || V > (1L << 22) || n_nodes < 0
-        || !chances || !layer_of || !tt || !ww || !off_start || !off_col || !col_all || !col_wart || !static_free || !out)
+    const int CH = SL_WCHUNK;
+    long cells = (long)length * width, k, j, nz = 0, nbox, nv = 0, i;
+    int o, q, r, c, r0 = length, r1 = -1, c0 = width, c1 = -1;
+    long bw = width + 6, ob[49];
+    unsigned last_mask = 0xffffffffu;
+    double *keepq, *invq, *cap, *cw, *mem, total = 0.0;
+    int *fr, *fc, *pl, *vstart, *vidx, *cnt, *cur;
+    if (length < 1 || width < 1 || row < width + 6 || n_cols < 1 || n_cols > 16 || (long)(length + 6) * row > (1L << 22)
+        || n_chunks < 0 || n_off > 49 || !chances || !layer_of || !tt || !ww || !off_start || !off_col || !col_all
+        || !col_wart || !static_free || !out)
         return -1;
     *out = 0.0;
-    for (k = 0; k < cells; k++) if (chances[k] != 0.0) nz++;
+    for (k = 0; k < cells; k++) {
+        double v = chances[k];
+        if (!(v - v == 0.0)) return -4; /* NaN or infinite */
+        if (v != 0.0) nz++;
+    }
     if (!nz) return 0;
-    allkeep = (double *)malloc(sizeof(double) * (2 * (size_t)V + 2 * (size_t)n_cols * nz + 2 * (size_t)nz));
-    idx = (long *)malloc(sizeof(long) * (size_t)nz);
-    if (!allkeep || !idx) { free(allkeep); free(idx); return -3; }
-    sumw = allkeep + V;
-    keepq = sumw + V;
-    invq = keepq + (size_t)n_cols * nz;
-    cap = invq + (size_t)n_cols * nz;
+    for (o = 0; o < n_off; o++)
+        if (off_col[o] < 0 || off_col[o] >= n_cols || off_start[o] < 0 || off_start[o] > (6 * row + 6)
+            || off_start[o] % row > 6 || off_start[o] / row > 6) return -2;
+    for (o = 0; o < n_off; o++) ob[o] = (off_start[o] / row) * bw + off_start[o] % row;
+    for (k = 0; k < n_chunks; k++) if (layer_of[k] < 0 || layer_of[k] >= n_layers) return -2;
+    nbox = (long)(length + 6) * (width + 6);
+    mem = (double *)malloc(sizeof(double) * (2 * (size_t)CH * n_cols * nz + 2 * (size_t)nz));
+    fr = (int *)malloc(sizeof(int) * (2 * (size_t)nz + 49 * (size_t)nz + 4 * (size_t)nbox + 4));
+    if (!mem || !fr) { free(mem); free(fr); return -3; }
+    keepq = mem;
+    invq = keepq + (size_t)CH * n_cols * nz;
+    cap = invq + (size_t)CH * n_cols * nz;
     cw = cap + nz;
+    fc = fr + nz;
+    pl = fc + nz;
+    cnt = pl + 49 * (size_t)nz;
+    cur = cnt + nbox + 1;
+    vstart = cur + nbox + 1;
+    vidx = vstart + nbox + 1;
     for (j = 0, r = 0; r < length; r++)
-        for (c = 0; c < width; c++)
-            if (chances[(long)r * width + c] != 0.0) {
-                double v = chances[(long)r * width + c];
-                idx[j] = (long)r * row + c;
+        for (c = 0; c < width; c++) {
+            double v = chances[(long)r * width + c];
+            if (v != 0.0) {
+                fr[j] = r; fc[j] = c;
                 cw[j] = v;
                 cap[j] = v < 1.0 ? v : 1.0;
                 j++;
-            }
-    for (o = 0; o < n_off; o++)
-        if (off_col[o] < 0 || off_col[o] >= n_cols || off_start[o] < 0 || off_start[o] > (6 * row + 6)) { free(allkeep); free(idx); return -2; }
-    for (k = 0; k < n_nodes; k++) {
-        int y = layer_of[k], active[64], n_act = 0;
-        double tk = tt[k], wk = ww[k];
-        if (y < 0 || y >= n_layers || n_off > 64) { free(allkeep); free(idx); return -2; }
-        for (o = 0; o < n_off; o++) if (col_all[off_col[o] * n_layers + y] != 0.0) active[n_act++] = o;
-        /* per kernel column and fungus: 1 - t a, and the weight c W / (1 - t a) that the fungus adds to the blocks it reaches */
-        for (q = 0; q < n_cols; q++) {
-            double kt = col_all[q * n_layers + y] * tk, wq = col_wart[q * n_layers + y];
-            for (j = 0; j < nz; j++) {
-                double kp = 1.0 - cap[j] * kt;
-                keepq[(size_t)q * nz + j] = kp;
-                invq[(size_t)q * nz + j] = cw[j] * wq / kp;
+                if (r < r0) r0 = r;
+                if (r > r1) r1 = r;
+                if (c < c0) c0 = c;
+                if (c > c1) c1 = c;
             }
         }
-        /* prod over all fungi of (1 - t a) in allkeep, sum over the fungi near of c W / (1 - t a) in sumw, per voxel column */
-        for (j = 0; j < V; j++) { allkeep[j] = 1.0; sumw[j] = 0.0; }
-        for (o = 0; o < n_act; o++) {
-            const double *kq, *iq;
-            long st = off_start[active[o]];
-            q = off_col[active[o]];
-            kq = keepq + (size_t)q * nz;
-            iq = invq + (size_t)q * nz;
-            for (j = 0; j < nz; j++) {
-                long v = idx[j] + st;
-                allkeep[v] *= kq[j];
-                sumw[v] += iq[j];
+    r1 += 6; c1 += 6; /* voxels any fungus reaches */
+    for (k = 0; k < n_chunks; k++) {
+        int y = layer_of[k];
+        const double *tk = tt + k * CH, *wk = ww + k * CH;
+        unsigned mask = 0;
+        sl_v2 acc0 = {0.0, 0.0}, acc1 = {0.0, 0.0};
+        for (q = 0; q < n_cols; q++) if (col_all[q * n_layers + y] != 0.0) mask |= 1u << q;
+        if (mask != last_mask) { /* the (fungus, column) pairs that reach each voxel in this layer, by counting sort */
+            last_mask = mask;
+            memset(cnt, 0, sizeof(int) * (size_t)(nbox + 1));
+            for (j = 0; j < nz; j++)
+                for (o = 0; o < n_off; o++)
+                    if ((mask >> off_col[o]) & 1u) cnt[fr[j] * bw + fc[j] + ob[o] + 1]++;
+            for (i = 0; i < nbox; i++) { cnt[i + 1] += cnt[i]; cur[i] = cnt[i]; }
+            for (j = 0; j < nz; j++)
+                for (o = 0; o < n_off; o++)
+                    if ((mask >> off_col[o]) & 1u)
+                        pl[cur[fr[j] * bw + fc[j] + ob[o]]++] = (int)((j * (long)n_cols + off_col[o]) * CH);
+            for (nv = 0, i = 0; i < nbox; i++)
+                if (cnt[i + 1] > cnt[i]) { vstart[nv] = cnt[i]; vidx[nv] = (int)((i / bw) * row + i % bw); nv++; }
+            vstart[nv] = cnt[nbox];
+        }
+        /* per fungus and active kernel column: 1 - t a, and the weight w_k c W / (1 - t a) that the fungus adds to the blocks it reaches */
+        {
+            sl_v2 t0 = *(const sl_v2 *)tk, t1 = *(const sl_v2 *)(tk + 2), w0 = *(const sl_v2 *)wk, w1 = *(const sl_v2 *)(wk + 2);
+            for (q = 0; q < n_cols; q++) {
+                double kall, wq;
+                sl_v2 kt0, kt1;
+                if (!((mask >> q) & 1u)) continue;
+                kall = col_all[q * n_layers + y]; wq = col_wart[q * n_layers + y];
+                kt0 = kall * t0; kt1 = kall * t1;
+                for (j = 0; j < nz; j++) {
+                    double *kp = keepq + ((size_t)j * n_cols + q) * CH, *ip = invq + ((size_t)j * n_cols + q) * CH;
+                    sl_v2 kv0 = 1.0 - cap[j] * kt0, kv1 = 1.0 - cap[j] * kt1, f = {cw[j] * wq, cw[j] * wq};
+                    *(sl_v2 *)kp = kv0; *(sl_v2 *)(kp + 2) = kv1;
+                    *(sl_v2 *)ip = (w0 * f) / kv0; *(sl_v2 *)(ip + 2) = (w1 * f) / kv1;
+                }
             }
         }
-        for (j = 0; j < V; j++) {
-            double f = allkeep[j] * wk * sumw[j];
-            if (y < 3) f *= static_free[j * 3 + y];
-            total += f;
+        for (i = 0; i < nv; i++) {
+            long s = vstart[i], e = vstart[i + 1], x;
+            sl_v2 pa0 = {1.0, 1.0}, pa1 = pa0, pb0 = pa0, pb1 = pa0, ps0 = {0.0, 0.0}, ps1 = ps0, pt0 = ps0, pt1 = ps0; /* two chains */
+            for (x = s; x + 1 < e; x += 2) {
+                const double *kp = keepq + pl[x], *ip = invq + pl[x], *kp2 = keepq + pl[x + 1], *ip2 = invq + pl[x + 1];
+                pa0 *= *(const sl_v2 *)kp; pa1 *= *(const sl_v2 *)(kp + 2);
+                ps0 += *(const sl_v2 *)ip; ps1 += *(const sl_v2 *)(ip + 2);
+                pb0 *= *(const sl_v2 *)kp2; pb1 *= *(const sl_v2 *)(kp2 + 2);
+                pt0 += *(const sl_v2 *)ip2; pt1 += *(const sl_v2 *)(ip2 + 2);
+            }
+            if (x < e) {
+                const double *kp = keepq + pl[x], *ip = invq + pl[x];
+                pa0 *= *(const sl_v2 *)kp; pa1 *= *(const sl_v2 *)(kp + 2);
+                ps0 += *(const sl_v2 *)ip; ps1 += *(const sl_v2 *)(ip + 2);
+            }
+            pa0 = (pa0 * pb0) * (ps0 + pt0);
+            pa1 = (pa1 * pb1) * (ps1 + pt1);
+            if (y < 3) {
+                double sf = static_free[(long)vidx[i] * 3 + y];
+                pa0 *= sf; pa1 *= sf;
+            }
+            acc0 += pa0; acc1 += pa1;
         }
+        total += (acc0[0] + acc0[1]) + (acc1[0] + acc1[1]);
     }
-    free(allkeep);
-    free(idx);
+    free(mem);
+    free(fr);
     *out = total;
     return 0;
 }

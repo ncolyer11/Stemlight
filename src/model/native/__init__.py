@@ -26,7 +26,7 @@ from src.core.constants import (
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
 
-ABI = 1
+ABI = 2
 MAX_THREADS = 64
 _MAX_M, _MAX_N = 255, 4096
 MAX_DISPENSERS = _MAX_M
@@ -311,6 +311,30 @@ def score_orders_y1(
 
 
 _wart_tables = None
+_WART_CHUNK = 4  # nodes per chunk in sl_wart_blocks (SL_WCHUNK)
+_wart_nodes = {}   # (max chance, fungus count) -> chunked node arrays
+_wart_static = {}  # (length, width, cleared cells, overhead layers) -> static_free
+
+
+def _chunked_nodes(hm, max_chance: float, n_fungi: int):
+    """The quadrature nodes of ``hm._layer_nodes`` cut into chunks of ``_WART_CHUNK`` nodes of one layer, weight 0 padding."""
+    key = (max_chance, n_fungi)
+    got = _wart_nodes.get(key)
+    if got is None:
+        layer_of, t, w = hm._layer_nodes(max_chance, n_fungi)
+        starts = np.flatnonzero(np.r_[True, layer_of[1:] != layer_of[:-1], True])
+        layers, ts, ws = [], [], []
+        for a, b in zip(starts[:-1], starts[1:]):
+            for i in range(a, b, _WART_CHUNK):
+                j = min(b, i + _WART_CHUNK)
+                tt, ww = np.zeros(_WART_CHUNK), np.zeros(_WART_CHUNK)
+                tt[: j - i], ww[: j - i] = t[i:j], w[i:j]
+                layers.append(layer_of[i]), ts.append(tt), ws.append(ww)
+        got = (np.array(layers, dtype=np.int32), np.concatenate(ts), np.concatenate(ws))
+        if len(_wart_nodes) > 4096:
+            _wart_nodes.clear()
+        _wart_nodes[key] = got
+    return got
 
 
 def wart_blocks_3d(length: int, width: int, des_fungi_grid, cleared_cells=(), overhead_occluded_layers: int = 0) -> float:
@@ -334,23 +358,38 @@ def wart_blocks_3d(length: int, width: int, des_fungi_grid, cleared_cells=(), ov
     p_length, p_width = int(length), int(width)
     if p_length <= 0 or p_width <= 0 or des_fungi_grid is None:
         return 0.0
-    src = np.ascontiguousarray(np.asarray(des_fungi_grid, dtype=np.float64)[:p_length, :p_width])
-    if src.shape != (p_length, p_width) or not np.any(src):
-        return 0.0
-    if not np.all(np.isfinite(src)):
+    src = des_fungi_grid
+    if not (type(src) is np.ndarray and src.dtype == np.float64 and src.flags.c_contiguous
+            and src.shape == (p_length, p_width)):
+        src = np.ascontiguousarray(np.asarray(des_fungi_grid, dtype=np.float64)[:p_length, :p_width])
+        if src.shape != (p_length, p_width):
+            return 0.0
+    top = float(src.max())
+    if not top - top == 0.0:
         raise ValueError("native kernel: fungi grid must be finite")
+    if top == 0.0 and not src.any():
+        return 0.0
     row = NT_MAX_RAD * 2 + p_width
-    capped = np.minimum(src, 1.0)
-    layer_of, t, w = hm._layer_nodes(float(np.max(capped)), int(np.count_nonzero(capped)))
-    occ = np.zeros((NT_MAX_RAD * 2 + p_length, row, n_layers))
-    hm._apply_3d_obstructions(occ, p_length, p_width, cleared_cells, overhead_occluded_layers)
-    static_free = np.ascontiguousarray(1.0 - occ[:, :, :3])
-    layer_of = np.ascontiguousarray(layer_of, dtype=np.int32)
-    t, w = np.ascontiguousarray(t, dtype=np.float64), np.ascontiguousarray(w, dtype=np.float64)
-    off_start = np.ascontiguousarray(dx * row + dz, dtype=np.int32)
+    layer_of, t, w = _chunked_nodes(hm, hm._quantised_chance(top), min(int(np.count_nonzero(src)), 49))
+    cleared = tuple(sorted({(int(r), int(c)) for r, c in cleared_cells if 0 <= int(r) < p_length and 0 <= int(c) < p_width}))
+    skey = (p_length, p_width, cleared, max(0, min(2, int(overhead_occluded_layers))))
+    static_free = _wart_static.get(skey)
+    if static_free is None:
+        occ = np.zeros((NT_MAX_RAD * 2 + p_length, row, n_layers))
+        hm._apply_3d_obstructions(occ, p_length, p_width, cleared, skey[3])
+        static_free = np.ascontiguousarray(1.0 - occ[:, :, :3])
+        if len(_wart_static) > 512:
+            _wart_static.clear()
+        _wart_static[skey] = static_free
+    off_start = _wart_off_start.get(row)
+    if off_start is None:
+        off_start = _wart_off_start[row] = np.ascontiguousarray(dx * row + dz, dtype=np.int32)
     out = np.zeros(1)
     _check(lib.sl_wart_blocks(
-        p_length, p_width, src.ctypes.data, row, len(t), layer_of.ctypes.data, t.ctypes.data, w.ctypes.data,
+        p_length, p_width, src.ctypes.data, row, len(layer_of), layer_of.ctypes.data, t.ctypes.data, w.ctypes.data,
         len(off_start), off_start.ctypes.data, off_col.ctypes.data, n_layers, col_all.shape[0],
         col_all.ctypes.data, col_wart.ctypes.data, static_free.ctypes.data, out.ctypes.data))
     return float(out[0])
+
+
+_wart_off_start = {}

@@ -130,9 +130,9 @@ for several cycles. You can now choose how that's handled:
   automatically if it can't load, or with the environment variable `STEMLIGHT_NO_NATIVE=1`, and results are the same
   as without it to rounding error) scores firing orders and the 3D wart block check much faster. Measured on one core:
   scoring all firing orders of one layout is 12 to 22x faster on Kirkwood (6 to 9x on Light) and about 30 to 45x with
-  6 cores on bigger batches; the 3D wart block check is about 4x faster; Simulated Annealing on 6x6 with 5
-  dispensers and 3 cycles runs 15 to 40x more steps per second without a Net Bone Meal minimum and 4 to 7x more with
-  one (the 3D check is then the limit).
+  6 cores on bigger batches; the 3D wart block check is about 9x faster; Simulated Annealing on 6x6 with 5
+  dispensers and 3 cycles runs 15 to 40x more steps per second without a Net Bone Meal minimum and 9 to 14x more with
+  one (the 3D check is then about half of each step).
 
 ### Live view (new)
 - Watch the layouts being tried on the board. It runs searches in a separate process so drawing slows them less.

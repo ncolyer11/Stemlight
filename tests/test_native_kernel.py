@@ -82,6 +82,32 @@ def test_native_annealing_score_and_3d_wart_blocks_match_numpy():
         native.set_enabled(True)
 
 
+@needs_kernel
+def test_native_wart_blocks_match_numpy_sparse_and_dense_grids():
+    """The C 3D wart-block total equals the NumPy one for few fungi (scattered) and for dense grids, non-square, chances
+    above 1, cleared cells and overhead layers."""
+    from src.model import heatmaps
+
+    rng = np.random.default_rng(3)
+    for length, width, kind in ((6, 6, "dense"), (4, 9, "sparse"), (11, 5, "dense"), (7, 7, "sparse"), (5, 5, "big")):
+        grid = np.zeros((length, width))
+        if kind == "sparse":
+            grid.flat[rng.choice(length * width, 4, replace=False)] = rng.uniform(0.1, 1.5, 4)
+        elif kind == "dense":
+            grid = rng.uniform(0.0, 0.2, (length, width))
+        else:
+            grid = rng.uniform(0.0, 2.5, (length, width))
+        for cleared, layers in (((), 0), (((0, 0), (length - 1, 2)), 1), (((1, 1),), 2)):
+            native.set_enabled(True)
+            fast = heatmaps.calc_3d_wart_blocks(length, width, grid, cleared, layers)
+            native.set_enabled(False)
+            try:
+                slow = heatmaps.calc_3d_wart_blocks(length, width, grid, cleared, layers)
+            finally:
+                native.set_enabled(True)
+            assert fast == pytest.approx(slow, rel=1e-12)
+
+
 def test_without_the_kernel_everything_runs_on_numpy(monkeypatch):
     """STEMLIGHT_NO_NATIVE=1 (or a missing library) switches the kernel off and the scorers still work and agree."""
     engine = _KirkwoodGridEngine(4, 4, [])
