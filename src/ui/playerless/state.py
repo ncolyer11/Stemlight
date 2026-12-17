@@ -95,7 +95,7 @@ class StateMixin:
             raw_pg = saved_state["post_growth_cycles"]
             self.L.post_growth_cycles = None if raw_pg is None else max(0, int(raw_pg))
         if "reset_ticks" in saved_state and saved_state["reset_ticks"] is not None:
-            self.L.reset_ticks = max(4, min(60, int(saved_state["reset_ticks"])))
+            self.L.reset_ticks = max(4, min(30, int(saved_state["reset_ticks"])))
         for bkey in ("wart_occlusion", "root_popping"):
             if bkey in saved_state and saved_state[bkey] is not None:
                 setattr(self.L, bkey, bool(saved_state[bkey]))

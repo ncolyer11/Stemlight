@@ -1145,3 +1145,11 @@ TEMPLATES.update({
 TRANSLATIONS.update({
     "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": '中键点击（或 Ctrl+点击）：切换发射器的清除状态，或菌岩方块的阻挡状态。\nAlt+点击：将方块标记为无法支持清除发射器（或使用“禁清除画笔”）。',
 })
+
+TEMPLATES.update({
+    "The text is not a valid layout (problem near line {}).": "该文本不是有效的布局（问题出现在第 {} 行附近）。",
+})
+
+TRANSLATIONS.update({
+    "The text is not a valid layout.": "该文本不是有效的布局。",
+})

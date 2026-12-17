@@ -206,8 +206,10 @@ class ResultsMixin:
             (f"Foliage at ({row}, {col})", self._fmt_num(max(0.0, sel_foliage_amount))),
         ]
 
+        # The per-dispenser arrays follow the output's own (firing) order, not the layout list's
+        fired = getattr(dist_data, "disp_coords", None) or self.L.disp_coords
         disp_idx = next(
-            (i for i, coord in enumerate(self.L.disp_coords) if (row, col) == (coord.row, coord.col)),
+            (i for i, coord in enumerate(fired) if (row, col) == (coord.row, coord.col)),
             None,
         )
         if disp_idx is not None:
@@ -235,7 +237,7 @@ class ResultsMixin:
                 ("Bone Meal Used", self._fmt_bm(bone_meal_used)),
                 ("Bone Meal per Fungi", self._fmt_bm(bm_per_fungus)),
             ])
-            if self.L.disp_coords[disp_idx].cleared == CLEARED:
+            if fired[disp_idx].cleared == CLEARED:
                 rows_data.extend(self._cleared_role_rows(row, col))
 
         self.block_hint_lbl.grid_remove()

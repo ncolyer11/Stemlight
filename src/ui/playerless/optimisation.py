@@ -37,6 +37,7 @@ from src.optimiser.bnb import (
     check_bnb_feasibility,
     count_canonical_subsets,
     optimise_bnb,
+    uses_3d_y1,
 )
 from src.optimiser import gpu_scoring
 from src.model.foliage import calc_net_bm, calculate_fungus_distribution
@@ -320,13 +321,16 @@ class OptimisationMixin:
     @staticmethod
     def _gpu_would_take(L_opt: PlayerlessCore, brute_force: bool, include_cleared: bool) -> bool:
         """Whether this is the research version and a search its GPU would be asked to do."""
-        if not gpu_scoring.gpu_wanted() or L_opt.min_disps is not None or any(d.pin for d in L_opt.disp_coords):
-            return False
+        if not gpu_scoring.gpu_wanted() or L_opt.min_disps is not None or any(
+                d.pin and d.cleared == CLEARED for d in L_opt.disp_coords):
+            return False  # (a range of counts or cleared pins are searched on the CPU)
         length, width = L_opt.size.length, L_opt.size.width
+        y1_on = uses_3d_y1(L_opt)
         return gpu_scoring.gpu_eligible(
             L_opt.solver_type, L_opt.nylium_type, brute_force, L_opt.num_disps, L_opt.cycles,
             bool(L_opt.blocked_blocks), include_cleared,
             count_canonical_subsets(length, width, L_opt.num_disps),
+            y1_on or (brute_force and (L_opt.post_growth_cycles is not None)),
         )
 
     def optimise(self):

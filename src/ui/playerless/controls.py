@@ -547,7 +547,7 @@ class ControlsMixin:
             self.recalculate_all()
 
     def _on_reset_ticks_slider(self, val_str):
-        val = max(4, min(60, int(round(float(val_str)))))
+        val = max(4, min(30, int(round(float(val_str)))))
         self.reset_ticks_var.set(f"{val} gt")
         if self._syncing_controls or self._is_optimising:
             return
@@ -603,7 +603,10 @@ class ControlsMixin:
         if self._syncing_controls or self._is_optimising:
             return
         raw = str(self.wb_readout_var.get()).strip()
-        if not raw or raw.lower() in ("off", "none", "disabled", "uncapped", "unconstrained"):
+        if not raw:
+            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
+            return
+        if raw.lower() in ("off", "none", "disabled", "uncapped", "unconstrained"):
             self._disable_bm_check = True
             self.disable_bm_check_var.set(True)
             self.wb_readout_var.set("Off")
@@ -624,6 +627,7 @@ class ControlsMixin:
         except (InvalidOperation, ValueError):  # a finite number too big to round, such as 1e308
             self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
             return
+        net_val = max(-100.0, min(100.0, net_val))  # typed values may pass the slider's ends, but not absurdly
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
         self._last_bm_cap = net_val
@@ -717,7 +721,18 @@ class ControlsMixin:
             self.bm_band_var.set(f"Active range: {bm_min:.2f}\u2013{bm_max:.2f} (max fungi \u25c0 \u25b6 efficient)")
         self._redraw_bm_band_canvas()
 
+    def _sync_bm_band_visibility(self):
+        """Grey out the active-range line while the Net BM check is disabled (keeps its row so nothing jumps)."""
+        lbl = getattr(self, "bm_band_lbl", None)
+        if lbl is None:
+            return
+        try:
+            lbl.configure(fg=DISABLED_FG if self._disable_bm_check else MUTED_FG)
+        except Exception:
+            pass
+
     def _redraw_bm_band_canvas(self, _event=None):
+        self._sync_bm_band_visibility()
         canvas = getattr(self, "bm_band_canvas", None)
         if canvas is None:
             return

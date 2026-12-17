@@ -1,6 +1,7 @@
 import math
 import re
 import numpy as np
+import yaml
 import os
 from dataclasses import replace
 from src.model.schematic_export import save_core_schematic
@@ -45,6 +46,11 @@ class LayoutIOMixin:
         """Plain-words reason for a failed layout import (no raw KeyError / TypeError text)."""
         if isinstance(err, KeyError):
             return i18n.tr("The file is missing the required field '{}'.".format(err.args[0] if err.args else "?"))
+        if isinstance(err, yaml.YAMLError):
+            mark = getattr(err, "problem_mark", None)
+            if mark is not None:
+                return i18n.tr("The text is not a valid layout (problem near line {}).").format(mark.line + 1)
+            return i18n.tr("The text is not a valid layout.")
         if isinstance(err, (TypeError, AttributeError)):
             return i18n.tr("The file does not look like a Stemlight layout (a field is missing, unknown or of the wrong type).")
         return str(err)

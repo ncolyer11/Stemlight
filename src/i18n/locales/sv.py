@@ -1877,3 +1877,11 @@ TEMPLATES.update({
 TRANSLATIONS.update({
     "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Mittenklick (eller Ctrl+klick): växla en automats rensade läge eller ett nycelblocks blockerade läge.\nAlt+klick: markera ett block som oförmöget att bära en rensad automat (eller använd Rensa-inte-penseln).',
 })
+
+TEMPLATES.update({
+    "The text is not a valid layout (problem near line {}).": "Texten är inte en giltig layout (problem nära rad {}).",
+})
+
+TRANSLATIONS.update({
+    "The text is not a valid layout.": "Texten är inte en giltig layout.",
+})

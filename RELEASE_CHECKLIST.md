@@ -33,7 +33,7 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - [ ] Output text can be selected and copied. Note:
 
 ## Playerless Core Tools: bone meal controls
-- [ ] Slider runs 2.50-10.00 in 0.05 steps, starts at 10.00 with the check enabled. (G) Note:
+- [ ] Slider runs -5.00 to 15.00 in 0.05 steps, starts at 1.00 with the check enabled. (G) Note:
 - [ ] "Disable BM efficiency check" shows "Off". (G) Note:
 - [ ] Typing a value + Enter / numpad Enter works for bone meal and blast chamber boxes. (G) Note:
 - [ ] Double-click a slider resets it. Note:
@@ -42,7 +42,7 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 
 ## Optimisers
 - [ ] Branch-and-Bound, Annealing and Brute Force each finish on a small Crimson layout. (W) Note:
-- [ ] Each on Warped. Note:
+- [ ] Simulated Annealing and Brute Force on Warped; Branch-and-Bound is greyed out there with a reason. Note:
 - [ ] Pause, Resume, Cancel (two clicks; Shift+click skips). Note:
 - [ ] Estimates look reasonable; very long ones say too long. Note:
 - [ ] Label reads "Annealing Run Time"; suggested value follows settings; a value you picked is kept. (G) Note:
@@ -51,6 +51,18 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - [ ] Back to menu while running: progress card with Pause, Cancel, View Results. Only one search at a time. Note:
 - [ ] Exact Tracking runs on large overlapping clusters with no switch to Kirkwood. Only limit: too many edge cleared dispensers. (G) Note:
 - [ ] Brute force with blocked blocks. Note:
+- [ ] Branch-and-Bound and Brute Force give the same best layout with wart occlusion / root popping on (the default) and off, on a small layout. Note:
+- [ ] Branch-and-Bound is greyed out with a reason when blocks are marked no-clear. Note:
+
+## Model options and new 1.0.0 features
+- [ ] Config: 3D Wart Occlusion and 3D Root Popping are on by default and can be toggled at 1 cycle; greyed out with a reason only on Warped. Note:
+- [ ] Overhead Core Occlusion, Post-Round Growth and Reset Duration sliders change the outputs; Stems/hr changes with Reset Duration and with Blast Chamber Efficiency (bottom stem layer counts at 100%). Note:
+- [ ] The options are saved with layouts / YAML and restored when you reopen the tool. Note:
+- [ ] No-clear brush button and Alt+click; marked blocks never get a cleared dispenser; badge shows. Note:
+- [ ] Legend is one line; hover it for the Middle/Ctrl-click and Alt-click tips. Note:
+- [ ] Right-click a tile: the Block Stats card (bottom of the right pane) shows its coordinates and stats. Note:
+- [ ] Heatmap preview: mouse-wheel zoom, +/-/Fit, Copy Image (Windows clipboard) and Save Image. (W) Note:
+- [ ] "Save Alternate Placements..." appears after a search and only writes a file when you use it. Note:
 
 ## Cleared dispensers (newest, least tested)
 - [ ] Interior cleared dispenser: never jams. Note:
@@ -89,7 +101,7 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - [ ] Chart popout: zoom, fit, rotate, save, previous / next. Note:
 
 ## Research Edition
-- [ ] GPU on / off (Config -> Use NVIDIA GPU) gives the same answer. (W) Note:
+- [ ] GPU on / off (Config -> Use NVIDIA GPU) gives the same answer, with wart occlusion and root popping on and off. (W) Note:
 - [ ] Clear message when the GPU can't be used. Note:
 - [ ] Normal edition has no GPU parts. Note:
 - [ ] 8 and 9 dispensers run on the GPU; the estimate warns before long ones; pause and cancel respond within a couple of seconds. (W) Note:
@@ -112,11 +124,6 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - [ ] v1.x: bone meal pruner for Kirkwood with 7 or fewer dispensers (P2 Thm. 9.1(2)). Those sets are scored in one
   batch (`score_all_orders`), so the box pruner rarely runs and gives no speed-up there (0.92x-1.00x on 5x5 ranges,
   against 3x-5x for Light and 6.6x+ for Kirkwood 7-9 ranges). Add the same bone meal check inside the batch scorer.
-- [ ] v1.x: 3D wart-block replacement from fungi that grow during the harvest (P1 §12.3, Eq. 26 `eq:dyn_block`,
-  P2 §10). Only edge cleared dispensers grow fungi between cycles. Not modelled yet:
-  - the wart blocks and stem a grown fungus places on the layer above the nylium, which replace the foliage there
-    (what that does to the foliage and compost counts) and block those spots for the later cycles
-  - one of them landing above another dispenser's target, which shuts that dispenser off for the rest of the
-    harvest, and jams a cleared dispenser's piston the same way its own stem does
-  Today only a cleared dispenser's own stem jams its own piston (P2 Prop. 10.2).
+- [ ] v1.x: the y+1 wart occlusion / root popping model is a mean-field approximation (like PBLOCK), and Warped isn't
+  modelled for it yet (the options are greyed out there).
 - [ ] README: update screenshots and the line count.

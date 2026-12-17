@@ -52,7 +52,7 @@ for several cycles. You can now choose how that's handled:
 - Wart occlusion and root popping are on by default for full realism. Turn them off in the Config menu to trade
   accuracy for speed. With 1 cycle they change nothing but you can still toggle them. On Warped they aren't modelled,
   so they're greyed out with the reason instead of being silently ignored, and your pick is kept.
-- The GPU research build doesn't model them yet, so it runs on the CPU while they're on.
+- The GPU research build scores them too (and finite post-round growth, and locked dispensers that aren't cleared), so it stays on the GPU while they're on.
 - **Stems/hr** counts the bottom stem layer at 100% (its own blast chamber) and every layer above at the Blast Chamber
   Efficiency, like the wart blocks.
 
@@ -263,6 +263,9 @@ Formerly Farm Rates & Efficiency.
 ## Other bug fixes
 - Fixed a crash when calculating Warped foliage.
 - Fixed Warped counting all twisting vines as compostable.
+- Fixed Warped twisting vines spreading over the whole platform and onto blocked blocks: they now stay within 3 blocks of the dispenser (the 7x7 area around it). Warped totals move up by up to about 1%.
+- Annealing with a Net Bone Meal minimum runs about twice as fast.
+- Calculating no longer reorders your dispenser list behind your back.
 - Fixed custom huge fungus heatmaps counting about 1% too few wart blocks (a fungus's own stem was blocking
   its own wart blocks).
 - Fixed the optimiser returning positions off the platform, and freezing when a dispenser had no free spot.

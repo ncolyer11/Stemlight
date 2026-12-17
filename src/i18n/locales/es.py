@@ -1272,3 +1272,11 @@ TEMPLATES.update({
 TRANSLATIONS.update({
     "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Clic central (o Ctrl+clic): alterna el estado despejado de un dispensador o el estado bloqueado de un bloque de necelio.\nAlt+clic: marca un bloque como incapaz de admitir un dispensador despejado (o usa el pincel de no despejar).',
 })
+
+TEMPLATES.update({
+    "The text is not a valid layout (problem near line {}).": "El texto no es un diseño válido (problema cerca de la línea {}).",
+})
+
+TRANSLATIONS.update({
+    "The text is not a valid layout.": "El texto no es un diseño válido.",
+})
