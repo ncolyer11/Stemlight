@@ -1473,9 +1473,102 @@ def test_scoring_every_order_at_once_with_the_model_options_keeps_what_leaf_by_l
             found = {}
             for cap in (7, 1):  # all orders at once, then one order at a time
                 monkeypatch.setattr(bnb, "MAX_Y1_DISPENSERS", cap)
+                monkeypatch.setattr(bnb, "NATIVE_Y1_DISPENSERS", cap)
                 cands = []
                 disps, value, _ = optimise_bnb(core, brute_force=brute, include_cleared=cleared, candidate_out=cands,
                                                workers=1, use_gpu=False)
                 found[cap] = (value, sorted(tuple(sorted((d.row, d.col, d.cleared) for d in c)) for c in cands))
             assert found[7][0] == pytest.approx(found[1][0], abs=1e-12)
             assert found[7][1] == found[1][1]
+
+
+@pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD])
+def test_last_cycle_row_bound_never_drops_a_row_that_reaches_the_floor(solver):
+    """With a floor, ``score_sets_y1`` leaves out rows whose exact state at the start of the last cycle can't reach it
+    (-inf); every other row has its normal scores, and no row at or over the floor is ever left out, with the
+    options, cleared dispensers, post-round growth and a blocked block (NumPy code, the kernel doesn't skip rows)."""
+    from src.model.batch_orders_y1 import score_sets_y1
+
+    rng = np.random.default_rng(3)
+    cls = _LightGridEngine if solver == SOLVER_LIGHT else _KirkwoodGridEngine
+    dropped = 0
+    for case in range(24):
+        eng = cls(4, 4, {int(rng.integers(16))} if case % 3 == 0 else set())
+        m, cycles = int(rng.integers(3, 5)), int(rng.integers(2, 5))
+        wart, pop = [(True, True), (True, False), (False, True)][case % 3]
+        growth = [None, 0, 2][case % 3]
+        cells = rng.choice(eng.n, size=m, replace=False)[None]
+        clear = (rng.random((1, m)) < 0.5) if case % 2 else None
+        args = (eng, cells, cycles, clear, wart, pop, growth)
+        every = score_sets_y1(*args, use_native=False)
+        for floor in (np.quantile(every[0], 0.5), every[0].max(), every[0].max() + 1e-6):
+            out = score_sets_y1(*args, floor=float(floor), use_native=False)
+            gone = np.isneginf(out[0][0])
+            dropped += int(gone.sum())
+            assert not (gone & (every[0][0] >= floor - 1e-9)).any()
+            assert np.allclose(out[0][0][~gone], every[0][0][~gone], atol=1e-13)
+            assert np.allclose(out[1][0][~gone], every[1][0][~gone], atol=1e-13)
+    assert dropped > 100  # the bound does prune
+
+
+def test_trace_orders_keep_one_firing_order_per_class_of_commuting_swaps():
+    """``_trace_orders`` is the smallest member of every class of firing orders that differ by swaps of neighbouring
+    dispensers with disjoint windows (an order with no neighbouring inversion can still not be the smallest), the
+    first slot limited to ``first``; and in Light, with every option, such swaps leave every score unchanged."""
+    from src.model.batch_orders_y1 import all_orders, score_sets_y1
+    from src.optimiser.bnb import _trace_orders
+
+    rng = np.random.default_rng(7)
+
+    def smallest(order, free, label):
+        seen, todo = {order}, [order]
+        while todo:
+            o = todo.pop()
+            for i in range(len(o) - 1):
+                if free[o[i], o[i + 1]]:
+                    p = o[:i] + (o[i + 1], o[i]) + o[i + 2:]
+                    if p not in seen:
+                        seen.add(p)
+                        todo.append(p)
+        return min(seen, key=lambda o: tuple(label[x] for x in o))
+
+    eng = _LightGridEngine(6, 9)  # wide enough for windows that don't meet
+    for case in range(10):
+        m = int(rng.integers(3, 6))
+        cells = np.sort(rng.choice(eng.n, size=m, replace=False))
+        wins = eng.s_cell[cells] > 0
+        depend = (wins.astype(np.float32) @ wins.T.astype(np.float32)) > 0
+        label = np.argsort(np.argsort(cells))
+        first = tuple(sorted(rng.choice(m, size=int(rng.integers(1, m + 1)), replace=False).tolist()))
+        every = all_orders(m)
+        rep = {tuple(o): smallest(tuple(o), ~depend, label) for o in every.tolist()}
+        assert set(map(tuple, _trace_orders(depend, label, first).tolist())) == {
+            r for r in rep.values() if r[0] in first}
+        clear = rng.random((1, m)) < 0.5
+        fungi, bm, compost, _ = score_sets_y1(eng, cells[None], 3, clear, True, True, 1, orders=every)
+        where = {tuple(o): i for i, o in enumerate(every.tolist())}
+        for o, r in rep.items():
+            for out in (fungi, bm, compost):
+                assert out[0, where[o]] == pytest.approx(out[0, where[r]], abs=1e-12)
+
+
+def test_branch_and_bound_scoring_each_class_of_orders_once_equals_scoring_every_order(monkeypatch):
+    """Light Branch-and-Bound drops the firing orders that commute with a smaller one (``TRACE_POR``), and goes one
+    dispenser further than the NumPy code with the kernel; Brute Force keeps every order. All must agree (value and
+    alternates), on a platform tall enough for disjoint windows, with a blocked block, cleared dispensers searched,
+    post-round growth and the options."""
+    import src.optimiser.bnb as bnb
+
+    base = replace(_make_core(3, 7, 3, disp_coords=[], cycles=3, blocked=[(1, 3)], solver_type=SOLVER_LIGHT),
+                   wart_occlusion=True, root_popping=True)
+    for core, cleared in ((base, False), (replace(base, post_growth_cycles=1), True)):
+        found = {}
+        for name, brute, por in (("trace", False, True), ("all", False, False), ("brute", True, True)):
+            monkeypatch.setattr(bnb, "TRACE_POR", por)
+            cands = []
+            _, value, _ = optimise_bnb(core, brute_force=brute, include_cleared=cleared, candidate_out=cands,
+                                       workers=1, use_gpu=False)
+            found[name] = (value, sorted(tuple(sorted((d.row, d.col, d.cleared) for d in c)) for c in cands))
+        assert found["trace"][0] == pytest.approx(found["brute"][0], abs=1e-12)
+        assert found["all"][0] == pytest.approx(found["brute"][0], abs=1e-12)
+        assert found["trace"][1] == found["brute"][1] == found["all"][1]

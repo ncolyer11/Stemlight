@@ -30,6 +30,7 @@ import numpy as np
 from src.optimiser import gpu_scoring
 from src.core import settings
 from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
+from src.model import native
 from src.model.batch_orders import MAX_BATCH_DISPENSERS, clear_pairs, score_all_orders
 from src.model.batch_orders_y1 import MAX_Y1_DISPENSERS, score_all_orders_y1
 from src.optimiser.live_feed import SLOTS, LiveFeed, process_context
@@ -83,10 +84,30 @@ Y1_NODE_BOUNDS_FROM_DEFAULT = 6
 
 # [Heuristic — non-paper] relative cost per model, only used to decide when to go parallel
 PARALLEL_WEIGHT = {SOLVER_LIGHT: 1, SOLVER_EXACT: 100}  # any other model is Kirkwood
+GPU_PROBE_PATIENCE = 2.0  # seconds a search waits for a GPU that is still being looked for before using the CPU
 KIRKWOOD_WEIGHT = 6
+# with the native kernel scoring all the orders of a set takes a few hundredths of a second at 8 dispensers on Light
+# (a layout at a time, with prefix bounds, was ~20 s a set), so the batched search goes two dispensers further than the
+# NumPy code, whose arrays stop fitting in the cache at 7. It needs no firing tree, only the table of orders (9! x 9)
+NATIVE_Y1_DISPENSERS = 9
+
+
+def y1_batch_limit() -> int:
+    """The most dispensers whose orders the model-options search scores a set at a time."""
+    return max(NATIVE_Y1_DISPENSERS, MAX_Y1_DISPENSERS) if native.available() else MAX_Y1_DISPENSERS
+
+
 # the same with the model options on, all the orders of a set scored at once (measured about 15 us an order for Light,
 # 65 us for Kirkwood at 5 dispensers and 3 cycles on a 5x5)
 Y1_BATCH_WEIGHT = {SOLVER_LIGHT: 5, SOLVER_KIRKWOOD: 25}
+# and with the native kernel (about 2.5 us an order for Light, 12 us for Kirkwood at 6 dispensers and 3 cycles, one thread)
+Y1_NATIVE_WEIGHT = {SOLVER_LIGHT: 1, SOLVER_KIRKWOOD: 5}
+
+
+def y1_batch_weight(solver_type: str) -> int:
+    """Relative cost of an order scored in a batch, for the decision to go parallel."""
+    table = Y1_NATIVE_WEIGHT if native.available() else Y1_BATCH_WEIGHT
+    return table.get(solver_type, table[SOLVER_KIRKWOOD])
 # [Warped v1.2.0 — unpapered] Warped is only scored (Brute Force), cost weight for the parallel decision
 WARPED_WEIGHT = 100  # Warped is scored a layout at a time
 
@@ -111,6 +132,51 @@ def score_to_beat(best: float, keep_ties: bool) -> float:
     return best * (1.0 - OPTIMAL_TOL_EXACT) if keep_ties else best
 
 
+# Mazurkiewicz-trace reduction of the firing orders (Light only, with the kernel, Branch-and-Bound only): two
+# dispensers whose 5x5 windows share no active block commute, in Light with every y+1 option, clearing and
+# post-round growth (they read and write different blocks and the hats only see the foliage each block got), so of
+# the orders that differ by swaps of neighbouring commuting dispensers only the lexicographically smallest is scored
+TRACE_POR = True
+_permutation_tables: dict = {}
+_trace_tables: dict = {}
+
+
+def _all_permutations(m: int) -> np.ndarray:
+    """Every firing order of m positions, in itertools.permutations order, as a (m!, m) table (cached)."""
+    if m not in _permutation_tables:
+        _permutation_tables.clear()  # the big ones aren't kept side by side
+        _permutation_tables[m] = np.array(list(itertools.permutations(range(m))), dtype=np.intp)
+    return _permutation_tables[m]
+
+
+def _trace_orders(depend: np.ndarray, label: np.ndarray, first: Tuple[int, ...]) -> np.ndarray:
+    """The firing orders (positions, first slot in ``first``) that are the lexicographically smallest of their
+    class under swaps of neighbouring dispensers that don't depend on each other (``depend[i, j]`` False), smaller
+    meaning a lower ``label``. An order is that smallest one iff for every dispenser x at slot h and every slot
+    j < h holding a larger label than x's, one of the slots j..h-1 holds a dispenser x depends on; so x's slots to the
+    left of its last dependency are all that matter, and one level of the prefix tree is a few array operations."""
+    m = len(label)
+    key = (m, depend.tobytes(), label.tobytes(), first)
+    if key in _trace_tables:
+        return _trace_tables[key].astype(np.intp)
+    cur = np.asarray(first, dtype=np.intp)[:, None]
+    for h in range(1, m):
+        rows = len(cur)
+        used = np.zeros((rows, m), dtype=bool)
+        used[np.arange(rows)[:, None], cur] = True
+        slots = np.arange(h)[None, :, None]
+        last_dep = np.where(depend[cur], slots, -1).max(axis=1)  # (rows, m): last slot x depends on, -1 if none
+        # the largest label among the slots after it
+        after = np.where(slots > last_dep[:, None, :], label[cur][:, :, None], -1).max(axis=1)
+        keep_row, keep_x = np.nonzero(~used & (after < label[None, :]))
+        cur = np.concatenate([cur[keep_row], keep_x[:, None]], axis=1)
+    if len(_trace_tables) >= 256:
+        _trace_tables.clear()
+    _trace_tables[key] = cur.astype(np.int8)
+    return cur
+
+
+
 def search_processes(solver_type: str, positions: int, num_disps: int, warped: bool = False,
                      y1_batched: bool = False) -> int:
     """How many processes Branch-and-Bound uses: more than one only for searches that take a while.
@@ -119,10 +185,10 @@ def search_processes(solver_type: str, positions: int, num_disps: int, warped: b
     scores all the orders of a set at once with the model options."""
     # [Heuristic — non-paper] go parallel only past a work estimate (positions x orders x model cost)
     if y1_batched:
-        weight = Y1_BATCH_WEIGHT.get(solver_type, Y1_BATCH_WEIGHT[SOLVER_KIRKWOOD])
+        weight = y1_batch_weight(solver_type)
     else:
         weight = WARPED_WEIGHT if warped else PARALLEL_WEIGHT.get(solver_type, KIRKWOOD_WEIGHT)
-    work = positions * min(math.factorial(num_disps), 5040) * weight
+    work = positions * min(math.factorial(num_disps), 40320 if y1_batched else 5040) * weight
     return min(os.cpu_count() or 1, SLOTS) if work >= PARALLEL_FROM_WORK else 1
 
 
@@ -2680,8 +2746,8 @@ def optimise_bnb(
     # Light's bounds are cheap and tight, so only Brute Force (which prunes nothing) gains there
     # [Heuristic — non-paper] all firing orders of a set scored at once; with one cycle partial orders are dropped by the U_ind bound in batch_orders ([P2 Prop. 11.1 (prop:exact_bounds)], part 1)
     # With the model options (y+1 wart occlusion / root popping, finite post-round growth) every order of a set is
-    # scored with the outputs' maths at once by ``score_all_orders_y1`` (Light and Kirkwood, up to MAX_Y1_DISPENSERS)
-    y1_batched = model_opts and not full_eval and 2 <= m <= MAX_Y1_DISPENSERS
+    # scored with the outputs' maths at once by ``score_all_orders_y1`` (Light and Kirkwood, up to ``y1_batch_limit()``)
+    y1_batched = model_opts and not full_eval and 2 <= m <= y1_batch_limit()
     score_in_batches = y1_batched or (
         not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
         and not (brute_force and model_opts) and not y1_on)
@@ -2689,6 +2755,9 @@ def optimise_bnb(
 
     use_linear = get_net_bm_use_linear()
     exact_3d = L.min_net_bm is not None and not use_linear
+    # the optional C99 kernel (src/model/native) scores single orders, with or without the model options, with the same
+    # numbers as the engines / ``_crimson_full`` (Light and Kirkwood, not Warped or Exact); NumPy runs when it isn't built
+    native_leaf = native.available() and not warped and L.nylium_type != WARPED and full_solver != SOLVER_EXACT
     # [P2 Thm. 9.1(2) (thm:bm_filter)] O(1) Net BM pruner (sound for both linear and exact 3D modes because 3D warts <= AVG_WARTS * eta_blast * F)
     # (not with the model options: post-round growth moves fungi into compost, which can raise linear Net BM)
     if BM_PRUNE and not brute_force and not full_eval and not model_opts and L.min_net_bm is not None:
@@ -2743,6 +2812,8 @@ def optimise_bnb(
         return fg, raw_bm, np.sum(per_step * chances[None, :, :, :], axis=(0, 1))
 
     def _grid_for(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> np.ndarray:
+        if native_leaf:
+            return native.eval_order_y1(engine, order, cycles, cl_t, wart_occ and y1_on, root_pop and y1_on, post_growth, return_grid=True)[3]
         if not (full_eval or model_opts):
             return engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=bool(cl_t), return_grid=True)[-1]
         disps = _to_dispensers(grid_cells(order), width, set(grid_cells(cl_t)))
@@ -2865,6 +2936,9 @@ def optimise_bnb(
         return fungi, bm, compost, grid
 
     def _score(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float], Optional[np.ndarray]]:
+        if native_leaf:
+            res = native.eval_order_y1(engine, order, cycles, cl_t, wart_occ and y1_on, root_pop and y1_on, post_growth, return_grid=exact_3d)
+            return res[0], res[1], (res[2] if cl_t or model_opts else None), (res[3] if exact_3d else None)
         # [P1 Eq. 13 (eq:final), P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] Light/Kirkwood point model of the engine
         if not (full_eval or model_opts):
             if cl_t:
@@ -2986,6 +3060,31 @@ def optimise_bnb(
 
     y1_gates = (_BoundGate(), _BoundGate(), _BoundGate())  # placement bound, root cascade, (cost of scoring a set)
 
+    first_tables: dict = {}  # (m, first slots) -> the orders starting with one of them
+
+    def _orders_to_score(sub: Tuple[int, ...], first_choices: List[int]) -> np.ndarray:
+        """The firing orders of ``sub`` (positions) a search scores: the first slot in F_1, and for Light Branch-and-Bound
+        only the smallest of each class of orders that differ by swaps of dispensers with disjoint windows. (F_1 takes
+        the smallest block of each class of symmetric placements, so the smallest order of a class of both kinds
+        starts with one, and every class is kept.)"""
+        first = tuple(int(k) for k in first_choices)
+        # on a platform up to 5 blocks each way every window meets every other
+        if TRACE_POR and solver_type == SOLVER_LIGHT and not brute_force and m >= 3 and (
+                engine.length > 5 or engine.width > 5):
+            wins = engine.s_cell[list(sub)] > 0.0
+            depend = (wins.astype(np.float32) @ wins.T.astype(np.float32)) > 0.0
+            if not depend.all():
+                label = np.argsort(np.argsort(np.asarray(sub))).astype(np.intp)
+                return _trace_orders(depend, label, first)
+        every = _all_permutations(m)
+        if len(first) == m:
+            return every
+        if m > 8:  # (9! rows a table, not kept)
+            return every[np.isin(every[:, 0], first)]
+        if (m, first) not in first_tables:
+            first_tables[(m, first)] = every[np.isin(every[:, 0], first)]
+        return first_tables[(m, first)]
+
     def _search_set_y1(
         sub: Tuple[int, ...], cl_t: Tuple[int, ...], first_choices: List[int], clear: Any
     ) -> bool:
@@ -3012,12 +3111,20 @@ def optimise_bnb(
         if _wait_if_paused(pause_event, cancel_event):
             return False
         began = time.perf_counter()
+        # with the kernel, the orders to score are chosen here (no firing tree is built for any m)
+        table = _orders_to_score(sub, first_choices) if native.available() else None
         orders, fungi, raw_bm, compost = score_all_orders_y1(
             engine, sub, cycles, cl_t, wart_occlusion=wart_occ, root_popping=root_pop,
-            post_growth_cycles=post_growth, first_choices=first_choices)
+            post_growth_cycles=post_growth, first_choices=first_choices, orders=table,
+            # a row that can't reach the incumbent even with the most the last cycle could add is left out (Brute
+            # Force keeps every row); its fungi is -inf
+            floor=None if brute_force else to_beat())
         if not fungi.size:
             return False
         top = int(np.argmax(fungi))
+        if not np.isfinite(fungi[top]):
+            y1_gates[2].record(time.perf_counter() - began, True)
+            return True
         if shown is None or fungi[top] > shown[0]:
             shown = (float(fungi[top]), tuple(orders[top].tolist()),
                      lambda: _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])), cl_t)
@@ -3473,7 +3580,8 @@ def optimise_bnb(
     # The GPU search stays in this thread, so this comes before anything that starts processes
     # [Heuristic — non-paper] the GPU path covers Light, Kirkwood and Brute Force on Warped (not Exact)
     if gpu_wanted and _part is None and not exact_search and 2 <= m <= gpu_scoring.GPU_MAX_DISPENSERS:
-        status = gpu_scoring.gpu_status()
+        status = gpu_scoring.gpu_status(
+            cancel=cancel_event.is_set if cancel_event is not None else None, patience=GPU_PROBE_PATIENCE)
         if status.available:
             _report_device(f"GPU: {status.name}")
             done_on_gpu = _search_on_gpu()
@@ -3493,8 +3601,8 @@ def optimise_bnb(
 
     results = None
     # a long search that would otherwise share this process with the window drawing it
-    move_out = own_process and (total_subsets * min(math.factorial(m), 5040)
-                                * (Y1_BATCH_WEIGHT.get(solver_type, Y1_BATCH_WEIGHT[SOLVER_KIRKWOOD]) if y1_batched
+    move_out = own_process and (total_subsets * min(math.factorial(m), 40320 if y1_batched else 5040)
+                                * (y1_batch_weight(solver_type) if y1_batched
                                    else WARPED_WEIGHT if warped or y1_on or (brute_force and model_opts)
                                    else KIRKWOOD_WEIGHT)
                                 ) >= PARALLEL_FROM_WORK

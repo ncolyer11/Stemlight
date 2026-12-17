@@ -1,4 +1,5 @@
 import math
+import os
 import time
 import numpy as np
 from src.optimiser import gpu_scoring
@@ -36,16 +37,20 @@ from src.model.foliage_grid import (
     _partition_connected_components,
     cleared_growth_chance,
 )
+from src.model import native
 from src.model.batch_orders import score_all_orders
-from src.model.batch_orders_y1 import MAX_Y1_DISPENSERS
 from src.optimiser.bnb import (
+    y1_batch_limit,
+    _trace_orders,
     _KirkwoodGridEngine,
+    _LightGridEngine,
     count_blocked_subsets,
     count_canonical_subsets,
     cleared_search_factor as _cleared_search_factor,
     count_marked_subsets,
     search_processes,
 )
+from src.optimiser import bnb as _bnb
 from functools import lru_cache
 from src.core.constants import NULL_TIME
 from src.model.foliage import calc_net_bm, calculate_fungus_distribution
@@ -249,10 +254,18 @@ def _machine_slowness() -> float:
     """How long this machine takes next to the one ``KIRKWOOD_BATCH_MS`` was measured on."""
     engine = _KirkwoodGridEngine(5, 5)
     times = []
-    for _ in range(5):
-        start = time.perf_counter()
-        score_all_orders(engine, (0, 7, 12, 18, 24), 1)
-        times.append(time.perf_counter() - start)
+    # the NumPy code, which is what the table was measured with: the kernel would read as a machine 10x faster
+    kernel = native.available()
+    if kernel:
+        native.set_enabled(False)
+    try:
+        for _ in range(5):
+            start = time.perf_counter()
+            score_all_orders(engine, (0, 7, 12, 18, 24), 1)
+            times.append(time.perf_counter() - start)
+    finally:
+        if kernel:
+            native.set_enabled(True)
     return min(4.0, max(0.25, min(times) * 1000.0 / KIRKWOOD_BATCH_MS[5][0]))
 
 
@@ -264,17 +277,61 @@ Y1_SET_MS = {
 }
 
 
+# the same with the native kernel, one thread: milliseconds per set on a 5x5, both y+1 options on (one cycle, two cycles)
+# by dispensers. Timed on a 5x5 over random sets (the figure for 2 to 4 dispensers is mostly the call's own cost)
+Y1_NATIVE_SET_MS = {
+    SOLVER_LIGHT: {2: (0.10, 0.09), 3: (0.10, 0.10), 4: (0.10, 0.125), 5: (0.16, 0.27), 6: (0.27, 0.94),
+                   7: (1.5, 5.1), 8: (13.0, 39.8)},
+    SOLVER_KIRKWOOD: {2: (0.09, 0.12), 3: (0.09, 0.10), 4: (0.09, 0.21), 5: (0.40, 0.79), 6: (1.6, 4.4),
+                      7: (11.0, 36.4), 8: (108.0, 363.0)},
+}
+
+
 def _y1_set_seconds(num_disps: int, cycles: int, cells: int, light: bool, hats: bool = True,
                     cleared_cost: float = 1.0) -> float:
     """Seconds ``score_all_orders_y1`` takes on one set of positions. Without the hats (finite post-round growth
-    only) it's about 0.45x (Light) or 0.85x (Kirkwood) of that."""
-    one, two = Y1_SET_MS[SOLVER_LIGHT if light else SOLVER_KIRKWOOD][num_disps]
+    only) it's about 0.45x (Light) or 0.85x (Kirkwood) of that with the NumPy code, 0.5x and 0.8x with the kernel."""
+    kernel = native.available()
+    table = (Y1_NATIVE_SET_MS if kernel else Y1_SET_MS)[SOLVER_LIGHT if light else SOLVER_KIRKWOOD]
+    top = max(table)
+    # past the table: one more dispenser is about 9 times the orders, a little more each (measured 7 to 8)
+    one, two = (value * 9.0 ** max(0, num_disps - top) for value in table[min(num_disps, top)])
     per_set = one if cycles == 1 else two * (cycles / 2.0) ** 1.2
     if not hats and cycles >= 2:
-        per_set *= 0.45 if light else 0.85
+        per_set *= (0.5 if light else 0.8) if kernel else (0.45 if light else 0.85)
+    if kernel:
+        # the kernel's cost follows the windows' size (the blocks a firing reaches, which a small platform clips): measured
+        # on 2x7 to 8x8 with 5 to 7 dispensers it grows about as cells^0.6; each set also costs the search ~0.15 ms of its own
+        per_set = per_set * (cells / 25.0) ** 0.6 + 0.15
+        return per_set * cleared_cost * _machine_slowness() / 1000.0
     # bigger platforms mean longer rows of blocks, which tells more with more dispensers (measured 4x4 to 8x8)
     per_set *= (cells / 25.0) ** min(1.0, max(0.05, 0.3 * (num_disps - 3) + 0.05))
     return per_set * 1.25 * cleared_cost * _machine_slowness() / 1000.0  # 1.25: the search's own bookkeeping per set
+
+
+@lru_cache(maxsize=256)
+def _trace_kept_share(length: int, width: int, blocked_key: Tuple[Tuple[int, int], ...], num_disps: int) -> float:
+    """About the share of a set's firing orders that Light Branch-and-Bound still scores once the orders that
+    only swap neighbouring dispensers with disjoint windows are left out (``bnb._trace_orders``), from a few random
+    sets of the platform. 1 where every window meets every other (5 blocks or less each way)."""
+    if (length <= 5 and width <= 5) or num_disps < 3:
+        return 1.0
+    blocked = {r * width + c for r, c in blocked_key}
+    engine = _LightGridEngine(length, width, blocked)
+    if engine.n < num_disps:
+        return 1.0
+    rng = np.random.default_rng(1)
+    kept = []
+    for _ in range(6 if num_disps >= 7 else 12):
+        cells = np.sort(rng.choice(engine.n, size=num_disps, replace=False))
+        wins = engine.s_cell[cells] > 0.0
+        depend = (wins.astype(np.float32) @ wins.T.astype(np.float32)) > 0.0
+        if depend.all():
+            kept.append(1.0)
+            continue
+        label = np.argsort(np.argsort(cells)).astype(np.intp)
+        kept.append(len(_trace_orders(depend, label, tuple(range(num_disps)))) / math.factorial(num_disps))
+    return float(np.mean(kept))
 
 
 def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, include_cleared: bool,
@@ -526,7 +583,7 @@ def _estimate_fixed_count(
     # With the model options (the y+1 options, finite post-round growth) every order of a set is scored at once with
     # the outputs' maths (``score_all_orders_y1``, up to 7 dispensers), Brute Force and Branch-and-Bound alike
     model_on = (model_options or y1_options) and nylium_type != WARPED and solver_type != SOLVER_EXACT
-    batched = model_on and 2 <= int(num_disps) <= MAX_Y1_DISPENSERS
+    batched = model_on and 2 <= int(num_disps) <= y1_batch_limit()
     # past 7 dispensers (and with one) a layout is scored at a time. Measured with both y+1 options on (one
     # process, 5x5, 2 to 6 dispensers, 2 to 5 cycles): a layout costs a little per firing and much more per cycle (the
     # hats' step), Kirkwood ~62 us per firing + ~350 us per cycle (about 1.4x with cleared dispensers searched),
@@ -547,6 +604,11 @@ def _estimate_fixed_count(
             crowding = int(num_disps) / max(1, n_cells)
             est_sec = gen_cost + (est_sec - gen_cost) * (
                 min(1.0, 0.07 * math.exp(9.2 * crowding)) if searching_masks else 1.0 if crowding >= 0.115 else 0.6)
+            if light and _bnb.TRACE_POR and native.available():
+                # Light Branch-and-Bound with the kernel leaves out the orders that only swap dispensers whose
+                # windows don't meet: on a platform with room, a large share of them
+                est_sec = gen_cost + (est_sec - gen_cost) * _trace_kept_share(
+                    length, width, tuple(sorted(blocked)), int(num_disps))
     elif per_layout:
         evals = subset_count * math.factorial(int(num_disps)) * (2 ** free_cleared if searching_masks else 1)
         firing_us, cycle_us = (21.0, 150.0) if solver_type == SOLVER_LIGHT else (62.0, 350.0)
@@ -577,6 +639,9 @@ def _estimate_fixed_count(
             est_sec *= 1.2  # the hats' step between cycles: measured 1.2x on 6x6, 6 dispensers, 3 cycles
     elif processes > 1:
         est_sec = 1.0 + est_sec / (0.7 * processes)  # starting them, then not quite one core's worth each
+    elif batched and native.available() and int(num_disps) >= 7:
+        # one process, but the kernel splits a set's thousands of orders over threads (measured ~2.4x with 6 cores)
+        est_sec = gen_cost + (est_sec - gen_cost) / max(1.0, 0.4 * min(os.cpu_count() or 1, 8))
 
     formatted = _format_eval_duration(est_sec)
     display_fmt = formatted if formatted.startswith(("~", "<", "≥")) else f"~{formatted}"

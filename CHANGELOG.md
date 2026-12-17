@@ -118,6 +118,12 @@ for several cycles. You can now choose how that's handled:
   prunes little there, so it takes about as long as Brute Force on small platforms.
 - With a minimum Net Bone Meal set, layouts that can't beat the best one are no longer checked against the 3D wart
   heatmap: 2 to 2.5 times faster on Exact and Warped Brute Force, same results.
+- With the native library, Branch-and-Bound with wart occlusion, root popping or post-round growth scores all the firing
+  orders of a layout together up to 9 dispensers (it was 7), and on Light it skips firing orders that only swap
+  dispensers too far apart to touch each other: 55 to 80% fewer orders on a 9x4 platform with 6 to 8 dispensers, nothing
+  on 5x5 or smaller. Results are identical. 9x4 with 8 dispensers, 3 cycles, one minute: Light scores 3,811 layouts (it
+  scored 2 before), Kirkwood 118 to 145 (1 before). Without the library the search drops the firing orders that can't
+  reach the best score before the last cycle (about 1.4x on Kirkwood 4x4 with 5 dispensers).
 - Large searches start much sooner.
 - Simulated Annealing scores each step up to 2x faster.
 - An optional small native library (written in C, no extra software needed, bundled with the app; it is skipped
