@@ -120,6 +120,13 @@ for several cycles. You can now choose how that's handled:
   heatmap: 2 to 2.5 times faster on Exact and Warped Brute Force, same results.
 - Large searches start much sooner.
 - Simulated Annealing scores each step up to 2x faster.
+- An optional small native library (written in C, no extra software needed, bundled with the app; it is skipped
+  automatically if it can't load, or with the environment variable `STEMLIGHT_NO_NATIVE=1`, and results are the same
+  as without it to rounding error) scores firing orders and the 3D wart block check much faster. Measured on one core:
+  scoring all firing orders of one layout is 12 to 22x faster on Kirkwood (6 to 9x on Light) and about 30 to 45x with
+  6 cores on bigger batches; the 3D wart block check is about 4x faster; Simulated Annealing on 6x6 with 5
+  dispensers and 3 cycles runs 15 to 40x more steps per second without a Net Bone Meal minimum and 4 to 7x more with
+  one (the 3D check is then the limit).
 
 ### Live view (new)
 - Watch the layouts being tried on the board. It runs searches in a separate process so drawing slows them less.

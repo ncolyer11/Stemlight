@@ -7,6 +7,8 @@ from typing import Optional, Sequence, Tuple
 
 import numpy as np
 
+from src.model import native
+
 # beyond this the arrays stop fitting in the CPU cache and use a lot of memory
 MAX_BATCH_DISPENSERS = 7
 
@@ -56,6 +58,20 @@ def score_all_orders(
     m, n = len(cells), engine.n
     pairs = engine.has_pair_state
     one_cycle = cycles == 1
+
+    if native.available() and m <= native.MAX_DISPENSERS:
+        # the optional C99 kernel scores every order (``beat`` only lets the NumPy code skip some), same numbers
+        clear = np.array([[int(c) in set(map(int, cleared_cells)) for c in cells]])
+        fungi, bm, compost, final = native.score_sets_y1(engine, cells[None], cycles, clear, first_choices=first_choices)
+        # the rows in the order this function has always returned them: by the dispenser fired last, then the one before..., the
+        # first by its place in ``first_choices``
+        keys = final.T.copy()
+        if first_choices is not None:
+            place = {int(k): i for i, k in enumerate(first_choices)}
+            keys[0] = [place[int(k)] for k in final[:, 0]]
+        perm = np.lexsort(keys)
+        final, fungi, bm, compost = final[perm], fungi[0][perm], bm[0][perm], compost[0][perm]
+        return (cells[final], fungi, bm, compost) if return_compost else (cells[final], fungi, bm)
 
     q = np.ones((1, n))
     p = np.ones((1, m, n)) if pairs else None  # p[:, k, x]: block x and dispenser k's own block both empty

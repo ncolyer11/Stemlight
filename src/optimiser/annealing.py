@@ -34,6 +34,7 @@ from src.core.data_classes import (
     ClearedStatus, Dimensions, Dispenser, PlayerlessCore, SimAnnealingParams
 )
 from src.model.foliage import calc_net_bm, calculate_fungus_distribution, linear_net_bm
+from src.model import native
 from src.model.foliage_grid import fast_calc_fung_dist
 from src.model.heatmaps import calc_3d_wart_blocks
 
@@ -60,6 +61,34 @@ DROP_AVERAGE_WEIGHT = 0.01
 # [Heuristic — non-paper] at most 8 independent annealing restarts
 MAX_RESTARTS = 8
 
+def _native_eval(
+    optimise_func: Callable, L: PlayerlessCore, solution: List[Dispenser], solver_type: str, grid: bool = False,
+) -> Optional[tuple]:
+    """(fungi, bone meal for production, fungi grid or None) from the optional native kernel, or None where it doesn't
+    apply (not built or switched off, Warped, Exact, a dispenser on a blocked block, no dispensers): the caller then
+    scores with NumPy. Same maths as ``fast_calc_fung_dist`` (Light and Kirkwood, the y+1 options, post-round growth,
+    cleared dispensers), to rounding error."""
+    if optimise_func is not fast_calc_fung_dist or not solution or not native.available():
+        return None
+    engine = _engine_for(L, solver_type)
+    if engine is None:
+        return None
+    width = L.size.width
+    try:
+        cells = [engine.raw_to_act[d.row * width + d.col] for d in solution]
+    except KeyError:
+        return None
+    if len(set(cells)) != len(cells):
+        return None
+    cleared = [c for c, d in zip(cells, solution) if d.cleared == CLEARED]
+    out = native.eval_order_y1(
+        engine, cells, L.cycles, cleared, bool(getattr(L, "wart_occlusion", False)),
+        bool(getattr(L, "root_popping", False)), getattr(L, "post_growth_cycles", None), return_grid=grid)
+    fungi, raw_bm, compost = out[:3]
+    # [P1 Eq. 23 (eq:bprod)] B_prod = B_raw - eta_col C_comp / (133/13)
+    return fungi, raw_bm - get_foliage_collection_effic() * compost / FOLIAGE_PER_BM, (out[3] if grid else None)
+
+
 def _call_optimise_func(
     optimise_func: Callable,
     L: PlayerlessCore,
@@ -70,6 +99,9 @@ def _call_optimise_func(
 
     Light and Kirkwood on Crimson are scored with the Branch-and-Bound engines, whose selection chances and
     pair factors are worked out once per platform (``_engine_for``), the same numbers as ``fast_calc_fung_dist``."""
+    fast = _native_eval(optimise_func, L, solution, solver_type)
+    if fast is not None:
+        return fast[0], fast[1]
     pg_cycles = getattr(L, "post_growth_cycles", None)
     wart_occ = bool(getattr(L, "wart_occlusion", False))
     root_pop = bool(getattr(L, "root_popping", False))
@@ -130,6 +162,16 @@ def _eval_with_net_bm(
 ) -> Tuple[float, float, float]:
     """[P1 Eq. 25 (eq:wald), P2 Eq. 13-14 (eq:bm_feas, eq:bm_pred)] Evaluate (fungi, bm_for_prod, net_bm) using exact 3D wart blocks ([Paper 03 — deferred]) by default or linear if configured."""
     need_3d = L.min_net_bm is not None and not get_net_bm_use_linear() and optimise_func is fast_calc_fung_dist
+    if need_3d:
+        fast = _native_eval(optimise_func, L, solution, solver_type, grid=True)
+        if fast is not None:
+            fungi, bm_for_prod, des_grid = fast
+            total_wb = calc_3d_wart_blocks(
+                L.size.length, L.size.width, des_grid,
+                cleared_cells=[(d.row, d.col) for d in solution if d.cleared == CLEARED],
+                overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
+            ) * float(L.blast_chamber_effic)
+            return fungi, bm_for_prod, total_wb / WARTS_PER_BM - (bm_for_prod + AVG_BM_TO_GROW_FUNG * fungi)
     if not need_3d:
         fungi, bm_for_prod = _call_optimise_func(optimise_func, L, solution, solver_type)
         return fungi, bm_for_prod, linear_net_bm(fungi, bm_for_prod, L.blast_chamber_effic)

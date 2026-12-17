@@ -7,6 +7,7 @@ from src.core.constants import (
     NT_MAX_RAD,
     NT_MAX_WD,
 )
+from src.model import native
 from src.model.heatmap_loader import heatmap_array_xyz
 
 
@@ -213,6 +214,8 @@ def calc_3d_wart_blocks(
     cleared_cells=cleared_cells, overhead_occluded_layers=overhead_occluded_layers)[2]))``,
     without building the three per-block-type 3D output arrays.
     """
+    if native.available():  # optional C99 kernel, same maths (src/model/native); NumPy below is the reference
+        return native.wart_blocks_3d(length, width, des_fungi_grid, cleared_cells, overhead_occluded_layers)
     total = _random_order_generation(length, width, des_fungi_grid, cleared_cells, overhead_occluded_layers, True)
     return 0.0 if total is None else total
 

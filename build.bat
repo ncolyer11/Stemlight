@@ -26,6 +26,16 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+:: The optional native kernel (src\model\native, C99, no dependencies). If it can't be built (no gcc) the app is built
+:: without it and falls back to its NumPy code, so this never stops the release build
+set "NATIVE="
+python -m src.model.native.build
+if %errorlevel% neq 0 (
+    echo WARNING: building WITHOUT the native kernel ^(slower searches^); see the message above.
+) else (
+    set "NATIVE=--add-binary "%CD%\src\model\native\stemlight_kernel.dll;src/model/native""
+)
+
 :: Keep CuPy out of the normal build even if this environment has it
 set "NAME=Stemlight for Windows"
 set "EXTRA=--exclude-module cupy --exclude-module cupyx --exclude-module cupy_backends --exclude-module cuda.pathfinder --exclude-module nvidia"
@@ -53,6 +63,7 @@ pyinstaller ^
 --name "%NAME%" ^
 --windowed ^
 --collect-submodules src.i18n.locales ^
+%NATIVE% ^
 %EXTRA% ^
 stemlight.py
 

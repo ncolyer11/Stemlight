@@ -1,0 +1,100 @@
+"""The optional C99 kernel (src/model/native) against the NumPy code it replaces. Skipped when it isn't built."""
+import random
+
+import numpy as np
+import pytest
+
+from src.core.constants import CLEARED, NULL_TIME, UNCLEARED
+from src.core.data_classes import Dispenser
+from src.model import foliage_grid as fg
+from src.model import native
+from src.model.batch_orders_y1 import score_sets_y1
+from src.optimiser.bnb import _KirkwoodGridEngine, _LightGridEngine, _to_dispensers
+
+needs_kernel = pytest.mark.skipif(not native.available(), reason="native kernel not built (python -m src.model.native.build)")
+
+
+def _case(rng, light):
+    length, width = rng.choice([(4, 4), (5, 5), (2, 7), (3, 6), (6, 6)])
+    blocked = rng.sample(range(length * width), rng.randint(0, 3))
+    engine = (_LightGridEngine if light else _KirkwoodGridEngine)(length, width, blocked)
+    cells = rng.sample(range(engine.n), rng.randint(1, min(5, engine.n)))
+    cleared = set(rng.sample(cells, rng.randint(0, len(cells)))) if rng.random() < 0.5 else set()
+    return length, width, blocked, engine, cells, cleared
+
+
+@needs_kernel
+@pytest.mark.parametrize("light", [False, True])
+def test_native_orders_match_numpy_and_calc_crimson_grid(light):
+    """Every firing order of random sets (cleared dispensers, blocked blocks, y+1 options, finite post-round growth):
+    the kernel's fungi / bone meal / compost equal the batched NumPy scorer, and one order with its fungi grid equals
+    ``calc_crimson_grid`` per step, to 1e-12."""
+    rng = random.Random(5 if light else 6)
+    for _ in range(25):
+        length, width, blocked, engine, cells, cleared = _case(rng, light)
+        cycles, wart, pop = rng.randint(1, 4), rng.random() < 0.5, rng.random() < 0.5
+        growth = rng.choice([None, 0, 1, 2])
+        clear = np.array([[c in cleared for c in cells]])
+        sets = np.array([cells])
+        want = score_sets_y1(engine, sets, cycles, clear, wart, pop, growth, use_native=False)
+        got = native.score_sets_y1(engine, sets, cycles, clear, wart, pop, growth, threads=rng.choice([1, 3]))
+        assert (got[3] == want[3]).all()
+        for a, b in zip(got[:3], want[:3]):
+            assert np.allclose(a, b, rtol=1e-12, atol=1e-12)
+        order = rng.sample(cells, len(cells))
+        fungi, bm, compost, grid = native.eval_order_y1(engine, order, cycles, cleared, wart, pop, growth, return_grid=True)
+        disps = _to_dispensers(tuple(engine.cells[c] for c in order), width, {engine.cells[c] for c in cleared})
+        solver = fg.SOLVER_LIGHT if light else fg.SOLVER_KIRKWOOD
+        folio, want_bm, steps = fg.calc_crimson_grid(
+            length, width, disps, cycles, [(b // width, b % width) for b in blocked], solver_type=solver,
+            return_per_step=True, wart_occlusion=wart, root_popping=pop)
+        chances = fg.crimson_fungus_chances_per_cycle(length, width, disps, cycles, growth)
+        want_grid = np.sum(steps * chances[None], axis=(0, 1))
+        assert fungi == pytest.approx(float(want_grid.sum()), abs=1e-12)
+        assert bm == pytest.approx(want_bm, abs=1e-12)
+        assert compost == pytest.approx(float(folio.sum()) - fungi, abs=1e-12)
+        assert np.allclose(grid, want_grid, atol=1e-12)
+
+
+@needs_kernel
+def test_native_annealing_score_and_3d_wart_blocks_match_numpy():
+    """The annealing score with an exact 3D Net BM minimum (kernel for the foliage and the wart blocks) equals the NumPy
+    path, with the y+1 options, post-round growth, a cleared dispenser and a blocked block."""
+    from dataclasses import replace
+    from src.core.data_classes import Dimensions, PlayerlessCore
+    from src.model.foliage_grid import fast_calc_fung_dist
+    from src.optimiser.annealing import _eval_with_net_bm
+
+    core = PlayerlessCore(
+        num_disps=4, disp_coords=[], size=Dimensions(5, 5), nylium_type=0, cycles=3, blocked_blocks=[(2, 2)],
+        wb_per_fungus=1e6, blast_chamber_effic=0.9, run_time=1, additional_property=False, solver_type="kirkwood",
+        min_net_bm=0.5, wart_occlusion=True, root_popping=True, post_growth_cycles=1)
+    layout = [Dispenser(0, 0, NULL_TIME, CLEARED), Dispenser(4, 4, NULL_TIME, UNCLEARED),
+              Dispenser(1, 3, NULL_TIME, UNCLEARED), Dispenser(3, 1, NULL_TIME, UNCLEARED)]
+    try:
+        for solver in ("light", "kirkwood"):
+            native.set_enabled(True)
+            fast = _eval_with_net_bm(fast_calc_fung_dist, replace(core, solver_type=solver), layout, solver)
+            native.set_enabled(False)
+            slow = _eval_with_net_bm(fast_calc_fung_dist, replace(core, solver_type=solver), layout, solver)
+            assert fast == pytest.approx(slow, rel=1e-11, abs=1e-11)
+    finally:
+        native.set_enabled(True)
+
+
+def test_without_the_kernel_everything_runs_on_numpy(monkeypatch):
+    """STEMLIGHT_NO_NATIVE=1 (or a missing library) switches the kernel off and the scorers still work and agree."""
+    engine = _KirkwoodGridEngine(4, 4, [])
+    cells = np.array([[0, 5, 10]])
+    default = score_sets_y1(engine, cells, 2, None, True, True, 1)
+    monkeypatch.setenv("STEMLIGHT_NO_NATIVE", "1")
+    assert not native.available()
+    off = score_sets_y1(engine, cells, 2, None, True, True, 1)
+    monkeypatch.delenv("STEMLIGHT_NO_NATIVE")
+    monkeypatch.setattr(native, "_lib", None)  # no library found
+    monkeypatch.setattr(native, "_load_tried", True)
+    assert not native.available()
+    missing = score_sets_y1(engine, cells, 2, None, True, True, 1)
+    for other in (off, missing):
+        for a, b in zip(default[:3], other[:3]):
+            assert np.allclose(a, b, rtol=1e-12, atol=1e-12)

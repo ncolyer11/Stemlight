@@ -1,0 +1,356 @@
+"""Optional native (C99) kernel for the per-order y+1 evaluation, loaded with ctypes.
+
+``stemlight_kernel.c`` does, for one firing order of one layout, what ``batch_orders_y1`` does for all of them in
+NumPy: Light and Pairs + Kirkwood, wart occlusion, root popping, finite post-round growth, cleared dispensers and
+blocked blocks. The NumPy code stays the reference: every caller checks ``available()`` first and falls back when the
+library is not built, can't be loaded or ``STEMLIGHT_NO_NATIVE=1`` is set. Nothing is ever compiled at run time, a
+prebuilt library is only loaded (``python -m src.model.native.build`` makes it, the release builds bundle it).
+
+Public API (cells are engine cell numbers, ``engine.raw_to_act``):
+    available()                                   whether the kernel can be used right now
+    eval_order_y1(engine, order, cycles, ...)     one order -> (fungi, raw_bm, compost[, fungi grid (L, W)])
+    score_sets_y1(engine, cells, cycles, ...)     like batch_orders_y1.score_sets_y1, threaded, no GIL
+    score_orders_y1(engine, cells, orders, ...)   chosen orders of one set -> (fungi, raw_bm, compost)
+    wart_blocks_3d(length, width, grid, ...)      heatmaps.calc_3d_wart_blocks (the exact 3D Net BM check)
+"""
+import ctypes
+import os
+import struct
+import sys
+from typing import Optional, Sequence, Tuple
+
+import numpy as np
+
+from src.core.constants import (
+    CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE,
+    WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
+)
+
+ABI = 1
+MAX_THREADS = 64
+_MAX_M, _MAX_N = 255, 4096
+MAX_DISPENSERS = _MAX_M
+_NAMES = {"win32": "stemlight_kernel.dll", "darwin": "stemlight_kernel.dylib"}
+LIBRARY_NAME = _NAMES.get(sys.platform, "stemlight_kernel.so")
+
+_lib = None
+_load_tried = False
+_load_error: Optional[str] = None
+_disabled = False  # set_enabled(False): tests and callers that want the NumPy path
+_threads_override: Optional[int] = None
+
+
+class _Plat(ctypes.Structure):
+    _fields_ = [
+        ("n", ctypes.c_int), ("length", ctypes.c_int), ("width", ctypes.c_int), ("kirkwood", ctypes.c_int),
+        ("s_cell", ctypes.c_void_p), ("m9_self", ctypes.c_void_p), ("m9_pair", ctypes.c_void_p),
+        ("alpha", ctypes.c_void_p), ("cleared_growth", ctypes.c_void_p), ("one_m_sdiag", ctypes.c_double),
+        ("win_off", ctypes.c_void_p), ("win_idx", ctypes.c_void_p),
+        ("nb_off", ctypes.c_void_p), ("nb_z", ctypes.c_void_p), ("nb_ring", ctypes.c_void_p),
+    ]
+
+
+class _Opts(ctypes.Structure):
+    _fields_ = [
+        ("cycles", ctypes.c_int), ("wart", ctypes.c_int), ("pop", ctypes.c_int), ("has_chances", ctypes.c_int),
+        ("chances", ctypes.c_void_p),
+        ("crms", ctypes.c_double), ("roots_chance", ctypes.c_double), ("growth", ctypes.c_double),
+        ("p_low", ctypes.c_double), ("p_ring2", ctypes.c_double), ("p_ring2_air", ctypes.c_double),
+    ]
+
+
+def _candidates():
+    here = os.path.dirname(os.path.abspath(__file__))
+    dev = os.environ.get("STEMLIGHT_NATIVE_LIB", "").strip()  # a library built elsewhere (sanitizer builds, tests)
+    dirs = [here]
+    bundle = getattr(sys, "_MEIPASS", None)  # PyInstaller
+    if bundle:
+        dirs += [os.path.join(bundle, "src", "model", "native"), bundle]
+    return ([dev] if dev else []) + [os.path.join(d, LIBRARY_NAME) for d in dirs]
+
+
+def _load():
+    global _lib, _load_tried, _load_error
+    if _load_tried:
+        return _lib
+    _load_tried = True
+    for path in _candidates():
+        if not os.path.isfile(path):
+            continue
+        try:
+            lib = ctypes.CDLL(path)
+            lib.sl_abi.restype = ctypes.c_int
+            if lib.sl_abi() != ABI:
+                _load_error = f"{path}: kernel version {lib.sl_abi()} != {ABI}"
+                continue
+            vp, ip = ctypes.c_void_p, ctypes.c_int
+            lib.sl_eval_order.restype = ip
+            lib.sl_eval_order.argtypes = [vp, vp, ip, vp, vp, vp, vp]
+            lib.sl_score_sets.restype = ip
+            lib.sl_score_sets.argtypes = [vp, vp, ip, ip, ip, vp, vp, vp, vp, vp, vp, ip]
+            lib.sl_wart_blocks.restype = ip
+            lib.sl_wart_blocks.argtypes = [ip, ip, vp, ip, ip, vp, vp, vp, ip, vp, vp, ip, ip, vp, vp, vp, vp]
+            _lib = lib
+            _load_error = None
+            return _lib
+        except (OSError, AttributeError) as exc:  # missing, wrong architecture, missing runtime...
+            _load_error = f"{path}: {exc}"
+    return _lib
+
+
+def available() -> bool:
+    """True when the native kernel is built, loadable and not switched off (``STEMLIGHT_NO_NATIVE=1``)."""
+    if _disabled or os.environ.get("STEMLIGHT_NO_NATIVE", "").strip() not in ("", "0"):
+        return False
+    return _load() is not None
+
+
+def load_error() -> Optional[str]:
+    """Why the library could not be loaded (None when it loaded or there is none)."""
+    _load()
+    return _load_error
+
+
+def set_enabled(on: bool) -> None:
+    """Switch the kernel off (or back on) for this process, e.g. to compare with the NumPy code."""
+    global _disabled
+    _disabled = not on
+
+
+def set_threads(count: Optional[int]) -> None:
+    """Threads the batched scorers use (None: automatic). ``STEMLIGHT_NATIVE_THREADS`` does the same."""
+    global _threads_override
+    _threads_override = None if count is None else max(1, int(count))
+
+
+def _auto_threads(tasks: int) -> int:
+    count = _threads_override
+    if count is None:
+        env = os.environ.get("STEMLIGHT_NATIVE_THREADS", "").strip()
+        if env.isdigit() and int(env) > 0:
+            count = int(env)
+    if count is None:
+        try:
+            import multiprocessing
+            in_worker = multiprocessing.parent_process() is not None  # the searches already run one process per core
+        except Exception:
+            in_worker = False
+        count = 1 if in_worker else min(os.cpu_count() or 1, 8)
+    return max(1, min(count, MAX_THREADS, tasks // 400 or 1))
+
+
+class _Platform:
+    """The engine's tables laid out for C, kept alive for as long as the engine."""
+
+    def __init__(self, engine):
+        n = int(engine.n)
+        if n > _MAX_N:
+            raise ValueError("platform too large for the native kernel")
+        self.n = n
+        self.kirkwood = bool(engine.has_pair_state)
+        f8 = lambda a: np.ascontiguousarray(a, dtype=np.float64)  # noqa: E731
+        self.keep = []
+        keep = lambda a: (self.keep.append(a), a.ctypes.data)[1]  # noqa: E731
+        s_cell = f8(engine.s_cell)
+        windows = [np.flatnonzero(s_cell[d]).astype(np.int32) for d in range(n)]
+        win_off = np.concatenate([[0], np.cumsum([len(w) for w in windows])]).astype(np.int32)
+        win_idx = np.concatenate(windows).astype(np.int32) if n else np.zeros(0, np.int32)
+        # the blocks whose grown fungus puts a hat over block y, in the order batch_orders_y1._Hats multiplies them
+        length, width = int(engine.length), int(engine.width)
+        raw_to_act = engine.raw_to_act
+        nb_off, nb_z, nb_ring = [0], [], []
+        for y, raw in enumerate(engine.cells):
+            ry, cy = divmod(int(raw), width)
+            for dr in range(-2, 3):
+                for dc in range(-2, 3):
+                    if dr == dc == 0:
+                        continue
+                    zr, zc = ry - dr, cy - dc
+                    if 0 <= zr < length and 0 <= zc < width and zr * width + zc in raw_to_act:
+                        nb_z.append(raw_to_act[zr * width + zc])
+                        nb_ring.append(max(abs(dr), abs(dc)))
+            nb_off.append(len(nb_z))
+        arrays = {
+            "win_off": win_off, "win_idx": win_idx, "nb_off": np.array(nb_off, np.int32),
+            "nb_z": np.array(nb_z or [0], np.int32), "nb_ring": np.array(nb_ring or [0], np.int32),
+            "cleared_growth": f8(engine.cleared_growth),
+        }
+        self.struct = _Plat(n, length, width, int(self.kirkwood), keep(s_cell), None, None, None, None,
+                            float(getattr(engine, "one_m_sdiag", 1.0 - engine.s_diag)), None, None, None, None, None)
+        if self.kirkwood:
+            self.struct.m9_self = keep(f8(engine.m9_self))
+            self.struct.m9_pair = keep(f8(engine.m9_pair_scalar))
+            self.struct.alpha = keep(f8(engine.alpha_all))
+        for name, arr in arrays.items():
+            setattr(self.struct, name, keep(arr))
+        self.address = ctypes.addressof(self.struct)
+        self.cells_by_raw = np.asarray(engine.cells, dtype=np.intp)
+        self.shape = (length, width)
+        self._chances: dict = {}
+
+    def options(self, cycles, wart, pop, post_growth):
+        """(options struct, its pointer) for these settings, made once per platform."""
+        key = (int(cycles), bool(wart), bool(pop), None if post_growth is None else max(0, int(post_growth)))
+        got = self._chances.get(key)
+        if got is None:
+            chances = None
+            if key[3] is not None:
+                chances = np.array([CRMS_FUNG_CHANCE * (1.0 - (1.0 - FUNG_GROWTH_CHANCE) ** ((cycles - c) + key[3]))
+                                    for c in range(cycles)], dtype=np.float64)
+            opts = _Opts(key[0], int(key[1]), int(key[2]), int(chances is not None),
+                         None if chances is None else chances.ctypes.data,
+                         CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE,
+                         WART_Y1_LOW_PROB, WART_Y1_RING2_PROB, WART_Y1_RING2_AIR_PROB)
+            got = self._chances[key] = (opts, ctypes.addressof(opts), chances)
+            if len(self._chances) > 256:  # cycles are small numbers; this is only a guard
+                self._chances.clear()
+        return got[0], got[1]
+
+
+def _platform(engine) -> _Platform:
+    plat = getattr(engine, "_native_platform", None)
+    if plat is None:
+        plat = _Platform(engine)
+        try:
+            engine._native_platform = plat
+        except AttributeError:
+            pass
+    return plat
+
+
+def _check(rc: int) -> None:
+    if rc:
+        raise ValueError(f"native kernel refused its input (code {rc})")
+
+
+def eval_order_y1(
+    engine, order: Sequence[int], cycles: int, cleared_cells: Sequence[int] = (),
+    wart_occlusion: bool = False, root_popping: bool = False, post_growth_cycles: Optional[int] = None,
+    return_grid: bool = False,
+) -> tuple:
+    """One firing order (cells in the order they fire): (fungi, raw_bm, compost), plus the fungi expected on each
+    block as an (L, W) array with ``return_grid`` (what ``bnb._crimson_full(...)[2]`` is, for the exact 3D Net BM).
+    ``cleared_cells`` are cells of ``order``. Same numbers as ``score_all_orders_y1`` gives for that order."""
+    lib = _load()
+    if lib is None:
+        raise RuntimeError("native kernel not available")
+    m = len(order)
+    if not 1 <= m <= _MAX_M or cycles < 1:
+        raise ValueError("native kernel: need 1..255 dispensers and at least one cycle")
+    plat = _platform(engine)
+    _opts, opts_ptr = plat.options(cycles, wart_occlusion, root_popping, post_growth_cycles)
+    order = [int(c) for c in order]
+    if len(set(order)) != m:
+        raise ValueError("native kernel: dispensers must be on different blocks")
+    cleared = {int(c) for c in cleared_cells}
+    res = np.empty(3)
+    grid = np.empty(plat.n) if return_grid else None
+    _check(lib.sl_eval_order(
+        plat.address, opts_ptr, m, struct.pack(f"{m}i", *order), bytes([c in cleared for c in order]),
+        res.ctypes.data, grid.ctypes.data if return_grid else None))
+    if not return_grid:
+        return float(res[0]), float(res[1]), float(res[2])
+    full = np.zeros(plat.shape[0] * plat.shape[1])
+    full[plat.cells_by_raw] = grid
+    return float(res[0]), float(res[1]), float(res[2]), full.reshape(plat.shape)
+
+
+def score_sets_y1(
+    engine, cells: np.ndarray, cycles: int, clear: Optional[np.ndarray] = None,
+    wart_occlusion: bool = False, root_popping: bool = False, post_growth_cycles: Optional[int] = None,
+    first_choices: Optional[Sequence[int]] = None, orders: Optional[np.ndarray] = None, threads: Optional[int] = None,
+) -> tuple:
+    """Every firing order of many sets, like ``batch_orders_y1.score_sets_y1``: (fungi, raw_bm, compost, final),
+    the first three (sets, orders) and ``final`` the (orders, m) positions fired in that order. ``orders`` (a table of
+    positions, orders x m) replaces ``all_orders`` / ``first_choices``."""
+    lib = _load()
+    if lib is None:
+        raise RuntimeError("native kernel not available")
+    cells = np.ascontiguousarray(cells, dtype=np.int32)
+    if cells.ndim != 2:
+        raise ValueError("cells must be (sets, m)")
+    sets, m = cells.shape
+    if not 1 <= m <= _MAX_M or cycles < 1:
+        raise ValueError("native kernel: need 1..255 dispensers and at least one cycle")
+    if orders is None:
+        from src.model.batch_orders_y1 import _firing_tree
+        first = None if first_choices is None else tuple(int(k) for k in first_choices)
+        orders = _firing_tree(m, first)[2]
+    final = np.ascontiguousarray(orders, dtype=np.int32).reshape(-1, m)
+    nord = len(final)
+    plat = _platform(engine)
+    if sets and (cells.min() < 0 or cells.max() >= plat.n):
+        raise ValueError("native kernel: cell out of range")
+    if sets and np.any(np.sort(cells, axis=1)[:, 1:] == np.sort(cells, axis=1)[:, :-1]):
+        raise ValueError("native kernel: dispensers must be on different blocks")
+    clr = np.zeros((sets, m), dtype=np.uint8) if clear is None else np.ascontiguousarray(
+        np.asarray(clear, dtype=bool).reshape(sets, m), dtype=np.uint8)
+    out = np.zeros((3, sets, nord))
+    if sets and nord:
+        _opts, opts_ptr = plat.options(cycles, wart_occlusion, root_popping, post_growth_cycles)
+        count = _auto_threads(sets * nord) if threads is None else max(1, min(int(threads), MAX_THREADS))
+        _check(lib.sl_score_sets(
+            plat.address, opts_ptr, m, sets, nord, cells.ctypes.data, clr.ctypes.data,
+            final.ctypes.data, out[0].ctypes.data, out[1].ctypes.data, out[2].ctypes.data, count))
+    return out[0], out[1], out[2], final.astype(np.intp)
+
+
+def score_orders_y1(
+    engine, cells: Sequence[int], orders: np.ndarray, cycles: int, cleared_cells: Sequence[int] = (),
+    wart_occlusion: bool = False, root_popping: bool = False, post_growth_cycles: Optional[int] = None,
+    threads: Optional[int] = None,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The listed orders (``orders`` is (k, m) positions into ``cells``) of one set: (fungi, raw_bm, compost), (k,)."""
+    cells = np.asarray(cells, dtype=np.intp)
+    cleared = {int(c) for c in cleared_cells}
+    clear = np.array([[int(c) in cleared for c in cells]])
+    fungi, bm, compost, _ = score_sets_y1(
+        engine, cells[None], cycles, clear, wart_occlusion, root_popping, post_growth_cycles,
+        orders=np.asarray(orders), threads=threads)
+    return fungi[0], bm[0], compost[0]
+
+
+_wart_tables = None
+
+
+def wart_blocks_3d(length: int, width: int, des_fungi_grid, cleared_cells=(), overhead_occluded_layers: int = 0) -> float:
+    """``heatmaps.calc_3d_wart_blocks`` in C (same quadrature nodes and kernel tables, products instead of
+    exp(sum(log))): total expected wart blocks of the 3D heatmap for a fungi grid."""
+    global _wart_tables
+    lib = _load()
+    if lib is None:
+        raise RuntimeError("native kernel not available")
+    from src.core.constants import NT_MAX_RAD
+    from src.model import heatmaps as hm
+    if _wart_tables is None:
+        offsets = hm._OFFSETS
+        n_layers = hm._COLUMN_ALL.shape[1]
+        _wart_tables = (
+            np.array([dx for dx, _, _ in offsets], dtype=np.intp), np.array([dz for _, dz, _ in offsets], dtype=np.intp),
+            np.array([q for _, _, q in offsets], dtype=np.int32),
+            np.ascontiguousarray(hm._COLUMN_ALL, dtype=np.float64),
+            np.ascontiguousarray(hm._COLUMN_TYPES[:, 2, :], dtype=np.float64), n_layers)
+    dx, dz, off_col, col_all, col_wart, n_layers = _wart_tables
+    p_length, p_width = int(length), int(width)
+    if p_length <= 0 or p_width <= 0 or des_fungi_grid is None:
+        return 0.0
+    src = np.ascontiguousarray(np.asarray(des_fungi_grid, dtype=np.float64)[:p_length, :p_width])
+    if src.shape != (p_length, p_width) or not np.any(src):
+        return 0.0
+    if not np.all(np.isfinite(src)):
+        raise ValueError("native kernel: fungi grid must be finite")
+    row = NT_MAX_RAD * 2 + p_width
+    capped = np.minimum(src, 1.0)
+    layer_of, t, w = hm._layer_nodes(float(np.max(capped)), int(np.count_nonzero(capped)))
+    occ = np.zeros((NT_MAX_RAD * 2 + p_length, row, n_layers))
+    hm._apply_3d_obstructions(occ, p_length, p_width, cleared_cells, overhead_occluded_layers)
+    static_free = np.ascontiguousarray(1.0 - occ[:, :, :3])
+    layer_of = np.ascontiguousarray(layer_of, dtype=np.int32)
+    t, w = np.ascontiguousarray(t, dtype=np.float64), np.ascontiguousarray(w, dtype=np.float64)
+    off_start = np.ascontiguousarray(dx * row + dz, dtype=np.int32)
+    out = np.zeros(1)
+    _check(lib.sl_wart_blocks(
+        p_length, p_width, src.ctypes.data, row, len(t), layer_of.ctypes.data, t.ctypes.data, w.ctypes.data,
+        len(off_start), off_start.ctypes.data, off_col.ctypes.data, n_layers, col_all.shape[0],
+        col_all.ctypes.data, col_wart.ctypes.data, static_free.ctypes.data, out.ctypes.data))
+    return float(out[0])

@@ -8,6 +8,9 @@ venv/
 env/
 
 # build output
+src/model/native/*.so
+src/model/native/*.dll
+src/model/native/*.dylib
 build/
 dist/
 *.spec

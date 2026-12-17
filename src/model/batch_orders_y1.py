@@ -14,6 +14,7 @@ from typing import Optional, Sequence, Tuple
 
 import numpy as np
 
+from src.model import native
 from src.core.constants import (
     CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE,
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
@@ -23,6 +24,8 @@ from src.core.constants import (
 MAX_Y1_DISPENSERS = 7
 # about this many bytes of pair state (sets x orders x m x blocks x 8) per chunk of sets
 CHUNK_BYTES = 24 * 1024 * 1024
+# the native kernel scores this many (set, order) pairs per call (24 bytes of results each)
+NATIVE_CHUNK_TASKS = 1 << 18
 
 _trees: dict = {}
 
@@ -235,6 +238,7 @@ def score_sets_y1(
     engine, cells: np.ndarray, cycles: int, clear: Optional[np.ndarray] = None,
     wart_occlusion: bool = False, root_popping: bool = False, post_growth_cycles: Optional[int] = None,
     first_choices: Optional[Sequence[int]] = None, chunk_bytes: int = CHUNK_BYTES,
+    floor: Optional[float] = None, use_native: Optional[bool] = None, orders: Optional[np.ndarray] = None,
 ) -> tuple:
     """Score every firing order of many sets. ``cells`` is (sets, m) engine cell numbers, ``clear`` (sets, m) True
     where that position is a cleared dispenser. Returns (fungi, raw_bm, compost, final): the first three are
@@ -244,18 +248,45 @@ def score_sets_y1(
     ``fungi`` is the sum over cycles of the foliage each put on times its chance of becoming a fungus (1/9, times
     gamma_c with finite ``post_growth_cycles``, lambda on a cleared block), raw_bm the bone meal used and compost the
     rest of the foliage; as ``bnb._crimson_full`` has them.
+
+    With ``floor`` (a score a row must still be able to reach), a row whose exact state when the last cycle starts
+    can't reach it even with the largest foliage that cycle could put on (``_last_cycle_bound``) is not carried
+    through that cycle: its ``fungi`` is -inf and its other results are 0. Every other row is scored as without.
+
+    With the optional native kernel built (``src.model.native``) it scores every row (``floor`` only skips work in the
+    NumPy code, a row it leaves out is below the floor anyway) with the same results to rounding error; ``use_native``
+    False forces NumPy, True insists on the kernel.
+
+    ``orders`` ((rows, m) positions) scores just those firing orders instead of every one (``first_choices`` is then
+    ignored): for a search that can leave some out (it needs no firing tree with the kernel).
     """
     cells = np.asarray(cells, dtype=np.intp)
     sets, m = cells.shape
     first = None if first_choices is None else tuple(int(k) for k in first_choices)
-    final = _firing_tree(m, first)[2]
+    final = _firing_tree(m, first)[2] if orders is None else np.asarray(orders, dtype=np.intp).reshape(-1, m)
+    if use_native or (use_native is None and sets and native.available() and m <= native.MAX_DISPENSERS):
+        step = max(1, NATIVE_CHUNK_TASKS // max(1, len(final)))
+        parts = [native.score_sets_y1(engine, cells[a:a + step], cycles, None if clear is None else np.asarray(clear)[a:a + step],
+                                      wart_occlusion, root_popping, post_growth_cycles, orders=final)
+                 for a in range(0, sets, step)]
+        if not parts:
+            empty = np.zeros((0, len(final)))
+            return empty, empty.copy(), empty.copy(), final
+        return (*(np.concatenate([part[i] for part in parts]) for i in range(3)), final)
+    if orders is not None:  # NumPy: every order, then the asked-for columns
+        every = _firing_tree(m, None)[2]
+        where = {tuple(row): i for i, row in enumerate(every.tolist())}
+        keep = np.array([where[tuple(row)] for row in final.tolist()], dtype=np.intp)
+        fungi, bm, compost, _ = score_sets_y1(engine, cells, cycles, clear, wart_occlusion, root_popping,
+                                              post_growth_cycles, None, chunk_bytes, floor, False)
+        return fungi[:, keep], bm[:, keep], compost[:, keep], final
     if clear is not None:
         clear = np.asarray(clear, dtype=bool).reshape(sets, m)
     per_set = max(1, len(final) * m * engine.n * 8)
     step = max(1, chunk_bytes // per_set)
     parts = [
         _score_chunk(engine, cells[a:a + step], cycles, None if clear is None else clear[a:a + step],
-                     wart_occlusion, root_popping, post_growth_cycles, first)
+                     wart_occlusion, root_popping, post_growth_cycles, first, floor)
         for a in range(0, sets, step)
     ]
     if not parts:
@@ -267,7 +298,7 @@ def score_sets_y1(
 def score_all_orders_y1(
     engine, cells: Sequence[int], cycles: int, cleared_cells: Tuple[int, ...] = (),
     wart_occlusion: bool = False, root_popping: bool = False, post_growth_cycles: Optional[int] = None,
-    first_choices: Optional[Sequence[int]] = None,
+    first_choices: Optional[Sequence[int]] = None, floor: Optional[float] = None, orders: Optional[np.ndarray] = None,
 ) -> tuple:
     """(orders, fungi, raw_bm, compost) for one set, like ``batch_orders.score_all_orders`` with
     ``return_compost``: ``orders[i]`` are the cells in the order they fire, and fungi / raw_bm / compost are what
@@ -275,11 +306,33 @@ def score_all_orders_y1(
     cells = np.asarray(cells, dtype=np.intp)
     clear = np.array([[int(c) in set(map(int, cleared_cells)) for c in cells]])
     fungi, bm, compost, final = score_sets_y1(
-        engine, cells[None], cycles, clear, wart_occlusion, root_popping, post_growth_cycles, first_choices)
+        engine, cells[None], cycles, clear, wart_occlusion, root_popping, post_growth_cycles, first_choices, floor=floor,
+        orders=orders)
     return cells[final], fungi[0], bm[0], compost[0]
 
 
-def _score_chunk(engine, cells, cycles, clear, wart_occlusion, root_popping, post_growth_cycles, first):
+def _last_cycle_bound(engine, cells, q, p, fungi, weight):
+    """Upper bound on a row's fungi once the last cycle is done, from its exact state when that cycle starts (``q``,
+    ``p`` and the ``fungi`` of the cycles before, all (sets, rows, ...)); ``weight`` (sets, 1, blocks) is what a unit
+    of foliage put on each block is worth (1/9 x gamma_c, or lambda on a cleared block).
+
+    The foliage the cycle puts on block x is G(x) = sum over the firings d of s_d(x) P_d(x) at that moment (Light:
+    Q(x) Q(t_d); the target takes s_0 Q(t_d)), and neither Q nor any P_d ever rises inside a cycle, so
+    G(x) <= min(Q(x), sum_d s_d(x) P_d(x)) with every term taken at the start of the cycle."""
+    sd = engine.s_cell[cells]  # (sets, m, blocks): s_d(x)
+    if p is None:
+        qtd = _at(q, cells)  # (sets, rows, m)
+        at_td = np.arange(engine.n) == cells[:, :, None]  # (sets, m, blocks)
+        off = np.where(at_td, 0.0, sd)
+        g = q * (qtd @ off) + engine.s_diag * q * at_td.any(axis=1)[:, None, :]
+    else:
+        g = np.zeros_like(q)
+        for k in range(cells.shape[1]):
+            g += sd[:, k][:, None, :] * p[:, :, k, :]
+    return fungi + (weight * np.minimum(q, g)).sum(axis=2)
+
+
+def _score_chunk(engine, cells, cycles, clear, wart_occlusion, root_popping, post_growth_cycles, first, floor=None):
     sets, m = cells.shape
     n = engine.n
     light = not engine.has_pair_state
@@ -344,8 +397,31 @@ def _score_chunk(engine, cells, cycles, clear, wart_occlusion, root_popping, pos
     box["q"], box["p"], box["qs"] = q, p, np.ones_like(q)
     if track:
         cycle_ends(0)
+    alive = None
+    rows_all = q.shape[1]
     for cycle in range(1, cycles):
         last = cycle == cycles - 1
+        if last and floor is not None and track:
+            base = CRMS_FUNG_CHANCE if chances is None else chances[cycle]
+            weight = np.full((sets, 1, n), base)
+            if clearing_any:  # a cleared block's foliage is worth its own lambda
+                weight[np.arange(sets)[:, None], 0, cells] = np.where(is_clear, lam_pos, base)
+            bound = _last_cycle_bound(engine, cells, box["q"], box["p"], box["fungi"], weight)
+            # 1e-9 under the floor: the bound is a float sum, and a row that ties the floor must be scored
+            alive = (bound >= floor - 1e-9).any(axis=0)
+            if not alive.any():
+                none = np.zeros((sets, rows_all))
+                return np.full((sets, rows_all), -np.inf), none, none.copy()
+            if not alive.all():
+                keep = np.flatnonzero(alive)
+                box["q"] = box["q"][:, keep]
+                box["qs"] = box["qs"][:, keep]
+                if box["p"] is not None:
+                    box["p"] = box["p"][:, keep]
+                box["fungi"], box["total"], bm = box["fungi"][:, keep], box["total"][:, keep], bm[:, keep]
+                later = [(f[keep], r[keep], o[keep]) for f, r, o in later]
+            else:
+                alive = None
         for fires, remain, others in later:
             q, p1, used = _fire(engine, cells, box["q"], box["p"], None, fires, remain if last else others, not last)
             box["q"] = q
@@ -359,4 +435,10 @@ def _score_chunk(engine, cells, cycles, clear, wart_occlusion, root_popping, pos
         fungi = total * CRMS_FUNG_CHANCE
     else:
         fungi, total = box["fungi"], box["total"]
-    return fungi, bm, total - fungi
+    compost = total - fungi
+    if alive is not None:  # the rows left out: -inf, nothing else
+        full = [np.full((sets, rows_all), -np.inf), np.zeros((sets, rows_all)), np.zeros((sets, rows_all))]
+        for out, part in zip(full, (fungi, bm, compost)):
+            out[:, alive] = part
+        return tuple(full)
+    return fungi, bm, compost

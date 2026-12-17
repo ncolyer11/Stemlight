@@ -26,6 +26,15 @@ if [ ! -x "$PYTHON" ] || ! "$PYTHON" -c "import PyInstaller" 2>/dev/null; then
 fi
 "$PYTHON" packaging/check_linux_fonts.py || exit 1
 
+# The optional native kernel (src/model/native, C99, no dependencies). If it can't be built the app is built without it
+# and falls back to its NumPy code, so this never stops the release build
+NATIVE=()
+if "$PYTHON" -m src.model.native.build; then
+    NATIVE=(--add-binary "$PWD/src/model/native/stemlight_kernel.so:src/model/native")
+else
+    echo "WARNING: building WITHOUT the native kernel (slower searches); see the message above."
+fi
+
 if [ "$GPU" -eq 1 ]; then
     # Never installs anything itself
     if ! "$PYTHON" -c "import cupy, nvidia.cuda_nvrtc, nvidia.cuda_runtime"; then
@@ -70,6 +79,7 @@ fi
 --windowed \
 --hidden-import PIL._tkinter_finder \
 --collect-submodules src.i18n.locales \
+"${NATIVE[@]}" \
 "${EXTRA[@]}" \
 stemlight.py
 

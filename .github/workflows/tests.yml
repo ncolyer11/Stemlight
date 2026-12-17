@@ -26,5 +26,8 @@ jobs:
           # litemapy is only published as a pre-release (^0.10.0b0), so it needs --pre
           python -m pip install --pre litemapy
 
+      - name: Build the optional native kernel
+        run: python -m src.model.native.build || echo "native kernel not built; the NumPy path is tested"
+
       - name: Run tests
         run: python -m pytest -q
