@@ -60,15 +60,11 @@ from .utils import (
 )
 
 
-NO_CLEAR_BNB_REASON = (
-    "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; "
-    "use Simulated Annealing or Brute Force."
-)
 NO_CLEAR_TOOLTIP = (
     "No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser "
     "(click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one "
     "can still go there. Alt+click marks one block without the brush.\n"
-    "Only Simulated Annealing and Brute Force avoid marked blocks."
+    "Every optimiser avoids marked blocks."
 )
 
 
@@ -175,16 +171,6 @@ class ControlsMixin:
             return OPTIMISER_SA
         return mode
 
-    def _marks_exclude_bnb(self) -> bool:
-        """Blocks marked as unable to be cleared only bind a search that includes cleared dispensers, and
-        Branch-and-Bound can't honour them."""
-        return bool(self.L.no_clear_blocks) and self._search_cleared()
-
-    def _bnb_picked_but_marks_exclude_it(self) -> bool:
-        """Branch-and-Bound is the chosen optimiser, and marked blocks (not Warped) are why it isn't used."""
-        return (self._normalize_optimiser(self.L.optimiser_mode) == OPTIMISER_BNB
-                and self.L.nylium_type != WARPED and self._marks_exclude_bnb())
-
     def _model_option_reasons(self) -> list:
         """Why the y+1 wart occlusion and root popping options can't change anything right now ([] when they can)."""
         return y1_unavailable_reasons(self.L.nylium_type)
@@ -212,7 +198,7 @@ class ControlsMixin:
                 pass
 
     def _optimiser_unavailable(self, mode: str) -> bool:
-        return mode == OPTIMISER_BNB and (self.L.nylium_type == WARPED or self._marks_exclude_bnb())
+        return mode == OPTIMISER_BNB and self.L.nylium_type == WARPED
 
     def _show_effective_optimiser(self):
         key = self._effective_optimiser()
@@ -388,8 +374,6 @@ class ControlsMixin:
     def _optimiser_tooltip_text(self) -> str:
         """Key to the letters in the Brute Force label; the other optimisers have no tooltip."""
         if self._effective_optimiser() != OPTIMISER_BRUTE:
-            if self._bnb_picked_but_marks_exclude_it():
-                return _i18n.tr(NO_CLEAR_BNB_REASON)
             return ""
         cleared = self._include_cleared is True and self.L.cycles >= 2
         return _i18n.tr(OPTIMISER_BRUTE_CLEARED_TOOLTIP if cleared else OPTIMISER_BRUTE_TOOLTIP)
@@ -476,8 +460,6 @@ class ControlsMixin:
                 detail = solver_info.get("warning") or solver_info["detail"]
             if self.L.nylium_type == WARPED and "bit longer versus crimson" not in detail.lower():
                 detail = f"{detail} (it just takes a bit longer versus Crimson)"
-            if self._bnb_picked_but_marks_exclude_it():
-                detail = f"{_i18n.tr(NO_CLEAR_BNB_REASON)} {detail}"
             self.solver_est_headline_var.set(headline)
             self.solver_est_detail_var.set(detail)
             if solver_info.get("warning"):
@@ -1022,10 +1004,6 @@ class ControlsMixin:
         opt_key = self._normalize_optimiser(opt_key)
         if opt_key == OPTIMISER_BNB and self.L.nylium_type == WARPED:
             self._show_effective_optimiser()
-            return
-        if opt_key == OPTIMISER_BNB and self._marks_exclude_bnb():
-            self._show_effective_optimiser()
-            messagebox.showinfo("Branch-and-Bound Not Available", _i18n.tr(NO_CLEAR_BNB_REASON), parent=self.host_window)
             return
         self.L.optimiser_mode = opt_key
         self._update_optimiser_controls_state()

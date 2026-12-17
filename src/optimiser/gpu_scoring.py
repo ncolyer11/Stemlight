@@ -1,8 +1,8 @@
-"""Optional NVIDIA GPU scoring of Kirkwood firing orders, for the research version.
+"""Optional NVIDIA GPU scoring of Light and Kirkwood firing orders, for the research version.
 
-Same maths as ``src/model/batch_orders.py`` (no cleared cells or blocked blocks), with an extra axis so one
-call scores every firing order of many position sets. It also does what ``calc_crimson_grid`` does with the
-y+1 options (wart occlusion, root popping, the hats of fungi grown between cycles) and finite post-round growth,
+Same maths as ``src/model/batch_orders.py`` (blocked blocks and cleared dispensers included), with an extra axis
+so one call scores every firing order of many position sets (each with its own cleared choice). It also does what
+``calc_crimson_grid`` does with the y+1 options (wart occlusion, root popping, the hats of fungi grown between cycles) and finite post-round growth,
 for every firing order at once (``GpuModel``). 8 and 9 dispensers are done in passes, one for
 each way the order can start. CuPy is only imported once the GPU is asked
 for in research mode, so nothing else needs it.
@@ -12,12 +12,13 @@ import math
 import os
 import sys
 import threading
-from typing import NamedTuple, Optional, Tuple
+from typing import Iterable, NamedTuple, Optional, Tuple
 
 import numpy as np
 
 from src.core.constants import (
-    CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE, OPTIMAL_TOL_EXACT, SOLVER_EXACT, SOLVER_LIGHT, WARPED,
+    CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE, OPTIMAL_TOL_EXACT, SOLVER_EXACT, SOLVER_LIGHT, TWISTING_SEL_CHANCE,
+    WARP_FUNG_CHANCE, WARPED,
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
 
@@ -28,7 +29,8 @@ GPU_DISABLED = os.environ.get("STEMLIGHT_GPU") == "0"
 EPS_F = 1e-5  # float32 fungi can be out by about 4e-7 with one cycle, 2e-6 with more
 EPS_BM = 1e-4  # and the bone meal test below by about 2e-6
 MAX_KEPT = 64  # orders of one set to score again one by one, before scoring the whole set is cheaper
-GPU_MAX_DISPENSERS = 9
+GPU_MAX_DISPENSERS = 9  # each more dispenser is ~10x the orders to score (m!): 9 is ~30 ms a set, 10 would be minutes per hundred sets
+LIGHT_GPU_WEIGHT = 3  # how dear the CPU finds a Light layout next to Kirkwood's 6, for deciding the GPU is worth it (5x5, 5 dispensers, 3 cycles: Light BnB 7 s on the CPU, 0.5 s here)
 PASS_DISPENSERS = 7  # more than this and their orders don't fit in GPU memory at once
 MAX_CHUNK_ORDERS = 25_000_000  # most scores to bring back at once, so they don't fill the computer's memory
 
@@ -156,25 +158,26 @@ def gpu_eligible(
     brute_force: bool,
     num_disps: int,
     cycles: int,
-    has_blocked: bool,
-    include_cleared: bool,
     positions: int,
     model_options: bool = False,
+    cleared_factor: float = 1.0,
 ) -> bool:
     """Whether a search is one the GPU can do and big enough to gain from it. Doesn't look for a GPU.
 
+    It does Light and Kirkwood, blocked blocks, cleared dispensers (searched or pinned) and the model options;
+    only Exact and more than ``GPU_MAX_DISPENSERS`` dispensers stay on the CPU.
     ``model_options``: the y+1 options or finite post-round growth are on. The CPU scores every layout one at a
-    time then, so a smaller search is already worth the GPU."""
+    time then, so a smaller search is already worth the GPU. ``cleared_factor`` is how many more layouts the CPU
+    has to look at with cleared dispensers searched (``bnb.cleared_search_factor``, or 2^N for Brute Force)."""
     from src.optimiser.bnb import KIRKWOOD_WEIGHT, PARALLEL_FROM_WORK, WARPED_WEIGHT  # it imports this module
 
+    if solver_type == SOLVER_EXACT:
+        return False
+    scored_one_at_a_time = model_options or (brute_force and nylium_type == WARPED)
+    weight = WARPED_WEIGHT if scored_one_at_a_time else (LIGHT_GPU_WEIGHT if solver_type == SOLVER_LIGHT else KIRKWOOD_WEIGHT)
     return (
-        solver_type not in (SOLVER_LIGHT, SOLVER_EXACT)  # any other model is Kirkwood
-        and not (brute_force and nylium_type == WARPED)
-        and 2 <= num_disps <= GPU_MAX_DISPENSERS
-        and not has_blocked
-        and not (include_cleared and cycles >= 2)
-        and positions * min(math.factorial(num_disps), 5040)
-        * (WARPED_WEIGHT if model_options else KIRKWOOD_WEIGHT) >= PARALLEL_FROM_WORK
+        2 <= num_disps <= GPU_MAX_DISPENSERS
+        and positions * min(math.factorial(num_disps), 5040) * weight * max(1.0, cleared_factor) >= PARALLEL_FROM_WORK
     )
 
 
@@ -183,7 +186,7 @@ def gpu_eligible(
 # ---------------------------------------------------------------------------
 
 _kernel = None
-_engines: dict = {}  # (length, width, dtype) -> arrays on the GPU
+_engines: dict = {}  # (platform, blocked blocks, Light, dtype) -> tables on the GPU
 _trees: dict = {}  # dispensers -> (levels on the GPU, later steps on the GPU, final orders of one pass)
 _orders: dict = {}  # dispensers -> every final order, over all the passes
 
@@ -208,27 +211,22 @@ _PAIR_CODE = """
 
 
 # What the hats of the fungi grown between cycles do to each block (``_MidHarvestCanopies.grow``): over the 24
-# blocks around a block y, a fungus grown at z = y - (dr, dc) leaves y without a popped root with chance
-# 1 - g(z) p (p1 on ring 1, p2 on ring 2), and without a wart block on it with 1 - g(z) ps (ring 2 only)
-_HAT_ARGS = "raw T g, int32 n, int32 W, int32 L, T p1, T p2, T ps"
+# blocks around a block y (the active ones only, ``nbr``; ``nbr_ring`` their distance), a fungus grown at z leaves
+# y without a popped root with chance 1 - g(z) p (p1 on ring 1, p2 on ring 2), and without a wart block on it with
+# 1 - g(z) ps (ring 2 only)
+_HAT_ARGS = "raw T g, int32 n, raw int32 nbr, raw int32 nbr_ring, T p1, T p2, T ps"
 _HAT_CODE = """
     int cell = i % n;
     int base = i - cell;
-    int r = cell / W;
-    int c = cell % W;
     T keep = (T)1;
     T free_of_wart = (T)1;
-    for (int dr = -2; dr <= 2; dr++) {
-        for (int dc = -2; dc <= 2; dc++) {
-            if (dr == 0 && dc == 0) continue;
-            int zr = r - dr;
-            int zc = c - dc;
-            if (zr < 0 || zr >= L || zc < 0 || zc >= W) continue;
-            T gz = g[base + zr * W + zc];
-            int ring = max(abs(dr), abs(dc));
-            keep *= (T)1 - gz * (ring == 1 ? p1 : p2);
-            if (ring == 2) free_of_wart *= (T)1 - gz * ps;
-        }
+    for (int j = 0; j < 24; j++) {
+        int z = nbr[cell * 24 + j];
+        if (z < 0) continue;
+        T gz = g[base + z];
+        int ring = nbr_ring[cell * 24 + j];
+        keep *= (T)1 - gz * (ring == 1 ? p1 : p2);
+        if (ring == 2) free_of_wart *= (T)1 - gz * ps;
     }
     miss = keep;
     sigma = free_of_wart;
@@ -258,15 +256,43 @@ def _pair_kernel(cp):
     return _kernel
 
 
-def _engine_arrays(cp, size: Tuple[int, int], dtype) -> tuple:
-    key = (size, np.dtype(dtype).name)
-    if key not in _engines:
-        from src.optimiser.bnb import _KirkwoodGridEngine
+class _Geometry(NamedTuple):
+    """One platform's tables on the GPU, in the engines' numbering: the active blocks (the platform less its blocked
+    blocks) in grid order."""
+    n: int
+    s_cell: object
+    m9_self: object
+    alpha_all: object
+    m9_pair: object
+    one_m_sdiag: float
+    lam: object  # chance a cleared dispenser's block gets jammed by a stem, per block
+    nbr: object  # the blocks within 2 of each block, 24 slots (-1 for none)
+    nbr_ring: object  # and how far (1 or 2)
+    near3: object  # (blocks, blocks): 1 where the second is within 3 of the first (a twisting vine's reach)
 
-        engine = _KirkwoodGridEngine(*size)
-        _engines[key] = tuple(
-            cp.asarray(a, dtype=dtype)
-            for a in (engine.s_cell, engine.m9_self, engine.alpha_all, engine.m9_pair_scalar)
+
+def _geometry(cp, size: Tuple[int, int], blocked: tuple, light: bool, dtype) -> _Geometry:
+    """The tables of ``_KirkwoodGridEngine`` (or ``_LightGridEngine``, which has no pair tables) on the GPU."""
+    key = (size, blocked, light, np.dtype(dtype).name)
+    if key not in _engines:
+        from src.optimiser.bnb import _KirkwoodGridEngine, _LightGridEngine
+
+        engine = (_LightGridEngine if light else _KirkwoodGridEngine)(size[0], size[1], blocked)
+        close = (engine.ring >= 1) & (engine.ring <= 2)
+        nbr = np.full((engine.n, 24), -1, dtype=np.int32)
+        ring = np.zeros((engine.n, 24), dtype=np.int32)
+        for cell in range(engine.n):
+            near = np.flatnonzero(close[cell])
+            nbr[cell, :len(near)] = near
+            ring[cell, :len(near)] = engine.ring[cell, near]
+        empty = np.zeros(1)
+        _engines[key] = _Geometry(
+            engine.n, cp.asarray(engine.s_cell, dtype=dtype),
+            *(cp.asarray(a, dtype=dtype) for a in (
+                (empty, empty, empty) if light else (engine.m9_self, engine.alpha_all, engine.m9_pair_scalar))),
+            float(engine.one_m_sdiag) if light else 1.0 - engine.s_diag,
+            cp.asarray(engine.cleared_growth, dtype=dtype), cp.asarray(nbr.ravel()), cp.asarray(ring.ravel()),
+            cp.asarray(engine.ring <= 3, dtype=dtype),
         )
     return _engines[key]
 
@@ -329,18 +355,22 @@ def _all_orders(cp, m: int) -> np.ndarray:
     return _orders[m]
 
 
-def _fire(cp, engine, cells, q0, p, parent, fires, others, keep_own):
+def _fire(cp, geo, cells, q0, p, parent, fires, others, keep_own):
     """Fire position ``fires[r]`` in row r of every set. Returns (new q, new p, bone meal used).
 
     ``others`` are the pair rows still wanted, and ``keep_own`` the firing dispenser's own one. With
-    ``parent`` None the rows carry straight on and ``p`` is updated in place.
+    ``parent`` None the rows carry straight on and ``p`` is updated in place. Light (``p`` None) has no pair rows.
     """
-    s_cell, m9_self, alpha, m9_pair = engine
-    rows = cp.arange(len(fires))
     n = q0.shape[2]
     td = cells[:, fires]
-    own = p[:, rows if parent is None else parent, fires]
     qtd = cp.take_along_axis(q0, td[:, :, None], axis=2)  # [P1 Eq. 13 (eq:final)] B_raw += Q(t_d)
+    if p is None:
+        # [P1 Eq. 2 (eq:stem)] Light: Q'(x) = Q(x) (1 - s_d(x) Q(t_d)); [P2 Eq. 1 (eq:kirk_Q)] Q'(t_d) = (1 - s_0) Q(t_d)
+        q1 = q0 * (1.0 - geo.s_cell[td] * qtd)
+        return cp.where(cp.arange(n) == td[:, :, None], qtd * geo.one_m_sdiag, q1), None, qtd[:, :, 0]
+    s_cell, m9_self, alpha, m9_pair = geo.s_cell, geo.m9_self, geo.alpha_all, geo.m9_pair
+    rows = cp.arange(len(fires))
+    own = p[:, rows if parent is None else parent, fires]
     q1 = q0 - s_cell[td] * own  # [P1 Eq. 8 (eq:c1), P2 Eq. 1 (eq:kirk_Q)]
     count = others.shape[1]
     if not count and not keep_own:
@@ -370,17 +400,62 @@ def _at(cp, values, cells):
     return cp.take_along_axis(values, index, axis=2)
 
 
-def _between_cycles(cp, model, size, cells, q, p, roots, waiting):
+def _clear_slot(cp, geo, cells, q, p, state, fires, others, clearing):
+    """Clear the dispenser at position ``fires[r]`` of row r, after a cycle, where ``clearing`` (sets, rows) says it
+    is a cleared one. Same as ``batch_orders.clear_pairs``, all rows at once; ``p`` and ``state`` change in place.
+    Returns the new q. ``state`` is (a, items, grown): the chance it isn't jammed and the foliage it has had, per
+    position, and the fungi grown on the cleared blocks."""
+    a, items, grown = state
+    sets, rows_n, n = q.shape
+    rows = cp.arange(rows_n)
+    td = cells[:, fires]
+    lam = geo.lam[td]
+    a_k = a[:, rows, fires]
+    at_td = cp.arange(n) == td[:, :, None]
+    qtd = cp.take_along_axis(q, td[:, :, None], axis=2)[:, :, 0]
+    # [P1 §10.3, Eq. 26 (eq:jam_marginal)] occupancy a_d - Q(t_d); a'_d = Q'(t_d) = (1 - lambda_d) a_d + lambda_d Q(t_d)
+    occupied = cp.maximum(0.0, a_k - qtd)
+    new_a = qtd + (1.0 - lam) * occupied
+    if p is not None:
+        own = p[:, rows, fires]
+        # [P1 §10.3, Eq. 27 (eq:jam_pair)] block x empty and the dispenser not jammed, only known exactly before any jamming
+        unjammed = cp.minimum(cp.maximum(a_k[:, :, None] * q, own), q)
+        row = cp.maximum(0.0, cp.minimum(own + (1.0 - lam)[:, :, None] * (unjammed - own),
+                                         cp.minimum(q, new_a[:, :, None])))
+        row = cp.where(at_td, new_a[:, :, None], row)
+        p[:, rows, fires] = cp.where(clearing[:, :, None], row, own)
+        te = cells[:, others]
+        sets_i, rows_i = cp.arange(sets)[:, None, None], rows[None, :, None]
+        at = (sets_i, rows_i, others[None], td[:, :, None])
+        p[at] = cp.where(clearing[:, :, None], cp.take_along_axis(row, te, axis=2), p[at])
+    q = cp.where(at_td & clearing[:, :, None], new_a[:, :, None], q)
+    a[:, rows, fires] = cp.where(clearing, new_a, a_k)
+    gone = cp.where(clearing, occupied, 0.0)
+    items[:, rows, fires] += gone
+    if grown is not None:  # [P1 §11.1] a fungus grows on the cleared block with chance lambda of what was on it
+        at = (cp.arange(sets)[:, None], rows[None, :], td)
+        grown[at] += lam * gone
+    return q
+
+
+def _between_cycles(cp, model, geo, cells, q, p, roots, waiting, state, cleared):
     """What the fungi grown during the harvest do between two cycles, in every row at once. Returns (q, roots, waiting)
-    and changes ``p`` in place. [P1 §11.1 (subsec:wart_replacement)], as ``_kirkwood_canopy_step`` does."""
+    and changes ``p`` and ``state`` in place. [P1 §11.1 (subsec:wart_replacement)], as ``_kirkwood_canopy_step`` does.
+
+    ``cleared`` is (sets, 1, blocks): 1 on a cleared dispenser's block, whose roots go with the clearing and which
+    grows no waiting fungus (it grew ``state``'s ``grown``)."""
     sets, rows, n = q.shape
-    length, width = size
     grown = FUNG_GROWTH_CHANCE * waiting
     waiting = waiting - grown
+    if state is not None and state[2] is not None:
+        grown = grown + state[2]
+        state[2][...] = 0.0
+    if cleared is not None:
+        roots = roots * (1.0 - cleared)
     pop_ring2 = WART_Y1_RING2_AIR_PROB if model.wart_occlusion else WART_Y1_LOW_PROB
     miss, sigma = cp.empty_like(grown), cp.empty_like(grown)
     _hat_kernel(cp)(
-        grown, n, width, length, WART_Y1_LOW_PROB if model.root_popping else 0.0,
+        grown, n, geo.nbr, geo.nbr_ring, WART_Y1_LOW_PROB if model.root_popping else 0.0,
         pop_ring2 if model.root_popping else 0.0, WART_Y1_RING2_PROB if model.wart_occlusion else 0.0, miss, sigma,
     )
     if model.root_popping:
@@ -388,53 +463,79 @@ def _between_cycles(cp, model, size, cells, q, p, roots, waiting):
         occupied = cp.maximum(1.0 - q, 1e-30)
         chance = cp.clip(pop * roots / occupied, 0.0, 1.0)  # a hat empties an occupied block with this chance
         roots = roots * (1.0 - pop)
-        chance_t, q_t = _at(cp, chance, cells), _at(cp, q, cells)
-        _pop_kernel(cp)(p, chance[:, :, None, :], chance_t[..., None], q_t[..., None], q[:, :, None, :], p)
+        if p is not None:
+            chance_t, q_t = _at(cp, chance, cells), _at(cp, q, cells)
+            _pop_kernel(cp)(p, chance[:, :, None, :], chance_t[..., None], q_t[..., None], q[:, :, None, :], p)
         q = chance + (1.0 - chance) * q
     if model.wart_occlusion:
         sigma_t = _at(cp, sigma, cells)
         q = q * sigma
-        p *= sigma[:, :, None, :]
-        p *= sigma_t[..., None]
-    k = cp.arange(cells.shape[1])
-    p[cp.arange(sets)[:, None, None], cp.arange(rows)[None, :, None], k[None, None, :], cells[:, None, :]] = _at(cp, q, cells)
+        if p is not None:
+            p *= sigma[:, :, None, :]
+            p *= sigma_t[..., None]
+        if state is not None:  # a wart block on an emptied cleared block can't be cleared: jammed for good
+            state[0] *= sigma_t
+    if p is not None:
+        k = cp.arange(cells.shape[1])
+        p[cp.arange(sets)[:, None, None], cp.arange(rows)[None, :, None], k[None, None, :], cells[:, None, :]] = _at(cp, q, cells)
     return q, roots, waiting
 
 
-def _score_on_device(cp, cells, size, cycles, dtype, model=None):
+def _score_on_device(cp, cells, size, cycles, dtype, model=None, clear=None, blocked=(), light=False):
     sets, m = cells.shape
-    n = size[0] * size[1]
-    engine = _engine_arrays(cp, size, dtype)
+    geo = _geometry(cp, size, blocked, light, dtype)
+    n = geo.n
     levels, later, _ = _firing_tree(cp, m)
     cells = cp.asarray(cells, dtype=cp.int64)
     q = cp.ones((sets, 1, n), dtype=dtype)
-    p = cp.ones((sets, 1, m, n), dtype=dtype)  # p[:, :, k, x]: block x and dispenser k's block both empty
+    p = None if light else cp.ones((sets, 1, m, n), dtype=dtype)  # p[:, :, k, x]: block x and dispenser k's block both empty
     bm = cp.zeros((sets, 1), dtype=dtype)
     hats = model is not None and (model.wart_occlusion or model.root_popping) and cycles >= 2
+    clearing_any = clear is not None and cycles >= 2 and bool(np.any(clear))
     chances = None if model is None else model.fungus_chances
     # [P1 Eq. (eq:freal_timed)] fungi = sum over cycles of (foliage the cycle put on) x its chance; composted = all foliage - fungi
-    track = hats or chances is not None
-    fungi = grown_total = roots = waiting = None
+    track = hats or chances is not None or clearing_any
+    fungi = grown_total = roots = waiting = state = cleared_cells = None
+    if clearing_any:
+        is_clear = cp.asarray(clear)  # (sets, m)
+        lam_pos = geo.lam[cells]
+        # cleared blocks grow their fungi by their own rule (lambda), whatever the model says
+        cleared_cells = cp.zeros((sets, 1, n), dtype=dtype)
+        cleared_cells[cp.arange(sets)[:, None], 0, cells] = is_clear.astype(dtype)
 
     def _cycle_ends(cycle):
         """The foliage this cycle put on (before any hats act): the fungi and the foliage total so far."""
-        nonlocal fungi, grown_total, roots, waiting, q, qs
+        nonlocal fungi, grown_total, roots, waiting, q, qs, p, state
         put_on = qs - q
         total = put_on.sum(axis=2)
         chance = CRMS_FUNG_CHANCE if chances is None else chances[cycle]
-        fungi = chance * total if fungi is None else fungi + chance * total
+        if clearing_any:  # a cleared block's foliage grows into fungi with its own chance
+            on_cleared = _at(cp, put_on, cells) * is_clear[:, None, :]
+            fungi_c = chance * (total - on_cleared.sum(axis=2)) + (on_cleared * lam_pos[:, None, :]).sum(axis=2)
+        else:
+            fungi_c = chance * total
+        fungi = fungi_c if fungi is None else fungi + fungi_c
         grown_total = total if grown_total is None else grown_total + total
-        if hats and cycle < cycles - 1:
-            roots = CRMS_ROOTS_CHANCE * put_on if roots is None else roots + CRMS_ROOTS_CHANCE * put_on
-            waiting = CRMS_FUNG_CHANCE * put_on if waiting is None else waiting + CRMS_FUNG_CHANCE * put_on
-            q, roots, waiting = _between_cycles(cp, model, size, cells, q, p, roots, waiting)
+        if cycle < cycles - 1:
+            if hats:
+                roots = CRMS_ROOTS_CHANCE * put_on if roots is None else roots + CRMS_ROOTS_CHANCE * put_on
+                keep = CRMS_FUNG_CHANCE * put_on if cleared_cells is None else CRMS_FUNG_CHANCE * put_on * (1.0 - cleared_cells)
+                waiting = keep if waiting is None else waiting + keep
+            if clearing_any:  # [P1 §9, Prop. 6 (prop:clear_kw)] clear between cycles only, one at a time in firing order
+                if state is None:
+                    rows_n = q.shape[1]
+                    state = [cp.ones((sets, rows_n, m), dtype=dtype), cp.zeros((sets, rows_n, m), dtype=dtype),
+                             cp.zeros((sets, rows_n, n), dtype=dtype) if hats else None]
+                for fires, _remain, others in later:
+                    q = _clear_slot(cp, geo, cells, q, p, state, fires, others, is_clear[:, fires])
+            if hats:
+                q, roots, waiting = _between_cycles(cp, model, geo, cells, q, p, roots, waiting, state, cleared_cells)
         qs = q
 
     # in the last cycle only the dispensers yet to fire still need their pair rows
     for parent, fires, remain, others in levels:
         last = cycles == 1
-        q, p, used = _fire(cp, engine, cells, q[:, parent], p, parent, fires,
-                           remain if last else others, not last)
+        q, p, used = _fire(cp, geo, cells, q[:, parent], p, parent, fires, remain if last else others, not last)
         bm = bm[:, parent] + used
     qs = cp.ones_like(q)
     if track:
@@ -442,7 +543,7 @@ def _score_on_device(cp, cells, size, cycles, dtype, model=None):
     for cycle in range(1, cycles):
         last = cycle == cycles - 1
         for fires, remain, others in later:
-            q, p1, used = _fire(cp, engine, cells, q, p, None, fires, remain if last else others, not last)
+            q, p1, used = _fire(cp, geo, cells, q, p, None, fires, remain if last else others, not last)
             p = p if p1 is None else p1
             bm = bm + used
         if track:
@@ -453,16 +554,90 @@ def _score_on_device(cp, cells, size, cycles, dtype, model=None):
     return cp.asnumpy(fungi), cp.asnumpy(bm), cp.asnumpy(grown_total - fungi)
 
 
+def _score_warped_on_device(cp, cells, size, cycles, dtype, gammas, clear, blocked):
+    """Warped's foliage, sprouts and twisting vines for every firing order (``_warped_foliage_grids``): the Light
+    model's firing plus what grows after it. Returns (fungi, bone meal used, foliage left to compost)."""
+    sets, m = cells.shape
+    geo = _geometry(cp, size, blocked, True, dtype)
+    n = geo.n
+    levels, later, _ = _firing_tree(cp, m)
+    cells = cp.asarray(cells, dtype=cp.int64)
+    clearing_any = clear is not None and cycles >= 2 and bool(np.any(clear))
+    if clearing_any:
+        is_clear = cp.asarray(clear)
+    zeros = lambda *shape: cp.zeros(shape, dtype=dtype)  # noqa: E731
+    # per row: foliage chance, bone meal, the foliage placed, the twisting vines, the fungi, and for a cleared
+    # block what of those landed on it (a clear takes them off)
+    state = {"f": zeros(sets, 1, n), "bm": zeros(sets, 1), "placed": zeros(sets, 1), "vines": zeros(sets, 1),
+             "fungi": zeros(sets, 1)}
+    if clearing_any:
+        state.update(placed_at=zeros(sets, 1, m), vines_at=zeros(sets, 1, m), fungi_at=zeros(sets, 1, m))
+
+    def fire(parent, fires, gamma):
+        if parent is not None:
+            for key in state:
+                state[key] = state[key][:, parent]
+        f = state["f"]
+        td = cells[:, fires]
+        at_td = cp.arange(n) == td[:, :, None]
+        free = 1.0 - cp.take_along_axis(f, td[:, :, None], axis=2)  # the dispenser's block is clear
+        state["bm"] = state["bm"] + free[:, :, 0]  # [P1 Eq. 13 (eq:final)] B_raw += Q(t_d)
+        # a draw on the dispenser's own block counts once, not times the chance it is clear
+        chance = cp.where(at_td, geo.s_cell[td], geo.s_cell[td] * free)
+        new = (1.0 - f) * chance
+        f = f + new
+        sprouts = (1.0 - f) * chance  # [Warped v1.2.0 — unpapered] each placed foliage also sprouts
+        f = f + sprouts
+        # twisting vines spread over the 7x7 around the dispenser
+        free_after = 1.0 - cp.take_along_axis(f, td[:, :, None], axis=2)
+        vines = (1.0 - f) * cp.where(at_td, TWISTING_SEL_CHANCE, TWISTING_SEL_CHANCE * free_after) * geo.near3[td]
+        state["f"] = f + vines
+        state["placed"] = state["placed"] + new.sum(axis=2)
+        state["vines"] = state["vines"] + vines.sum(axis=2)
+        state["fungi"] = state["fungi"] + new.sum(axis=2) * (WARP_FUNG_CHANCE * gamma)
+        if clearing_any:
+            state["placed_at"] = state["placed_at"] + _at(cp, new, cells)
+            state["vines_at"] = state["vines_at"] + _at(cp, vines, cells)
+            state["fungi_at"] = state["fungi_at"] + _at(cp, new, cells) * (WARP_FUNG_CHANCE * gamma)
+
+    def clear_cells():
+        """Between cycles a cleared dispenser's block loses what is on it."""
+        flags = is_clear[:, None, :]
+        for total, at in (("placed", "placed_at"), ("vines", "vines_at"), ("fungi", "fungi_at")):
+            state[total] = state[total] - (state[at] * flags).sum(axis=2)
+            state[at] = state[at] * ~flags
+        mask = cp.zeros((sets, 1, n), dtype=bool)
+        mask[cp.arange(sets)[:, None], 0, cells] = is_clear
+        state["f"] = cp.where(mask, 0.0, state["f"])
+
+    gamma = lambda c: 1.0 if gammas is None else gammas[c]  # noqa: E731
+    for parent, fires, _remain, _others in levels:
+        fire(parent, fires, gamma(0))
+    for cycle in range(cycles):
+        if cycle:
+            for fires, _remain, _others in later:
+                fire(None, fires, gamma(cycle))
+        if clearing_any and cycle < cycles - 1:
+            clear_cells()
+    composted = state["placed"] + state["vines"] / 3.0 - state["fungi"]  # sprouts and 2/3 of the vines don't drop
+    return cp.asnumpy(state["fungi"]), cp.asnumpy(state["bm"]), cp.asnumpy(composted)
+
+
 def score_sets(
     cells: np.ndarray, m: int, n_width_len: Tuple[int, int], cycles: int, dtype=np.float32,
-    model: Optional[GpuModel] = None, with_compost: bool = False,
+    model: Optional[GpuModel] = None, with_compost: bool = False, clear: Optional[np.ndarray] = None,
+    blocked: Iterable[int] = (), light: bool = False, warped: bool = False,
 ) -> tuple:
     """Score every firing order of many sets of positions on the GPU.
 
-    ``cells`` is (sets, m) cell indices on a (length, width) platform. Returns (fungi, raw_bm,
-    final_orders): the first two are (sets, m!), and in column j the dispensers fire in the order
-    ``cells[s][final_orders[j]]``. ``model`` adds the y+1 options and finite post-round growth, and
-    ``with_compost`` adds a fourth array: the foliage left to compost, (sets, m!), which isn't 8 fungi then.
+    ``cells`` is (sets, m) cell indices: of the active blocks (the platform's less ``blocked``, in grid order, as
+    the engines number them) of a (length, width) platform. Returns (fungi, raw_bm, final_orders): the first two are
+    (sets, m!), and in column j the dispensers fire in the order ``cells[s][final_orders[j]]``. ``model`` adds
+    the y+1 options and finite post-round growth, ``with_compost`` adds a fourth array: the foliage left to compost,
+    (sets, m!), which isn't 8 fungi then. ``clear`` is (sets, m) True where the dispenser at that position is a
+    cleared one, ``light`` scores with the Light model. ``warped`` scores Warped Brute Force's way instead, with the
+    ``model``'s ``fungus_chances`` as the gamma_c of each cycle (None for all 1): it returns the fungi, the bone meal
+    used and the foliage left to compost, as ``warped_calc_fung_dist`` has them.
     """
     try:
         import cupy as cp
@@ -470,9 +645,20 @@ def score_sets(
         raise GpuUnavailable(_short_reason(err)) from err
 
     cells = np.asarray(cells, dtype=np.int32).reshape(-1, m)
+    blocked = tuple(sorted(int(b) for b in blocked))
+    if clear is not None:
+        clear = np.asarray(clear, dtype=bool).reshape(-1, m)
     out_of_memory = False
     try:
-        parts = [_score_on_device(cp, cells[:, a], tuple(n_width_len), cycles, dtype, model) for a in _passes(m)]
+        parts = [
+            _score_warped_on_device(cp, cells[:, a], tuple(n_width_len), cycles, dtype,
+                                    None if model is None else model.fungus_chances,
+                                    None if clear is None else clear[:, a], blocked)
+            if warped else
+            _score_on_device(cp, cells[:, a], tuple(n_width_len), cycles, dtype, model,
+                             None if clear is None else clear[:, a], blocked, light)
+            for a in _passes(m)
+        ]
         fungi, raw_bm, compost = (np.concatenate([part[i] for part in parts], axis=1) for i in (0, 1, 2))
     except cp.cuda.memory.OutOfMemoryError:
         out_of_memory = True  # dealt with out here, once the arrays held by the traceback are gone
@@ -481,7 +667,9 @@ def score_sets(
         if len(cells) <= 1:
             raise GpuUnavailable("out of GPU memory")
         half = len(cells) // 2
-        parts = [score_sets(c, m, n_width_len, cycles, dtype, model, True) for c in (cells[:half], cells[half:])]
+        parts = [score_sets(cells[a:b], m, n_width_len, cycles, dtype, model, True,
+                            None if clear is None else clear[a:b], blocked, light, warped)
+                 for a, b in ((0, half), (half, len(cells)))]
         fungi, raw_bm, compost = (np.concatenate([part[i] for part in parts]) for i in (0, 1, 3))
     if with_compost:
         return fungi, raw_bm, _all_orders(cp, m), compost

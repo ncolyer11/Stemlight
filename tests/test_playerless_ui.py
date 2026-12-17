@@ -951,7 +951,6 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
     app._cleared_reasons = lambda: cls._cleared_reasons(app)
     app._cleared_unavailable = lambda: cls._cleared_unavailable(app)
     app._search_cleared = lambda: cls._search_cleared(app)
-    app._marks_exclude_bnb = lambda: cls._marks_exclude_bnb(app)
     app._optimiser_unavailable = lambda mode: cls._optimiser_unavailable(app, mode)
     app.L.wart_occlusion = app.L.root_popping = False
     app.L.post_growth_cycles = None
@@ -974,9 +973,9 @@ def test_where_cleared_and_branch_and_bound_are_unavailable():
         assert len(cls._cleared_reasons(app)) == reasons
         assert cls._search_cleared(app) is (reasons == 0)
     assert app._include_cleared is True  # the choice is kept for where it does apply
-    # blocks marked as unable to be cleared: Branch-and-Bound can't honour them, so it steps aside while cleared is searched
+    # blocks marked as unable to be cleared: every optimiser honours them, so none steps aside
     app.L.nylium_type, app.L.cycles, app.L.no_clear_blocks = CRIMSON, 2, [(1, 1)]
-    for mode, effective in (("bnb", "sa"), ("brute", "brute"), ("sa", "sa")):
+    for mode, effective in (("bnb", "bnb"), ("brute", "brute"), ("sa", "sa")):
         app.L.optimiser_mode = mode
         assert cls._effective_optimiser(app) == effective
     app.L.cycles = 1  # no cleared dispensers to avoid

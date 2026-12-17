@@ -652,6 +652,32 @@ def _partition_connected_components(length, width, disp_specs, blocked_set):
     return list(groups.values()), win_cells
 
 
+def _fire_in_place(x, alpha, db):
+    """x[..., S] -= alpha[S] * x[..., S + db] in place (x[..., S + db] read before it changes).
+
+    The gather S -> S | db is a bit split of the last axis: where the bit is clear it reads the set half, where
+    it is set it reads itself. Same arithmetic as the old gather-and-subtract, without the gathered copy."""
+    if db == 0:
+        x -= alpha * x
+        return
+    hi = x.shape[-1] // (2 * db)
+    v = x.reshape(x.shape[:-1] + (hi, 2, db))
+    a = alpha.reshape(alpha.shape[:-1] + (hi, 2, db))
+    x1 = v[..., 1, :]
+    v[..., 0, :] -= a[..., 0, :] * x1
+    x1 -= a[..., 1, :] * x1
+
+
+def _fire_rows(q_c, rows, alpha, db):
+    """``_fire_in_place`` on the blocks ``rows`` (first axis) of q_c, all of them without a copy."""
+    if len(rows) == q_c.shape[0]:
+        _fire_in_place(q_c, alpha, db)
+        return
+    sub = q_c[rows]
+    _fire_in_place(sub, alpha, db)
+    q_c[rows] = sub
+
+
 def _crimson_exact_grid(
     length, width, disp_specs, cycles, blocked_set, return_per_step, return_disp_bm=False,
     wart_occlusion=False, root_popping=False,
@@ -686,16 +712,13 @@ def _crimson_exact_grid(
                 disp_bm_used[orig_d] += step_bm
                 bm_for_prod += step_bm
 
-                # [P1 Eq. 7 (eq:master)] Q'(S) = Q(S) - (1 - m_d(S)) Q(S + {t_d})
-                q_t_g = st.q_t if gather is None else st.q_t[:, gather]
-                st.q_t = st.q_t - alpha_t * q_t_g
-
+                # [P1 Eq. 7 (eq:master)] Q'(S) = Q(S) - (1 - m_d(S)) Q(S + {t_d}), in place on bit-split views
+                _fire_in_place(st.q_t, alpha_t, db)
                 if len(st.non_t_idx) > 0:
-                    q_c_g = st.q_c if gather is None else st.q_c[:, :, gather]
                     if len(in_local) > 0:
-                        st.q_c[in_local] = st.q_c[in_local] - alpha_in[:, None, :] * q_c_g[in_local]
+                        _fire_rows(st.q_c, in_local, alpha_in[:, None, :], db)
                     if len(out_local) > 0:
-                        st.q_c[out_local] = st.q_c[out_local] - alpha_t * q_c_g[out_local]
+                        _fire_rows(st.q_c, out_local, alpha_t, db)
 
                 if track_marg:
                     q_marg_new = st.marginals()
@@ -889,14 +912,13 @@ class _ExactComponent:
                 if c_j <= 0.0:
                     continue
                 bit = 1 << j
-                with_bit = (masks & bit) != 0
-                src = masks[with_bit] & ~bit
-                for name in ("q_t", "q_c"):
-                    state = getattr(self, name)
-                    state[..., with_bit] = c_j * state[..., src] + (1.0 - c_j) * state[..., with_bit]
+                for state in (self.q_t, self.q_c):
+                    v = state.reshape(state.shape[:-1] + (len(masks) // (2 * bit), 2, bit))
+                    v[..., 1, :] = c_j * v[..., 0, :] + (1.0 - c_j) * v[..., 1, :]
             if len(self.non_t_idx) > 0:
                 c_x = c[self.non_t_idx][:, None, None]
-                self.q_c = c_x * self.q_t[None] + (1.0 - c_x) * self.q_c
+                self.q_c *= 1.0 - c_x
+                self.q_c += c_x * self.q_t[None]
         if canopies.wart_occlusion:
             # [P1 §11.1 PBLOCK] Q'(S) = prod_{y in S} sigma(y) Q(S) on blocks that can't be cleared
             sig = sigma_grid[self.u_r, self.u_c]
@@ -910,9 +932,10 @@ class _ExactComponent:
                         self._wall_up(bit, jam_of[bit][0], 1.0 - s_j)
                     continue
                 factor[(masks & bit) != 0] *= s_j
-            self.q_t = self.q_t * factor
+            self.q_t *= factor
             if len(self.non_t_idx) > 0:
-                self.q_c = self.q_c * factor * sig[self.non_t_idx][:, None, None]
+                self.q_c *= factor
+                self.q_c *= sig[self.non_t_idx][:, None, None]
         if self.q_marg is not None:
             self.q_marg = self.marginals()
 
@@ -920,17 +943,17 @@ class _ExactComponent:
         """A wart block lands on an empty cleared block with ``chance``: it can't be cleared, so it jams for good.
 
         On unjammed states Q_j(S) -> Q_j(S) - w Q_j(S + t); the walled-up ones (t full) join the jammed states."""
-        masks = self.masks
-        with_t = masks | bit
-        lacks_t = (masks & bit) == 0
+        hi = len(self.masks) // (2 * bit)
         for j in range(self.n_jam):
             if j & own_jam:
                 continue
-            for name in ("q_t", "q_c"):
-                state = getattr(self, name)
-                walled = chance * state[..., j, :][..., with_t]
-                state[..., j | own_jam, :] += np.where(lacks_t, walled, 0.0)
-                state[..., j, :] -= walled
+            for state in (self.q_t, self.q_c):
+                v = state[..., j, :].reshape(state[..., j, :].shape[:-1] + (hi, 2, bit))
+                walled = chance * v[..., 1, :]
+                t = state[..., j | own_jam, :].reshape(v.shape)
+                t[..., 0, :] += walled
+                v[..., 0, :] -= walled
+                v[..., 1, :] -= walled
 
 
 def calc_crimson_grid(

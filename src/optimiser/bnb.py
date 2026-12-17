@@ -85,6 +85,18 @@ KIRKWOOD_WEIGHT = 6
 WARPED_WEIGHT = 100  # Warped is scored a layout at a time
 
 
+def cleared_search_factor(num_disps: int, cycles: int, cells: int, free: Optional[int] = None) -> float:
+    """How much dearer Branch-and-Bound gets when cleared states are searched too (2+ cycles).
+
+    Every cleared choice of a set of positions is a search of its own, but a bound over all of them at
+    once (and then over each) rules most out: nearly all when few dispensers are spread over many
+    blocks, hardly any when they're crowded. More cycles tell the bounds more. Fitted to real runs
+    (5x5 to 6x6, centre blocked and not, 2 to 5 dispensers, 2 to 4 cycles), never past all 2^N, where N is the
+    number whose cleared state is free (Fully Locked dispensers keep theirs)."""
+    crowding = num_disps / max(1, cells)
+    return min(2.0 ** (num_disps if free is None else free), 1.5 + 0.18 * math.exp(17.0 * crowding) * 0.27 ** (cycles - 2))
+
+
 def score_to_beat(best: float, keep_ties: bool) -> float:
     """The score a placement must still be able to reach to matter, bounds being pruned 1e-12 under it.
 
@@ -2424,6 +2436,15 @@ def _optimise_range(L, progress_callback, cancel_event, pause_event, include_cle
     best_value, done = 0.0, 0
     count_cands: List[Tuple[float, List[List[Dispenser]]]] = []  # (best value, near-best layouts) per dispenser count
     left = {k: work(k) for k in counts}
+    shown_device = [""]
+
+    def forward_device(label: str, first: List[bool]) -> None:
+        """Counts that are too small for the GPU, after one that used it, aren't the GPU stopping."""
+        was_first, first[0] = first[0], False
+        if device_callback is not None and not (was_first and label == "CPU" and shown_device[0].startswith("GPU")):
+            shown_device[0] = label
+            device_callback(label)
+
     for k in counts:
         if _wait_if_paused(pause_event, cancel_event):
             break
@@ -2439,11 +2460,13 @@ def _optimise_range(L, progress_callback, cancel_event, pause_event, include_cle
                 progress_callback(base + checked, base + max(checked, total) + later, max(best, best_value), pruned)
 
         cands: List[List[Dispenser]] = []
+        first_label = [True]
         # [P2 Cor. 9.1 (cor:m_range)] _start_best = the shared incumbent F_inc, carried across every dispenser count
         found, value, checked = optimise_bnb(
             here, report, cancel_event, pause_event, include_cleared,
             candidate_out=cands if candidate_out is not None else None, brute_force=brute_force, live=live,
-            workers=workers, own_process=own_process, use_gpu=use_gpu, device_callback=device_callback,
+            workers=workers, own_process=own_process, use_gpu=use_gpu,
+            device_callback=lambda label, first=first_label: forward_device(label, first),
             # when alternates are wanted, a count within the tie tolerance of the best still gets searched
             _start_best=best_value * (1.0 - OPTIMAL_TOL_EXACT) if candidate_out is not None else best_value)
         done += checked
@@ -2608,6 +2631,8 @@ def optimise_bnb(
         wart_occ and y1_on, root_pop and y1_on,
         None if post_growth is None else tuple(CRMS_FUNG_CHANCE * post_growth_factors(cycles, post_growth)),
     ) if model_opts else None
+    if warped and post_growth is not None:  # Warped Brute Force: gamma_c of each cycle
+        gpu_model = gpu_scoring.GpuModel(False, False, tuple(post_growth_factors(cycles, post_growth)))
     collect_cands = candidate_out is not None
     # Kirkwood is dear enough per order that scoring a set's orders all at once beats pruning them one by one.
     # Light's bounds are cheap and tight, so only Brute Force (which prunes nothing) gains there
@@ -3134,14 +3159,15 @@ def optimise_bnb(
                 _beat()
         return all_pruned
 
-    def _record_kept(sub: Tuple[int, ...], positions: np.ndarray, scores: Optional[np.ndarray] = None) -> None:
-        """Score exactly the orders of ``sub`` that the GPU's float32 results couldn't rule out."""
-        first_choices, _ = _stabilizer_first_choices(sub, set())
+    def _record_kept(sub: Tuple[int, ...], cl_t: Tuple[int, ...], positions: np.ndarray,
+                     scores: Optional[np.ndarray] = None) -> None:
+        """Score exactly the orders of ``sub`` (with ``cl_t`` cleared) that the GPU's float32 results couldn't rule out."""
+        first_choices, _ = _stabilizer_first_choices(sub, set(cl_t))
         # [Heuristic — non-paper] GPU float32 screening, then exact float64 rescoring of what can't be ruled out
         # [P2 Thm. 7.1 (thm:sym_blocked), part 4] first slot in F_1: the rest are mirror images
         wanted = np.isin(positions[:, 0], first_choices)  # the rest are mirror images
         positions = positions[wanted]
-        if model_opts:
+        if model_opts or warped:
             # the GPU scored them with the outputs' maths, so best first: each is scored again with it, and the
             # rest can't beat the best once the GPU's score (less its float32 error) is under it
             best_first = np.argsort(-scores[wanted], kind="stable")
@@ -3150,46 +3176,48 @@ def optimise_bnb(
                     break
                 if _wait_if_paused(pause_event, cancel_event):
                     return
-                _try(tuple(sub[k] for k in positions[idx_c].tolist()), ())
+                _try(tuple(sub[k] for k in positions[idx_c].tolist()), cl_t)
             return
         if len(positions) > gpu_scoring.MAX_KEPT:
             if m <= MAX_BATCH_DISPENSERS:
-                _search_fixed_mask(sub, (), first_choices)
+                _search_fixed_mask(sub, cl_t, first_choices)
                 return
-            positions = _narrow_on_gpu(sub, positions)[0]
+            positions = _narrow_on_gpu(sub, cl_t, positions)[0]
         if not exact_3d:
             found = None
             for row in positions.tolist():
                 order = tuple(sub[k] for k in row)
-                fungi, raw_bm = engine.eval_order(order, m, cycles)
-                if _meets(fungi, raw_bm) and (found is None or fungi > found[0]):
-                    found = (fungi, order, raw_bm)
+                fungi, raw_bm, compost = engine.eval_order(order, m, cycles, cleared_cells=cl_t, return_compost=True)
+                if _meets(fungi, raw_bm, compost, None, cl_t) and (found is None or fungi > found[0]):
+                    found = (fungi, order, raw_bm, compost)
             if found is not None:
-                _record_cand(found[0], found[1], (), _cost(found[0], found[2]))
+                _record_cand(found[0], found[1], cl_t, _cost(found[0], found[2], found[3], None, cl_t))
             return
 
         # In exact 3D mode: score candidates, sort descending by fungi, and check 3D until a winner is found
         scored = []
         for row in positions.tolist():
             order = tuple(sub[k] for k in row)
-            fungi, raw_bm, grid = engine.eval_order(order, m, cycles, return_grid=True)
-            if _meets_bm(L, fungi, raw_bm, use_linear=True):
-                scored.append((fungi, order, raw_bm, grid))
+            fungi, raw_bm, compost, grid = engine.eval_order(
+                order, m, cycles, cleared_cells=cl_t, return_compost=True, return_grid=True)
+            if _meets_bm(L, fungi, raw_bm, compost, use_linear=True):
+                scored.append((fungi, order, raw_bm, compost, grid))
         scored.sort(key=lambda item: item[0], reverse=True)
-        for fungi, order, raw_bm, grid in scored:
+        for fungi, order, raw_bm, compost, grid in scored:
             if best_order is not None and fungi < to_beat() - 1e-12:
                 break
-            net_val = _net_bm_of(fungi, raw_bm, None, grid)
+            net_val = _net_bm_of(fungi, raw_bm, compost, grid, cl_t)
             if net_val >= float(L.min_net_bm):
-                _record_cand(fungi, order, (), net_val)
+                _record_cand(fungi, order, cl_t, net_val)
                 if not collect_cands:
                     break
 
-    def _narrow_on_gpu(sub: Tuple[int, ...], positions: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _narrow_on_gpu(sub: Tuple[int, ...], cl_t: Tuple[int, ...], positions: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """Too many orders to score one by one, and too many dispensers for the CPU to score them all at
         once: pick out the best allowed ones with the GPU at full precision. Returns them and their scores."""
         fungi, raw_bm, final_orders, compost = gpu_scoring.score_sets(
-            np.array([sub], dtype=np.int32), m, (length, width), cycles, np.float64, gpu_model, True
+            np.array([sub], dtype=np.int32), m, (length, width), cycles, np.float64, gpu_model, True,
+            np.array([[c in cl_t for c in sub]]), blocked, use_light
         )
         base = m ** np.arange(m)
         wanted = np.flatnonzero(np.isin(final_orders @ base, positions @ base))
@@ -3242,57 +3270,77 @@ def optimise_bnb(
         return _every_position() if _ordered is None else _rows(_ordered)
 
     def _search_on_gpu() -> bool:
-        """Score every set of positions on the GPU. False if it couldn't, leaving it to the CPU."""
+        """Score every set of positions (with each of its cleared choices) on the GPU. False if it couldn't, leaving
+        it to the CPU."""
         nonlocal checked_subsets, checked_layouts
-        # [P2 Eq. 13 (eq:bm_feas)] compost credit of Basic clearing per fungus: eta_col 8 / (133/13)
-        compost_per_fungus = get_foliage_collection_effic() * 8.0 / FOLIAGE_PER_BM
         beta_eff = linear_beta_eff(L.blast_chamber_effic)
         min_net_bm = L.min_net_bm
+        compost_to_bm = get_foliage_collection_effic() / FOLIAGE_PER_BM
         try:
             if brute_force:
-                subsets = _every_position() if grouped else iter_canonical_subsets(length, width, m)
+                subsets = _every_position() if (grouped or blocked) else iter_canonical_subsets(length, width, m)
             else:
                 subsets = _in_order()
+            subsets = iter(subsets)
             # [Heuristic — non-paper] GPU chunk sizing by timing (pause/cancel latency, Windows driver reset)
             most = gpu_scoring.max_chunk_sets(m, engine.n)
             size = min(64, most)
             # in passes there's a large fixed cost per chunk, so small chunks would waste most of it
-            quick, slow = (0.6, 1.5) if m > gpu_scoring.PASS_DISPENSERS else (0.08, 0.2)
+            quick, slow = (0.6, 1.5) if m > gpu_scoring.PASS_DISPENSERS else (0.25, 0.6)
             while not _wait_if_paused(pause_event, cancel_event):
-                chunk = list(itertools.islice(subsets, size))
-                if not chunk:
+                # each set with each of its cleared choices (a set of its own for the GPU), a chunk's worth
+                pulled, jobs = 0, []
+                while len(jobs) < size:
+                    sub = next(subsets, None)
+                    if sub is None:
+                        break
+                    pulled += 1
+                    if search_cleared:
+                        sub_set = set(sub)
+                        stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
+                        jobs.extend((sub, cl_t) for cl_t in _canonical_cleared_masks(sub, stab))
+                    else:
+                        jobs.append((sub, fixed_clear))
+                if not pulled:
                     break
-                start = time.perf_counter()
-                fungi, raw_bm, final_orders, compost = gpu_scoring.score_sets(
-                    np.array(chunk, dtype=np.int32), m, (length, width), cycles, model=gpu_model, with_compost=True
-                )
-                taken = time.perf_counter() - start
-                # chunks short enough to pause or cancel promptly (and for Windows not to reset the GPU)
-                if taken < quick:
-                    size = min(size * 2, most)
-                elif taken > slow:
-                    size = max(1, size // 2)
+                for start in range(0, len(jobs), most):
+                    batch = jobs[start:start + most]
+                    cells = np.array([sub for sub, _ in batch], dtype=np.int32)
+                    clear = np.array([[c in cl_t for c in sub] for sub, cl_t in batch]) if may_clear else None
+                    began = time.perf_counter()
+                    fungi, raw_bm, final_orders, compost = gpu_scoring.score_sets(
+                        cells, m, (length, width), cycles, model=gpu_model, with_compost=True, clear=clear,
+                        blocked=blocked, light=use_light, warped=warped,
+                    )
+                    if warped:  # Warped's bone meal is net of composting already, whatever its foliage composts to
+                        raw_bm, compost = raw_bm - compost_to_bm * compost, np.zeros_like(compost)
+                    taken = time.perf_counter() - began
+                    # chunks short enough to pause or cancel promptly (and for Windows not to reset the GPU)
+                    if taken < quick:
+                        size = min(size * 2, most)
+                    elif taken > slow:
+                        size = max(1, size // 2)
 
-                floor = 0.0 if brute_force else to_beat()
-                # [Heuristic — non-paper] float32 screen against the incumbent (relative margin when collecting ties, [P2 Thm. 8.2 (thm:global_opt_ext)])
-                keep = gpu_scoring.screen_orders(
-                    fungi, raw_bm, floor, collect_cands, compost_per_fungus, beta_eff, min_net_bm, exact_3d=exact_3d,
-                    compost_bm=(get_foliage_collection_effic() / FOLIAGE_PER_BM) * compost if model_opts else None,
-                )
-                for row in np.flatnonzero(keep.any(axis=1)):
-                    if _wait_if_paused(pause_event, cancel_event):
-                        return True
-                    _record_kept(chunk[row], final_orders[keep[row]], fungi[row][keep[row]])
-
-                checked_subsets += len(chunk)
-                if brute_force:
-                    firsts = sum(len(_stabilizer_first_choices(sub, set())[0]) for sub in chunk)
-                    checked_layouts += firsts * math.factorial(m - 1)
-                if live is not None:
-                    top = int(np.argmax(fungi[-1]))
-                    f, bm = float(fungi[-1, top]), float(raw_bm[-1, top])
-                    live.current(slot, tuple(chunk[-1][k] for k in final_orders[top]), f,
-                                 _cost(f, bm, float(compost[-1, top]) if model_opts else None))
+                    floor = 0.0 if brute_force else to_beat()
+                    # [Heuristic — non-paper] float32 screen against the incumbent (relative margin when collecting ties, [P2 Thm. 8.2 (thm:global_opt_ext)])
+                    keep = gpu_scoring.screen_orders(
+                        fungi, raw_bm, floor, collect_cands, 0.0, beta_eff, min_net_bm, exact_3d=exact_3d,
+                        compost_bm=compost_to_bm * compost,
+                    )
+                    for row in np.flatnonzero(keep.any(axis=1)):
+                        if _wait_if_paused(pause_event, cancel_event):
+                            return True
+                        _record_kept(batch[row][0], batch[row][1], final_orders[keep[row]], fungi[row][keep[row]])
+                    if brute_force:
+                        for sub, cl_t in batch:
+                            checked_layouts += len(_stabilizer_first_choices(sub, set(cl_t))[0]) * math.factorial(m - 1)
+                    if live is not None:
+                        top = int(np.argmax(fungi[-1]))
+                        f, bm = float(fungi[-1, top]), float(raw_bm[-1, top])
+                        last_sub, last_cl = batch[-1]
+                        live.current(slot, grid_cells(tuple(last_sub[k] for k in final_orders[top])), f,
+                                     _cost(f, bm, float(compost[-1, top]), None, last_cl), grid_cells(last_cl))
+                checked_subsets += pulled
                 if progress_callback is not None:
                     progress_callback(*_progress(), best_fungi, 0)
             return True
@@ -3308,15 +3356,15 @@ def optimise_bnb(
     gpu_wanted = use_gpu
     if gpu_wanted is None:
         gpu_wanted = gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
-            solver_type, L.nylium_type, brute_force, m, cycles, bool(blocked), include_cleared, total_subsets,
-            y1_on or (brute_force and model_opts)
+            solver_type, L.nylium_type, brute_force, m, cycles, total_subsets,
+            y1_on or (brute_force and model_opts), cleared_factor=(
+                (2.0 ** (m - m_pin) if brute_force else cleared_search_factor(m, cycles, engine.n, m - m_pin))
+                if search_cleared else 1.0),
         )
     done_on_gpu = False
     # The GPU search stays in this thread, so this comes before anything that starts processes
-    # [Heuristic — non-paper] the GPU path only covers Kirkwood with no blocked blocks, cleared search or cleared pins
-    if (gpu_wanted and _part is None and not full_eval and 2 <= m <= gpu_scoring.GPU_MAX_DISPENSERS
-            and engine.has_pair_state
-            and not search_cleared and not blocked and not warped and not fixed_clear):
+    # [Heuristic — non-paper] the GPU path covers Light, Kirkwood and Brute Force on Warped (not Exact)
+    if gpu_wanted and _part is None and not exact_search and 2 <= m <= gpu_scoring.GPU_MAX_DISPENSERS:
         status = gpu_scoring.gpu_status()
         if status.available:
             _report_device(f"GPU: {status.name}")

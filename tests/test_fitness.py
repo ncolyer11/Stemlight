@@ -161,3 +161,28 @@ def test_distribution_keeps_layout_order_and_matches_dispensers():
         assert out.disp_foliage_grids[i, 0, d.row, d.col] > 0
         assert out.disp_foliage_grids[i].sum(axis=0)[max(0, d.row - 2):d.row + 3, max(0, d.col - 2):d.col + 3].sum() \
             == pytest.approx(out.disp_foliage_grids[i].sum())
+
+
+@pytest.mark.parametrize("light", [False, True])
+def test_batched_y1_orders_match_calc_crimson_grid(light):
+    import itertools
+    from src.model.batch_orders_y1 import score_all_orders_y1
+    from src.optimiser.bnb import _KirkwoodGridEngine, _LightGridEngine, _to_dispensers
+
+    solver = fast.SOLVER_LIGHT if light else fast.SOLVER_KIRKWOOD
+    length, width, blocked, cycles, post_growth = 4, 5, [7], 3, 1
+    engine = (_LightGridEngine if light else _KirkwoodGridEngine)(length, width, blocked)
+    raw = (0, 4, 12, 13)
+    cleared = {0, 12}
+    orders, fungi, bm, compost = score_all_orders_y1(
+        engine, [engine.raw_to_act[r] for r in raw], cycles, tuple(engine.raw_to_act[r] for r in cleared),
+        True, True, post_growth)
+    for i, cells in enumerate(orders):
+        disps = _to_dispensers(tuple(engine.cells[c] for c in cells), width, cleared)
+        grid, want_bm, steps = fast.calc_crimson_grid(
+            length, width, disps, cycles, [(1, 2)], solver_type=solver, return_per_step=True,
+            wart_occlusion=True, root_popping=True)
+        want = float(np.sum(steps * fast.crimson_fungus_chances_per_cycle(length, width, disps, cycles, post_growth)[None]))
+        assert fungi[i] == pytest.approx(want, abs=1e-12)
+        assert bm[i] == pytest.approx(want_bm, abs=1e-12)
+        assert compost[i] == pytest.approx(float(grid.sum()) - want, abs=1e-12)

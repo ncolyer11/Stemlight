@@ -1,4 +1,5 @@
 import inspect
+import math
 import queue
 import threading
 import time
@@ -35,6 +36,7 @@ from src import i18n as _i18n
 from src.ui.common import colours
 from src.optimiser.bnb import (
     check_bnb_feasibility,
+    cleared_search_factor,
     count_canonical_subsets,
     optimise_bnb,
     uses_3d_y1,
@@ -320,18 +322,28 @@ class OptimisationMixin:
 
     @staticmethod
     def _gpu_would_take(L_opt: PlayerlessCore, brute_force: bool, include_cleared: bool) -> bool:
-        """Whether this is the research version and a search its GPU would be asked to do."""
-        if not gpu_scoring.gpu_wanted() or L_opt.min_disps is not None or any(
-                d.pin and d.cleared == CLEARED for d in L_opt.disp_coords):
-            return False  # (a range of counts or cleared pins are searched on the CPU)
+        """Whether this is the research version and a search its GPU would be asked to do (for any count in a range)."""
+        if not gpu_scoring.gpu_wanted():
+            return False
         length, width = L_opt.size.length, L_opt.size.width
+        blocked = [(r, c) for r, c in L_opt.blocked_blocks if 0 <= r < length and 0 <= c < width]
         y1_on = uses_3d_y1(L_opt)
-        return gpu_scoring.gpu_eligible(
-            L_opt.solver_type, L_opt.nylium_type, brute_force, L_opt.num_disps, L_opt.cycles,
-            bool(L_opt.blocked_blocks), include_cleared,
-            count_canonical_subsets(length, width, L_opt.num_disps),
-            y1_on or (brute_force and (L_opt.post_growth_cycles is not None)),
-        )
+        low = L_opt.min_disps if L_opt.min_disps is not None else L_opt.num_disps
+        high = L_opt.max_disps if L_opt.max_disps is not None else L_opt.num_disps
+        searching_masks = include_cleared and L_opt.cycles >= 2
+        pinned = sum(1 for d in L_opt.disp_coords if d.pin)
+        for count in range(max(1, int(low), pinned), max(int(low), int(high), 1) + 1):
+            if pinned or blocked:  # (the counts are approximate with pins or blocked blocks)
+                positions = math.comb(max(0, length * width - len(blocked) - pinned), max(0, count - pinned))
+            else:
+                positions = count_canonical_subsets(length, width, count)
+            if gpu_scoring.gpu_eligible(
+                    L_opt.solver_type, L_opt.nylium_type, brute_force, count, L_opt.cycles, positions,
+                    y1_on or (brute_force and (L_opt.post_growth_cycles is not None)),
+                    (2.0 ** count if brute_force else cleared_search_factor(
+                        count, L_opt.cycles, length * width - len(blocked))) if searching_masks else 1.0):
+                return True
+        return False
 
     def optimise(self):
         """Launch Branch-and-Bound or Simulated Annealing in a worker thread with progress bar."""

@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -10,11 +11,14 @@ import pytest
 
 from src.optimiser import gpu_scoring
 from src.core.constants import (
-    CRIMSON, CRMS_FUNG_CHANCE, NULL_TIME, PIN_POSITION, SOLVER_KIRKWOOD, SOLVER_LIGHT, UNCLEARED, WARPED,
+    CLEARED, CRIMSON, CRMS_FUNG_CHANCE, FOLIAGE_PER_BM, NULL_TIME, PIN_FULL, PIN_POSITION, SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT,
+    UNCLEARED, WARPED,
 )
 from src.core.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src.model.batch_orders import score_all_orders
-from src.model.foliage_grid import calc_crimson_grid, crimson_fungus_chances_per_cycle, post_growth_factors
+from src.model.foliage_grid import (
+    calc_crimson_grid, crimson_fungus_chances_per_cycle, post_growth_factors, warped_calc_fung_dist,
+)
 from src.optimiser.bnb import _KirkwoodGridEngine, _build_symmetry_maps, _to_dispensers, optimise_bnb
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,12 +34,13 @@ def research_gpu(monkeypatch):
 
 
 def _core(num_disps, cycles, min_net_bm, side=5, wart_occlusion=True, root_popping=True, post_growth_cycles=None,
-          disp_coords=()):
+          disp_coords=(), solver_type=SOLVER_KIRKWOOD, blocked_blocks=(), min_disps=None, max_disps=None):
     return PlayerlessCore(
         num_disps=num_disps, disp_coords=list(disp_coords), size=Dimensions(side, side), nylium_type=CRIMSON, cycles=cycles,
-        blocked_blocks=[], wb_per_fungus=1_000_000.0, blast_chamber_effic=1.0, run_time=7,
-        additional_property=False, solver_type=SOLVER_KIRKWOOD, min_net_bm=min_net_bm,
+        blocked_blocks=list(blocked_blocks), wb_per_fungus=1_000_000.0, blast_chamber_effic=1.0, run_time=7,
+        additional_property=False, solver_type=solver_type, min_net_bm=min_net_bm,
         wart_occlusion=wart_occlusion, root_popping=root_popping, post_growth_cycles=post_growth_cycles,
+        min_disps=min_disps, max_disps=max_disps,
     )
 
 
@@ -136,6 +141,90 @@ def test_bnb_on_gpu_with_the_model_options_returns_the_cpu_result(research_gpu):
             assert all(any((d.row, d.col) == (1, 1) for d in layout) for layout in (gpu[0], cpu[0]))
 
 
+def test_gpu_scores_match_cpu_with_blocked_blocks_cleared_dispensers_and_light(research_gpu):
+    """Blocked blocks, cleared dispensers (with the y+1 options and post-round growth) and the Light model."""
+    rng = np.random.default_rng(5)
+    for (length, width, m, cycles, blocked) in ((5, 5, 3, 3, [(2, 2)]), (4, 6, 4, 2, [(0, 1), (3, 3)]), (5, 5, 4, 4, [])):
+        raw_blocked = [r * width + c for r, c in blocked]
+        grid_cell = _KirkwoodGridEngine(length, width, raw_blocked).cells  # active cell -> grid index
+        for light in (False, True):
+            for wart, pop, growth in ((False, False, None), (True, True, None), (True, False, 1)):
+                model = gpu_scoring.GpuModel(
+                    wart, pop, None if growth is None else tuple(CRMS_FUNG_CHANCE * post_growth_factors(cycles, growth)))
+                cells = np.array([sorted(rng.choice(len(grid_cell), m, replace=False)) for _ in range(3)], dtype=np.int32)
+                clear = rng.random((3, m)) < 0.5
+                clear[0], clear[1] = False, True
+                fungi, raw_bm, final_orders, compost = gpu_scoring.score_sets(
+                    cells, m, (length, width), cycles, np.float64, model, True, clear, raw_blocked, light)
+                for row in range(3):
+                    for col in rng.choice(len(final_orders), 3, replace=False):
+                        order = final_orders[col]
+                        cleared = {grid_cell[c] for c, flag in zip(cells[row][order], clear[row][order]) if flag}
+                        disps = _to_dispensers(tuple(grid_cell[c] for c in cells[row][order]), width, cleared)
+                        grid, bm, steps = calc_crimson_grid(
+                            length, width, disps, cycles, blocked, SOLVER_LIGHT if light else SOLVER_KIRKWOOD,
+                            return_per_step=True, wart_occlusion=wart, root_popping=pop)
+                        chances = crimson_fungus_chances_per_cycle(length, width, disps, cycles, growth)
+                        expected = float(np.sum(steps * chances[None]))
+                        assert fungi[row, col] == pytest.approx(expected, rel=1e-11)
+                        assert raw_bm[row, col] == pytest.approx(bm, rel=1e-11)
+                        assert compost[row, col] == pytest.approx(float(np.sum(grid)) - expected, rel=1e-11)
+    # clearing really changes the scores here (so the check above can tell a wrong GPU result)
+    fungi, _, _ = gpu_scoring.score_sets(cells, m, (length, width), cycles, np.float64, None, False, np.ones_like(clear))
+    assert not np.allclose(fungi, gpu_scoring.score_sets(cells, m, (length, width), cycles, np.float64)[0])
+
+
+def test_gpu_warped_scores_match_cpu(research_gpu):
+    """Warped Brute Force's maths (sprouts, twisting vines, plain clearing, post-round growth, blocked blocks)."""
+    rng = np.random.default_rng(2)
+    for (length, width, m, cycles, blocked) in ((5, 5, 3, 3, [(2, 2)]), (4, 6, 4, 2, [(0, 1), (3, 3)])):
+        raw_blocked = [r * width + c for r, c in blocked]
+        grid_cell = _KirkwoodGridEngine(length, width, raw_blocked).cells
+        for growth in (None, 1):
+            gammas = None if growth is None else tuple(post_growth_factors(cycles, growth))
+            cells = np.array([sorted(rng.choice(len(grid_cell), m, replace=False)) for _ in range(3)], dtype=np.int32)
+            clear = rng.random((3, m)) < 0.5
+            clear[0], clear[1] = False, True
+            fungi, bm, final_orders, compost = gpu_scoring.score_sets(
+                cells, m, (length, width), cycles, np.float64, gpu_scoring.GpuModel(False, False, gammas), True, clear,
+                raw_blocked, warped=True)
+            for row in range(3):
+                for col in rng.choice(len(final_orders), 3, replace=False):
+                    order = final_orders[col]
+                    cleared = {grid_cell[c] for c, flag in zip(cells[row][order], clear[row][order]) if flag}
+                    disps = _to_dispensers(tuple(grid_cell[c] for c in cells[row][order]), width, cleared)
+                    expected = warped_calc_fung_dist(length, width, disps, cycles, blocked, 1.0, post_growth_cycles=growth)
+                    assert fungi[row, col] == pytest.approx(expected[0], rel=1e-11)
+                    assert bm[row, col] - compost[row, col] / FOLIAGE_PER_BM == pytest.approx(expected[1], rel=1e-11)
+
+
+def test_bnb_on_gpu_with_blocked_blocks_cleared_dispensers_light_and_a_range_returns_the_cpu_result(research_gpu):
+    """Branch-and-Bound and Brute Force on the GPU and the CPU, small enough for the CPU to be quick."""
+    pinned_cleared = [Dispenser(0, 0, NULL_TIME, CLEARED, PIN_FULL)]
+    cases = (  # (core, brute force, cleared dispensers searched)
+        (_core(4, 2, None, side=4, blocked_blocks=[(1, 1)], wart_occlusion=False, root_popping=False), True, False),
+        (_core(3, 3, 0.5, side=4, wart_occlusion=False, root_popping=False), False, True),
+        (_core(3, 3, None, side=4, wart_occlusion=False, root_popping=False), True, True),
+        (_core(3, 3, None, side=4, solver_type=SOLVER_LIGHT, blocked_blocks=[(1, 1)], wart_occlusion=False,
+               root_popping=False), True, True),
+        (_core(3, 3, None, side=4, disp_coords=pinned_cleared, wart_occlusion=False, root_popping=False), True, False),
+        (_core(3, 2, None, side=4, wart_occlusion=False, root_popping=False, min_disps=2, max_disps=4), False, False),
+        (_core(3, 3, None, side=4, solver_type=SOLVER_LIGHT, post_growth_cycles=1), False, True),  # + the y+1 options
+        (_core(3, 2, 0.5, side=4, blocked_blocks=[(1, 2)]), False, True),  # + the y+1 options, Kirkwood
+        (replace(_core(3, 3, None, side=4, post_growth_cycles=1, blocked_blocks=[(1, 2)]), nylium_type=WARPED), True, True),
+    )
+    for core, brute_force, cleared in cases:
+        devices = []
+        gpu = optimise_bnb(core, include_cleared=cleared, brute_force=brute_force, use_gpu=True,
+                           device_callback=devices.append)
+        cpu = optimise_bnb(core, include_cleared=cleared, brute_force=brute_force, use_gpu=False, workers=1)
+        assert devices[-1] == f"GPU: {research_gpu.name}"
+        assert cpu[1] > 0.0
+        assert gpu[1] == pytest.approx(cpu[1], rel=1e-12)
+        assert gpu[2] == cpu[2]
+        assert sorted((d.row, d.col, d.cleared) for d in gpu[0]) == sorted((d.row, d.col, d.cleared) for d in cpu[0])
+
+
 def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path):
     script = (
         "import sys\n"
@@ -173,11 +262,13 @@ def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path
 
     def _eligible(**changed):
         search = dict(solver_type=SOLVER_KIRKWOOD, nylium_type=CRIMSON, brute_force=True, num_disps=6,
-                      cycles=2, has_blocked=False, include_cleared=False, positions=22475, model_options=False)
+                      cycles=2, positions=22475, model_options=False)
         return gpu_scoring.gpu_eligible(**{**search, **changed})
 
     assert _eligible() and _eligible(brute_force=False, nylium_type=WARPED)
     assert not _eligible(positions=300) and _eligible(positions=300, model_options=True)
-    for changed in (dict(solver_type=SOLVER_LIGHT), dict(has_blocked=True), dict(include_cleared=True),
-                    dict(nylium_type=WARPED), dict(num_disps=10), dict(positions=2)):
+    assert not _eligible(positions=300) and _eligible(positions=300, cleared_factor=64.0)  # cleared choices are searches
+    assert _eligible(solver_type=SOLVER_LIGHT) and _eligible(solver_type=SOLVER_LIGHT, brute_force=False)
+    assert _eligible(nylium_type=WARPED, positions=300)  # Warped Brute Force is scored a layout at a time
+    for changed in (dict(solver_type=SOLVER_EXACT), dict(num_disps=10), dict(positions=2)):
         assert not _eligible(**changed)

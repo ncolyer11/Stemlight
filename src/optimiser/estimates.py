@@ -41,6 +41,7 @@ from src.optimiser.bnb import (
     _KirkwoodGridEngine,
     count_blocked_subsets,
     count_canonical_subsets,
+    cleared_search_factor as _cleared_search_factor,
     count_marked_subsets,
     search_processes,
 )
@@ -254,18 +255,6 @@ def _machine_slowness() -> float:
     return min(4.0, max(0.25, min(times) * 1000.0 / KIRKWOOD_BATCH_MS[5][0]))
 
 
-def _cleared_search_factor(num_disps: int, cycles: int, cells: int, free: Optional[int] = None) -> float:
-    """How much dearer Branch-and-Bound gets when cleared states are searched too (2+ cycles).
-
-    Every cleared choice of a set of positions is a search of its own, but a bound over all of them at
-    once (and then over each) rules most out: nearly all when few dispensers are spread over many
-    blocks, hardly any when they're crowded. More cycles tell the bounds more. Fitted to real runs
-    (5x5 to 6x6, centre blocked and not, 2 to 5 dispensers, 2 to 4 cycles), never past all 2^N, where N is the
-    number whose cleared state is free (Fully Locked dispensers keep theirs)."""
-    crowding = num_disps / max(1, cells)
-    return min(2.0 ** (num_disps if free is None else free), 1.5 + 0.18 * math.exp(17.0 * crowding) * 0.27 ** (cycles - 2))
-
-
 def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, include_cleared: bool,
                              cleared_factor: float = 0.0, table: Optional[dict] = None,
                              free_cleared: Optional[int] = None) -> float:
@@ -284,12 +273,18 @@ GPU_SET_MS = {2: 0.008, 3: 0.008, 4: 0.01, 5: 0.012, 6: 0.042, 7: 0.34, 8: 3.3, 
 GPU_CYCLE_COST = {5: 2.5, 6: 3.7, 7: 3.8, 8: 4.1, 9: 4.3}  # each further cycle, next to the first (else 1.5)
 
 
-def _gpu_search_seconds(positions: int, num_disps: int, cycles: int, cells: int) -> float:
+def _gpu_search_seconds(positions: int, num_disps: int, cycles: int, cells: int, light: bool = False,
+                       masks: float = 1.0) -> float:
+    """``masks`` is how many cleared choices of each set of positions the GPU scores (it scores them all)."""
     per_position = (
         GPU_SET_MS[num_disps] * (cells / 25.0) ** 0.75
         * (1.0 + GPU_CYCLE_COST.get(num_disps, 1.5) * (cycles - 1))
     )
-    return 0.2 + positions * (18e-6 + per_position / 1000.0)  # 18e-6: listing the positions
+    if light:
+        per_position *= 0.5  # no pair rows: measured 0.2 to 0.5 of Kirkwood's time
+    if masks > 1.0 and cycles >= 2:
+        per_position *= 1.4  # the clearing steps between cycles, measured 1.2 to 2x
+    return 0.2 + positions * (18e-6 + per_position * masks / 1000.0)  # 18e-6: listing the positions
 
 
 def estimate_optimiser_compute_info(
@@ -531,17 +526,20 @@ def _estimate_fixed_count(
         est_sec = gen_cost + evals * layout_sec * searched * _machine_slowness()
 
     gpu = gpu_scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known
-    # (cleared pins are still scored on the CPU; locked dispensers that aren't cleared are placed by the GPU too)
-    on_gpu = not fixed_cleared and gpu is not None and gpu.available and gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
-        solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count,
-        (is_brute and model_options) or y1_options
+    searching_masks = include_cleared and c_eff >= 2
+    on_gpu = gpu is not None and gpu.available and gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
+        solver_type, nylium_type, is_brute, int(num_disps), c_eff, subset_count,
+        (is_brute and model_options) or y1_options,
+        (2.0 ** free_cleared if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells, free_cleared))
+        if searching_masks else 1.0,
     )
     layouts_each = 2 ** free_cleared if is_brute and include_cleared and c_eff >= 2 else 1
     processes = 1 if on_gpu else min(
         search_processes(solver_type, subset_count * layouts_each, int(num_disps),
                          (is_brute and (nylium_type == WARPED or model_options)) or y1_options), max(1, subset_count))
     if on_gpu:
-        est_sec = _gpu_search_seconds(subset_count, int(num_disps), c_eff, int(length) * int(width))
+        est_sec = _gpu_search_seconds(subset_count, int(num_disps), c_eff, n_cells, solver_type == SOLVER_LIGHT,
+                                      2.0 ** free_cleared if searching_masks else 1.0)
         if (is_brute and model_options) or y1_options:
             est_sec *= 1.2  # the hats' step between cycles: measured 1.2x on 6x6, 6 dispensers, 3 cycles
     elif processes > 1:
