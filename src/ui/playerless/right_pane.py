@@ -2,7 +2,6 @@ import tkinter as tk
 from src.core.constants import (
     OPTIMISER_DISPLAY_NAMES,
     SOLVER_DISPLAY_NAMES,
-    WARTS_PER_BM,
 )
 from typing import (
     List,

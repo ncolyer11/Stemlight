@@ -12,15 +12,12 @@ from src.core import settings as _settings_mod
 from src.core.constants import (
     UNCLEARED,
     CLEARED,
-    WARTS_PER_BM,
     CRIMSON,
     OPTIMAL_TOL_EXACT,
-    AVG_BM_TO_GROW_FUNG,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
     OPTIMISER_SA,
     PIN_FREE,
-    UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
 )
 from src.core.data_classes import (
@@ -51,7 +48,6 @@ from src.optimiser.annealing import start_optimisation
 from .constants import (
     BTN_DARK_FG,
     DISABLED_FG,
-    UNCONSTRAINED_WB_THRESHOLD,
 )
 from src.optimiser.live_feed import LiveFeed, SearchTrace
 from .live_view import LiveViewWindow

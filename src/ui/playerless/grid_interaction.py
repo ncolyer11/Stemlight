@@ -5,8 +5,6 @@ import tkinter as tk
 from src.core import constants as _constants
 from src.core.constants import (
     CLEARED,
-    PIN_FREE,
-    PIN_FULL,
     UNCLEARED,
 )
 from src.core.data_classes import Dispenser

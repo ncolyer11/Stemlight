@@ -87,6 +87,7 @@ def save_preference(key: str, value) -> dict:
         pass
 
     for path in candidates:
+        tmp_path = None
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
@@ -95,7 +96,8 @@ def save_preference(key: str, value) -> dict:
             break
         except Exception:
             try:  # (on Windows os.replace fails while another program has the file open)
-                tmp_path.unlink(missing_ok=True)
+                if tmp_path is not None:
+                    tmp_path.unlink(missing_ok=True)
             except Exception:
                 pass
             try:

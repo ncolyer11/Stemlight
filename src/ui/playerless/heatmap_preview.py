@@ -1,6 +1,6 @@
 """Interactive matplotlib 3D + 2D huge-fungus heatmap preview dialog."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import io
 import os
 import tempfile
@@ -8,18 +8,15 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 from tkinter import font as tkfont
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
 from src.ui.common import colours
 from src.core.constants import (
-    BLOCK_TYPES,
     CLEARED,
-    NT_MAX_HT,
     NT_MAX_RAD,
     SOLVER_DISPLAY_NAMES,
-    SOLVER_EXACT,
     SOLVER_KIRKWOOD,
     WARPED,
 )
@@ -35,7 +32,6 @@ from src.core.settings import outputs_dir
 from src.i18n import tr
 from src.model.foliage import _cleared_piston_cells, calculate_fungus_distribution
 from src.model.heatmaps import compute_custom_heatmap_grids
-from src.optimiser.estimates import estimate_solver_compute_info
 
 # Keep matplotlib font/config cache inside a writable directory if home config is restricted.
 if "MPLCONFIGDIR" not in os.environ:

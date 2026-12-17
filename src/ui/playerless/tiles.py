@@ -5,7 +5,6 @@ from src.core.constants import (
     CLEARED,
     PIN_FREE,
     PIN_FULL,
-    PIN_POSITION,
     WARPED,
 )
 from src.core.data_classes import Dimensions

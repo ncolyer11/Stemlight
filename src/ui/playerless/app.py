@@ -1,4 +1,3 @@
-import src.ui.common.helpers as _helpers_mod
 from src.core import settings as _settings_mod
 import queue
 import threading
@@ -187,8 +186,8 @@ class PlayerlessCoreToolsApp(
         self.auto_live_view_var = tk.BooleanVar(value=bool(self._get_pref("auto_live_view", False)))
         self.include_cleared_var = tk.BooleanVar(value=bool(self._include_cleared))
         self.no_clear_brush_var = tk.BooleanVar(value=False)
-        self.wart_occlusion_var = tk.BooleanVar(value=bool(getattr(self.L, "wart_occlusion", False)))
-        self.root_popping_var = tk.BooleanVar(value=bool(getattr(self.L, "root_popping", False)))
+        self.wart_occlusion_var = tk.BooleanVar(value=bool(getattr(self.L, "wart_occlusion", True)))
+        self.root_popping_var = tk.BooleanVar(value=bool(getattr(self.L, "root_popping", True)))
         self.overhead_layers_var = tk.IntVar(value=int(getattr(self.L, "overhead_occluded_layers", 0)))
         pg_init = getattr(self.L, "post_growth_cycles", None)
         self.post_growth_var = tk.StringVar(value="Unlim" if pg_init is None else f"{int(pg_init)} cyc")
@@ -294,7 +293,7 @@ class PlayerlessCoreToolsApp(
             if self._active_job is not None:
                 get_optimiser_manager().mark_delivered(self._active_job)
         self._active_job = None
-        for job_attr in ("update_job", "_bc_recalc_job", "_poll_job", "_gpu_job"):
+        for job_attr in ("update_job", "_bc_recalc_job", "_poll_job", "_gpu_job", "_cancel_disarm_job"):
             job_id = getattr(self, job_attr, None)
             if job_id is not None:
                 try:

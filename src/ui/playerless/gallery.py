@@ -1,5 +1,7 @@
 import math
 import tkinter as tk
+from dataclasses import replace as _dc_replace
+from src.core.data_classes import Dimensions
 from src.core.constants import (
     CLEARED,
     UNCLEARED,
@@ -333,6 +335,12 @@ class GalleryMixin:
         layouts = grouped_layouts
         num_positions = len(pos_totals)
 
+        old_win = getattr(self, "_optimal_gallery_win", None)
+        if old_win is not None:  # don't strand an already-open gallery
+            try:
+                old_win.destroy()
+            except Exception:
+                pass
         win = tk.Toplevel(self.host_window)
         self._optimal_gallery_win = win
         try:
@@ -499,11 +507,16 @@ class GalleryMixin:
         page_var = tk.StringVar(value="")
         show_arrows_var = tk.BooleanVar(value=True)
 
+        # the layouts may come from an earlier run, so judge their order on that run's setup
+        prefix_core = _dc_replace(
+            self.L, size=Dimensions(rows, cols), nylium_type=nylium_val,
+            blocked_blocks=list(blocked_src or ()), cycles=int(cycles_override if cycles_override is not None else self.L.cycles))
+
         def _get_fixed_k_for_card(placements: List[Tuple[int, int, int]]) -> int:
             key = tuple(placements)
             if key not in prefix_cache:
                 try:
-                    prefix_cache[key] = compute_fixed_firing_prefix(self.L, placements)
+                    prefix_cache[key] = compute_fixed_firing_prefix(prefix_core, placements)
                 except Exception:
                     prefix_cache[key] = len(placements)
             return prefix_cache[key]
@@ -807,7 +820,7 @@ class GalleryMixin:
             n_cols = max(1, cols_per_row[0])
             start_idx = p * page_size
             end_idx = min(count, start_idx + page_size)
-            pos_accent = colours.warped if self.L.nylium_type == WARPED else colours.crimson
+            pos_accent = colours.warped if nylium_val == WARPED else colours.crimson
 
             # Partition the current page's slice into consecutive Position runs
             runs: List[Tuple[int, List[Tuple[int, object]]]] = []

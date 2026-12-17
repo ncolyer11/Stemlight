@@ -422,7 +422,7 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
             infinite_dispenser_val.set(bool(saved_state["infinite_dispenser_val"]))
 
     last_rates = [None]
-    clamp_note_job = [None]
+    clamp_note_jobs = {}  # layer name -> pending after() job restoring that layer's hint
     layer_hint_labels = {}
     is_alive = [True]
     dnd_hook_job = [None]
@@ -444,12 +444,12 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     def cleanup():
         is_alive[0] = False
         unsubscribe_preference_changes(_on_pref_change)
-        if clamp_note_job[0] is not None:
+        for job in list(clamp_note_jobs.values()):
             try:
-                container.after_cancel(clamp_note_job[0])
+                container.after_cancel(job)
             except Exception:
                 pass
-            clamp_note_job[0] = None
+        clamp_note_jobs.clear()
         if dnd_hook_job[0] is not None:
             try:
                 container.after_cancel(dnd_hook_job[0])
@@ -610,17 +610,18 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
                 return
             try:
                 hint.configure(text=f"Limited to layers 1-{MAX_TRUNK_LAYER}", fg=col.dark_orange)
-                if clamp_note_job[0] is not None:
-                    container.after_cancel(clamp_note_job[0])
+                key = str(layer_var)
+                if clamp_note_jobs.get(key) is not None:
+                    container.after_cancel(clamp_note_jobs[key])
 
                 def _restore():
-                    clamp_note_job[0] = None
+                    clamp_note_jobs.pop(key, None)
                     try:
                         hint.configure(text=f"layers 1-{MAX_TRUNK_LAYER}", fg="#A0A0A0")
                     except tk.TclError:
                         pass
 
-                clamp_note_job[0] = container.after(3500, _restore)
+                clamp_note_jobs[key] = container.after(3500, _restore)
             except tk.TclError:
                 pass
 

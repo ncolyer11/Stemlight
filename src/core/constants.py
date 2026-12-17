@@ -9,9 +9,6 @@ FEATURES_V1_1 = True
 PIN_FREE, PIN_POSITION, PIN_FULL = 0, 1, 2  # a dispenser's lock: free, cell fixed, cell and cleared state fixed
 YES_OPTIONS = {"y", "yes", "on", "1", "yeah", "true", "sure", "yup",
                "ja", "si", "sí", "haan", "हाँ", "oui", "はい", "da"}
-WARP_OPTIONS = {"blue", "b", "warped", "w", "warp"}
-CRMS_OPTIONS = {"red", "r", "crimson", "c", "crim"}
-BASE_CPU_ITER_TIME = 5.5e-4
 WARPED: NyliumType = 0
 CRIMSON: NyliumType = 1
 UNCLEARED: ClearedStatus = 0
@@ -43,29 +40,6 @@ OPTIMISER_BRUTE_CLEARED_NAME = "Brute Force (C·2^N·P(B,N))"
 OPTIMISER_BRUTE_TOOLTIP = 'C = number of cycles\nB = number of blocks (length × width − blocked)\nN = number of dispensers\nP(B,N) = permutations: B! / (B−N)!'
 OPTIMISER_BRUTE_CLEARED_TOOLTIP = OPTIMISER_BRUTE_TOOLTIP + "\n2^N = each dispenser cleared or not"
 
-# def get_dpi_scale_factor():
-#     """Get the resolution scale factor based on monitor DPI."""
-#     try:
-#         # Set process DPI awareness (for newer versions of Windows)
-#         windll.shcore.SetProcessDpiAwareness(1)
-        
-#         # Obtain the monitor handle for the primary monitor
-#         hdc = windll.user32.GetDC(0)
-        
-#         # Get the DPI (LOGPIXELSX = 88)
-#         dpi = windll.gdi32.GetDeviceCaps(hdc, 88)
-        
-#         # Release the device context handle
-#         windll.user32.ReleaseDC(0, hdc)
-
-#         # Standard DPI is 96, calculate the scale factor based on this
-#         return 1.25
-#         return dpi / 96.0
-#     except:
-#         return 1.25  # Default fallback
-
-# # Resolution Scale Factor
-# RSF = get_dpi_scale_factor() if windll else 1.25  # Automatically set based on DPI
 # Lets just chill with aint any scaling for now shall we?
 RSF = 1
 
@@ -104,7 +78,6 @@ FOLIAGE_COLLECTION_EFFIC = 0.825 # Takes into account avg effic and des fungi ar
 FUNG_GROWTH_CHANCE = 0.4
 AVG_BM_TO_GROW_FUNG = 1 / FUNG_GROWTH_CHANCE
 FUNG_SPREAD_RAD = 3
-FUNG_SPREAD_DIA = 5
 # [Foundations §1, P1 §1] crimson fungus weight 11/99 = 1/9; crimson roots weight 87/99
 CRMS_FUNG_CHANCE = 11 / 99
 CRMS_ROOTS_CHANCE = 87 / 99

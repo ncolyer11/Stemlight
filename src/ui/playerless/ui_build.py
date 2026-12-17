@@ -153,7 +153,6 @@ class UIBuildMixin:
             self.container,
             "Playerless Core Tools",
             on_back=self.on_back,
-            bg=colours.bg,
             bar_bg=CARD_BG,
             border_bg=CARD_BORDER,
             fg=colours.fg,

@@ -8,7 +8,6 @@ from src.core.constants import (
     SOLVER_DISPLAY_NAMES,
     UNCLEARED,
     WARPED,
-    WARTS_PER_BM,
 )
 from src.core.data_classes import (
     Dimensions,
@@ -23,8 +22,6 @@ from .constants import (
     NET_BM_DEFAULT,
     SLIDER_MAX_CYCLES,
     UNCONSTRAINED_WB_THRESHOLD,
-    WB_THRESHOLD_MAX,
-    WB_THRESHOLD_MIN,
 )
 
 
@@ -221,24 +218,6 @@ class StateMixin:
         # half-up to the nearest step (plain round() goes to even, so 1.025 would land on 1.00 instead of 1.05)
         snapped = round(math.floor(float(bm_val) / BM_SLIDER_STEP + 0.5 + 1e-9) * BM_SLIDER_STEP, 2)
         return max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, snapped))
-
-    @staticmethod
-    def _wb_to_bm(wb_val: float) -> float:
-        wb = float(wb_val)
-        if wb <= WB_THRESHOLD_MIN + 1e-6:
-            return BM_SLIDER_MIN
-        if wb >= WB_THRESHOLD_MAX - 1e-6:
-            return BM_SLIDER_MAX
-        return max(BM_SLIDER_MIN, min(BM_SLIDER_MAX, round(wb / WARTS_PER_BM, 2)))
-
-    @staticmethod
-    def _bm_to_wb(bm_val: float) -> float:
-        val = round(float(bm_val), 2)
-        if val <= BM_SLIDER_MIN:
-            return WB_THRESHOLD_MIN
-        if val >= BM_SLIDER_MAX:
-            return WB_THRESHOLD_MAX
-        return max(WB_THRESHOLD_MIN, min(WB_THRESHOLD_MAX, round(val * WARTS_PER_BM, 2)))
 
     def _on_container_destroy(self, event=None):
         if event is None or getattr(event, "widget", None) is self.container:

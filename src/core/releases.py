@@ -57,10 +57,13 @@ def _in_background(widget, work, then) -> None:
     worker.start()
 
     def _poll():
-        if worker.is_alive():
-            widget.after(50, _poll)
-        else:
-            then(found[0] if found else None)
+        try:
+            if worker.is_alive():
+                widget.after(50, _poll)
+            else:
+                then(found[0] if found else None)
+        except Exception:  # (tk.TclError) the window was closed while the check ran
+            pass
 
     widget.after(50, _poll)
 

@@ -44,11 +44,7 @@ COMING_SOON_TM = "Coming soon\u2122!"
 
 _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS)
 FONT_SIZE_PRESETS = ("Small", "Medium", "Large")
-_FALLBACK_FONT_SCALES = (
-    {"Small": 0.85, "Medium": 1.0, "Large": 1.18}
-    if (getattr(helpers, "_IS_WINDOWS", False))
-    else {"Small": 0.85, "Medium": 1.0, "Large": 1.18}
-)
+_FALLBACK_FONT_SCALES = {"Small": 0.85, "Medium": 1.0, "Large": 1.18}
 _fallback_font_preset = ["Medium"]
 
 
@@ -852,7 +848,6 @@ class MainMenuApp:
                 return
             size_part = geom.split("+", 1)[0]
             cur_w, cur_h = (int(v) for v in size_part.split("x", 1))
-            sw = int(self.root.winfo_screenwidth())
             sh = int(self.root.winfo_screenheight())
             max_h = max(320, int(sh * 0.90))
             if show and self._bg_bar_added_h == 0:
@@ -893,6 +888,7 @@ class MainMenuApp:
         state = dict(self.tool_states.get(3) or {})
         state["disp_coords"] = [
             (int(d.row), int(d.col), float(now_ts + i * 1e-4), int(d.cleared))
+            + ((int(d.pin),) if getattr(d, "pin", 0) else ())
             for i, d in enumerate(best_coords)
         ]
         self.tool_states[3] = state
@@ -1085,7 +1081,7 @@ class MainMenuApp:
             self.open_embedded(prog)
 
     def _on_select_font_size(self, preset: str):
-        if str(preset).strip().lower() == _get_font_size_preset():
+        if str(preset).strip().capitalize() == _get_font_size_preset():
             return
         _set_font_size_preset(preset, persist=True)
         self.font_size_var.set(_get_font_size_preset())

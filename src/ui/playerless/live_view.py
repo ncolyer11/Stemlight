@@ -187,7 +187,8 @@ class LiveViewWindow:
         # note which of this and the app was last used, so a popup can leave that one just beneath it
         app._live_view_in_front = False
         self.win.bind("<FocusIn>", lambda _e: setattr(app, "_live_view_in_front", True), add="+")
-        app.host_window.winfo_toplevel().bind(
+        self._host_top = app.host_window.winfo_toplevel()
+        self._host_focus_bind = self._host_top.bind(
             "<FocusIn>", lambda _e: setattr(app, "_live_view_in_front", False), add="+")
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -590,6 +591,12 @@ class LiveViewWindow:
             except tk.TclError:
                 pass
             self._job_after = None
+        bind_id, self._host_focus_bind = getattr(self, "_host_focus_bind", None), None
+        if bind_id:  # don't leave this window's focus handler on the host
+            try:
+                self._host_top.unbind("<FocusIn>", bind_id)
+            except Exception:
+                pass
         if self.exists():
             self.win.destroy()
 

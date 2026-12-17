@@ -34,8 +34,6 @@ _RT_UNIT_SECONDS = {"s": 1, "min": 60, "hr": 3600}
 _RT_UNITS = ("s", "min", "hr")
 DP = 5
 
-RUN_TIME_VALS = [1, 4, 7, 10, 15, 30, 60, 300, 1000]
-BC_EFFIC_VALS = [0.0, 0.5, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
 
 WDTH = 62
 HGHT = 31
@@ -113,8 +111,8 @@ _CLEARING_NOTE = (
     "Inside the platform there's no room for a growth dispenser, so it never jams, but its fungi never "
     'grow either. Everything it produces is composted.\n'
     '\n'
-    'Not modelled yet: wart blocks from grown fungi filling nearby gaps, and blocked blocks beside a '
-    'cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth '
+    'Wart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the '
+    'Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth '
     "dispenser isn't modelled yet."
 )
 # Dropdown labels are shown translated; accept both English and translated text when mapping back.

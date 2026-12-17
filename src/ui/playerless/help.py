@@ -45,7 +45,7 @@ class HelpMixin:
         _open()
 
     def show_info_message(self):
-        self._show_help("Information", _INFO_MESSAGE + "\n\n" + _CLEARING_NOTE)
+        self._show_help("Information", i18n.tr(_INFO_MESSAGE) + "\n\n" + i18n.tr(_CLEARING_NOTE))  # (each part has its own translation)
 
     def show_use_message(self):
         self._show_help(

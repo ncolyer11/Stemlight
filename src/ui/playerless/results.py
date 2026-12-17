@@ -1,6 +1,5 @@
 import numpy as np
 from src.core.constants import (
-    AVG_STEMS,
     CLEARED,
     DSPNR_CLDWN,
     TICKS_PER_HR,
@@ -15,7 +14,7 @@ from typing import (
 )
 from src.i18n import tr
 from src.core.data_classes import PlayerlessCoreOutput
-from src.model.foliage import calc_3d_stems_and_warts, calculate_fungus_distribution
+from src.model.foliage import calc_3d_stems_harvested_and_warts, calculate_fungus_distribution
 from src.ui.common import colours
 from .constants import DEFAULT_DP
 
@@ -90,7 +89,7 @@ class ResultsMixin:
         bm_for_prod = dist_data.bm_for_prod
         bm_for_grow = dist_data.bm_for_grow
         bm_total = dist_data.bm_total
-        total_stems, total_wart_blocks, _ = calc_3d_stems_and_warts(self.L, dist_data)
+        _, total_stems, total_wart_blocks, _ = calc_3d_stems_harvested_and_warts(self.L, dist_data)
         net_bm = total_wart_blocks / WARTS_PER_BM - bm_total
         pg = getattr(self.L, "post_growth_cycles", None)
         rst = int(getattr(self.L, "reset_ticks", 8))

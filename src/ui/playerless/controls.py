@@ -10,7 +10,6 @@ from src.core.constants import (
     OPTIMISER_BRUTE_CLEARED_TOOLTIP,
     OPTIMISER_BRUTE_TOOLTIP,
     OPTIMISER_BRUTE_CLEARED_NAME,
-    AVG_BM_TO_GROW_FUNG,
     CRIMSON,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
@@ -19,7 +18,6 @@ from src.core.constants import (
     OPTIMISER_SA,
     SOLVER_DISPLAY_NAMES,
     SOLVER_LIGHT,
-    UNCONSTRAINED_WB_PER_FUNGUS,
     WARPED,
 )
 from src.core.data_classes import (
@@ -92,8 +90,8 @@ class ControlsMixin:
             self.length_var.set(str(self.L.size.length))
             self.width_var.set(str(self.L.size.width))
             self.cycles_var.set(str(self.L.cycles))
-            self.wart_occlusion_var.set(bool(getattr(self.L, "wart_occlusion", False)))
-            self.root_popping_var.set(bool(getattr(self.L, "root_popping", False)))
+            self.wart_occlusion_var.set(bool(getattr(self.L, "wart_occlusion", True)))
+            self.root_popping_var.set(bool(getattr(self.L, "root_popping", True)))
             self.overhead_layers_var.set(int(getattr(self.L, "overhead_occluded_layers", 0)))
             pg = getattr(self.L, "post_growth_cycles", None)
             self.post_growth_var.set("Unlim" if pg is None else f"{int(pg)} cyc")
@@ -189,7 +187,7 @@ class ControlsMixin:
 
     def _model_option_reasons(self) -> list:
         """Why the y+1 wart occlusion and root popping options can't change anything right now ([] when they can)."""
-        return y1_unavailable_reasons(self.L.nylium_type, self.L.cycles)
+        return y1_unavailable_reasons(self.L.nylium_type)
 
     def _model_option_on(self, key: str) -> bool:
         """Whether a y+1 option is both picked and doing something (the user's pick is kept either way)."""
@@ -518,14 +516,14 @@ class ControlsMixin:
 
     def _toggle_wart_occlusion(self):
         if self._syncing_controls or self._is_optimising:
-            self.wart_occlusion_var.set(bool(getattr(self.L, "wart_occlusion", False)))
+            self.wart_occlusion_var.set(bool(getattr(self.L, "wart_occlusion", True)))
             return
         self.L.wart_occlusion = bool(self.wart_occlusion_var.get())
         self.recalculate_all()
 
     def _toggle_root_popping(self):
         if self._syncing_controls or self._is_optimising:
-            self.root_popping_var.set(bool(getattr(self.L, "root_popping", False)))
+            self.root_popping_var.set(bool(getattr(self.L, "root_popping", True)))
             return
         self.L.root_popping = bool(self.root_popping_var.get())
         self.recalculate_all()

@@ -306,10 +306,6 @@ class ClickMenuBar:
     def __getattr__(self, name):
         return getattr(self.frame, name)
 
-    @property
-    def _popup_windows(self):
-        return [entry["window"] for entry in self._popup_stack]
-
     def _should_use_custom_popups(self) -> bool:
         if self._custom_popups_enabled is not None:
             return bool(self._custom_popups_enabled)
@@ -1149,7 +1145,7 @@ def bind_canvas_mousewheel(scope_widget, canvas):
 
     return _unbind
 
-def create_view_header(parent, title, on_back=None, bg="#191919", bar_bg="#1c1c1c",
+def create_view_header(parent, title, on_back=None, bar_bg="#1c1c1c",
                        border_bg="#323231", fg="#F0F0F0", btn_bg="#323231"):
     """Create a dark header strip with an optional 'Back to Menu' button when embedded."""
     bar = tk.Frame(parent, bg=bar_bg, highlightbackground=border_bg, highlightthickness=1)
@@ -1508,7 +1504,6 @@ def show_custom_message(
 
     dialog = tk.Toplevel(parent) if parent is not None else tk.Toplevel()
     dialog.withdraw()
-    dialog.title(title)
     set_title_and_icon(dialog, title, skip_prg_name=True)
     dialog.configure(bg=bg_colour)
 
@@ -1691,7 +1686,6 @@ def show_help_dialog(title, message, parent=None, width=600, one_per_line=False)
     title, message = i18n.tr(title), i18n.tr(message)
     dialog = tk.Toplevel(parent) if parent is not None else tk.Toplevel()
     dialog.withdraw()
-    dialog.title(title)
     set_title_and_icon(dialog, title, skip_prg_name=True)
     dialog.configure(bg="#191919")
     if parent is not None:
@@ -1876,7 +1870,8 @@ def _reload_tool_window(entry) -> None:
     for child in window.winfo_children():
         child.destroy()
     window._active_click_menu_bar = None
-    new_view = entry["mount"](window, host_window=window, saved_state=state, **entry["kwargs"])
+    extra = {"saved_state": state} if state is not None else {}  # (only views that keep state take it)
+    new_view = entry["mount"](window, host_window=window, **extra, **entry["kwargs"])
     view.clear()  # the window's close handler holds this same dict
     view.update(new_view)
     swap_window_menu(window, view.get("menu"))
