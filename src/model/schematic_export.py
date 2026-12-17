@@ -27,10 +27,10 @@ def firing_numbers(L: PlayerlessCore) -> List[int]:
 
     Dispensers whose order no longer matters share a number (all of them are 1 if none matters).
     """
-    placements = [(d.row, d.col, d.cleared) for d in sorted(L.disp_coords, key=lambda d: d.timestamp)]
+    placements = [(d.row, d.col, d.cleared) for d in sorted(L.disp_coords[:L.num_disps], key=lambda d: d.timestamp)]
     count = len(placements)
     needs_light = L.nylium_type != WARPED and (L.blocked_blocks or any(p[2] == CLEARED for p in placements))
-    core = replace(L, solver_type=SOLVER_LIGHT) if needs_light else L  # only Light models those
+    core = replace(L, solver_type=SOLVER_LIGHT) if needs_light else L  # only the Light model handles blocked blocks and cleared dispensers
     fixed = compute_fixed_firing_prefix(core, placements)
     if fixed < count - 1:
         return [min(i, fixed) + 1 for i in range(count)]
@@ -110,7 +110,7 @@ def save_core_schematic(L: PlayerlessCore, path: str) -> None:
     hangs underneath instead, still facing north. On Crimson, a cleared dispenser on the platform's edge
     also gets the growth dispenser the maths assumes beside its block.
     """
-    ordered = sorted(L.disp_coords, key=lambda d: d.timestamp)
+    ordered = sorted(L.disp_coords[:L.num_disps], key=lambda d: d.timestamp)
     numbers = firing_numbers(L)
     cells = {(d.row, d.col) for d in ordered}
     base = 1 if any((d.row, d.col - 1) in cells for d in ordered) else 0  # room for hanging signs

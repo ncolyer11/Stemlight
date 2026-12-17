@@ -17,7 +17,6 @@ yaml.add_representer(tuple, represent_tuple)
 yaml.add_constructor("tag:yaml.org,2002:python/tuple", construct_tuple)
 
 
-FungusType: TypeAlias = int
 NyliumType: TypeAlias = int
 ClearedStatus: TypeAlias = bool
 
@@ -66,8 +65,8 @@ class PlayerlessCore:
     no_clear_blocks: List[Tuple[int, int]] = field(default_factory=list)  # blocks that can't support a cleared dispenser
     post_growth_cycles: Optional[int] = None  # extra 4gt growth cycles after K foliage cycles (None = unlimited, gamma_fin=1)
     reset_ticks: int = 8  # Stage-2 reset duration in game ticks (4..30 gt), used for rounds/hr and stems/hr
-    wart_occlusion: bool = False  # [P1 §11.1] PBLOCK ring-2 wart occlusion & wart-induced cleared-dispenser jamming at y_plat+1
-    root_popping: bool = False  # [P1 §11.1] placeHat air-space root thinning at y_plat+1
+    wart_occlusion: bool = True  # [P1 §11.1] PBLOCK ring-2 wart occlusion & wart-induced cleared-dispenser jamming at y_plat+1
+    root_popping: bool = True  # [P1 §11.1] placeHat air-space root thinning at y_plat+1
     overhead_occluded_layers: int = 0  # [Paper 03] 0=none, 1=layer 2 (dy=1 growth disps), 2=layers 2&3 (+ hoppers)
         
     def to_payload(self) -> dict:
@@ -96,7 +95,7 @@ class PlayerlessCore:
         else:
             payload.pop("no_clear_blocks", None)
         for key, default in (("post_growth_cycles", None), ("reset_ticks", 8),
-                             ("wart_occlusion", False), ("root_popping", False),
+                             ("wart_occlusion", True), ("root_popping", True),
                              ("overhead_occluded_layers", 0)):
             if payload.get(key) == default:
                 payload.pop(key, None)
@@ -131,6 +130,8 @@ class PlayerlessCore:
     def from_yaml(cls, file_path: str):
         with open(file_path, 'r') as file:
             data = yaml.load(file, Loader=yaml.FullLoader)
+            if not isinstance(data, dict):
+                raise ValueError("File does not contain a valid YAML layout.")
             # Convert the dictionary to the original dataclass format
             return cls.from_dict(data)
 
@@ -181,12 +182,6 @@ class PlayerlessCoreDistOutput:
     twisting_grid: np.ndarray
     bm_for_prod: float
     disp_bm_used: Optional[List[float]] = None
-
-@dataclass
-class PlayerfulCore:
-    num_disps: int
-    clock_speed: int
-    nylium_type: NyliumType
 
 @dataclass
 class PlayerfulCoreOutput:

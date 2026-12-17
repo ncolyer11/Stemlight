@@ -50,8 +50,8 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             solver_type=solver_type,
             return_per_step=True,
             return_disp_bm=True,
-            wart_occlusion=bool(getattr(L, "wart_occlusion", False)),
-            root_popping=bool(getattr(L, "root_popping", False)),
+            wart_occlusion=bool(getattr(L, "wart_occlusion", True)),
+            root_popping=bool(getattr(L, "root_popping", True)),
         )
         # [P1 Eq. 24 (eq:freal), Eq. (eq:freal_timed)] per-cycle fungi: sum_c G^(c)(x) * gamma_c(x) / 9
         chances_c = crimson_fungus_chances_per_cycle(
@@ -221,8 +221,20 @@ def calc_3d_stems_and_warts(
 ) -> Tuple[float, float, float]:
     """Return ``(total_stems, total_wart_blocks, bm_for_prod)`` from the 3D overlapping heatmap
     accounting for cleared-piston (y=1) and overhead layer (y=1, y=2) obstructions."""
+    stems, _, wb, bm = calc_3d_stems_harvested_and_warts(L, dist_data)
+    return stems, wb, bm
+
+
+def calc_3d_stems_harvested_and_warts(
+    L: PlayerlessCore,
+    dist_data: PlayerlessCoreOutput = None,
+) -> Tuple[float, float, float, float]:
+    """Return ``(stems_generated, stems_harvested, wart_blocks_harvested, bm_for_prod)``.
+
+    The bottom stem layer is harvested at 100% in its own blast chamber; every layer above it is
+    harvested in the main chamber at the blast chamber efficiency, like the wart blocks."""
     if len(L.disp_coords) == 0 or L.num_disps == 0:
-        return 0.0, 0.0, 0.0
+        return 0.0, 0.0, 0.0, 0.0
     if dist_data is None:
         dist_data = calculate_fungus_distribution(L)
     des_fungi_grid = np.sum(dist_data.disp_des_fungi_grids, axis=(0, 1))
@@ -234,9 +246,12 @@ def calc_3d_stems_and_warts(
         cleared_cells=_cleared_piston_cells(L),
         overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
     )
-    total_stems = float(np.sum(hf_grids[0]))
-    total_wb = float(np.sum(hf_grids[2])) * L.blast_chamber_effic
-    return total_stems, total_wb, bm_for_prod
+    effic = float(L.blast_chamber_effic)
+    stems_by_layer = np.sum(hf_grids[0], axis=(0, 1))
+    total_stems = float(np.sum(stems_by_layer))
+    harvested = float(stems_by_layer[0]) + effic * float(np.sum(stems_by_layer[1:]))
+    total_wb = float(np.sum(hf_grids[2])) * effic
+    return total_stems, harvested, total_wb, bm_for_prod
 
 
 def calc_huge_fungus_distribution(

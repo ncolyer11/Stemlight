@@ -32,7 +32,7 @@ class LiveFeed:
 
     def walk(self, slot: int, progress: float, score: float) -> None:
         """Note an annealing search's score ``progress`` (0 to 1) of the way through its run."""
-        self._trail[(slot % SLOTS) * TRAIL + min(TRAIL - 1, int(progress * TRAIL))] = score
+        self._trail[(slot % SLOTS) * TRAIL + min(TRAIL - 1, max(0, int(progress * TRAIL)))] = score
 
     def trail(self, slot: int) -> List[Tuple[float, float]]:
         """(fraction of the run, score) along one search's walk so far."""

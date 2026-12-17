@@ -42,10 +42,9 @@ from src.core.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
     FOLIAGE_PER_BM,
+    NULL_TIME,
     PIN_FREE,
     PIN_FULL,
-    PIN_POSITION,
-    MAX_EXACT_COMPONENT_M,
     SOLVER_EXACT,
     SOLVER_LIGHT,
     UNCLEARED,
@@ -58,10 +57,9 @@ from src.core.data_classes import Dispenser, PlayerlessCore
 from src.model.foliage import calculate_fungus_distribution, linear_beta_eff, linear_net_bm
 from src.model.foliage_grid import (
     calc_crimson_grid, cleared_growth_chance, crimson_fungus_chances, crimson_fungus_chances_per_cycle,
-    warped_calc_fung_dist, y1_unavailable_reasons,
+    warped_calc_fung_dist, y1_unavailable_reasons, post_growth_factors,
 )
 from src.model.heatmaps import calc_3d_wart_blocks
-from src.optimiser.annealing import meets_bm_requirement
 
 # [Heuristic — non-paper] cap on canonical subsets (not used by the search itself)
 MAX_BNB_SUBSETS = 250000
@@ -73,10 +71,9 @@ UNION_FILTER = "u1box"  # the filter over every cleared choice at once: "u1box" 
 PARALLEL_CHUNK = 16  # positions handed to a process at a time (1 for Brute Force, where each is slow)
 MOST_ORDERED = 12_000_000  # positions; beyond this they aren't sorted, to save memory
 PARALLEL_FROM_WORK = 2_000_000  # roughly positions x firing orders x how dear the model is
-NULL_TIME = 0
 # [Heuristic — non-paper] fewest dispensers for which the y+1 options' prefix bounds (not just the one at the root) pay
-# for themselves, measured on 4x4 (Light M5 K3: 40 s with them, 51 s without; M6 K2: 136 s against 361 s; Kirkwood M5
-# K3 prunes the same layouts either way, so it takes them from 6)
+# for themselves, measured on 4x4 (Light M5 K3: 36 s with them, 57 s without; M6 K2: 136 s against 361 s;
+# Kirkwood M5 K3: 60k leaves instead of 66k but 246 s instead of ~200 s, so it takes them from 6)
 Y1_NODE_BOUNDS_FROM = {SOLVER_LIGHT: 5}
 Y1_NODE_BOUNDS_FROM_DEFAULT = 6
 
@@ -230,19 +227,27 @@ def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]
     lowest = smap.min(axis=0)  # the lowest block each can be mirrored or rotated onto
     # A set as a number, block 0 the highest bit: of two sets, the lexicographically first is bigger
     bit = n - 1 - np.arange(n)
-    high = np.where(bit >= 64, np.uint64(1) << (bit % 64).astype(np.uint64), np.uint64(0))
-    low = np.where(bit < 64, np.uint64(1) << (bit % 64).astype(np.uint64), np.uint64(0))
+    words = (n + 63) // 64  # one 64-bit word per 64 blocks, so grids over 128 blocks do not collide
+    word_of = bit // 64
+    one = np.uint64(1) << (bit % 64).astype(np.uint64)
+    key = np.zeros((n, words), dtype=np.uint64)
+    key[np.arange(n), word_of] = one
     found, tails = [np.zeros((0, m), dtype=np.int32)], {}
 
+    def _bigger(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        """Rows of ``a`` lexicographically bigger than ``b`` (highest word first)."""
+        out = np.zeros(len(a), dtype=bool)
+        tie = np.ones(len(a), dtype=bool)
+        for w in range(words - 1, -1, -1):
+            out |= tie & (a[:, w] > b[:, w])
+            tie &= a[:, w] == b[:, w]
+        return out
+
     def keep_canonical(sets: np.ndarray) -> None:
-        own_high = np.bitwise_or.reduce(high[sets], axis=1)
-        own_low = np.bitwise_or.reduce(low[sets], axis=1)
+        own = np.bitwise_or.reduce(key[sets], axis=1)
         keep = np.ones(len(sets), dtype=bool)
         for sym in smap[1:]:
-            mapped = sym[sets]
-            other_high = np.bitwise_or.reduce(high[mapped], axis=1)
-            other_low = np.bitwise_or.reduce(low[mapped], axis=1)
-            keep &= ~((other_high > own_high) | ((other_high == own_high) & (other_low > own_low)))
+            keep &= ~_bigger(np.bitwise_or.reduce(key[sym[sets]], axis=1), own)
         found.append(sets[keep])
 
     # a canonical set starts with a block that is its own lowest image, and no block in it can go lower
@@ -478,7 +483,7 @@ def uses_3d_y1(L: PlayerlessCore) -> bool:
     score layouts with the outputs' maths, and Branch-and-Bound bounds them with ``y1_decay_bound``).
     On Warped or with one cycle they change nothing (the menu says so)."""
     on = bool(getattr(L, "wart_occlusion", False) or getattr(L, "root_popping", False))
-    return on and not y1_unavailable_reasons(L.nylium_type, L.cycles)
+    return on and not y1_unavailable_reasons(L.nylium_type)
 
 
 def check_bnb_feasibility(L: PlayerlessCore, brute_force: bool = False) -> Tuple[bool, str]:
@@ -519,7 +524,7 @@ class _Y1Box:
     of Delta Q^U, what root popping has put back; ``emptied`` = the sum over the cycles of 1 - Q^L at each cycle's
     end, which is what a cleared block grew its fungi from; ``start_ub`` = Q^U at the start of the cycle."""
 
-    __slots__ = ("wait", "popped", "emptied", "start_ub", "grown")
+    __slots__ = ("wait", "popped", "emptied", "start_ub", "grown", "roots", "wgrown", "cycle")
 
     def __init__(self, n: int):
         self.wait = np.zeros(n)
@@ -527,11 +532,15 @@ class _Y1Box:
         self.emptied = np.zeros(n)
         self.start_ub = np.ones(n)
         self.grown = np.zeros(n)
+        self.roots = np.zeros(n)  # R^U, the crimson roots standing on each block
+        self.wgrown = np.zeros(n)  # the foliage grown, each cycle's weighted by its gamma_c
+        self.cycle = 0  # cycle boundaries so far
 
     def copy(self) -> "_Y1Box":
         out = _Y1Box.__new__(_Y1Box)
         out.wait, out.popped, out.emptied, out.start_ub, out.grown = (
             self.wait.copy(), self.popped.copy(), self.emptied.copy(), self.start_ub.copy(), self.grown.copy())
+        out.roots, out.wgrown, out.cycle = self.roots.copy(), self.wgrown.copy(), self.cycle
         return out
 
     def join(self, other: "_Y1Box") -> None:
@@ -541,6 +550,8 @@ class _Y1Box:
         np.maximum(self.emptied, other.emptied, out=self.emptied)
         np.maximum(self.start_ub, other.start_ub, out=self.start_ub)
         np.maximum(self.grown, other.grown, out=self.grown)
+        np.maximum(self.roots, other.roots, out=self.roots)
+        np.maximum(self.wgrown, other.wgrown, out=self.wgrown)
 
 
 # [P2 Eq. 6-7 (eq:box_qlb, eq:box_qub)] interval box B = ([Q^L, Q^U], [P^L, P^U]); [a^L, a^U] = unjammed survival intervals [P2 Prop. 10.2 (prop:jam_box)];
@@ -717,6 +728,10 @@ class _GridEngineBase:
     # (wart occlusion, root popping) when the search has the y+1 options on: the boxes then follow the fungi grown
     # between cycles (``cycle_boundary``) and the bound counts the foliage they grew (``y1_fungi_ub``)
     y1_options: Optional[Tuple[bool, bool]] = None
+    # gamma_c per cycle with finite post-round growth (the y+1 bounds weight each cycle's foliage by it), else None
+    y1_gamma: Optional[np.ndarray] = None
+    # Frechet floor P_d(y) >= Q(y) + Q(t_d) - 1 of the firing pairs, used to let Q^U fall within a cycle in ``y1_decay_blocks``
+    y1_frechet: bool = True
 
     def __init__(self, length: int, width: int, blocked=()):
         self.length = length
@@ -900,7 +915,7 @@ class _GridEngineBase:
         """The hat tables of the y+1 options: what a fungus on block z does to block y."""
         if getattr(self, "_y1_key", None) == self.y1_options:
             return
-        wart, pop = self.y1_options
+        wart = self.y1_options[0]
         ring = self.ring
         # [P1 §11.1] a hat pops the roots of the 5x5 around it: 11/40 on ring 1 and on ring 2 too, 187/800 there when walls are placed
         self._pop_p = np.where(ring == 1, WART_Y1_LOW_PROB,
@@ -921,16 +936,23 @@ class _GridEngineBase:
         if st.y1 is None:
             st.y1 = _Y1Box(n)
         y1 = st.y1
+        gamma = self.y1_gamma
         end = st.q_lb.copy()  # Q^L at the end of this cycle
-        target = np.zeros(n, dtype=bool)
-        target[cells] = True
+        q_ub_pre = st.q_ub.copy()  # and Q^U
+        a_lb_cell = np.ones(n)
+        a_lb_cell[cells] = st.a_lb
         # the largest each dispenser's block can be empty when it fires, and the foliage each block can grow
-        u = np.where(for_sure[cells] | may_clear[cells], 1.0, y1.start_ub[cells])
+        u = y1.start_ub[cells]
         grown = self._y1_grown(y1, cells, u, end)
         y1.grown += grown
-        y1.emptied += 1.0 - end
-        # a cleared block grows lam of what was on it: at most a^U - Q^L, before the clear
-        cleared_g = np.maximum(0.0, lam_cell * np.where(may_clear, self._a_ub_at(st, cells) - end, 0.0))
+        y1.wgrown += (1.0 if gamma is None else gamma[min(y1.cycle, len(gamma) - 1)]) * grown
+        # a cleared block grows lam of what was on it: at most a^U - Q^L before the clear, at least a^L - Q^U
+        occ_ub = np.maximum(0.0, np.where(may_clear, self._a_ub_at(st, cells) - end, 0.0))
+        y1.emptied += occ_ub
+        cleared_g = lam_cell * occ_ub
+        sure = bool(for_sure.any())  # only a cleared block's growth is sure; the others' may be none
+        g_lb = np.where(for_sure, lam_cell * np.maximum(0.0, a_lb_cell - q_ub_pre), 0.0) if sure else None
+        roots_mid = np.where(for_sure, 0.0, y1.roots + CRMS_ROOTS_CHANCE * grown)  # R^U, none left on a cleared block
         if clear is not None:
             self.clear_box(st, s_order, m, clear)
         waiting = y1.wait + grown * CRMS_FUNG_CHANCE
@@ -938,18 +960,28 @@ class _GridEngineBase:
         g = np.where(for_sure, cleared_g, np.where(may_clear, np.maximum(g, cleared_g), g))
         y1.wait = np.where(for_sure, 0.0, (1.0 - FUNG_GROWTH_CHANCE) * waiting)
         if pop:
-            c_pop = np.where(for_sure, 0.0,
-                             CRMS_ROOTS_CHANCE * (1.0 - np.prod(1.0 - g[:, None] * self._pop_p, axis=0)))
+            alpha = 1.0 - np.prod(1.0 - g[:, None] * self._pop_p, axis=0)
+            alpha_lb = 1.0 - np.prod(1.0 - g_lb[:, None] * self._pop_p, axis=0) if sure else 0.0
+            c_pop = np.where(for_sure, 0.0, CRMS_ROOTS_CHANCE * alpha)
+            rise = alpha * np.minimum(roots_mid, CRMS_ROOTS_CHANCE * (1.0 - st.q_lb))
+            y1.roots = (1.0 - alpha_lb) * roots_mid
         else:
             c_pop = np.zeros(n)
-        y1.popped += c_pop * (1.0 - st.q_lb)
+            rise = np.zeros(n)
+            y1.roots = roots_mid
+        y1.popped += rise
         sigma = np.prod(1.0 - g[:, None] * self._wall_p, axis=0) if wart else np.ones(n)
+        sigma_ub = np.prod(1.0 - g_lb[:, None] * self._wall_p, axis=0) if wart and sure else np.ones(n)
         q_ub_mid = st.q_ub.copy()
-        self._y1_pairs(st, cells, c_pop, sigma, q_ub_mid)
+        # Q'^U: the chance c a root pops, or the roots left; then the walls that can't be missed
+        q_new = sigma_ub * np.minimum(1.0, np.minimum(c_pop + (1.0 - c_pop) * q_ub_mid, q_ub_mid + rise))
+        self._y1_pairs(st, cells, c_pop, sigma, q_ub_mid, q_new, sigma_ub)
         st.q_lb = sigma * st.q_lb
-        st.q_ub = c_pop + (1.0 - c_pop) * st.q_ub
+        st.q_ub = q_new
         st.a_lb = st.a_lb * sigma[cells]
+        st.a_ub = np.where(for_sure[cells], st.a_ub * sigma_ub[cells], st.a_ub)
         y1.start_ub = st.q_ub.copy()
+        y1.cycle += 1
         st.is_exact = False
 
     @staticmethod
@@ -965,7 +997,8 @@ class _GridEngineBase:
         reach = (self.s_cell[cells] * np.minimum(u[:, None], y1.start_ub[None, :])).sum(axis=0)
         return np.minimum(reach, np.maximum(0.0, y1.start_ub - end))
 
-    def _y1_pairs(self, st: Any, cells: np.ndarray, c_pop: np.ndarray, sigma: np.ndarray, q_ub_mid: np.ndarray) -> None:
+    def _y1_pairs(self, st: Any, cells: np.ndarray, c_pop: np.ndarray, sigma: np.ndarray, q_ub_mid: np.ndarray,
+                  q_new: np.ndarray, sigma_ub: np.ndarray) -> None:
         """Light has no pair state to update."""
 
     def y1_fungi_ub(self, st: Any, s_order: List[int], m: int, clear: Any) -> float:
@@ -973,16 +1006,18 @@ class _GridEngineBase:
         ``lam`` of what it was emptied of each cycle (``y1_decay_blocks``)."""
         cells, lam_cell, may_clear, for_sure = self._y1_masks(s_order, m, clear)
         y1 = st.y1
+        gamma = self.y1_gamma
+        g0 = 1.0 if gamma is None else float(gamma[0])
         popped = 0.0 if y1 is None else y1.popped
-        plain = 1.0 - st.q_lb + popped
+        plain = g0 * (1.0 - st.q_lb + popped)
         if y1 is not None:
             # or the foliage of each cycle, the last one's from what the box says of its start and end
-            u = np.where(may_clear[cells], 1.0, y1.start_ub[cells])
-            plain = np.minimum(plain, y1.grown + self._y1_grown(y1, cells, u, st.q_lb))
+            g_last = 1.0 if gamma is None else float(gamma[min(y1.cycle, len(gamma) - 1)])
+            plain = np.minimum(plain, y1.wgrown + g_last * self._y1_grown(y1, cells, y1.start_ub[cells], st.q_lb))
         plain = CRMS_FUNG_CHANCE * plain
         if not may_clear.any():
             return float(np.sum(plain))
-        emptied = (0.0 if y1 is None else y1.emptied) + (1.0 - st.q_lb)
+        emptied = (0.0 if y1 is None else y1.emptied) + np.maximum(0.0, self._a_ub_at(st, cells) - st.q_lb)
         cleared_total = lam_cell * emptied
         return float(np.sum(np.where(for_sure, cleared_total,
                                      np.where(may_clear, np.maximum(plain, cleared_total), plain))))
@@ -1139,7 +1174,24 @@ class _GridEngineBase:
           cycle (``Q^U`` at the start less ``Q^L`` at the end).
 
         Cleared blocks (or each, under ``union``) and the target-decay recursion are those of ``decay_bound``,
-        with the bound on a target's emptiness following the roots popped back into it."""
+        with the bound on a target's emptiness following the roots popped back into it.
+
+        Tightened with the paper's explicit roots bound (checked against the model's recursion, not taken on trust):
+
+        * ``R^U``, the roots on a block, gains 87/99 of what each cycle can grow, is zero on a cleared block after its
+          clear and decays by ``1 - alpha^L`` with ``alpha^L`` from the growth a cleared block is sure of
+          (``lam (a^L - Q^U)``; an uncleared block may grow none), so the roots popped back are
+          ``alpha^U min(R^U, 87/99 (1 - Q^L))`` (the model's ``pop * roots``, which is what ``pop_chance`` removes).
+        * ``Q^U`` is scaled by ``sigma^U`` (walls the sure growth puts up), a target keeps ``(1 - s_0)`` of it each cycle
+          (a cleared one is ``a^U`` after its clear: ``Q(t) = a``), and a block no dispenser sits on loses at least
+          ``s_d(y) (Q(y) + Q(t_d) - 1)`` to each dispenser d (the Frechet floor of the pair P_d(y), which the model's
+          pairs keep: checked on every model by the dominance tests, and it follows from the firing step since
+          ``alpha <= s_x + s_te`` and ``kappa <= min(P_d(x), P_e(t_d))``).
+        * ``a^U``, the chance a cleared block was never jammed, falls by ``(1 - lam)`` clears and ``sigma^U`` walls,
+          and bounds how much a cleared block can hold: ``a^U - Q^L`` rather than ``1 - Q^L``.
+        * the foliage is also capped by what each cycle can grow, summed over the cycles, the last one included.
+        * with finite post-round growth (``y1_gamma``) each cycle's foliage is weighted by its gamma_c, which is why the
+          caller no longer needs the scalar ``prune_floor``; a cleared block's fungi keep the static ``lam``."""
         m = len(cells)
         cells = np.asarray(cells, dtype=np.intp)
         order = cells.tolist()
@@ -1170,7 +1222,6 @@ class _GridEngineBase:
         for_sure[cells[fixed & ~inflate]] = True
         lam_cell = np.zeros(n)
         lam_cell[cells] = lam
-        uncleared_target = (on_target > 0) & ~may_clear
         # hats: chance a fungus on z pops the roots of block y, and walls it up
         ring = self.ring
         pop_p = np.where(ring == 1, WART_Y1_LOW_PROB,
@@ -1181,51 +1232,85 @@ class _GridEngineBase:
         qu = np.ones(n)  # upper bound, for how much a dispenser can fire and how much foliage a cycle grows
         wait = np.zeros(n)  # upper bound on the fungi waiting to grow
         popped = np.zeros(n)  # upper bound on the foliage roots popped away over the harvest
-        a = np.ones(m)
-        emptied = np.zeros(n)  # sum over the cycles of 1 - Q^L when the cycle ends
+        roots = np.zeros(n)  # R^U: upper bound on the crimson roots standing on each block
+        a = np.ones(m)  # lower and upper bound on the chance each (cleared) dispenser has never been jammed
+        a_ub = np.ones(m)
+        emptied = np.zeros(n)  # sum over the cycles of what a cleared block could clear: a^U - Q^L when the cycle ends
+        tot_grown = np.zeros(n)  # sum over the cycles of the foliage each block can grow (G_cyc^U), as is and weighted
+        tot_weighted = np.zeros(n)
+        gamma = self.y1_gamma
+        sure_k = fixed & ~inflate
+        targets = on_target > 0
+        s_target_decay = 1.0 - self.s_diag
         for c in range(cycles):
             # target-decay step of Prop. 11.1(2) (prop:exact_bounds), with u_d the upper bound on Q(t_d) this cycle
-            u = np.where(fixed, 1.0, qu[cells])
+            # (a cleared dispenser's block holds what it kept unjammed: Q(t_d) <= a_d^U)
+            u = np.where(inflate, 1.0, np.where(sure_k, a_ub, qu[cells]))
             q_excl = ql[None, :] * others
             positive = q_excl > 1e-15
             ratio = np.where(positive, np.minimum(1.0, u[:, None] / np.where(positive, q_excl, 1.0)), 1.0)
             q_mul = decay * ql * np.prod(1.0 - s_hit * ratio, axis=0)
             q_sub = decay * (ql - (s_hit * u[:, None]).sum(axis=0))
             end = np.maximum(q_mul, q_sub)  # Q^L at the end of the cycle
-            emptied += 1.0 - end
+            # what a cleared block can hold of clearable foliage at the end of the cycle: a^U - Q^L
+            a_ub_cell = np.ones(n)
+            a_ub_cell[cells[sure_k]] = a_ub[sure_k]
+            occ_ub = np.maximum(0.0, a_ub_cell - end)
+            emptied += occ_ub
+            # foliage grown this cycle on each block: what its dispensers can reach, or what it lost
+            grown = np.minimum((s * np.minimum(u[:, None], qu[None, :])).sum(axis=0), np.maximum(0.0, qu - end))
+            tot_grown += grown
+            tot_weighted += (1.0 if gamma is None else gamma[min(c, len(gamma) - 1)]) * grown
             if c == cycles - 1:
                 ql = end
                 break
-            # foliage grown this cycle on each block: what its dispensers can reach, or what it lost
-            grown = np.minimum((s * np.minimum(u[:, None], qu[None, :])).sum(axis=0), np.maximum(0.0, qu - end))
+            # Q^U at the end of the cycle: a target fires into itself, and the other dispensers take off a block
+            # at least s_d(y) (Q(y) + Q(t_d) - 1) (Frechet) while it is that full, all of it for a block no dispenser sits on
+            qu_pre = np.where(targets, s_target_decay * qu, qu)
+            if self.y1_frechet:
+                red = (s_hit * np.maximum(0.0, end[None, :] + end[cells][:, None] - 1.0)).sum(axis=0)
+                qu_pre = np.where(targets, qu_pre, np.maximum(end, qu - red))
             # clear between cycles, as in decay_bound
             ql = end.copy()
+            a_lb_cell = np.ones(n)
+            a_lb_cell[cells[sure_k]] = a[sure_k]
+            g_lb = np.where(for_sure, lam_cell * np.maximum(0.0, a_lb_cell - qu_pre), 0.0)
+            qu_mid = qu_pre
             if fixed.any():
                 ks = np.flatnonzero(fixed)
                 a_new = (1.0 - lam[ks]) * a[ks] + lam[ks] * ql[cells[ks]]
+                a_ub_new = (1.0 - lam[ks]) * a_ub[ks] + lam[ks] * np.minimum(a_ub[ks], qu_pre[cells[ks]])
                 exact = ~inflate[ks]
                 ql[cells[ks[exact]]] = a_new[exact]
                 a[ks] = a_new
+                a_ub[ks] = np.where(inflate[ks], 1.0, a_ub_new)
+                qu_mid = qu_pre.copy()
+                qu_mid[cells[ks]] = np.where(inflate[ks], 1.0, a_ub_new)
             # fungi grown this cycle
             waiting = wait + grown * CRMS_FUNG_CHANCE
             g = FUNG_GROWTH_CHANCE * waiting
             wait = (1.0 - FUNG_GROWTH_CHANCE) * waiting
-            cleared_g = lam_cell * (1.0 - end)
+            cleared_g = lam_cell * occ_ub
             g = np.where(for_sure, cleared_g, np.where(may_clear, np.maximum(g, cleared_g), g))
             wait = np.where(for_sure, 0.0, wait)
+            roots_mid = np.where(for_sure, 0.0, roots + CRMS_ROOTS_CHANCE * grown)
             if pop:
                 alpha = 1.0 - np.prod(1.0 - g[:, None] * pop_p, axis=0)
-                rise = np.where(for_sure, 0.0, CRMS_ROOTS_CHANCE * alpha * (1.0 - ql))
+                alpha_lb = 1.0 - np.prod(1.0 - g_lb[:, None] * pop_p, axis=0)
+                rise = alpha * np.minimum(roots_mid, CRMS_ROOTS_CHANCE * (1.0 - ql))
+                roots = (1.0 - alpha_lb) * roots_mid
             else:
                 rise = np.zeros(n)
+                roots = roots_mid
             popped += rise
             sigma = np.prod(1.0 - g[:, None] * wall_p, axis=0) if wart else np.ones(n)
+            sigma_ub = np.prod(1.0 - g_lb[:, None] * wall_p, axis=0) if wart and for_sure.any() else np.ones(n)
             ql = sigma * ql
             a = a * sigma[cells]
-            # what a target dispenser's block can be at the next start: it kept (1 - s_0) of it and roots may be popped
-            qu = np.minimum(1.0, np.where(uncleared_target, (1.0 - self.s_diag) * qu, qu) + rise)
-            qu = np.where(may_clear & (on_target > 0), 1.0, qu)
-        plain = CRMS_FUNG_CHANCE * (1.0 - ql + popped)
+            a_ub = np.where(sure_k, a_ub * sigma_ub[cells], a_ub)
+            # what a block can be at the next start: it kept its Q^U, roots may be popped, a wart may land on it
+            qu = sigma_ub * np.minimum(1.0, qu_mid + rise)
+        plain = CRMS_FUNG_CHANCE * np.minimum((1.0 if gamma is None else gamma[0]) * (1.0 - ql + popped), tot_weighted)
         cleared_total = lam_cell * emptied
         return np.where(for_sure, cleared_total, np.where(may_clear, np.maximum(plain, cleared_total), plain))
 
@@ -1399,7 +1484,8 @@ class _GridEngineBase:
         # [P2 Sec. 4 (sec:bound)] at the root (h = 0, R >= 4) the top two pairs are split: up to 4 runs
         _, u1p, v1p = pe[1]
         b2 = 0.0
-        for s1 in (0, 1):
+        # u0 before v0 is the run u1 above, already under the incumbent, so its parts are under it too: only v0 before u0 is split
+        for s1 in (1,):
             a1, b1p = (v0, u0) if s1 else (u0, v0)
             for s2 in (0, 1):
                 a2, b2p = (v1p, u1p) if s2 else (u1p, v1p)
@@ -1541,6 +1627,9 @@ class _LightGridEngine(_GridEngineBase):
         one_m_sdiag = self.one_m_sdiag
         # [P2 Prop. A.1(3) (prop:light_box)] Stage 1 Light 1-Box tail relaxation over the unfixed tail R
         tail = s_order[prefix_eff:m]
+        # what only depends on the tail, the same every cycle: each tail dispenser fires onto a block at least as empty
+        # as it was, less what the others in the tail can take off it
+        prod_all = np.prod(1.0 - self.s_cell[tail], axis=0) if prefix_eff < m else None
         for c in range(cycles):
             # [P2 Sec. 4 (sec:bound)] Stage 1 applies exact Step_1..Step_h of the prefix at cycles >= 2
             if c > 0:
@@ -1551,10 +1640,6 @@ class _LightGridEngine(_GridEngineBase):
                 st.is_exact = False
                 b_qu = st.q_ub.copy()
                 b_ql = st.q_lb.copy()
-                # each tail dispenser fires onto a block at least as empty as it was, less what the others
-                # in the tail can take off it
-                s_tail = self.s_cell[tail]
-                prod_all = np.prod(1.0 - s_tail, axis=0)
                 for td in tail:
                     # [P2 Thm. 9.1(2) (thm:bm_filter), Prop. B.3 (lem:subset_dp)] 1-Box tail: per-cycle B_raw^L from Q^L(t_d) times the other tail dispensers' miss chances
                     # [P2 Prop. D.1(3) (prop:compact_engine) — crimson division bound] product over d' != d via prod_all / (1 - s_dd); 1 - s_dd = (8/9)^9 >= 0.34, relative error <= gamma_R << 1e-12
@@ -1685,8 +1770,6 @@ class _KirkwoodGridEngine(_GridEngineBase):
 
         return self._totals(q, order, cleared_cells, unjammed, items, bm, return_compost, return_grid)
 
-    eval_kirkwood = eval_order
-
     def eval_1cycle_leaf(
         self, cur_order: List[int], m: int, st: _BoxState, pref_bm: float, return_grid: bool = False
     ) -> tuple:
@@ -1792,42 +1875,29 @@ class _KirkwoodGridEngine(_GridEngineBase):
         if m > 1:
             oi = other_list[d]
             te_arr = np.asarray([s_order[e] for e in oi], dtype=np.intp)
-            n_cells = self.n
-            m1 = m - 1
             # [P2 Sec. 4 Step_d (sec:bound), part 3, Prop. B.2 (lem:pe_bounds)] neighbour pairs: g(alpha, ...) at the box corners (_pe_step_bounds_vec)
-            alpha_b = self.alpha_all[td, te_arr].ravel()
-            qxe_l_b = old.p_lb[oi].ravel()
-            qxe_u_b = old.p_ub[oi].ravel()
-            qxd_l_b = np.broadcast_to(old.p_lb[d][None, :], (m1, n_cells)).ravel()
-            qxd_u_b = np.broadcast_to(old.p_ub[d][None, :], (m1, n_cells)).ravel()
-            qed_l_b = np.broadcast_to(old.p_lb[oi, td][:, None], (m1, n_cells)).ravel()
-            qed_u_b = np.broadcast_to(old.p_ub[oi, td][:, None], (m1, n_cells)).ravel()
-            qx_l_b = np.broadcast_to(old.q_lb[None, :], (m1, n_cells)).ravel()
-            qx_u_b = np.broadcast_to(old.q_ub[None, :], (m1, n_cells)).ravel()
-            qte_l_b = np.broadcast_to(old.q_lb[te_arr][:, None], (m1, n_cells)).ravel()
-            qte_u_b = np.broadcast_to(old.q_ub[te_arr][:, None], (m1, n_cells)).ravel()
-
-            lb_flat, ub_flat = _pe_step_bounds_vec(
-                alpha_b,
-                qxe_l_b,
-                qxe_u_b,
-                qxd_l_b,
-                qxd_u_b,
-                qed_l_b,
-                qed_u_b,
-                qx_l_b,
-                qx_u_b,
-                qte_l_b,
-                qte_u_b,
+            # (m1, n) arrays broadcast against the (1, n) and (m1, 1) ones, so nothing is copied out to full size first
+            lb2, ub2 = _pe_step_bounds_vec(
+                self.alpha_all[td, te_arr],
+                old.p_lb[oi],
+                old.p_ub[oi],
+                old.p_lb[d][None, :],
+                old.p_ub[d][None, :],
+                old.p_lb[oi, td][:, None],
+                old.p_ub[oi, td][:, None],
+                old.q_lb[None, :],
+                old.q_ub[None, :],
+                old.q_lb[te_arr][:, None],
+                old.q_ub[te_arr][:, None],
                 float(old.q_lb[td]),
                 float(old.q_ub[td]),
             )
             # [P2 Lem. C.1 (lem:box_valid)] off-diagonal rows clamp P'^U <= min(Q'^U(x), Q'^U(t_e)); P'^L <= P'^U
             ub = np.minimum(
-                ub_flat.reshape(m1, n_cells),
+                ub2,
                 np.minimum(st.q_ub[None, :], st.q_ub[te_arr][:, None]),
             )
-            lb = np.minimum(lb_flat.reshape(m1, n_cells), ub)
+            lb = np.minimum(lb2, ub)
             st.p_lb[oi] = lb
             st.p_ub[oi] = ub
 
@@ -1871,6 +1941,39 @@ class _KirkwoodGridEngine(_GridEngineBase):
         """Order-independent 1-Box interval relaxation across the tail dispensers."""
         # [P2 Sec. 4 Stage 1 (sec:bound), Prop. B.3 (lem:subset_dp)] one box over the unordered tail, O(M^2 K N_cell)
         tail = s_order[prefix_eff:m]
+        s_arr = np.asarray(s_order, dtype=np.intp)
+        tail_arr = s_arr[prefix_eff:m]
+        pre = None
+        if prefix_eff < m:
+            # what only depends on the tail and the order, the same every cycle
+            # [P2 Sec. 4 Stage 1 (sec:bound)] prod_all(x) = prod over the tail of (1 - s_d(x))
+            prod_all = np.prod(1.0 - self.s_cell[tail_arr], axis=0)
+            # [P2 Sec. 4 Stage 1 (sec:bound)] prod over the tail of m_d({x, t_e}), for P_end,e^L(x)
+            m9_tail = np.prod(self.m9_pair_vec[np.ix_(tail_arr, s_arr)], axis=0)
+            per_d = {}
+            for d in range(prefix_eff, m):
+                sd = s_order[d]
+                s_d = self.s_cell[sd]
+                nz = s_d > 0.0
+                nz[sd] = False
+                if nz.any():
+                    s_nz = s_d[nz]
+                    per_d[d] = (nz, s_nz, prod_all[nz] / (1.0 - s_nz))
+            per_de = {}
+            for e in range(m if cycles > 1 else 0):
+                te = s_order[e]
+                for d in range(prefix_eff, m):
+                    if d == e:
+                        continue
+                    td = s_order[d]
+                    p_s = self.p_cell[td] + float(self.p_cell[td, te])
+                    nz = p_s > 0.0
+                    nz[td] = False
+                    if np.any(nz):
+                        per_de[(e, d)] = (nz, 1.0 - (1.0 - p_s[nz]) ** 9, td, te)
+                    else:
+                        per_de[(e, d)] = (None, None, td, te)
+            pre = (prod_all, m9_tail, per_d, per_de)
         for c in range(cycles):
             # [P2 Sec. 4 (sec:bound)] Stage 1 applies exact Step_1..Step_h of the prefix at cycles >= 2
             if c > 0:
@@ -1880,9 +1983,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
             if prefix_eff < m:
                 st.is_exact = False
                 b = st.copy()
-                s_tail = self.s_cell[tail]
-                # [P2 Sec. 4 Stage 1 (sec:bound)] prod_all(x) = prod over the tail of (1 - s_d(x))
-                prod_all = np.prod(1.0 - s_tail, axis=0)
+                prod_all, m9_tail, per_d, per_de = pre
                 for td in tail:
                     # [P2 Thm. 9.1(2) (thm:bm_filter), Prop. B.3 (lem:subset_dp)] 1-Box tail: per-cycle B_raw^L from Q^L(t_d) times the other tail dispensers' miss chances
                     # [P2 Prop. D.1(3) (prop:compact_engine) — crimson division bound] product over d' != d via prod_all / (1 - s_dd); 1 - s_dd = (8/9)^9 >= 0.34, relative error <= gamma_R << 1e-12
@@ -1892,12 +1993,8 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 qu = None if last_cycle else b.q_ub.copy()
                 p_end_all_lb = None
                 if not last_cycle:
-                    s_arr = np.asarray(s_order, dtype=np.intp)
-                    tail_arr = s_arr[prefix_eff:m]
                     # [P2 Sec. 4 Stage 1 (sec:bound)] P_end,e^L(x) = P_e^L(x) prod over the tail of m_d({x, t_e})
-                    p_end_all_lb = b.p_lb.copy() * np.prod(
-                        self.m9_pair_vec[np.ix_(tail_arr, s_arr)], axis=0
-                    )
+                    p_end_all_lb = b.p_lb * m9_tail
 
                 # A dispenser's own block is emptied by its own firing whenever it comes in the tail. Taking
                 # that into the upper bound first, and into the lower bound after the others have been taken
@@ -1914,13 +2011,11 @@ class _KirkwoodGridEngine(_GridEngineBase):
                     q_mul[sd] *= 1.0 - float(self.s_cell[sd, sd])
 
                     # [P2 Sec. 4 Stage 1 (sec:bound), Prop. B.3 (lem:subset_dp)] Q'^L = max(q_mul, q_sub): quotient-bounded scaling and worst-case unordered subtraction against Q_excl^L; Q'^U subtracts s_d(x) P_end,d^L(x)
-                    nz = s_d > 0.0
-                    nz[sd] = False
-                    if nz.any():
-                        s_nz = s_d[nz]
+                    if d in per_d:
+                        nz, s_nz, excl = per_d[d]
                         # [P2 Sec. 4 Stage 1 (sec:bound)] Q_excl,d^L(x) = Q^L(x) prod over d' != d of (1 - s_d'(x)); c_bar_d = min(1, P_d^U / Q_excl,d^L)
                         # [P2 Prop. D.1(3) (prop:compact_engine) — crimson division bound] Q_excl via prod_all / (1 - s); 1 - s >= (8/9)^9 so never singular, relative error <= gamma_R << 1e-12
-                        q_excl = b.q_lb[nz] * (prod_all[nz] / (1.0 - s_nz))
+                        q_excl = b.q_lb[nz] * excl
                         pos = q_excl > 1e-15
                         c_ub = np.where(
                             pos,
@@ -1951,11 +2046,8 @@ class _KirkwoodGridEngine(_GridEngineBase):
                                 continue
                             td = s_order[d]
                             # [P2 Sec. 4 Stage 1 (sec:bound), Prop. D.1 (prop:compact_engine), part 1] P_e^U(x) contracts by max(1 - alpha, 1 - alpha rho_safe), rho_safe = min(rho_min, 1/alpha), rho_min = P_end,d^L(x) P_end,e^L(t_d) / (Q^U(x) Q^U(t_e) Q^U(t_d)); gated on the end-of-tail LOWER bounds being > 1e-15
-                            p_s = self.p_cell[td] + float(self.p_cell[td, te])
-                            nz = p_s > 0.0
-                            nz[td] = False
-                            if np.any(nz):
-                                alpha = 1.0 - (1.0 - p_s[nz]) ** 9
+                            nz, alpha, td, te = per_de[(e, d)]
+                            if nz is not None:
                                 denom = b.q_ub[nz] * (q_te_ub * float(b.q_ub[td]))
                                 # What the contraction relies on is that the exact model stays on its
                                 # ratio branch all through the tail: that's what the cycle's end-of-tail
@@ -1994,20 +2086,19 @@ class _KirkwoodGridEngine(_GridEngineBase):
             if (clear is not None or self.y1_options is not None) and not last_cycle:
                 self.cycle_boundary(st, s_order, m, clear)
 
-    kirkwood_ub_fast = _GridEngineBase.upper_bound_fast
-
     def _y1_pairs(self, st: _BoxState, cells: np.ndarray, c_pop: np.ndarray, sigma: np.ndarray,
-                  q_ub_mid: np.ndarray) -> None:
+                  q_ub_mid: np.ndarray, q_new: np.ndarray, sigma_ub: np.ndarray) -> None:
         """Pairs under the hats of the y+1 options. A block emptied with chance c: P' = c_y c_t + c_y (1 - c_t) Q_t +
         (1 - c_y) c_t Q_y + (1 - c_y)(1 - c_t) P, which only rises with each of its arguments, so the upper ends
-        give ``P^U'``, and P never falls under it so ``P^L`` only meets the walls: sigma_y sigma_t."""
-        n = self.n
+        give ``P^U'`` (then walled up: sigma_y sigma_t at most sigma^U_y sigma^U_t), and P never falls under it so
+        ``P^L`` only meets the walls: sigma_y sigma_t. ``q_new`` is the new ``Q^U``, which ``P^U`` stays under."""
         c_t = c_pop[cells][:, None]
         c_y = c_pop[None, :]
         q_t = q_ub_mid[cells][:, None]
         q_y = q_ub_mid[None, :]
         hi = c_y * c_t + c_y * (1.0 - c_t) * q_t + (1.0 - c_y) * c_t * q_y + (1.0 - c_y) * (1.0 - c_t) * st.p_ub
-        q_new = c_pop + (1.0 - c_pop) * st.q_ub
+        if sigma_ub.min() < 1.0:
+            hi = hi * (sigma_ub[None, :] * sigma_ub[cells][:, None])
         st.p_ub = np.minimum(hi, np.minimum(q_new[None, :], q_new[cells][:, None]))
         st.p_lb = st.p_lb * (sigma[None, :] * sigma[cells][:, None])
         rows = np.arange(len(cells))
@@ -2063,6 +2154,19 @@ class _KirkwoodGridEngine(_GridEngineBase):
         st.p_lb, st.p_ub = p_lb, p_ub
 
 
+_WB_LAST: list = [None, None, None]  # (grid, key) of the last calc_3d_wart_blocks and its value
+
+
+def _wart_blocks_once(length: int, width: int, grid: np.ndarray, cleared_cells, overhead: int) -> float:
+    """``calc_3d_wart_blocks`` for a leaf, reused when the same grid is asked again (cost, BM check, record)."""
+    key = (length, width, tuple(cleared_cells), overhead)
+    if _WB_LAST[0] is grid and _WB_LAST[1] == key:
+        return _WB_LAST[2]
+    value = calc_3d_wart_blocks(length, width, grid, cleared_cells=list(cleared_cells), overhead_occluded_layers=overhead)
+    _WB_LAST[0], _WB_LAST[1], _WB_LAST[2] = grid, key, value
+    return value
+
+
 def _meets_bm(
     L: PlayerlessCore,
     fungi: float,
@@ -2094,9 +2198,8 @@ def _meets_bm(
     linear_mode = get_net_bm_use_linear() if use_linear is None else bool(use_linear)
     if linear_mode or des_fungi_grid is None:
         return True
-    total_wb = calc_3d_wart_blocks(
-        L.size.length, L.size.width, des_fungi_grid, cleared_cells=cleared_cells,
-        overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
+    total_wb = _wart_blocks_once(
+        L.size.length, L.size.width, des_fungi_grid, cleared_cells, int(getattr(L, "overhead_occluded_layers", 0)),
     ) * float(L.blast_chamber_effic)
     net_3d = total_wb / WARTS_PER_BM - (bm_prod + AVG_BM_TO_GROW_FUNG * fungi)
     return bool(net_3d >= min_net)
@@ -2413,12 +2516,14 @@ def optimise_bnb(
     [P2 Thm. 9.1 (thm:bm_filter)] bone meal feasibility at the leaves (and the optional pruner),
     [P2 Cor. 9.1 (cor:m_range)] one shared incumbent across dispenser counts, [P2 Cor. 7.1 (cor:pinned)] locks.
     """
-    if L.num_disps == 0:
+    # a set dispenser range is searched even with none placed
+    if L.num_disps == 0 and getattr(L, "min_disps", None) is None and getattr(L, "max_disps", None) is None:
         if progress_callback is not None:
             progress_callback(0, 0, 0.0, 0)
         return [], 0.0, 0
 
-    feasible, reason = check_bnb_feasibility(L, brute_force)
+    # with none placed and a range set, each count is checked on its own in _optimise_range
+    feasible, reason = check_bnb_feasibility(L, brute_force) if L.num_disps else (True, "")
     if not feasible:
         raise ValueError(reason)
 
@@ -2489,6 +2594,8 @@ def optimise_bnb(
     model_opts = y1_on or (not warped and post_growth is not None)
     # the boxes follow the fungi grown between cycles (Exact has no boxes: it is bounded by ``y1_decay_blocks`` alone)
     engine.y1_options = (wart_occ, root_pop) if y1_on and not exact_search else None
+    # with finite post-round growth the y+1 bounds weight each cycle's foliage by its gamma_c themselves
+    engine.y1_gamma = post_growth_factors(cycles, post_growth) if y1_on and post_growth is not None else None
     collect_cands = candidate_out is not None
     # Kirkwood is dear enough per order that scoring a set's orders all at once beats pruning them one by one.
     # Light's bounds are cheap and tight, so only Brute Force (which prunes nothing) gains there
@@ -2531,9 +2638,9 @@ def optimise_bnb(
             compost = 8.0 * fungi if compost is None else compost
             bm_prod = bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
         if grid is not None and not use_linear:
-            total_wb = calc_3d_wart_blocks(
-                length, width, grid, cleared_cells=[divmod(c, width) for c in grid_cells(cl)],
-                overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)),
+            total_wb = _wart_blocks_once(
+                length, width, grid, [divmod(c, width) for c in grid_cells(cl)],
+                int(getattr(L, "overhead_occluded_layers", 0)),
             ) * float(L.blast_chamber_effic)
             return total_wb / WARTS_PER_BM - (bm_prod + AVG_BM_TO_GROW_FUNG * fungi)
         return linear_net_bm(fungi, bm_prod, L.blast_chamber_effic)
@@ -2608,7 +2715,7 @@ def optimise_bnb(
 
     def prune_floor(sub) -> float:
         """The static score a node's bound must reach to matter (``to_beat`` without post-round growth)."""
-        if post_growth is None:
+        if post_growth is None or engine.y1_gamma is not None:
             return to_beat()
         slack = (1.0 - gamma_max) * cycles * float(np.sum(engine.cleared_growth[list(sub)])) if may_clear else 0.0
         return (to_beat() - slack) / gamma_max
@@ -2911,22 +3018,9 @@ def optimise_bnb(
                     _try(leaf_order, cl_t)
                 return
 
-            # [P2 Thm. B.1 (thm:opt), Prop. B.3 (lem:subset_dp)] prune a prefix node when U(pi_1:h, R) < F_inc - 1e-12
-            # [Heuristic — non-paper] Pair-Split only while R <= 4 (allow_split)
-            if node_bounds and h > 0 and m - h > 2:
-                thr = prune_floor(sub)
-                ub = engine.upper_bound_fast(
-                    st,
-                    cur_order,
-                    m,
-                    h,
-                    cycles,
-                    thr,
-                    allow_split=(m - h <= 4),
-                    clear=clear,
-                )
-                if ub < thr - 1e-12:
-                    return
+            # [P2 Thm. B.1 (thm:opt), Prop. B.3 (lem:subset_dp)] a prefix node is pruned when U(pi_1:h, R) < F_inc - 1e-12:
+            # below the root that is the Stage 1 bound of the child, which its parent already checked (below) against the
+            # same incumbent just before descending, so it isn't computed twice
 
             # [P2 Thm. 7.1 (thm:sym_blocked), part 4] the first slot is restricted to F_1(T, C)
             pos_candidates = first_choices if h == 0 else range(h, m)
@@ -3176,7 +3270,7 @@ def optimise_bnb(
                 if progress_callback is not None:
                     progress_callback(*_progress(), best_fungi, 0)
             return True
-        except Exception as err:
+        except Exception:
             return False
         finally:
             gpu_scoring.release()

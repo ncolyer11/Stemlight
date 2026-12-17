@@ -4,7 +4,6 @@ import numpy as np
 from src.optimiser import gpu_scoring
 from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.core.constants import (
-    AVG_BM_TO_GROW_FUNG,
     CLEARED,
     CRIMSON,
     MAX_EXACT_STATE_BITS,
@@ -507,24 +506,26 @@ def _estimate_fixed_count(
             evals *= 2 ** free_cleared if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells, free_cleared)
         est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
 
-    # Brute Force with the model options scores a layout at a time with the outputs' maths. Measured (one process,
-    # 3x3 to 9x9, 2 to 4 dispensers, 2 to 6 cycles): Kirkwood ~250 us + ~120 us per firing (about 1.4x with
-    # cleared dispensers searched), Light ~40 us + ~13 us. Exact keeps its own figure above
+    # Brute Force with the model options scores a layout at a time with the outputs' maths. Measured with both y+1
+    # options on (one process, 5x5, 2 to 6 dispensers, 2 to 5 cycles): a layout costs a little per firing and much
+    # more per cycle (the hats' step), Kirkwood ~62 us per firing + ~350 us per cycle (about 1.4x with cleared
+    # dispensers searched), Light ~21 us + ~150 us. Exact keeps its own figure above
     per_layout = ((is_brute and model_options) or y1_options) and nylium_type != WARPED and solver_type != SOLVER_EXACT
     if per_layout:
         searching_masks = include_cleared and c_eff >= 2
         evals = subset_count * math.factorial(int(num_disps)) * (2 ** free_cleared if searching_masks else 1)
-        base_us, firing_us = (40.0, 13.0) if solver_type == SOLVER_LIGHT else (250.0, 120.0)
+        firing_us, cycle_us = (21.0, 150.0) if solver_type == SOLVER_LIGHT else (62.0, 350.0)
         cleared_cost = 1.4 if searching_masks and solver_type != SOLVER_LIGHT else 1.0
-        layout_sec = (base_us + firing_us * int(num_disps) * c_eff) * cleared_cost / 1e6
+        layout_sec = (firing_us * int(num_disps) + cycle_us) * c_eff * cleared_cost / 1e6
         # Branch-and-Bound with the y+1 options still scores the layouts its bounds can't rule out, a layout at a
-        # time, and its bounds are loose (about 15-30% over the best). Measured against Brute Force on 3x3 to 5x5
-        # (one process): Light 1.2x as slow with up to 4 dispensers, 0.5x with 5 and 0.15x with 6 (4x4); Kirkwood
-        # scores 90% of the layouts (bounds included 1.1x as slow) up to 5 dispensers
+        # time, and its bounds are loose (about 20% over the best). Measured against Brute Force on 4x4, 3 cycles
+        # (one process): Light 1.1x as slow with 4 dispensers (0.2x with cleared ones searched), 0.87x with 5 (half
+        # the layouts scored, the bounds cost the rest) and 0.15x with 6; Kirkwood scores 99.8% of the layouts
+        # (bounds included 1.1x as slow) up to 5 dispensers
         if is_brute:
             searched = 1.0
         elif solver_type == SOLVER_LIGHT:
-            searched = 1.2 if int(num_disps) < 5 else 0.5 if int(num_disps) == 5 else 0.15
+            searched = 1.1 if int(num_disps) < 5 else 0.85 if int(num_disps) == 5 else 0.15
         else:
             searched = 1.1
         est_sec = gen_cost + evals * layout_sec * searched * _machine_slowness()

@@ -1,7 +1,6 @@
 import gzip
 import itertools
 import math
-import time
 import zlib
 from collections import Counter
 
@@ -34,8 +33,6 @@ def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"w
     try:
         outSheet = []
         outWorkbook = xlsxwriter.Workbook(output_path)
-        start_time = time.time()
-        
         from src.model.heatmaps import compute_custom_heatmap_grids
 
         hf = Dimensions(
@@ -57,8 +54,6 @@ def export_custom_heatmaps(p: Dimensions, des_fungi_grid, output_path: str = r"w
                 heatmap_data_point = hf_grids[b][x][z][y]
                 outSheet[b].write(row, col, heatmap_data_point)
                         
-        end_time = time.time()
-        elapsed_time = end_time - start_time
         outWorkbook.close()
         return 0
     except Exception as e:
@@ -251,7 +246,6 @@ def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput
     The efficiencies are fractions of what a layout harvesting every position without VRM gets, so only wart
     blocks can go above 1 (VRM positions yield more than that). All values are returned unrounded.
     """
-    start_time = time.time()
     out = PlayerfulCoreOutput(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     if not path:
         return out
@@ -297,29 +291,3 @@ def schem_layout_to_efficiency_and_vrms(path: str | None) -> PlayerfulCoreOutput
     # wart blocks max doesn't take into account vrm and the actual max warts including VRM is around 82 but that's infeasible in reality
 
     return out
-
-def create_dispenser_distribution(size):
-    """Create the dispenser distribution matrix for foliage generated after bone-mealing nylium.
-    \n Note that the matrix is padded with 0's surrounding the centred distribution for sizes > 5"""
-    # [P1 Eq. 1 (eq:p)] Selection probabilities s_d(x) = 1 - (1 - p_d(x))^9 around a centred dispenser on a 5x5 grid of nylium
-    sp = [
-        0.10577931226910778, 0.20149313967509574,
-        0.28798973593014715, 0.3660553272880777,
-        0.4997510328685407, 0.6535605838853813
-    ]
-    
-    dist_5x5 = np.array([
-        [sp[0], sp[1], sp[2], sp[1], sp[0]],
-        [sp[1], sp[3], sp[4], sp[3], sp[1]],
-        [sp[2], sp[4], sp[5], sp[4], sp[2]],
-        [sp[1], sp[3], sp[4], sp[3], sp[1]],
-        [sp[0], sp[1], sp[2], sp[1], sp[0]],
-    ])
-    
-    padded_dist = np.zeros((size, size))
-    # Find the start indices for centering the 5x5 matrix within the SIZE x SIZE matrix
-    offset = (size - 5) // 2
-    # Insert the 5x5 matrix into the SIZE x SIZE matrix
-    padded_dist[offset:offset+5, offset:offset+5] = dist_5x5
-    
-    return padded_dist

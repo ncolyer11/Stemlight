@@ -16,7 +16,6 @@ _HEATMAP_KERNEL_XZY = np.ascontiguousarray(
     dtype=np.float64,
 )
 _HEATMAP_ALL_KERNEL_XZY = np.ascontiguousarray(np.sum(_HEATMAP_KERNEL_XZY, axis=0), dtype=np.float64)
-_HEATMAP_WB_KERNEL_XZY = np.ascontiguousarray(_HEATMAP_KERNEL_XZY[2], dtype=np.float64)
 
 
 def _apply_3d_obstructions(
@@ -73,6 +72,17 @@ _SCRATCH = threading.local()
 _SCRATCH_KEEP_MAX = 1 << 21  # doubles (16 MB); bigger platforms allocate per call
 
 
+_GAUSS_CACHE = {}
+
+
+def _gauss_legendre(m: int):
+    """Gauss-Legendre nodes and weights on [-1, 1], computed once per size."""
+    nodes = _GAUSS_CACHE.get(m)
+    if nodes is None:
+        nodes = _GAUSS_CACHE[m] = np.polynomial.legendre.leggauss(m)
+    return nodes
+
+
 def _layer_nodes(max_chance: float, n_fungi: int):
     """Gauss-Legendre nodes for every layer, flattened: (layer of each node, node t on [0, 1], weight).
 
@@ -89,7 +99,7 @@ def _layer_nodes(max_chance: float, n_fungi: int):
     counts = np.maximum(1, np.minimum((reach + 1) // 2, bound))
     layer_of, ts, ws = [], [], []
     for y, m in enumerate(counts):
-        t, w = np.polynomial.legendre.leggauss(int(m))
+        t, w = _gauss_legendre(int(m))
         layer_of.append(np.full(int(m), y))
         ts.append(0.5 * (t + 1.0))
         ws.append(0.5 * w)

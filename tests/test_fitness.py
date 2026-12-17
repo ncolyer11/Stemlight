@@ -100,8 +100,15 @@ def _reference_warped_hf_with_twisting_grid():
     return namespace["warped_calc_hf_dist"]
 
 
-# Only square grids for the hf (wart block) functions: the heatmap part of fast_calc_hf_dist swaps
-# length and width, so it raises IndexError on non-square grids (in the reference too).
+def test_hf_dist_runs_on_non_square_grids():
+    for length, width in ((3, 6), (6, 3)):
+        disps = [Dispenser(1, 2, 0, UNCLEARED), Dispenser(length - 1, width - 1, 1, UNCLEARED)]
+        for nylium in (CRIMSON, WARPED):
+            wb, bm = fast.fast_calc_hf_dist(length, width, nylium, disps, 2, [])
+            assert wb > 0 and np.isfinite(bm)
+
+
+# The reference raises IndexError on non-square grids, so the comparison with it stays on square ones.
 def test_hf_dist_matches_reference():
     fixed_warped_ref = _reference_warped_hf_with_twisting_grid()
     for size in (1, 5, 8, 10):

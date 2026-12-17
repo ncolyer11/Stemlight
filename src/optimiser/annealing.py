@@ -6,7 +6,6 @@ The search itself is [Heuristic — non-paper]; the papers' optimiser is Branch-
 [P2 Eq. 13-14 (eq:bm_feas, eq:bm_pred)], with [P1 Eq. 25 (eq:wald)] growth bone meal.
 """
 import math
-import multiprocessing
 import os
 import queue
 import time
@@ -22,10 +21,9 @@ from src.core.settings import get_alt_layout_tolerance, get_foliage_collection_e
 from src.core.constants import (
     AVG_BM_TO_GROW_FUNG,
     CLEARED,
-    CRIMSON,
     FOLIAGE_PER_BM,
+    NULL_TIME,
     PIN_FULL,
-    PIN_POSITION,
     SOLVER_KIRKWOOD,
     SOLVER_LIGHT,
     UNCLEARED,
@@ -39,7 +37,6 @@ from src.model.foliage import calc_net_bm, calculate_fungus_distribution, linear
 from src.model.foliage_grid import fast_calc_fung_dist
 from src.model.heatmaps import calc_3d_wart_blocks
 
-NULL_TIME = 0
 
 # Each step makes one change, so a good part of a layout stays put while the rest is tried: swap two
 # dispensers in the firing order, flip one's cleared state (when those are searched), or move one to a
@@ -59,11 +56,6 @@ COUNT_CHANGE_CHANCE = 0.1
 START_TEMP_FACTOR = 1.0
 END_TEMP_FACTOR = 0.02
 DROP_AVERAGE_WEIGHT = 0.01
-
-# A layout over the bone meal limit scores its fungi times (limit / its bone meal per fungus) to this
-# power, so the walk can pass through such layouts but is pulled back under the limit
-# [Heuristic — non-paper] soft penalty for layouts over the bone meal limit (the limit itself is [P2 Eq. 14 (eq:bm_pred)])
-BM_PENALTY_EXPONENT = 8
 
 # [Heuristic — non-paper] at most 8 independent annealing restarts
 MAX_RESTARTS = 8
@@ -251,14 +243,13 @@ def start_optimisation(
     if restarts is None:
         restarts = min(os.cpu_count() or 1, MAX_RESTARTS)
     restarts = max(1, restarts)
-    start_time = time.perf_counter()
 
     results = None
     if restarts > 1:
         jobs = [(i, L_eval, seed + i, max_iterations, eff_solver, include_cleared) for i in range(restarts)]
         try:
             results = _run_side_by_side(jobs, progress_callback, cancel_event, pause_event, live)
-        except Exception as err:
+        except Exception:
             # Couldn't start (or lost) the worker processes, so just run them one after another
             results = None
 
@@ -284,11 +275,6 @@ def start_optimisation(
             results = []
             cum_checked = 0
             best_so_far = 0.0
-            est_per_restart = (
-                max_iterations
-                if max_iterations is not None
-                else max(1, int(L_serial.run_time / 5e-4))
-            )
             for i in range(restarts):
                 cancelled, _ = _wait_if_paused(pause_event, cancel_event)
                 if cancelled:
@@ -318,7 +304,6 @@ def start_optimisation(
                 results.append(res)
                 cum_checked += res[2]
                 best_so_far = max(best_so_far, res[1])
-                est_per_restart = max(1, res[2]) if res[2] > 0 else est_per_restart
 
     if not results:
         return [], 0, 0
@@ -449,7 +434,6 @@ def _single_run(
     cancel_event: Any = None,
     pause_event: Any = None,
     include_cleared: bool = False,
-    candidate_out: Optional[List[List[Dispenser]]] = None,
     live: Optional[LiveFeed] = None,
     slot: int = 0,
 ) -> Tuple[List[Dispenser], float, int]:
@@ -458,7 +442,9 @@ def _single_run(
     has_cleared = bool(include_cleared)
     optimise_func = fast_calc_fung_dist
     # [P2 Cor. 9.1 (cor:m_range)] M_max <= N_cell
-    free_cells = L.size.length * L.size.width - len(set(map(tuple, L.blocked_blocks)))
+    free_cells = L.size.length * L.size.width - len({
+        (int(r), int(c)) for r, c in L.blocked_blocks
+        if 0 <= int(r) < L.size.length and 0 <= int(c) < L.size.width})
     low, high = dispenser_count_range(L)
     if high > free_cells or L.num_disps > free_cells:
         # Not enough room to place every dispenser on its own free block

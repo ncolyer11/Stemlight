@@ -4,13 +4,11 @@ import numpy as np
 import time
 from src.core.constants import (
     OPTIMAL_TOL_EXACT,
-    AVG_BM_TO_GROW_FUNG,
     CLEARED,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
     OPTIMISER_SA,
     UNCLEARED,
-    WARTS_PER_BM,
 )
 from src.core.data_classes import (
     Dimensions,

@@ -1,12 +1,12 @@
 """Shared background optimisation coordinator for single-job concurrency and Main Menu tracking."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import queue
 import threading
 import time
 from typing import Any, Optional, Tuple
 
-from src.core.constants import OPTIMISER_BNB, WARPED
+from src.core.constants import OPTIMISER_BNB
 
 GPU_NOTICE_SEC = 3.0
 

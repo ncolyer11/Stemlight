@@ -104,16 +104,13 @@ def _harvest_light(foliage_grid, cleared):
 
 
 # Short plain reasons the y+1 options (wart occlusion, root popping) can't change anything, shown in the menu
-# label, so kept short enough for it to fit (they only change later cycles, and Warped isn't modelled yet)
-Y1_REASON_ONE_CYCLE = "needs 2+ cycles"
+# label, so kept short enough for it to fit (Warped isn't modelled yet; with 1 cycle they just change nothing, which is fine)
 Y1_REASON_WARPED = "not modelled on Warped"
 
 
-def y1_unavailable_reasons(nylium_type, cycles) -> list:
+def y1_unavailable_reasons(nylium_type) -> list:
     """Why the y+1 options can't apply to this platform, or [] when they do (every Crimson model, cleared or not)."""
     reasons = []
-    if int(cycles) < 2:
-        reasons.append(Y1_REASON_ONE_CYCLE)
     if nylium_type == WARPED:
         reasons.append(Y1_REASON_WARPED)
     return reasons
@@ -148,6 +145,16 @@ class _MidHarvestCanopies:
             self.can_wait[r, c] = 0.0
         for r, c in blocked_set:
             self.can_wait[r, c] = 0.0
+        # the 24 neighbours of a fungus: blocks y = z + (dr, dc) inside the platform, z = the grown fungus
+        self._offsets = []
+        for dr in range(-2, 3):
+            for dc in range(-2, 3):
+                if dr == dc == 0:
+                    continue
+                self._offsets.append((
+                    dr, dc, max(abs(dr), abs(dc)),
+                    slice(max(0, dr), length + min(0, dr)), slice(max(0, dc), width + min(0, dc)),
+                    slice(max(0, -dr), length + min(0, -dr)), slice(max(0, -dc), width + min(0, -dc))))
 
     def add_generated(self, rows, cols, delta):
         """Foliage newly placed on these blocks by one firing."""
@@ -167,27 +174,19 @@ class _MidHarvestCanopies:
         self.waiting -= grown
         for (r, c), amount in cleared_grown.items():
             grown[r, c] += amount
-        log_sigma = np.zeros((self.length, self.width), dtype=np.float64)
-        log_miss = np.zeros((self.length, self.width), dtype=np.float64)
+        sigma = np.ones((self.length, self.width), dtype=np.float64)
+        miss = np.ones((self.length, self.width), dtype=np.float64)
         if not grown.any():
-            return np.ones_like(log_sigma), np.zeros_like(log_miss)
+            return sigma, np.zeros_like(miss)
         pop_ring2 = WART_Y1_RING2_AIR_PROB if self.wart_occlusion else WART_Y1_LOW_PROB
-        for dr in range(-2, 3):
-            for dc in range(-2, 3):
-                ring = max(abs(dr), abs(dc))
-                if ring == 0:
-                    continue
-                # blocks y = z + (dr, dc) inside the platform, z = the grown fungus
-                y_r = slice(max(0, dr), self.length + min(0, dr))
-                y_c = slice(max(0, dc), self.width + min(0, dc))
-                z_r = slice(max(0, -dr), self.length + min(0, -dr))
-                z_c = slice(max(0, -dc), self.width + min(0, -dc))
-                g = grown[z_r, z_c]
-                if self.root_popping:
-                    log_miss[y_r, y_c] += np.log1p(-g * (WART_Y1_LOW_PROB if ring == 1 else pop_ring2))
-                if self.wart_occlusion and ring == 2:
-                    log_sigma[y_r, y_c] += np.log1p(-g * WART_Y1_RING2_PROB)
-        return np.exp(log_sigma), 1.0 - np.exp(log_miss)
+        for dr, dc, ring, y_r, y_c, z_r, z_c in self._offsets:
+            g = grown[z_r, z_c]
+            if self.root_popping:
+                # no hat pops a block's roots: prod (1 - g p) over the grown fungi around it
+                miss[y_r, y_c] *= 1.0 - g * (WART_Y1_LOW_PROB if ring == 1 else pop_ring2)
+            if self.wart_occlusion and ring == 2:
+                sigma[y_r, y_c] *= 1.0 - g * WART_Y1_RING2_PROB
+        return sigma, 1.0 - miss
 
     def pop_chance(self, pop_grid, q_marg, rows=slice(None), cols=slice(None)):
         """Chance each occupied block (at rows, cols, emptiness q_marg) is emptied: a hat sweeps it with
@@ -1067,7 +1066,7 @@ def fast_calc_hf_dist(length, width, nylium_type, disp_coords, cycles, blocked_b
 
     hf_width = NT_MAX_RAD + p_width + NT_MAX_RAD
     hf_length = NT_MAX_RAD + p_length + NT_MAX_RAD
-    hf_grid = np.zeros((NT_MAX_HT, hf_width, hf_length))
+    hf_grid = np.zeros((NT_MAX_HT, hf_length, hf_width))  # indexed [y, z (length), x (width)]
 
     # Create coordinate grids
     nylium_x, nylium_z = np.meshgrid(np.arange(p_width), np.arange(p_length))
@@ -1104,7 +1103,7 @@ def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
 
     width = NT_MAX_RAD + p_width + NT_MAX_RAD
     length = NT_MAX_RAD + p_length + NT_MAX_RAD
-    hf_grid = np.zeros((NT_MAX_HT, width, length))
+    hf_grid = np.zeros((NT_MAX_HT, length, width))  # indexed [y, z (length), x (width)]
 
     # Create coordinate grids
     nylium_x, nylium_z = np.meshgrid(np.arange(p_width), np.arange(p_length))

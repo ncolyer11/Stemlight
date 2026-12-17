@@ -31,6 +31,7 @@ def _core(num_disps, cycles, min_net_bm, side=5):
         num_disps=num_disps, disp_coords=[], size=Dimensions(side, side), nylium_type=CRIMSON, cycles=cycles,
         blocked_blocks=[], wb_per_fungus=1_000_000.0, blast_chamber_effic=1.0, run_time=7,
         additional_property=False, solver_type=SOLVER_KIRKWOOD, min_net_bm=min_net_bm,
+        wart_occlusion=False, root_popping=False,  # the GPU scorer doesn't model the y+1 options
     )
 
 

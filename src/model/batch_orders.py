@@ -111,7 +111,7 @@ def score_all_orders(
     lam = engine.cleared_growth
     a = np.ones((len(q), m))
     items = np.zeros((len(q), m))
-    for _ in range(1, cycles):
+    for cycle in range(1, cycles):
         # [P1 §9, Prop. 6 (prop:clear_kw); §10.3 (subsec:stem_jam)] clear between cycles only
         # [P2 Prop. 10.2 (prop:jam_box)] applied one at a time, in firing order; on reachable states this equals its simultaneous clear (measured: order changes nothing)
         # one at a time in firing order, as each changes what the next one sees
@@ -140,10 +140,18 @@ def score_all_orders(
                     continue
                 td = int(cells[k])
                 bm[rows] += q[rows, td]
-                others = np.broadcast_to(np.delete(np.arange(m), k), (rows.size, m - 1)) if pairs else None
+                if not pairs:
+                    others = None
+                elif cycle == cycles - 1:
+                    # last cycle: only the pair rows of the dispensers still to fire are read again, so only those are kept up to date
+                    done = np.zeros((rows.size, m), dtype=bool)
+                    done[np.arange(rows.size)[:, None], order[rows, :h + 1]] = True
+                    others = np.nonzero(~done)[1].reshape(rows.size, m - h - 1) if h < m - 1 else None
+                else:
+                    others = np.broadcast_to(np.delete(np.arange(m), k), (rows.size, m - 1))
                 q1, p1 = _step(engine, cells, td, k, q[rows], p[rows] if pairs else None, others)
                 q[rows] = q1
-                if pairs:
+                if p1 is not None:
                     p[rows] = p1
 
     if len(order) and order.shape[1] < m:  # everything was dropped part way

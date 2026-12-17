@@ -249,6 +249,8 @@ def _make_core(
     blocked=None,
     min_net_bm=None,
     solver_type=SOLVER_KIRKWOOD,
+    wart_occlusion=False,
+    root_popping=False,
 ):
     return PlayerlessCore(
         num_disps=num_disps,
@@ -263,6 +265,8 @@ def _make_core(
         additional_property=False,
         solver_type=solver_type,
         min_net_bm=min_net_bm,
+        wart_occlusion=wart_occlusion,
+        root_popping=root_popping,
     )
 
 
@@ -574,9 +578,9 @@ def test_bnb_upper_bounds_dominate_every_completion(engine_cls):
             assert ub >= best - 1e-12, (sub, first)
 
 
-def _crimson_result(length, width, disps, cycles, solver, blocked=()):
+def _crimson_result(length, width, disps, cycles, solver, blocked=(), **options):
     """(fungi, raw bone meal, foliage left to compost), counting what each cleared block grows."""
-    grid, raw_bm = calc_crimson_grid(length, width, disps, cycles, list(blocked), solver_type=solver)
+    grid, raw_bm = calc_crimson_grid(length, width, disps, cycles, list(blocked), solver_type=solver, **options)
     fungi = float(np.sum(grid * crimson_fungus_chances(length, width, disps)))
     return fungi, raw_bm, float(np.sum(grid)) - fungi
 
@@ -786,6 +790,18 @@ def test_canonical_subset_counting_matches_enumeration():
             assert list(iter_canonical_subsets(length, width, m)) == expected
     # closed-form count must not enumerate ~198M combinations
     assert count_canonical_subsets(11, 11, 5) > 24_000_000
+
+
+def test_canonical_array_handles_platforms_over_128_blocks_and_a_range_with_none_placed():
+    """12x12 has 144 blocks: the bit numbers of the first 16 once collided with the last 16 (506 of 1347 kept),
+    and a dispenser range is searched even when none is placed."""
+    from src.optimiser.bnb import _canonical_array, _compact_symmetry_maps
+    sets = _canonical_array(np.array(_compact_symmetry_maps(12, 12, set()), dtype=np.int32), 2)
+    assert len(sets) == count_canonical_subsets(12, 12, 2) == 1347
+    core = _make_core(0, 3, 3, cycles=2)
+    core.min_disps, core.max_disps = 1, 2
+    found, value, _ = optimise_bnb(core)
+    assert len(found) == 2 and value == pytest.approx(optimise_bnb(replace(core, num_disps=2, min_disps=None, max_disps=None))[1])
 
 
 def test_bnb_bounds_sound_for_tiny_denominators_and_exact_bm_filter(monkeypatch):
@@ -1214,10 +1230,13 @@ def test_brute_force_with_blocked_blocks_matches_an_exhaustive_search(solver, bl
     for order in itertools.permutations(free, m):
         for flags in itertools.product((0, 1), repeat=m):
             disps = [Dispenser(r, c, i, cl) for i, ((r, c), cl) in enumerate(zip(order, flags))]
-            best = max(best, _crimson_result(length, width, disps, cycles, solver, blocked)[0])
+            best = max(best, _crimson_result(length, width, disps, cycles, solver, blocked,
+                                             wart_occlusion=True, root_popping=True)[0])
 
+    # default core: wart occlusion and root popping on, and the search must agree with the same options on the reference
     core = PlayerlessCore(m, [], Dimensions(length, width), CRIMSON, cycles, list(blocked),
                           120000.0, 1.0, 1, False, solver_type=solver)
+    assert core.wart_occlusion and core.root_popping
     coords, value, checked = optimise_bnb(core, brute_force=True, include_cleared=True)
     assert value == pytest.approx(best, abs=1e-9)
     assert not {(d.row, d.col) for d in coords} & set(blocked)
@@ -1268,7 +1287,8 @@ def test_y1_options_act_on_every_crimson_model_with_or_without_cleared_dispenser
     picks = [(0, 2), (2, 2), (2, 4), (4, 1)]
     for cleared in ((), (0, 2)):
         disps = [Dispenser(r, c, i, CLEARED if i in cleared else UNCLEARED) for i, (r, c) in enumerate(picks)]
-        base = PlayerlessCore(4, disps, Dimensions(5, 6), CRIMSON, 4, [], 0.0, 1.0, 1, False)
+        base = PlayerlessCore(4, disps, Dimensions(5, 6), CRIMSON, 4, [], 0.0, 1.0, 1, False,
+                              wart_occlusion=False, root_popping=False)
         for opts in ({"root_popping": True}, {"wart_occlusion": True}, {"root_popping": True, "wart_occlusion": True}):
             fungi = {}
             for solver in (SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT):
@@ -1398,3 +1418,36 @@ def test_locks_ranges_and_bone_meal_pruner_match_brute_force():
         by_cell = {(d.row, d.col): d for d in layout}
         assert by_cell[(0, 0)].pin == 2 and by_cell[(0, 0)].cleared == CLEARED
         assert by_cell[(2, 2)].pin == 1 and (1, 1) not in by_cell
+
+
+@pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD, SOLVER_EXACT])
+def test_y1_bounds_weight_each_cycle_by_gamma_and_hold_with_pinned_clears(solver):
+    """With finite post-round growth the y+1 bounds weight each cycle's foliage by gamma_c themselves (no scalar floor
+    on top), and they hold when some dispensers are cleared for sure, some may be (pinned partial union) and the
+    rest never are, over five cycles."""
+    from src.model.foliage_grid import post_growth_factors
+
+    length, width, m, cycles = 3, 4, 3, 5
+    eng = (_LightGridEngine if solver == SOLVER_LIGHT else _KirkwoodGridEngine)(length, width, ())
+    grid_of = {pos: (idx // width, idx % width) for pos, idx in enumerate(eng.cells)}
+    rng = np.random.default_rng(8)
+    placements = list(itertools.combinations(range(eng.n), m))
+    for pick in rng.choice(len(placements), size=6, replace=False):
+        sub = placements[int(pick)]
+        wart, pop, growth = [(True, True, 0), (True, False, 1), (False, True, 3)][int(rng.integers(3))]
+        fixed, free = frozenset(sub[:1]), sorted(sub[1:2])
+        masks = [tuple(fixed) + tuple(c for c in free if k >> i & 1) for k in range(2) for i in range(1)]
+        eng.y1_gamma = post_growth_factors(cycles, growth)
+        best = max(
+            fast_calc_fung_dist(length, width, CRIMSON,
+                                [Dispenser(*grid_of[c], 0, CLEARED if c in cl else UNCLEARED) for c in perm],
+                                cycles, [], solver_type=solver, post_growth_cycles=growth,
+                                wart_occlusion=wart, root_popping=pop)[0]
+            for cl in masks for perm in itertools.permutations(sub))
+        clear = (fixed, frozenset(free))
+        assert eng.y1_decay_bound(sub, cycles, clear, wart, pop) >= best - 1e-12, (sub, growth)
+        if solver != SOLVER_EXACT:
+            eng.y1_options = (wart, pop)
+            assert eng.run_1box_ub(eng.fresh_box(m), list(sub), m, 0, cycles, clear) >= best - 1e-12, (sub, growth)
+            eng.y1_options = None
+        eng.y1_gamma = None

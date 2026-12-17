@@ -2,7 +2,6 @@ import itertools
 from src.core.data_classes import Dimensions
 from typing import (
     List,
-    Optional,
     Tuple,
 )
 from src.core.constants import UNCLEARED
