@@ -1083,8 +1083,7 @@ TRANSLATIONS.update({
     "A blocked block can't be marked.": '被阻挡的方块无法标记。',
     "A block holding a cleared dispenser can't be marked as unable to be cleared.": '放有清除发射器的方块无法标记为不可清除。',
     "A block marked as unable to be cleared can't hold a cleared dispenser.": '标记为不可清除的方块无法放置清除发射器。',
-    "Branch-and-Bound can't avoid cleared dispensers on marked blocks yet; use Simulated Annealing or Brute Force.": 'Branch-and-Bound 暂时无法在已标记的方块上避开清除发射器；请使用 Simulated Annealing 或 Brute Force。',
-    'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nOnly Simulated Annealing and Brute Force avoid marked blocks.': '禁清除画笔：点击或拖过方块，将其标记为无法支持清除发射器（点击已标记的方块可取消标记）。搜索绝不会在这些位置放置清除发射器；未清除的发射器仍可放在那里。按住 Alt 点击可不使用画笔而标记单个方块。\n只有 Simulated Annealing 和 Brute Force 会避开已标记的方块。',
+    'No-clear brush: click or drag over blocks to mark them as unable to support a cleared dispenser (click a marked block to unmark it). Searches never make a dispenser there cleared; an uncleared one can still go there. Alt+click marks one block without the brush.\nEvery optimiser avoids marked blocks.': '禁清除画笔：点击或拖过方块，将其标记为无法支持清除发射器（点击已标记的方块可取消标记）。搜索绝不会在这些位置放置清除发射器；未清除的发射器仍可放在那里。按住 Alt 点击可不使用画笔而标记单个方块。\n所有优化器都会避开已标记的方块。',
     'Left-click: Dispenser • Right-click: Inspect Block': '左键：发射器 • 右键：查看方块',
     'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': '清除已放置的发射器、阻挡方块和禁清除标记。\nShift+点击：同时重置所有参数。',
     "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. Simulated Annealing and Brute Force then never clear a dispenser there; Branch-and-Bound can't yet.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default.": '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n平台内部的清除发射器只产出 Foliage。边缘上的还会催熟菌（每周期 40%），长出的菌柄会让它卡住。详情见 帮助 -> 信息。\n\n周期数为 2 及以上时，打开网格下方的“禁清除画笔”（或按住 Alt 点击方块），然后点击或拖过无法支持清除发射器的方块来标记它们。此后 Simulated Annealing 和 Brute Force 绝不会在那里放置清除发射器；Branch-and-Bound 暂时还做不到。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“骨粉 / 菌”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
@@ -1101,7 +1100,6 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    'Branch-and-Bound Not Available': 'Branch-and-Bound 不可用',
 })
 TEMPLATES.update({
     'Imported layout ({} no-clear marks were skipped)': '已导入布局（已跳过 {} 个禁清除标记）',

@@ -101,7 +101,7 @@ Tick with `[x]`. Write bugs after **Note:**. Nothing here is ticked just because
 - [ ] Chart popout: zoom, fit, rotate, save, previous / next. Note:
 
 ## Research Edition
-- [ ] GPU on / off (Config -> Use NVIDIA GPU) gives the same answer, with wart occlusion and root popping on and off. (W) Note:
+- [ ] GPU on / off (Config -> Use NVIDIA GPU) gives the same answer, with wart occlusion and root popping on and off, with blocked blocks, with cleared dispensers searched and locked, with a range of dispenser counts, on Light, and Brute Force on Warped. (W) Note:
 - [ ] Clear message when the GPU can't be used. Note:
 - [ ] Normal edition has no GPU parts. Note:
 - [ ] 8 and 9 dispensers run on the GPU; the estimate warns before long ones; pause and cancel respond within a couple of seconds. (W) Note:

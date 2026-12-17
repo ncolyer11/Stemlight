@@ -52,7 +52,7 @@ for several cycles. You can now choose how that's handled:
 - Wart occlusion and root popping are on by default for full realism. Turn them off in the Config menu to trade
   accuracy for speed. With 1 cycle they change nothing but you can still toggle them. On Warped they aren't modelled,
   so they're greyed out with the reason instead of being silently ignored, and your pick is kept.
-- The GPU research build scores them too (and finite post-round growth, and locked dispensers that aren't cleared), so it stays on the GPU while they're on.
+- The GPU research build scores them too (and finite post-round growth), so it stays on the GPU while they're on.
 - **Stems/hr** counts the bottom stem layer at 100% (its own blast chamber) and every layer above at the Blast Chamber
   Efficiency, like the wart blocks.
 
@@ -63,8 +63,8 @@ for several cycles. You can now choose how that's handled:
 - All foliage broken off a cleared block counts towards composting.
 - Works with all three models and every optimiser.
 - **No-clear brush**: mark blocks where a cleared dispenser may never go (brush button under the grid, then click or
-  drag, or Alt+click one block). Marked blocks show a washed-out tile with an amber "C". Simulated Annealing and
-  Brute Force respect them. Branch-and-Bound can't yet, and says so. Marks are saved in layouts and YAML.
+  drag, or Alt+click one block). Marked blocks show a washed-out tile with an amber "C". All three optimisers
+  respect them, Branch-and-Bound included. Marks are saved in layouts and YAML.
 - Explained in tooltips, help windows and the live view.
 - Block Stats show whether a cleared dispenser is on the edge or inside, and whether its fungi grow.
 
@@ -108,6 +108,7 @@ for several cycles. You can now choose how that's handled:
 
 **Speed**
 - Foliage calculations about 3x faster on Crimson and 2x on Warped.
+- Exact Tracking is 2 to 3.7 times faster (about 3x on a 12 dispenser run with wart occlusion and root popping on), with identical results.
 - Mirrored and rotated layouts are only searched once.
 - Branch-and-Bound and Brute Force are split across CPU cores.
 - Kirkwood scores firing orders in batches, and the most promising positions are searched first.
@@ -255,8 +256,10 @@ Formerly Farm Rates & Efficiency.
 ---
 
 ## Research Edition (new)
-- Separate download that can use an NVIDIA GPU for Branch-and-Bound and Brute Force on Crimson with
-  Kirkwood, 2 to 9 dispensers. Results match the CPU.
+- Separate download that can use an NVIDIA GPU for Branch-and-Bound and Brute Force, 2 to 9 dispensers, with the
+  same features as the normal edition: the Light and Kirkwood models, blocked blocks, cleared dispensers (searched,
+  and locked ones), locked dispensers, a range of dispenser counts, wart occlusion, root popping and post-round
+  growth, and Brute Force on Warped. Results match the CPU. Only the Exact model stays on the CPU.
 - Shows GPU use under the progress bar.
 - Large searches can be many times faster. 8 and 9 dispenser searches can still take hours.
 
