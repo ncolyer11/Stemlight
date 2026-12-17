@@ -1110,6 +1110,7 @@ TEMPLATES.update({
 
 TRANSLATIONS.update({
     '3D Wart Occlusion & Jamming (y+1)': '3D 疣块遮挡与堵塞 (y+1)',
+    "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.": '清除发射器\n\n每个周期之间，活塞会清掉清除发射器所在菌岩上的 Foliage，让它可以再次产出。\n\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌每个周期有 40% 的几率长大，长出的菌柄会卡住清理活塞，因此这个发射器在最后一个周期后核心重置之前不会再产出任何东西。\n\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。它产出的所有东西都会被堆肥。\n\n长大的菌产生的下界疣块填满附近空隙，由 Config 菜单中的 3D 疣块遮挡选项负责。尚未模拟：清除发射器旁边被阻挡的方块。在诡异菌岩上，清除发射器会在周期之间清空，但还没有模拟催熟发射器。',
     '3D Air-Space Root Popping (y+1)': '3D 空气空间根须破坏 (y+1)',
     'Overhead Core Occlusion': '上方核心遮挡',
     'None (0 layers)': '无（0 层）',

@@ -49,8 +49,12 @@ for several cycles. You can now choose how that's handled:
 - All three optimisers support all of them on Light, Kirkwood and Exact. Branch-and-Bound stays exact but prunes less
   with wart occlusion and root popping on, so it is often only about as fast as Brute Force (clearly faster with
   5+ dispensers on Light, or with cleared dispensers).
-- Options that would change nothing in your current setup (1 cycle, Warped) are greyed out with a reason instead of
-  being silently ignored. Your pick is kept for when they apply again.
+- Wart occlusion and root popping are on by default for full realism. Turn them off in the Config menu to trade
+  accuracy for speed. With 1 cycle they change nothing but you can still toggle them. On Warped they aren't modelled,
+  so they're greyed out with the reason instead of being silently ignored, and your pick is kept.
+- The GPU research build doesn't model them yet, so it runs on the CPU while they're on.
+- **Stems/hr** counts the bottom stem layer at 100% (its own blast chamber) and every layer above at the Blast Chamber
+  Efficiency, like the wart blocks.
 
 ### Cleared dispensers
 - Now emptied *between* cycles, so the last cycle's growth is no longer wiped.
