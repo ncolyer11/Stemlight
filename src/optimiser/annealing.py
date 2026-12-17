@@ -505,6 +505,7 @@ def _single_run(
         pause_event=pause_event,
         live=live,
         slot=slot,
+        start_eval=(init_energy, init_bm, init_net),
     )
     return out.best_solution, out.optimal_energy, out.iterations
 
@@ -534,6 +535,7 @@ def simulated_annealing(
     pause_event: Any = None,
     live: Optional[LiveFeed] = None,
     slot: int = 0,
+    start_eval: Optional[Tuple[float, float, float]] = None,
 ) -> SimAnnealingParams:
     """
     Simulated annealing algorithm for discrete optimisation of fungus distribution.
@@ -574,7 +576,8 @@ def simulated_annealing(
     def _score(fungi: float, bm: float, net_bm: float, within_limit: bool) -> float:
         return fungi if within_limit else _over_limit_score(L, bm, fungi, net_bm=net_bm)
 
-    S.current_energy, current_bm, current_net = _eval_with_net_bm(
+    # start_eval is the (energy, bone meal, net bone meal) of the starting layout when the caller already has it
+    S.current_energy, current_bm, current_net = start_eval or _eval_with_net_bm(
         S.optimise_func, L, S.current_solution, solver_type
     )
     current_score = _score(

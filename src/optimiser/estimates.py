@@ -531,8 +531,10 @@ def _estimate_fixed_count(
         est_sec = gen_cost + evals * layout_sec * searched * _machine_slowness()
 
     gpu = gpu_scoring.gpu_status_if_ready()  # never waits, so the CPU estimate shows until it's known
-    on_gpu = not pinned and not model_options and gpu is not None and gpu.available and gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
-        solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count
+    # (cleared pins are still scored on the CPU; locked dispensers that aren't cleared are placed by the GPU too)
+    on_gpu = not fixed_cleared and gpu is not None and gpu.available and gpu_scoring.gpu_wanted() and gpu_scoring.gpu_eligible(
+        solver_type, nylium_type, is_brute, int(num_disps), c_eff, bool(blocked), include_cleared, subset_count,
+        (is_brute and model_options) or y1_options
     )
     layouts_each = 2 ** free_cleared if is_brute and include_cleared and c_eff >= 2 else 1
     processes = 1 if on_gpu else min(
@@ -540,6 +542,8 @@ def _estimate_fixed_count(
                          (is_brute and (nylium_type == WARPED or model_options)) or y1_options), max(1, subset_count))
     if on_gpu:
         est_sec = _gpu_search_seconds(subset_count, int(num_disps), c_eff, int(length) * int(width))
+        if (is_brute and model_options) or y1_options:
+            est_sec *= 1.2  # the hats' step between cycles: measured 1.2x on 6x6, 6 dispensers, 3 cycles
     elif processes > 1:
         est_sec = 1.0 + est_sec / (0.7 * processes)  # starting them, then not quite one core's worth each
 

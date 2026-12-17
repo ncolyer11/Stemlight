@@ -96,7 +96,10 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
             # Also generate twisting vines, which may or may not have a significant effect
             new_disp_chance = (1 - foliage_grid[disp_row, disp_col])
             twisting_chance = (1 - foliage_grid) * TWISTING_SEL_CHANCE \
-                              * np.where(row1 + col1 == 0, 1, new_disp_chance)
+                              * np.where(row1 + col1 == 0, 1, new_disp_chance) \
+                              * ((row1 <= 3) & (col1 <= 3))
+            for row2, col2 in blocked_blocks:
+                twisting_chance[row2, col2] = 0
             foliage_grid += twisting_chance
             twisting_grid += twisting_chance
 
@@ -221,7 +224,10 @@ def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
             # Also generate twisting vines, which may or may not have a significant effect
             new_disp_chance = (1 - foliage_grid[disp_row, disp_col])
             twisting_chance = (1 - foliage_grid) * TWISTING_SEL_CHANCE \
-                              * np.where(row1 + col1 == 0, 1, new_disp_chance)
+                              * np.where(row1 + col1 == 0, 1, new_disp_chance) \
+                              * ((row1 <= 3) & (col1 <= 3))
+            for row2, col2 in blocked_blocks:
+                twisting_chance[row2, col2] = 0
             foliage_grid += twisting_chance
             twisting_grid += twisting_chance
 

@@ -7,7 +7,7 @@ from src.core.constants import (
     CLEARED, CLEARED_EDGE_GROWTH_CHANCE, CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE,
     FOLIAGE_PER_BM, FUNG_GROWTH_CHANCE, MAX_EXACT_STATE_BITS, NETHER_FOLIAGE_SEL_CACHE,
     NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD, SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT,
-    TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE,
+    TWISTING_RADIUS, TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE,
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
 from src.model.heatmap_loader import heatmap_array_xyz
@@ -295,6 +295,7 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks, po
     sprouts_grid = np.zeros((length, width))
     twisting_grid = np.zeros((length, width))
     windows = _build_windows(length, width, disp_coords, blocked_blocks)
+    blocked_cells = {(int(r), int(c)) for r, c in blocked_blocks if 0 <= int(r) < length and 0 <= int(c) < width}
     cleared = [(disp.row, disp.col) for disp in disp_coords if disp.cleared == CLEARED]
 
     # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
@@ -318,14 +319,17 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks, po
             window += sprouts_chance
             sprouts_grid[win] += sprouts_chance
 
-            # Also generate twisting vines, which may or may not have a significant effect.
-            # These aren't limited to the dispenser's window so this part covers the whole grid
+            # Also generate twisting vines: they spread over the 7x7 area around the dispenser
+            # (1/7 per axis in TWISTING_SEL_CHANCE) and can't go on blocked blocks.
             new_disp_chance = 1 - foliage_grid[disp_row, disp_col]
-            twisting_chance = 1 - foliage_grid
-            twisting_chance *= TWISTING_SEL_CHANCE
-            twisting_chance *= new_disp_chance
+            tw = (slice(max(0, disp_row - TWISTING_RADIUS), disp_row + TWISTING_RADIUS + 1),
+                  slice(max(0, disp_col - TWISTING_RADIUS), disp_col + TWISTING_RADIUS + 1))
+            twisting_chance = np.zeros((length, width))
+            twisting_chance[tw] = (1 - foliage_grid[tw]) * (TWISTING_SEL_CHANCE * new_disp_chance)
             twisting_chance[disp_row, disp_col] = (1 - foliage_grid[disp_row, disp_col]) \
                                                   * TWISTING_SEL_CHANCE
+            for row_b, col_b in blocked_cells:
+                twisting_chance[row_b, col_b] = 0
             foliage_grid += twisting_chance
             twisting_grid += twisting_chance
 

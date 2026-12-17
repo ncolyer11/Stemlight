@@ -99,7 +99,9 @@ NETHER_FOLIAGE_SEL_CACHE = np.array([
     [1 - (1 - 3 / 81) ** 9, 1 - (1 - 2 / 81) ** 9, 1 - (1 - 1 / 81) ** 9],
 ])
 # Per cycle chance = (1 / 7) * (1 / 7) * (2 / 3), 9 cycles, 1 / 8 chance of trying to grow initially
-TWISTING_SEL_CHANCE = (1 - (1 - 2 / 147) ** 9) / 8 
+TWISTING_SEL_CHANCE = (1 - (1 - 2 / 147) ** 9) / 8
+# The 1 / 7 per axis above means vines only spread over the 7x7 area around the dispenser (+-3)
+TWISTING_RADIUS = 3
 
 # How far below the best (relative) a layout may score and still be listed as optimal
 OPTIMAL_TOL_EXACT = 1e-12  # exact searches: only true ties, which differ by floating point error (about 4e-16)

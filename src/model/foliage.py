@@ -1,3 +1,5 @@
+import copy
+
 import numpy as np
 from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.core.constants import (
@@ -7,6 +9,7 @@ from src.core.constants import (
     DEFAULT_SOLVER,
     FOLIAGE_PER_BM,
     NETHER_FOLIAGE_SEL_CACHE,
+    TWISTING_RADIUS,
     TWISTING_SEL_CHANCE,
     WARPED,
     WARP_FUNG_CHANCE,
@@ -124,9 +127,14 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             
             # Math for this was kinda fun actually
             new_disp_chance = 1 - total_foliage_grid[disp_row, disp_col]
-            twisting_chance = (1 - total_foliage_grid) * TWISTING_SEL_CHANCE \
+            # Vines only spread over the 7x7 area around the dispenser and never onto blocked blocks
+            in_reach = (np.abs(row - disp_row) <= TWISTING_RADIUS) \
+                       & (np.abs(col - disp_col) <= TWISTING_RADIUS)
+            twisting_chance = (1 - total_foliage_grid) * TWISTING_SEL_CHANCE * in_reach \
                               * np.where((row == disp_row) & (col == disp_col),
                                          1, new_disp_chance)
+            for row_b, col_b in valid_blocked:
+                twisting_chance[row_b, col_b] = 0
             disp_foliage_grids[disp_n][cycle] += twisting_chance
             total_foliage_grid += twisting_chance
             twisting_grid += twisting_chance
@@ -184,9 +192,13 @@ def get_totals(D: PlayerlessCoreDistOutput) -> Tuple[float, float, float]:
 
 def calculate_fungus_distribution(L: PlayerlessCore) -> PlayerlessCoreOutput:
     """Calculates the distribution of foliage and fungi on a custom size grid of nylium"""
-    L.disp_coords.sort(key=lambda d: d.timestamp)
+    # Work on a copy sorted into firing order so the layout's own list is never reordered
+    fired = sorted(L.disp_coords, key=lambda d: d.timestamp)
+    L_fired = copy.copy(L)
+    L_fired.disp_coords = fired
+    used = fired[:L.num_disps] if L.num_disps <= len(fired) else fired
 
-    out = calculate_distribution(L)
+    out = calculate_distribution(L_fired)
     # Total foliage EXCLUDES desired fungi and sprouts
     total_des_fungi, total_foliage, bm_for_grow = get_totals(out)
 
@@ -207,6 +219,7 @@ def calculate_fungus_distribution(L: PlayerlessCore) -> PlayerlessCoreOutput:
         disp_foliage_grids=out.disp_foliage_grids,
         disp_des_fungi_grids=out.disp_des_fungi_grids,
         disp_bm_used=out.disp_bm_used,
+        disp_coords=list(used),
     )
 
 

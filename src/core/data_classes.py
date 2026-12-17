@@ -39,7 +39,7 @@ class Dispenser:
         self.row = int(self.row)
         self.col = int(self.col)
         self.timestamp = float(self.timestamp) if isinstance(self.timestamp, float) or type(self.timestamp).__module__ == "numpy" and np.issubdtype(type(self.timestamp), np.floating) else int(self.timestamp)
-        self.cleared = bool(self.cleared) if isinstance(self.cleared, bool) else int(self.cleared)
+        self.cleared = int(self.cleared)  # always the 0 / 1 of UNCLEARED / CLEARED
 
     def copy(self):
         return Dispenser(self.row, self.col, self.timestamp, self.cleared, self.pin)
@@ -145,7 +145,7 @@ class PlayerlessCore:
         if 'post_growth_cycles' in data and data['post_growth_cycles'] is not None:
             data['post_growth_cycles'] = max(0, int(data['post_growth_cycles']))
         if 'reset_ticks' in data and data['reset_ticks'] is not None:
-            data['reset_ticks'] = max(4, min(60, int(data['reset_ticks'])))
+            data['reset_ticks'] = max(4, min(30, int(data['reset_ticks'])))
         for bkey in ('wart_occlusion', 'root_popping'):
             if bkey in data:
                 data[bkey] = bool(data[bkey])
@@ -171,6 +171,8 @@ class PlayerlessCoreOutput:
     disp_foliage_grids: np.ndarray
     disp_des_fungi_grids: np.ndarray
     disp_bm_used: Optional[List[float]] = None
+    # The dispensers in the order the per-dispenser arrays above use (firing order); the layout's own list is left as is
+    disp_coords: Optional[List[Dispenser]] = None
 
 @dataclass
 class PlayerlessCoreDistOutput:

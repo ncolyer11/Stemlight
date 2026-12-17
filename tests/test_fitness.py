@@ -140,3 +140,24 @@ def test_heatmap_npz_matches_old_python_module():
             new = getattr(heatmap_loader, name)
             assert new.dtype == old.dtype and new.shape == old.shape
             assert np.array_equal(new, old) and np.array_equal(npz[name], old)
+
+
+def test_distribution_keeps_layout_order_and_matches_dispensers():
+    from src.core.data_classes import Dimensions, PlayerlessCore
+    from src.model.foliage import calculate_fungus_distribution
+
+    # List order differs from firing order (timestamps)
+    disps = [Dispenser(1, 1, 2, UNCLEARED), Dispenser(3, 3, 0, UNCLEARED), Dispenser(1, 2, 1, UNCLEARED)]
+    core = PlayerlessCore(
+        num_disps=3, disp_coords=disps, size=Dimensions(5, 5), nylium_type=CRIMSON, cycles=2,
+        blocked_blocks=[], wb_per_fungus=1e6, blast_chamber_effic=1.0, run_time=1,
+        additional_property=False)
+    before = list(core.disp_coords)
+    out = calculate_fungus_distribution(core)
+    assert core.disp_coords == before
+    assert [(d.row, d.col) for d in out.disp_coords] == [(3, 3), (1, 2), (1, 1)]
+    for i, d in enumerate(out.disp_coords):
+        # each dispenser's own foliage lands around itself
+        assert out.disp_foliage_grids[i, 0, d.row, d.col] > 0
+        assert out.disp_foliage_grids[i].sum(axis=0)[max(0, d.row - 2):d.row + 3, max(0, d.col - 2):d.col + 3].sum() \
+            == pytest.approx(out.disp_foliage_grids[i].sum())
