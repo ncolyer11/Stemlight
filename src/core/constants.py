@@ -5,7 +5,7 @@ from src.core.data_classes import ClearedStatus, NyliumType
 ### Program/GUI
 # Pinned dispensers and dispenser-count ranges. Built, but hidden until v1.1.0 (Playerless Core Tools'
 # File menu has a testing switch for it). Read as ``constants.FEATURES_V1_1``, not imported by name
-FEATURES_V1_1 = True
+FEATURES_V1_1 = False
 PIN_FREE, PIN_POSITION, PIN_FULL = 0, 1, 2  # a dispenser's lock: free, cell fixed, cell and cleared state fixed
 YES_OPTIONS = {"y", "yes", "on", "1", "yeah", "true", "sure", "yup",
                "ja", "si", "sí", "haan", "हाँ", "oui", "はい", "da"}
@@ -68,7 +68,7 @@ BM_FOR_CRMS_FUNG = (TICKS_PER_HR / DSPNR_CLDWN - 11423) / 14608
 # [Paper 03 — deferred] 3D huge-fungus average block yields
 AVG_STEMS = 221 / 24
 AVG_SHROOMS = 2.03192455026454
-AVG_WARTS = 63.0252319962964
+AVG_WARTS = 62.96757366296296
 BLOCK_TYPES = ["Stems", "Shroomlights", "Wart Blocks (VRM 0)"]
 # [Foundations Table 1, P1 §10.1] default foliage collection efficiency eta_col = 0.825
 FOLIAGE_COLLECTION_EFFIC = 0.825 # Takes into account avg effic and des fungi aren't accounted for
