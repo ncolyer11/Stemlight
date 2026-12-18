@@ -223,7 +223,7 @@ def outputs_dir(*parts):
 
 
 ALT_LAYOUT_TOLERANCE_PREF = "alt_layout_tolerance_pct"
-ALT_LAYOUT_TOLERANCES_PCT = (0.01, 0.05, 0.1, 0.5, 1.0)
+ALT_LAYOUT_TOLERANCES_PCT = (0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1.0)
 
 
 def get_alt_layout_tolerance_pct() -> float:
