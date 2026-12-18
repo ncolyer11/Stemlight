@@ -13,4 +13,4 @@ Layout of some of the programs runnable with this:
 
 ![image](https://github.com/ncolyer11/Stemlight/assets/90807490/2277bc32-0f45-4e13-8f6d-13b68fc4a7b4)
 
-- Stemlight currently runs on 21k lines of written code (25.4k in total, not counting translations or tests)
+- Stemlight currently runs on 29k lines of written code (34k in total, not counting translations or tests)
