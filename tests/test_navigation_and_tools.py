@@ -133,8 +133,8 @@ def test_compute_rates():
     from src.core import settings
     full_path = settings.resource_path("src/assets/full_vrm0_layout.litematic")
     all_layers = _rates(dispensers=1, trunk_period=8, trunk_height=26)["stem_rates"]
-    for hat_period, shrooms, warts in ((8, 11703.8870784, 363025.3356288), (16, 11631.620868335, 339777.13477696),
-                                       (6, 11692.595483077, 359392.80424570)):
+    for hat_period, shrooms, warts in ((8, 11703.8870784, 362693.2233968640), (16, 11631.620868335, 339446.7627029386),
+                                       (6, 11692.595483077, 359060.9639134382)):
         full = _rates(dispensers=1, trunk_period=8, hat_period=hat_period, schematic_path=full_path)
         assert (full["stem_rates"], full["shroom_rates"], full["wart_rates"]) == pytest.approx((all_layers, shrooms, warts))
         assert (full["stem_eff"], full["shroom_eff"], full["wart_eff"]) == pytest.approx((1.0, 1.0, 1.0))

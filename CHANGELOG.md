@@ -109,25 +109,28 @@ for several cycles. You can now choose how that's handled:
 
 **Speed**
 - Foliage calculations about 3x faster on Crimson and 2x on Warped.
-- Exact Tracking is 2 to 3.7 times faster (about 3x on a 12 dispenser run with wart occlusion and root popping on),
-  with identical results.
+- Exact Tracking is 2 to 3.7 times faster in plain Python, with identical results. With the native library it is
+  12 to 39 times faster per layout and about 20 times faster in Simulated Annealing.
 - Mirrored and rotated layouts are only searched once.
 - Branch-and-Bound and Brute Force are split across CPU cores.
 - Kirkwood scores firing orders in batches, and the most promising positions are searched first.
 - With wart occlusion, root popping or post-round growth on, Branch-and-Bound and Brute Force score all the firing
-  orders of a layout together (the y+1 scoring), 10 to 40x faster on Light and Kirkwood. This covers up to 7
+  orders of a layout together (the y+1 scoring), 40 to 55x faster than scoring them one at a time. This covers up to 7
   dispensers, or 9 with the native library. Results are identical. Branch-and-Bound prunes little there, so it can
   take about as long as Brute Force on small platforms.
 - With the native library, Light Branch-and-Bound skips firing orders that only swap dispensers too far apart to touch
   each other (55 to 80% fewer orders on a 9x4 platform with 6 to 8 dispensers, nothing on 5x5 or smaller). Results are identical.
 - Without the native library, Branch-and-Bound also drops firing orders that can't reach the best score before the
   last cycle (about 1.4x on Kirkwood 4x4 with 5 dispensers).
-- The 3D wart block check is about 2.3x faster. With a minimum Net Bone Meal set, layouts that can't beat the best
+- The 3D wart block check is about 2.2x faster. With a minimum Net Bone Meal set, layouts that can't beat the best
   one are no longer checked against the 3D heatmap at all (2 to 2.5 times faster on Exact and Warped Brute Force).
-- Simulated Annealing is about 2x faster from caching, and about 2x more steps per second with a Net Bone Meal minimum.
+- Simulated Annealing is about 2x faster from caching, and about 3x more steps per second with a Net Bone Meal minimum.
 - Large searches start much sooner.
 - An optional small native library (written in C, no extra software needed, bundled with the app) scores batches of
-  firing orders and runs Simulated Annealing steps 10 to 40x faster (7 to 40x depending on the Net Bone Meal minimum).
+  firing orders 8 to 34x faster than the NumPy code (more on Kirkwood and larger platforms) and runs Simulated
+  Annealing steps 9 to 40x faster (the high end without a Net Bone Meal minimum). Kirkwood scoring got about a third
+  faster again from vectorising its main update, and Kirkwood Branch-and-Bound skips the last cycle of firing orders
+  that can't reach the best score (about 17 to 21% faster on 5x5 with 6 dispensers).
   It is skipped automatically if it can't load, or with the environment variable `STEMLIGHT_NO_NATIVE=1`, and then
   the NumPy code is used. Results are the same to rounding error.
 
@@ -272,15 +275,16 @@ Formerly Farm Rates & Efficiency.
 ---
 
 ## Research Edition (new)
-- Separate download that can use an NVIDIA GPU for Branch-and-Bound and Brute Force, 2 to 9 dispensers, with the
-  same features as the normal edition: the Light and Kirkwood models, blocked blocks, cleared dispensers (searched
-  and locked), locked dispensers, a range of dispenser counts, wart occlusion, root popping, post-round growth and
-  Brute Force on Warped. Results match the CPU. Exact Tracking stays on the CPU.
-- Large searches can be many times faster. 8 and 9 dispenser searches can still take hours.
+- Separate download that can use an NVIDIA GPU for Branch-and-Bound and Brute Force, 2 to 10 dispensers, with the
+  same features as the normal edition: the Light and Kirkwood models, blocked blocks, cleared dispensers
+  (searched too), wart occlusion, root popping, post-round growth and Brute Force on Warped. Results match the CPU. Exact Tracking stays on the CPU.
+- Large searches can be many times faster. 9 dispenser searches are about 5x faster than before and 10 dispensers
+  take a few seconds per layout set. Very large searches can still take hours.
 
 ## Other bug fixes
 - Fixed a crash when calculating Warped foliage.
 - Fixed Warped counting all twisting vines as compostable.
+- Fixed Warped composting the twisting vines that drop at 65% instead of 50%. Totals move by about 0.006%.
 - Fixed Warped twisting vines spreading over the whole platform and onto blocked blocks: they now stay within 3 blocks of the dispenser (the 7x7 area around it). Warped totals move up by up to about 1%.
 - Calculating no longer reorders your dispenser list behind your back.
 - Fixed custom huge fungus heatmaps counting about 1% too few wart blocks (a fungus's own stem was blocking
@@ -350,7 +354,7 @@ Formerly Farm Rates & Efficiency.
 
 ## v1.1.0 (planned)
 
-Already built into v1.0.0 but switched off until this release.
+Built already, but switched off in v1.0.0 and unlocked in this release.
 
 ### Locked dispensers
 - Shift+click a placed dispenser to lock it: Unlocked, then Position Locked (outline padlock), then Fully Locked
@@ -362,7 +366,6 @@ Already built into v1.0.0 but switched off until this release.
 - Locks are saved in layouts and shown in the live view.
 
 ### Dispenser range
-- Playerless Core Tools only shows these (and Shift+click locking) when the v1.1 features switch is on, which is off by default.
 - Search every number of dispensers between two values and get the one best layout, within the bone meal limit.
 - Branch-and-Bound shares its best result across every count, so each count gets harder to beat.
 - Simulated Annealing adds and removes dispensers as it searches.

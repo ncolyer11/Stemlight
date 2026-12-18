@@ -149,7 +149,7 @@ def test_only_wart_blocks_can_beat_a_full_layout_using_vrm(monkeypatch):
     """Efficiency is relative to harvesting everything without VRM, so VRM positions can go over."""
     out = _decode(monkeypatch, [_encoded(p, "minecraft:blue_concrete") for p in VOLUME])
     assert (out.stems_effic, out.shrooms_effic) == (1.0, 1.0)
-    assert out.wb_per_fungus == pytest.approx(1.5703113, rel=1e-6)
+    assert out.wb_per_fungus == pytest.approx(1.571749211361, rel=1e-6)
 
 
 def test_layout_preview_layers_count_up_from_the_nylium(tmp_path):
