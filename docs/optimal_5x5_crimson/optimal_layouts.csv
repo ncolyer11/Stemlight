@@ -1,0 +1,51 @@
+dispensers,cycles,cells_in_firing_order(row;col),crimson_fungi,status,solver,seconds,tied_distinct_geometries,tied_ordered_layouts,net_bone_meal_bce100,self_sustaining_bce100,net_bone_meal_bce65,self_sustaining_bce65
+1,1,(2;2),0.811534148,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,3.564064,True,1.439785,True
+1,2,(2;2),1.025429993,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,4.297049,True,1.642265,True
+1,3,(2;2),1.104766021,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,4.524369,True,1.675658,True
+1,4,(2;2),1.144212425,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,4.627466,True,1.682913,True
+1,5,(2;2),1.167309588,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,4.686017,True,1.685532,True
+2,1,(0;2) (3;2),1.166618368,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,4.429999,True,1.422119,True
+2,2,(0;2) (3;2),1.452927656,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,5.089798,True,1.394673,True
+2,3,(0;2) (3;2),1.559078361,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,5.249471,True,1.304280,True
+2,4,(0;2) (3;2),1.612034857,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,5.312162,True,1.243188,True
+2,5,(0;2) (3;2),1.642955401,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,5.346141,True,1.205190,True
+3,1,(0;1) (2;4) (3;1),1.447887194,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,8,4.856838,True,1.166961,True
+3,2,(0;1) (2;4) (3;1),1.783828393,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,8,5.319091,True,0.842451,True
+3,3,(0;1) (2;4) (3;1),1.908735805,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,8,5.366857,True,0.603825,True
+3,4,(0;1) (2;4) (3;1),1.971332116,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,8,5.367948,True,0.462643,True
+3,5,(0;1) (2;4) (3;1),2.007816874,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,8,5.365398,True,0.377548,True
+4,1,(2;3) (0;2) (2;0) (4;2),1.633418472,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,8,5.323065,True,1.197248,True
+4,2,(0;0) (0;3) (3;1) (3;4),1.997786005,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,7,4.968981,True,-0.006954,False
+4,3,(0;3) (3;4) (0;0) (3;1),2.134884454,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,5,4.895424,True,-0.390430,False
+4,4,(0;3) (3;4) (0;0) (3;1),2.203472205,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,3,4.835263,True,-0.604224,False
+4,5,(2;3) (2;0) (0;2) (4;2),2.245424630,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.5,1,4,5.665902,True,0.149906,True
+5,1,(0;1) (2;2) (1;4) (3;0) (4;3),1.791046006,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.8,1,8,5.209491,True,0.712864,True
+5,2,(0;1) (4;3) (2;2) (3;0) (1;4),2.150924255,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.9,1,8,5.224745,True,-0.091794,False
+5,3,(0;1) (3;0) (4;3) (2;2) (1;4),2.307889437,proven optimal,"Branch-and-Bound (Kirkwood, native)",1.3,1,8,5.070183,True,-0.595740,False
+5,4,(0;1) (3;0) (4;3) (2;2) (1;4),2.399296795,proven optimal,"Branch-and-Bound (Kirkwood, native)",1.7,1,8,4.993672,True,-0.872374,False
+5,5,(0;1) (3;0) (4;3) (2;2) (1;4),2.458223323,proven optimal,"Branch-and-Bound (Kirkwood, native)",2.0,1,8,4.940663,True,-1.053358,False
+6,1,(3;1) (4;2) (3;4) (1;2) (0;0) (0;3),1.894014069,proven optimal,"Branch-and-Bound (Kirkwood, native)",5.1,1,3,5.192578,True,0.458699,True
+6,2,(3;4) (0;3) (2;2) (0;0) (3;1) (4;0),2.260140263,proven optimal,"Branch-and-Bound (Kirkwood, native)",10.7,1,2,4.914014,True,-0.650589,False
+6,3,(0;3) (3;4) (2;2) (0;0) (3;1) (4;0),2.425996674,proven optimal,"Branch-and-Bound (Kirkwood, native)",22.0,1,1,4.740137,True,-1.189488,False
+6,4,(4;3) (3;0) (1;4) (2;2) (1;2) (0;1),2.528558086,proven optimal,"Branch-and-Bound (Kirkwood, native)",30.1,1,1,4.967713,True,-1.173519,False
+6,5,(4;3) (3;0) (1;4) (2;2) (1;2) (0;1),2.600155821,proven optimal,"Branch-and-Bound (Kirkwood, native)",40.5,1,1,4.881680,True,-1.412682,False
+7,1,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),1.997715171,proven optimal,"Branch-and-Bound (Kirkwood, native)",108.4,1,1,5.136932,True,0.164616,True
+7,2,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),2.359945055,proven optimal,"Branch-and-Bound (Kirkwood, native)",253.4,1,1,4.932512,True,-0.849584,False
+7,3,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),2.533283899,proven optimal,"Branch-and-Bound (Kirkwood, native)",644.3,1,1,4.694167,True,-1.465636,False
+7,4,(0;3) (3;0) (0;0) (2;2) (3;3) (4;2) (2;4),2.641686988,proven optimal,"Branch-and-Bound (Kirkwood, native)",920.6,1,1,4.564064,True,-1.826697,False
+7,5,(0;3) (3;0) (0;0) (2;2) (3;3) (4;2) (2;4),2.717721759,proven optimal,"Branch-and-Bound (Kirkwood, native)",986.5,1,1,4.437838,True,-2.114478,False
+8,1,(3;1) (1;0) (0;1) (1;3) (4;0) (0;4) (3;4) (4;3),2.078669924,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.866905,True,-0.294008,False
+8,2,(4;0) (2;2) (4;3) (3;4) (1;0) (0;1) (1;3) (0;4),2.444883956,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.546570,True,-1.427529,False
+8,3,(1;4) (4;4) (2;2) (4;1) (3;0) (1;1) (0;0) (0;3),2.624438693,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.168594,True,-2.195196,False
+8,4,(0;3) (2;4) (3;3) (4;2) (3;0) (2;1) (1;2) (0;0),2.743226978,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.283339,True,-2.321711,False
+8,5,(3;0) (4;2) (3;3) (2;4) (0;3) (1;2) (2;1) (0;0),2.827465383,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.108881,True,-2.673195,False
+9,1,(0;1) (1;0) (2;2) (3;1) (4;0) (4;3) (3;4) (1;3) (0;4),2.147158375,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.897046,True,-0.414838,False
+9,2,(0;3) (1;4) (2;2) (3;3) (4;4) (4;1) (3;0) (1;1) (0;0),2.516123745,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.410332,True,-1.716778,False
+9,3,(4;3) (3;4) (2;2) (1;3) (0;4) (0;1) (1;0) (3;1) (4;0),2.704666126,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.024884,True,-2.507307,False
+9,4,(1;0) (0;1) (2;2) (1;3) (0;4) (3;4) (4;3) (3;1) (4;0),2.826504708,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.746406,True,-3.043259,False
+9,5,(4;1) (2;0) (1;1) (0;2) (1;4) (2;2) (2;3) (3;2) (4;4),2.917618210,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.925303,True,-3.040628,False
+10,1,(0;1) (1;0) (2;2) (3;1) (1;3) (2;4) (4;0) (4;3) (4;4) (0;4),2.203354302,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.831575,True,-0.608441,False
+10,2,(1;4) (0;3) (2;2) (1;1) (0;0) (3;2) (4;3) (3;0) (4;4) (4;0),2.569817645,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.234269,True,-2.012310,False
+10,3,(4;1) (3;0) (2;2) (1;1) (0;0) (2;3) (3;4) (0;3) (4;4) (0;4),2.764306056,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.789038,True,-2.873549,False
+10,4,(4;3) (4;0) (3;2) (2;1) (2;2) (1;1) (0;0) (0;3) (2;4) (1;4),2.896129798,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.602706,True,-3.327419,False
+10,5,(4;3) (4;0) (3;2) (2;1) (2;2) (1;1) (0;0) (0;3) (2;4) (1;4),2.992925615,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.342419,True,-3.788034,False
