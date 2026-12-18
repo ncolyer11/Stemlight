@@ -3,8 +3,8 @@
 Same maths as ``src/model/batch_orders.py`` (blocked blocks and cleared dispensers included), with an extra axis
 so one call scores every firing order of many position sets (each with its own cleared choice). It also does what
 ``calc_crimson_grid`` does with the y+1 options (wart occlusion, root popping, the hats of fungi grown between cycles) and finite post-round growth,
-for every firing order at once (``GpuModel``). 8 and 9 dispensers are done in passes, one for
-each way the order can start. CuPy is only imported once the GPU is asked
+for every firing order at once (``GpuModel``). 8 to 10 dispensers are done in passes, one for
+each way the order can start (a group of passes at a time, as extra sets). CuPy is only imported once the GPU is asked
 for in research mode, so nothing else needs it.
 """
 import itertools
@@ -17,7 +17,7 @@ from typing import Iterable, NamedTuple, Optional, Tuple
 import numpy as np
 
 from src.core.constants import (
-    CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE, OPTIMAL_TOL_EXACT, SOLVER_EXACT, SOLVER_LIGHT, TWISTING_SEL_CHANCE,
+    CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE, OPTIMAL_TOL_EXACT, SOLVER_EXACT, SOLVER_LIGHT, TWISTING_COMPOST_WEIGHT, TWISTING_SEL_CHANCE,
     WARP_FUNG_CHANCE, WARPED,
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
@@ -29,10 +29,11 @@ GPU_DISABLED = os.environ.get("STEMLIGHT_GPU") == "0"
 EPS_F = 1e-5  # float32 fungi can be out by about 4e-7 with one cycle, 2e-6 with more
 EPS_BM = 1e-4  # and the bone meal test below by about 2e-6
 MAX_KEPT = 64  # orders of one set to score again one by one, before scoring the whole set is cheaper
-GPU_MAX_DISPENSERS = 9  # each more dispenser is ~10x the orders to score (m!): 9 is ~30 ms a set, 10 would be minutes per hundred sets
+GPU_MAX_DISPENSERS = 10  # each more dispenser is ~10x the orders to score (m!): per set on an RTX 2070 (3 cycles) Kirkwood 9 is ~0.5 s and 10 ~5 s, Light 0.15 s and 0.8 s
 LIGHT_GPU_WEIGHT = 3  # how dear the CPU finds a Light layout next to Kirkwood's 6, for deciding the GPU is worth it (5x5, 5 dispensers, 3 cycles: Light BnB 7 s on the CPU, 0.5 s here)
 PASS_DISPENSERS = 7  # more than this and their orders don't fit in GPU memory at once
-MAX_CHUNK_ORDERS = 25_000_000  # most scores to bring back at once, so they don't fill the computer's memory
+GROUP_BYTES = 1.2e9  # most GPU memory (estimated) one group of passes of 8+ dispensers may use
+MAX_CHUNK_ORDERS = 8_000_000  # most scores to bring back at once (so they don't fill the computer's memory, and a chunk stays a few seconds: 2 sets of 10 dispensers)
 
 
 class GpuStatus(NamedTuple):
@@ -380,7 +381,7 @@ def _all_orders(cp, m: int) -> np.ndarray:
     """Every firing order, in itertools.permutations order."""
     if m not in _orders:
         final = _firing_tree(cp, m)[2]
-        _orders[m] = np.concatenate([np.array(arrangement, dtype=np.intp)[final] for arrangement in _passes(m)])
+        _orders[m] = np.concatenate([np.array(arrangement, dtype=np.int8)[final] for arrangement in _passes(m)])
     return _orders[m]
 
 
@@ -648,14 +649,14 @@ def _score_warped_on_device(cp, cells, size, cycles, dtype, gammas, clear, block
                 fire(None, fires, gamma(cycle))
         if clearing_any and cycle < cycles - 1:
             clear_cells()
-    composted = state["placed"] + state["vines"] / 3.0 - state["fungi"]  # sprouts and 2/3 of the vines don't drop
+    composted = state["placed"] + state["vines"] * TWISTING_COMPOST_WEIGHT - state["fungi"]  # sprouts and 2/3 of the vines don't drop, the rest compost at 50%
     return cp.asnumpy(state["fungi"]), cp.asnumpy(state["bm"]), cp.asnumpy(composted)
 
 
 def score_sets(
     cells: np.ndarray, m: int, n_width_len: Tuple[int, int], cycles: int, dtype=np.float32,
     model: Optional[GpuModel] = None, with_compost: bool = False, clear: Optional[np.ndarray] = None,
-    blocked: Iterable[int] = (), light: bool = False, warped: bool = False,
+    blocked: Iterable[int] = (), light: bool = False, warped: bool = False, cancel=None,
 ) -> tuple:
     """Score every firing order of many sets of positions on the GPU.
 
@@ -666,7 +667,8 @@ def score_sets(
     (sets, m!), which isn't 8 fungi then. ``clear`` is (sets, m) True where the dispenser at that position is a
     cleared one, ``light`` scores with the Light model. ``warped`` scores Warped Brute Force's way instead, with the
     ``model``'s ``fungus_chances`` as the gamma_c of each cycle (None for all 1): it returns the fungi, the bone meal
-    used and the foliage left to compost, as ``warped_calc_fung_dist`` has them.
+    used and the foliage left to compost, as ``warped_calc_fung_dist`` has them. ``cancel`` (a function) is polled
+    between the groups of passes of 8+ dispensers; when it says True this raises ``GpuUnavailable``.
     """
     try:
         import cupy as cp
@@ -679,15 +681,25 @@ def score_sets(
         clear = np.asarray(clear, dtype=bool).reshape(-1, m)
     out_of_memory = False
     try:
-        parts = [
-            _score_warped_on_device(cp, cells[:, a], tuple(n_width_len), cycles, dtype,
-                                    None if model is None else model.fungus_chances,
-                                    None if clear is None else clear[:, a], blocked)
-            if warped else
-            _score_on_device(cp, cells[:, a], tuple(n_width_len), cycles, dtype, model,
-                             None if clear is None else clear[:, a], blocked, light)
-            for a in _passes(m)
-        ]
+        arrangements = np.array(_passes(m), dtype=np.intp)  # (passes, m)
+        group = _passes_at_once(cp, m, len(cells), geometry_size(n_width_len, blocked), dtype)
+        parts = []
+        for first in range(0, len(arrangements), group):
+            arr = arrangements[first:first + group]
+            count = len(arr)
+            # the passes of a group go through the GPU as extra sets, so a launch has enough work in it
+            stacked = np.concatenate([cells[:, a] for a in arr])
+            stacked_clear = None if clear is None else np.concatenate([clear[:, a] for a in arr])
+            if warped:
+                part = _score_warped_on_device(cp, stacked, tuple(n_width_len), cycles, dtype,
+                                               None if model is None else model.fungus_chances, stacked_clear, blocked)
+            else:
+                part = _score_on_device(cp, stacked, tuple(n_width_len), cycles, dtype, model, stacked_clear, blocked, light)
+            # (count * sets, rows) -> (sets, count * rows), pass by pass
+            parts.append(tuple(
+                x.reshape(count, len(cells), -1).transpose(1, 0, 2).reshape(len(cells), -1) for x in part))
+            if cancel is not None and cancel():
+                raise GpuUnavailable("cancelled")
         fungi, raw_bm, compost = (np.concatenate([part[i] for part in parts], axis=1) for i in (0, 1, 2))
     except cp.cuda.memory.OutOfMemoryError:
         out_of_memory = True  # dealt with out here, once the arrays held by the traceback are gone
@@ -697,12 +709,28 @@ def score_sets(
             raise GpuUnavailable("out of GPU memory")
         half = len(cells) // 2
         parts = [score_sets(cells[a:b], m, n_width_len, cycles, dtype, model, True,
-                            None if clear is None else clear[a:b], blocked, light, warped)
+                            None if clear is None else clear[a:b], blocked, light, warped, cancel)
                  for a, b in ((0, half), (half, len(cells)))]
         fungi, raw_bm, compost = (np.concatenate([part[i] for part in parts]) for i in (0, 1, 3))
     if with_compost:
         return fungi, raw_bm, _all_orders(cp, m), compost
     return fungi, raw_bm, _all_orders(cp, m)
+
+
+def geometry_size(size, blocked) -> int:
+    """Blocks of the platform that are in play."""
+    return int(size[0]) * int(size[1]) - len(blocked)
+
+
+def _passes_at_once(cp, m: int, sets: int, n: int, dtype) -> int:
+    """How many passes (see ``_passes``) to score in one go: as many as fit in the memory budget, so each launch has
+    plenty of work in it (a pass alone is launch-bound), and a group still takes well under a second or two."""
+    count = len(_passes(m))
+    if count == 1:
+        return 1
+    free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
+    per_pass = sets * math.factorial(PASS_DISPENSERS) * (m + 4) * n * np.dtype(dtype).itemsize * 4
+    return int(max(1, min(count, min(free * 0.35, GROUP_BYTES) // max(per_pass, 1))))
 
 
 def max_chunk_sets(m: int, cells_on_platform: int, dtype=np.float32) -> int:

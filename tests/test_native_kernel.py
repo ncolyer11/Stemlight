@@ -57,6 +57,33 @@ def test_native_orders_match_numpy_and_calc_crimson_grid(light):
 
 
 @needs_kernel
+@pytest.mark.parametrize("light", [False, True])
+def test_native_floor_leaves_out_only_rows_that_cannot_reach_it(light):
+    """With a ``floor`` the kernel skips the last cycle of an order whose bound is under it (fungi -inf, rest 0):
+    every row scoring at least the floor is kept, and a kept row has exactly the unfloored numbers (Light is never
+    pruned, the bound costs as much as the cycle there)."""
+    rng = random.Random(21 if light else 22)
+    left_out = 0
+    for _ in range(12):
+        _l, _w, _b, engine, cells, cleared = _case(rng, light)
+        if len(cells) < 2:
+            continue
+        cycles, wart, pop = rng.randint(2, 4), rng.random() < 0.5, rng.random() < 0.5
+        args = (engine, np.array([cells]), cycles, np.array([[c in cleared for c in cells]]), wart, pop, rng.choice([None, 1]))
+        full = native.score_sets_y1(*args)
+        top = float(full[0].max())
+        for floor in (float(np.median(full[0])), top, top + 1e-6):
+            got = native.score_sets_y1(*args, floor=floor)
+            kept = np.isfinite(got[0])
+            assert kept[full[0] >= floor].all()
+            for a, b in zip(got[:3], full[:3]):
+                assert np.array_equal(a[kept], b[kept])
+            assert (got[1][~kept] == 0).all() and (got[2][~kept] == 0).all()
+            left_out += int((~kept).sum())
+    assert left_out or light  # Light orders are always scored
+
+
+@needs_kernel
 def test_native_annealing_score_and_3d_wart_blocks_match_numpy():
     """The annealing score with an exact 3D Net BM minimum (kernel for the foliage and the wart blocks) equals the NumPy
     path, with the y+1 options, post-round growth, a cleared dispenser and a blocked block."""
@@ -106,6 +133,32 @@ def test_native_wart_blocks_match_numpy_sparse_and_dense_grids():
             finally:
                 native.set_enabled(True)
             assert fast == pytest.approx(slow, rel=1e-12)
+
+
+@needs_kernel
+def test_native_exact_tracking_matches_numpy_and_refuses_too_many_jammers_like_it():
+    """Exact Tracking in C against the NumPy tables to 1e-12: random layouts with cleared dispensers (jam bits),
+    blocked blocks, wart occlusion / root popping and per-step grids; and the same ValueError past the jam limit."""
+    rng = random.Random(8)
+    for _ in range(25):
+        length, width = rng.choice([(3, 3), (4, 4), (5, 5), (2, 6), (4, 6)])
+        blocked = rng.sample(range(length * width), rng.randint(0, 2))
+        cells = rng.sample([c for c in range(length * width) if c not in blocked], rng.randint(1, 7))
+        disps = [Dispenser(c // width, c % width, 0, CLEARED if rng.random() < 0.4 else UNCLEARED) for c in cells]
+        kw = dict(solver_type=fg.SOLVER_EXACT, return_per_step=rng.random() < 0.5, return_disp_bm=rng.random() < 0.5,
+                  wart_occlusion=rng.random() < 0.5, root_popping=rng.random() < 0.5)
+        args = (length, width, disps, rng.randint(1, 4), [(b // width, b % width) for b in blocked])
+        native.set_enabled(False)
+        try:
+            want = fg.calc_crimson_grid(*args, **kw)
+        finally:
+            native.set_enabled(True)
+        got = fg.calc_crimson_grid(*args, **kw)
+        for a, b in zip(want, got):
+            assert np.allclose(np.asarray(a, float), np.asarray(b, float), rtol=1e-12, atol=1e-12)
+    many = [Dispenser(c // 5, c % 5, 0, CLEARED if c < 12 else UNCLEARED) for c in range(21)]
+    with pytest.raises(ValueError, match="too many"):
+        fg.calc_crimson_grid(5, 5, many, 2, [], solver_type=fg.SOLVER_EXACT, wart_occlusion=True)
 
 
 def test_without_the_kernel_everything_runs_on_numpy(monkeypatch):

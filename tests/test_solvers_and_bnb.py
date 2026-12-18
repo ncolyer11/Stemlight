@@ -1572,3 +1572,47 @@ def test_branch_and_bound_scoring_each_class_of_orders_once_equals_scoring_every
         assert found["trace"][0] == pytest.approx(found["brute"][0], abs=1e-12)
         assert found["all"][0] == pytest.approx(found["brute"][0], abs=1e-12)
         assert found["trace"][1] == found["brute"][1] == found["all"][1]
+
+
+def test_batched_light_set_bound_is_the_per_set_bound_and_dominates_every_order():
+    """``batch_set_bounds`` (the root 1-box bound of many Light sets at once) is the same arithmetic as the per-set
+    ``run_1box_ub``, so it equals it and never goes under the best order's exact score."""
+    import random
+
+    import src.optimiser.bnb as bnb
+    from src.model.batch_orders_y1 import score_all_orders_y1
+    from src.model.foliage_grid import post_growth_factors
+
+    rng = random.Random(7)
+    for length, width, blocked, m, cycles, opts, post in (
+            (5, 5, (), 4, 3, (True, True), None), (4, 6, (3, 9), 3, 4, (True, False), 1),
+            (6, 3, (), 5, 2, (False, True), 0), (4, 4, (), 4, 3, None, None)):
+        engine = bnb._LightGridEngine(length, width, set(blocked))
+        engine.y1_options = opts
+        engine.y1_gamma = post_growth_factors(cycles, post) if opts is not None and post is not None else None
+        sets = np.array([sorted(rng.sample(range(engine.n), m)) for _ in range(12)], dtype=np.intp)
+        got = engine.batch_set_bounds(sets, cycles)
+        for sub, bound in zip(sets.tolist(), got.tolist()):
+            per_set = engine.run_1box_ub(engine.fresh_box(m), sub, m, 0, cycles, None)
+            assert bound == pytest.approx(per_set, rel=1e-12)
+            best = float(score_all_orders_y1(engine, tuple(sub), cycles, (), *(opts or (False, False)), post)[1].max())
+            assert bound >= best - 1e-12
+
+
+def test_light_branch_and_bound_with_batched_set_bounds_keeps_the_same_layouts(monkeypatch):
+    """The batched root bound only rules out sets earlier: value and every alternate layout match the search without
+    it (and Brute Force), on a platform wide enough for it to prune."""
+    import src.optimiser.bnb as bnb
+
+    core = replace(_make_core(5, 5, 3, disp_coords=[], cycles=2, solver_type=SOLVER_LIGHT),
+                   wart_occlusion=True, root_popping=True, post_growth_cycles=1)
+    found = {}
+    for name, batched, brute in (("batched", True, False), ("plain", False, False), ("brute", False, True)):
+        monkeypatch.setattr(bnb, "BATCH_SET_BOUND", batched)
+        monkeypatch.setattr(bnb, "SET_BOUND_CHUNK", 64)
+        cands = []
+        _, value, _ = optimise_bnb(core, brute_force=brute, candidate_out=cands, workers=1, use_gpu=False)
+        found[name] = (value, sorted(tuple(sorted((d.row, d.col, d.cleared) for d in c)) for c in cands))
+    assert found["batched"][0] == pytest.approx(found["brute"][0], abs=1e-12)
+    assert found["plain"][0] == pytest.approx(found["brute"][0], abs=1e-12)
+    assert found["batched"][1] == found["plain"][1] == found["brute"][1]

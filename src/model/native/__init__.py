@@ -11,7 +11,9 @@ Public API (cells are engine cell numbers, ``engine.raw_to_act``):
     eval_order_y1(engine, order, cycles, ...)     one order -> (fungi, raw_bm, compost[, fungi grid (L, W)])
     score_sets_y1(engine, cells, cycles, ...)     like batch_orders_y1.score_sets_y1, threaded, no GIL
     score_orders_y1(engine, cells, orders, ...)   chosen orders of one set -> (fungi, raw_bm, compost)
+    light_set_bounds(engine, cells, cycles, ...)  upper bound on the best order of each uncleared Light set
     wart_blocks_3d(length, width, grid, ...)      heatmaps.calc_3d_wart_blocks (the exact 3D Net BM check)
+    exact_grid(length, width, specs, cycles, ...) foliage_grid._crimson_exact_grid (Exact Tracking); None = use NumPy
 """
 import ctypes
 import os
@@ -26,7 +28,7 @@ from src.core.constants import (
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
 
-ABI = 2
+ABI = 5
 MAX_THREADS = 64
 _MAX_M, _MAX_N = 255, 4096
 MAX_DISPENSERS = _MAX_M
@@ -87,9 +89,13 @@ def _load():
             lib.sl_eval_order.restype = ip
             lib.sl_eval_order.argtypes = [vp, vp, ip, vp, vp, vp, vp]
             lib.sl_score_sets.restype = ip
-            lib.sl_score_sets.argtypes = [vp, vp, ip, ip, ip, vp, vp, vp, vp, vp, vp, ip]
+            lib.sl_score_sets.argtypes = [vp, vp, ip, ip, ip, vp, vp, vp, vp, vp, vp, ip, ctypes.c_double]
+            lib.sl_light_set_bounds.restype = ip
+            lib.sl_light_set_bounds.argtypes = [vp, vp, ip, ip, vp, vp, ip, ip]
             lib.sl_wart_blocks.restype = ip
             lib.sl_wart_blocks.argtypes = [ip, ip, vp, ip, ip, vp, vp, vp, ip, vp, vp, ip, ip, vp, vp, vp, vp]
+            lib.sl_exact.restype = ip
+            lib.sl_exact.argtypes = [ip, ip, ip, vp, vp, vp, vp, ip, ip, ip, vp, ip, ip, vp, vp, vp]
             _lib = lib
             _load_error = None
             return _lib
@@ -130,13 +136,24 @@ def _auto_threads(tasks: int) -> int:
         if env.isdigit() and int(env) > 0:
             count = int(env)
     if count is None:
+        count = _default_threads()
+    return max(1, min(count, MAX_THREADS, tasks // 400 or 1))
+
+
+_default_thread_count: Optional[int] = None
+
+
+def _default_threads() -> int:
+    """One thread inside a search worker (they already run one process per core), else the core count; worked out once."""
+    global _default_thread_count
+    if _default_thread_count is None:
         try:
             import multiprocessing
-            in_worker = multiprocessing.parent_process() is not None  # the searches already run one process per core
+            in_worker = multiprocessing.parent_process() is not None
         except Exception:
             in_worker = False
-        count = 1 if in_worker else min(os.cpu_count() or 1, 8)
-    return max(1, min(count, MAX_THREADS, tasks // 400 or 1))
+        _default_thread_count = 1 if in_worker else min(os.cpu_count() or 1, 8)
+    return _default_thread_count
 
 
 class _Platform:
@@ -259,10 +276,17 @@ def score_sets_y1(
     engine, cells: np.ndarray, cycles: int, clear: Optional[np.ndarray] = None,
     wart_occlusion: bool = False, root_popping: bool = False, post_growth_cycles: Optional[int] = None,
     first_choices: Optional[Sequence[int]] = None, orders: Optional[np.ndarray] = None, threads: Optional[int] = None,
+    floor: Optional[float] = None,
 ) -> tuple:
     """Every firing order of many sets, like ``batch_orders_y1.score_sets_y1``: (fungi, raw_bm, compost, final),
     the first three (sets, orders) and ``final`` the (orders, m) positions fired in that order. ``orders`` (a table of
-    positions, orders x m) replaces ``all_orders`` / ``first_choices``."""
+    positions, orders x m) replaces ``all_orders`` / ``first_choices``.
+
+    With ``floor`` (None or -inf: off) an order whose exact state when its last cycle starts can't reach it even with
+    the most that cycle could add (the same bound as ``batch_orders_y1._last_cycle_bound``, 1e-9 slack under the floor)
+    skips that cycle in C: its fungi is -inf and its other results are 0, as in the NumPy path. Every other order
+    gets exactly the numbers it gets without a floor. Only Pairs + Kirkwood orders of 2+ cycles are ever left out: in
+    Light the bound costs as much as the cycle it would skip (measured 5-10% slower), so the kernel scores them all."""
     lib = _load()
     if lib is None:
         raise RuntimeError("native kernel not available")
@@ -291,23 +315,68 @@ def score_sets_y1(
         count = _auto_threads(sets * nord) if threads is None else max(1, min(int(threads), MAX_THREADS))
         _check(lib.sl_score_sets(
             plat.address, opts_ptr, m, sets, nord, cells.ctypes.data, clr.ctypes.data,
-            final.ctypes.data, out[0].ctypes.data, out[1].ctypes.data, out[2].ctypes.data, count))
+            final.ctypes.data, out[0].ctypes.data, out[1].ctypes.data, out[2].ctypes.data, count,
+            -float("inf") if floor is None or floor != floor else float(floor)))
     return out[0], out[1], out[2], final.astype(np.intp)
 
 
 def score_orders_y1(
     engine, cells: Sequence[int], orders: np.ndarray, cycles: int, cleared_cells: Sequence[int] = (),
     wart_occlusion: bool = False, root_popping: bool = False, post_growth_cycles: Optional[int] = None,
-    threads: Optional[int] = None,
+    threads: Optional[int] = None, floor: Optional[float] = None,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The listed orders (``orders`` is (k, m) positions into ``cells``) of one set: (fungi, raw_bm, compost), (k,)."""
+    """The listed orders (``orders`` is (k, m) positions into ``cells``) of one set: (fungi, raw_bm, compost), (k,).
+    ``floor`` as in ``score_sets_y1``."""
     cells = np.asarray(cells, dtype=np.intp)
     cleared = {int(c) for c in cleared_cells}
     clear = np.array([[int(c) in cleared for c in cells]])
     fungi, bm, compost, _ = score_sets_y1(
         engine, cells[None], cycles, clear, wart_occlusion, root_popping, post_growth_cycles,
-        orders=np.asarray(orders), threads=threads)
+        orders=np.asarray(orders), threads=threads, floor=floor)
     return fungi[0], bm[0], compost[0]
+
+
+LIGHT_BOUND_MAX_CYCLES = 4096
+NATIVE_LIGHT_BOUND = True  # Branch-and-Bound uses ``light_set_bounds`` (False: the NumPy ``batch_set_bounds``)
+_LB_Y1, _LB_DP_LATER = 1, 2
+# the subset DP in every cycle, not just the first (measured: 2-3x the cost for ~2% more sets pruned: not worth it)
+LIGHT_BOUND_DP_LATER = False
+
+
+def light_set_bounds(
+    engine, cells: np.ndarray, cycles: int, wart_occlusion: bool = False, root_popping: bool = False,
+    post_growth_cycles: Optional[int] = None, y1: bool = True, threads: Optional[int] = None,
+    dp_later: Optional[bool] = None,
+) -> np.ndarray:
+    """A sound upper bound, for every row of ``cells`` ((sets, m) engine cell numbers, uncleared Light sets), on the
+    best score over all firing orders of that set (``batch_orders_y1.score_sets_y1`` maximum): the root 1-box bound of
+    ``bnb._LightGridEngine.run_1box_ub`` tightened by the per-block subset DP of a cycle, the conservation identity of
+    the foliage on a block (what bounds the fungi that grow, the hats and the walls from below), the roots popped and
+    Abel summation of the cycles' foliage (see the comment above ``sl_light_set_bounds`` in the C file).
+    ``y1`` False: the model has no y+1 options (the static bound ``(1 - Q^L) / 9``)."""
+    lib = _load()
+    if lib is None:
+        raise RuntimeError("native kernel not available")
+    if getattr(engine, "has_pair_state", False):
+        raise ValueError("native light_set_bounds: Light engines only")
+    cells = np.ascontiguousarray(cells, dtype=np.int32)
+    if cells.ndim != 2:
+        raise ValueError("cells must be (sets, m)")
+    sets, m = cells.shape
+    if not 1 <= m <= _MAX_M or not 1 <= cycles <= LIGHT_BOUND_MAX_CYCLES:
+        raise ValueError("native kernel: need 1..255 dispensers and 1..4096 cycles")
+    plat = _platform(engine)
+    out = np.zeros(sets)
+    if sets:
+        if np.any(np.sort(cells, axis=1)[:, 1:] == np.sort(cells, axis=1)[:, :-1]):
+            raise ValueError("native kernel: dispensers must be on different blocks")
+        _opts, opts_ptr = plat.options(cycles, wart_occlusion and y1, root_popping and y1, post_growth_cycles if y1 else None)
+        later = LIGHT_BOUND_DP_LATER if dp_later is None else dp_later
+        count = _auto_threads(sets * 8) if threads is None else max(1, min(int(threads), MAX_THREADS))
+        _check(lib.sl_light_set_bounds(
+            plat.address, opts_ptr, m, sets, cells.ctypes.data, out.ctypes.data, count,
+            (_LB_Y1 if y1 else 0) | (_LB_DP_LATER if later else 0)))
+    return out
 
 
 _wart_tables = None
@@ -393,3 +462,42 @@ def wart_blocks_3d(length: int, width: int, des_fungi_grid, cleared_cells=(), ov
 
 
 _wart_off_start = {}
+
+
+def exact_grid(
+    length: int, width: int, disp_specs, cycles: int, blocked_set, return_per_step: bool = False,
+    wart_occlusion: bool = False, root_popping: bool = False,
+):
+    """``foliage_grid._crimson_exact_grid`` in C (Exact Tracking: the 2^k component tables, jam bits, mid-harvest hats).
+
+    ``disp_specs`` is [(row, col, cleared)]. Returns (foliage grid (L, W), raw bone meal, per-step grids or None,
+    bone meal per dispenser), or None when the kernel can't take it (too many overlapping dispensers / memory, more
+    than 255 dispensers): the caller then runs the NumPy code, which also raises the proper error."""
+    from src.core.constants import MAX_EXACT_STATE_BITS
+    from src.model.foliage_grid import cleared_growth_chance
+    lib = _load()
+    if lib is None:
+        raise RuntimeError("native kernel not available")
+    m = len(disp_specs)
+    if not 1 <= m <= _MAX_M or cycles < 1:
+        return None
+    rc = np.array([(r, c) for r, c, _ in disp_specs], dtype=np.int32)
+    cleared = np.array([bool(cl) for _, _, cl in disp_specs], dtype=np.uint8)
+    lam = np.array([cleared_growth_chance(r, c, length, width) if cl else 0.0 for r, c, cl in disp_specs])
+    blocked = np.zeros((length, width), dtype=np.uint8)
+    for r, c in blocked_set:
+        blocked[r, c] = 1
+    consts = np.array([CRMS_ROOTS_CHANCE, CRMS_FUNG_CHANCE, FUNG_GROWTH_CHANCE, WART_Y1_LOW_PROB,
+                       WART_Y1_RING2_PROB, WART_Y1_RING2_AIR_PROB])
+    foliage = np.zeros((length, width))
+    bm = np.zeros(m + 1)
+    steps = np.zeros((m, cycles, length, width)) if return_per_step else None
+    code = lib.sl_exact(
+        length, width, m, rc.ctypes.data, cleared.ctypes.data, lam.ctypes.data, blocked.ctypes.data, cycles,
+        int(bool(wart_occlusion)), int(bool(root_popping)), consts.ctypes.data, MAX_EXACT_STATE_BITS,
+        int(bool(return_per_step)), foliage.ctypes.data, bm.ctypes.data,
+        steps.ctypes.data if steps is not None else None)
+    if code in (-2, -3):
+        return None
+    _check(code)
+    return foliage, float(bm[0]), steps, [float(x) for x in bm[1:]]

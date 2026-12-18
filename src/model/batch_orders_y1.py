@@ -253,9 +253,10 @@ def score_sets_y1(
     can't reach it even with the largest foliage that cycle could put on (``_last_cycle_bound``) is not carried
     through that cycle: its ``fungi`` is -inf and its other results are 0. Every other row is scored as without.
 
-    With the optional native kernel built (``src.model.native``) it scores every row (``floor`` only skips work in the
-    NumPy code, a row it leaves out is below the floor anyway) with the same results to rounding error; ``use_native``
-    False forces NumPy, True insists on the kernel.
+    With the optional native kernel built (``src.model.native``) it does the same per order in C for Kirkwood (the same bound and
+    1e-9 slack, never in Light, where it would cost as much as it saves; a row is left out on its own, where NumPy leaves a row out only if no set of the batch reaches the
+    floor, so the kernel may leave out a row NumPy scores; both only ever leave out rows below the floor) with the same
+    results to rounding error; ``use_native`` False forces NumPy, True insists on the kernel.
 
     ``orders`` ((rows, m) positions) scores just those firing orders instead of every one (``first_choices`` is then
     ignored): for a search that can leave some out (it needs no firing tree with the kernel).
@@ -267,7 +268,7 @@ def score_sets_y1(
     if use_native or (use_native is None and sets and native.available() and m <= native.MAX_DISPENSERS):
         step = max(1, NATIVE_CHUNK_TASKS // max(1, len(final)))
         parts = [native.score_sets_y1(engine, cells[a:a + step], cycles, None if clear is None else np.asarray(clear)[a:a + step],
-                                      wart_occlusion, root_popping, post_growth_cycles, orders=final)
+                                      wart_occlusion, root_popping, post_growth_cycles, orders=final, floor=floor)
                  for a in range(0, sets, step)]
         if not parts:
             empty = np.zeros((0, len(final)))

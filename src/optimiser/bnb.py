@@ -137,6 +137,9 @@ def score_to_beat(best: float, keep_ties: bool) -> float:
 # post-round growth (they read and write different blocks and the hats only see the foliage each block got), so of
 # the orders that differ by swaps of neighbouring commuting dispensers only the lexicographically smallest is scored
 TRACE_POR = True
+BATCH_STATIC_NATIVE = True  # Branch-and-Bound without the model options scores a set's orders at once with the kernel
+BATCH_SET_BOUND = True  # Light Branch-and-Bound with the model options: the root 1-box bound of the next sets at once
+SET_BOUND_CHUNK = 128  # sets whose bounds are computed together
 _permutation_tables: dict = {}
 _trace_tables: dict = {}
 
@@ -1782,6 +1785,89 @@ class _LightGridEngine(_GridEngineBase):
             if (clear is not None or self.y1_options is not None) and not last_cycle:
                 self.cycle_boundary(st, s_order, m, clear)
 
+    def _log_miss(self, g: np.ndarray, prob: np.ndarray) -> np.ndarray:
+        """``log prod_z (1 - g[z] prob[z, x])`` for every set (rows of ``g``) and block x. ``prob`` takes one value per
+        ring of Chebyshev distance, so each ring's sum is a matrix product with its 0/1 ring matrix."""
+        if not hasattr(self, "_ring_mats"):
+            self._ring_mats = {r: (self.ring == r).astype(np.float64) for r in (1, 2)}
+        out = 0.0
+        for ring, mat in self._ring_mats.items():
+            if mat.any() and prob[self.ring == ring].any():
+                out = out + np.log1p(-g * float(prob[self.ring == ring].flat[0])) @ mat
+        return out
+
+    def batch_set_bounds(self, sets: np.ndarray, cycles: int) -> np.ndarray:
+        """``run_1box_ub(fresh_box(m), list(sub), m, 0, cycles, None)`` of every row of ``sets`` (sets, m) at once,
+        for uncleared sets (``clear`` None): the same arithmetic as ``fast_1box_tail_tight`` + ``cycle_boundary`` +
+        ``eval_box`` with the sets as a leading axis (only the order of the products differs, ~1e-16 relative), so
+        it is the same sound bound, ~50x cheaper a set. Needs no Net BM pruner (``bm_prune`` None)."""
+        cells = np.asarray(sets, dtype=np.intp)
+        nsets, m = cells.shape
+        n = self.n
+        s_d = self.s_cell[cells]  # (sets, m, n): s_d(x) of each dispenser
+        rows = np.arange(nsets)[:, None]
+        # the centre of each window gets 1 - s_0 whatever Q is, so it is a fixed factor and the rest 1 - s_d(x) Q
+        centre = np.zeros((nsets, m, n), dtype=bool)
+        centre[np.arange(nsets)[:, None], np.arange(m)[None, :], cells] = True
+        y1 = self.y1_options
+        if y1 is not None:
+            self._y1_tables()
+        q_lb = np.ones((nsets, n))
+        q_ub = np.ones((nsets, n))
+        wait = np.zeros((nsets, n))
+        popped = np.zeros((nsets, n))
+        start_ub = np.ones((nsets, n))
+        roots = np.zeros((nsets, n))
+        wgrown = np.zeros((nsets, n))
+        gamma = self.y1_gamma
+        bounded = 0  # cycle boundaries so far
+        one_m_sdiag = self.one_m_sdiag
+        for c in range(cycles):
+            last_cycle = c == cycles - 1
+            b_qu = q_ub[rows, cells]  # (sets, m): Q^U of each dispenser's block at the start of the cycle
+            b_ql = q_lb[rows, cells]
+            fac_l = np.where(centre, one_m_sdiag, 1.0 - s_d * b_qu[:, :, None])
+            q_lb = q_lb * np.prod(fac_l, axis=1)
+            if not last_cycle:
+                q_min = np.minimum(b_ql, q_lb[rows, cells] / one_m_sdiag)
+                fac_u = np.where(centre, one_m_sdiag, 1.0 - s_d * q_min[:, :, None])
+                q_ub = q_ub * np.prod(fac_u, axis=1)
+            if y1 is None or last_cycle:
+                continue
+            # [P2 Prop. 10.3 (prop:pblock_pop_box)] the cycle boundary of an uncleared set (see ``cycle_boundary``)
+            wart, pop = y1
+            reach = (s_d * np.minimum(start_ub[rows, cells][:, :, None], start_ub[:, None, :])).sum(axis=1)
+            grown = np.minimum(reach, np.maximum(0.0, start_ub - q_lb))
+            wgrown = wgrown + (1.0 if gamma is None else gamma[min(bounded, len(gamma) - 1)]) * grown
+            roots_mid = roots + CRMS_ROOTS_CHANCE * grown
+            waiting = wait + grown * CRMS_FUNG_CHANCE
+            g = FUNG_GROWTH_CHANCE * waiting
+            wait = (1.0 - FUNG_GROWTH_CHANCE) * waiting
+            if pop:
+                alpha = 1.0 - np.exp(self._log_miss(g, self._pop_p))
+                c_pop = CRMS_ROOTS_CHANCE * alpha
+                rise = alpha * np.minimum(roots_mid, CRMS_ROOTS_CHANCE * (1.0 - q_lb))
+                roots = roots_mid
+            else:
+                c_pop = np.zeros((nsets, n))
+                rise = np.zeros((nsets, n))
+                roots = roots_mid
+            popped = popped + rise
+            sigma = np.exp(self._log_miss(g, self._wall_p)) if wart else 1.0
+            q_ub = np.minimum(1.0, np.minimum(c_pop + (1.0 - c_pop) * q_ub, q_ub + rise))
+            q_lb = sigma * q_lb
+            start_ub = q_ub
+            bounded += 1
+        if y1 is None:
+            return (1.0 - q_lb).sum(axis=1) / 9.0
+        g0 = 1.0 if gamma is None else float(gamma[0])
+        plain = g0 * (1.0 - q_lb + popped)
+        if bounded:
+            g_last = 1.0 if gamma is None else float(gamma[min(bounded, len(gamma) - 1)])
+            reach = (s_d * np.minimum(start_ub[rows, cells][:, :, None], start_ub[:, None, :])).sum(axis=1)
+            plain = np.minimum(plain, wgrown + g_last * np.minimum(reach, np.maximum(0.0, start_ub - q_lb)))
+        return (CRMS_FUNG_CHANCE * plain).sum(axis=1)
+
 
 
 class _KirkwoodGridEngine(_GridEngineBase):
@@ -2747,7 +2833,12 @@ def optimise_bnb(
     # [Heuristic — non-paper] all firing orders of a set scored at once; with one cycle partial orders are dropped by the U_ind bound in batch_orders ([P2 Prop. 11.1 (prop:exact_bounds)], part 1)
     # With the model options (y+1 wart occlusion / root popping, finite post-round growth) every order of a set is
     # scored with the outputs' maths at once by ``score_all_orders_y1`` (Light and Kirkwood, up to ``y1_batch_limit()``)
-    y1_batched = model_opts and not full_eval and 2 <= m <= y1_batch_limit()
+    # Without the model options a Light or Kirkwood search scores a set the same way when the kernel is built: all its
+    # orders at once, the static model being what ``score_sets_y1`` computes with both options off (the per-leaf search
+    # below it is the NumPy fallback, 2-3x slower than Brute Force at 5 dispensers)
+    static_native = (BATCH_STATIC_NATIVE and not model_opts and not warped and native.available()
+                     and L.nylium_type != WARPED)
+    y1_batched = (model_opts or static_native) and not full_eval and 2 <= m <= y1_batch_limit()
     score_in_batches = y1_batched or (
         not full_eval and 2 <= m <= MAX_BATCH_DISPENSERS and (engine.has_pair_state or brute_force)
         and not (brute_force and model_opts) and not y1_on)
@@ -3058,7 +3149,15 @@ def optimise_bnb(
             seen_masks.append(cl)
         return seen_masks
 
+    static_gates = (_BoundGate(), _BoundGate())  # the root bound of the static batched search, (cost of scoring a set)
     y1_gates = (_BoundGate(), _BoundGate(), _BoundGate())  # placement bound, root cascade, (cost of scoring a set)
+    # Light, uncleared sets: the root 1-box bound of the next ``SET_BOUND_CHUNK`` sets in one go (``batch_set_bounds``,
+    # the same bound as ``run_1box_ub``, ~30x cheaper a set), kept here until the loop reaches the set
+    batch_ub = (BATCH_SET_BOUND and y1_batched and not brute_force and isinstance(engine, _LightGridEngine)
+                and engine.bm_prune is None)
+    native_ub = batch_ub and native.available() and native.NATIVE_LIGHT_BOUND and m <= native.MAX_DISPENSERS
+    set_ub: dict = {}
+    ub_gate = _BoundGate()
 
     first_tables: dict = {}  # (m, first slots) -> the orders starting with one of them
 
@@ -3093,7 +3192,10 @@ def optimise_bnb(
         the outputs do (and builds the per-block grid for the exact 3D Net BM check), so what is kept is exactly
         what the per-leaf search would keep. Returns whether the set was pruned without scoring."""
         nonlocal shown
-        if not brute_force:
+        ub_known = None if clear is not None else set_ub.get(sub)
+        if ub_known is not None and ub_known < prune_floor(sub) - 1e-12:
+            return True
+        if not brute_force and ub_known is None:
             # the placement bound holds for every firing order and is cheap; the root cascade is dearer.
             # Each is only computed while it saves more scoring than it costs (``_BoundGate``)
             if y1_gates[0].worth(y1_gates[2]):
@@ -3114,7 +3216,7 @@ def optimise_bnb(
         # with the kernel, the orders to score are chosen here (no firing tree is built for any m)
         table = _orders_to_score(sub, first_choices) if native.available() else None
         orders, fungi, raw_bm, compost = score_all_orders_y1(
-            engine, sub, cycles, cl_t, wart_occlusion=wart_occ, root_popping=root_pop,
+            engine, sub, cycles, cl_t, wart_occlusion=wart_occ and model_opts, root_popping=root_pop and model_opts,
             post_growth_cycles=post_growth, first_choices=first_choices, orders=table,
             # a row that can't reach the incumbent even with the most the last cycle could add is left out (Brute
             # Force keeps every row); its fungi is -inf
@@ -3156,19 +3258,24 @@ def optimise_bnb(
         if y1_batched:
             return _search_set_y1(sub, cl_t, first_choices, clear)
         if score_in_batches:
-            if not brute_force:
+            if not brute_force and static_gates[0].worth(static_gates[1]):
                 # [P2 Sec. 4 Stage 1 (sec:bound), Thm. 8.2 (thm:global_opt_ext)] root 1-Box bound; prune under F_inc - 1e-12
-                bound = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, clear)
-                if bound < prune_floor(sub) - 1e-12:
+                # (only while it saves more scoring than it costs: Kirkwood's costs ~0.5 ms a set and rules out few)
+                began = time.perf_counter()
+                pruned = engine.run_1box_ub(engine.fresh_box(m), list(sub), m, 0, cycles, clear) < prune_floor(sub) - 1e-12
+                static_gates[0].record(time.perf_counter() - began, pruned)
+                if pruned:
                     return True
             if _wait_if_paused(pause_event, cancel_event):
                 return False
+            scoring_began = time.perf_counter()
             # layouts tying with the best are kept as candidates
             floor = 0.0 if brute_force else prune_floor(sub)
             # [Heuristic — non-paper] every firing order of the set scored at once (see batch_orders); no bound below the root
             orders, fungi, raw_bm, compost = score_all_orders(
                 engine, sub, cycles, cl_t, first_choices=first_choices, beat=floor, return_compost=True
             )
+            static_gates[1].record(time.perf_counter() - scoring_began, True)  # what scoring a set costs
             if not fungi.size:
                 return False
             if model_opts:
@@ -3472,6 +3579,37 @@ def optimise_bnb(
         ])
         return subsets[np.argsort(-reach.round(9), kind="stable")]
 
+    def _with_set_bounds(positions: Iterator[Tuple[int, ...]]) -> Iterator[Tuple[int, ...]]:
+        """``positions`` unchanged, with ``set_ub`` holding the root 1-box bound of the sets of the chunk about to be
+        searched (only the ones this process takes, and only while the bound rules out enough sets to pay)."""
+        pos = 0
+        prev = None
+        while True:
+            chunk = [tuple(int(c) for c in sub) for sub in itertools.islice(positions, SET_BOUND_CHUNK)]
+            if not chunk:
+                return
+            set_ub.clear()
+            if prev is not None:  # how many sets the last chunk's bounds rule out at the incumbent now
+                ub_gate.record(prev[0], float(np.mean(prev[1] < prune_floor(chunk[0]) - 1e-12)))
+                prev = None
+            mine = [i for i in range(len(chunk))
+                    if _part is None or ((pos + i) // PARALLEL_CHUNK) % _part[1] == _part[0]]
+            if mine and ub_gate.worth(y1_gates[2]):
+                began = time.perf_counter()
+                rows = np.array([chunk[i] for i in mine], dtype=np.intp)
+                if native_ub:
+                    # the C99 Light set bound (tighter than the NumPy one: per-block subset DP, conservation of the
+                    # foliage on a block, Abel summation of the cycles), ~microseconds a set
+                    vals = native.light_set_bounds(engine, rows, cycles, wart_occ and y1_on, root_pop and y1_on,
+                                                   post_growth, y1=engine.y1_options is not None, threads=1)
+                else:
+                    vals = engine.batch_set_bounds(rows, cycles)
+                prev = ((time.perf_counter() - began) / len(mine), vals)
+                for i, val in zip(mine, vals.tolist()):
+                    set_ub[chunk[i]] = val
+            pos += len(chunk)
+            yield from chunk
+
     def _in_order() -> Iterator[Tuple[int, ...]]:
         """The positions for Branch-and-Bound to search, most spread out first (sorted once)."""
         # [Heuristic — non-paper] positions sorted once and shared with the processes
@@ -3499,7 +3637,8 @@ def optimise_bnb(
             subsets = iter(subsets)
             # [Heuristic — non-paper] GPU chunk sizing by timing (pause/cancel latency, Windows driver reset)
             most = gpu_scoring.max_chunk_sets(m, engine.n)
-            size = min(64, most)
+            # 9 and 10 dispensers: a set is 0.5 s / 5 s of Kirkwood, so start with one set and let the timing grow it
+            size = min(64, most) if m < 9 else 1
             # in passes there's a large fixed cost per chunk, so small chunks would waste most of it
             quick, slow = (0.6, 1.5) if m > gpu_scoring.PASS_DISPENSERS else (0.25, 0.6)
             while not _wait_if_paused(pause_event, cancel_event):
@@ -3526,6 +3665,7 @@ def optimise_bnb(
                     fungi, raw_bm, final_orders, compost = gpu_scoring.score_sets(
                         cells, m, (length, width), cycles, model=gpu_model, with_compost=True, clear=clear,
                         blocked=blocked, light=use_light, warped=warped,
+                        cancel=cancel_event.is_set if cancel_event is not None else None,
                     )
                     if warped:  # Warped's bone meal is net of composting already, whatever its foliage composts to
                         raw_bm, compost = raw_bm - compost_to_bm * compost, np.zeros_like(compost)
@@ -3636,6 +3776,8 @@ def optimise_bnb(
             subsets = _every_position()
         else:
             subsets = _in_order()
+            if batch_ub:
+                subsets = _with_set_bounds(subsets)
         for index, sub in enumerate(subsets):
             if _part is not None:
                 me, parts, shared_best, counters = _part

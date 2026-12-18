@@ -7,9 +7,10 @@ from src.core.constants import (
     CLEARED, CLEARED_EDGE_GROWTH_CHANCE, CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE,
     FOLIAGE_PER_BM, FUNG_GROWTH_CHANCE, MAX_EXACT_STATE_BITS, NETHER_FOLIAGE_SEL_CACHE,
     NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD, SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT,
-    TWISTING_RADIUS, TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE,
+    TWISTING_COMPOST_WEIGHT, TWISTING_RADIUS, TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE,
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
+from src.model import native
 from src.model.heatmap_loader import heatmap_array_xyz
 from src.model.batch_orders import clear_pairs
 
@@ -689,6 +690,10 @@ def _crimson_exact_grid(
     With wart occlusion or root popping the components share mid-harvest hats, so they step through the
     cycles together and the hats act on the tables mean-field (``_MidHarvestCanopies``)."""
     m = len(disp_specs)
+    if m and cycles > 0 and native.available():  # the C version of everything below; None: too big, NumPy handles it
+        got = native.exact_grid(length, width, disp_specs, cycles, blocked_set, return_per_step, wart_occlusion, root_popping)
+        if got is not None:
+            return _format_crimson_output(got[0], got[1], got[2], got[3], return_per_step, return_disp_bm)
     components, win_cells = _partition_connected_components(length, width, disp_specs, blocked_set)
     canopies = None
     if wart_occlusion or root_popping:
@@ -1069,7 +1074,7 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks, co
 
     total_des_fungi = np.sum(des_fungi_grid)
     # Sprouts don't drop as an item here, and twisting vines only have a 1/3 chance of dropping
-    composted_plants = np.sum(foliage_grid - sprouts_grid - 2 * twisting_grid / 3) - total_des_fungi
+    composted_plants = np.sum(foliage_grid - sprouts_grid - (1 - TWISTING_COMPOST_WEIGHT) * twisting_grid) - total_des_fungi
     bm_from_compost = compost_effic * composted_plants / FOLIAGE_PER_BM
     return total_des_fungi, bm_for_prod - bm_from_compost
 
@@ -1125,7 +1130,7 @@ def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
 
     # Only 1 in 3 twisting vines drop an item, same as in warped_calc_fung_dist and the backend
     bm_from_compost = np.sum(
-        foliage_grid - des_fungi_grid - sprouts_grid - 2 * twisting_grid / 3
+        foliage_grid - des_fungi_grid - sprouts_grid - (1 - TWISTING_COMPOST_WEIGHT) * twisting_grid
     ) / FOLIAGE_PER_BM
 
     width = NT_MAX_RAD + p_width + NT_MAX_RAD

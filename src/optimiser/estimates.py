@@ -7,6 +7,7 @@ from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linea
 from src.core.constants import (
     CLEARED,
     CRIMSON,
+    MAX_EXACT_COMPONENT_M,
     MAX_EXACT_STATE_BITS,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
@@ -204,12 +205,13 @@ def estimate_solver_compute_info(
         headline = f"Native Warped ({formatted})"
         detail = "Uses native Warped calculations."
     elif solver_type == SOLVER_LIGHT:
-        est_sec = 2.0e-5 + c_eff * m_eff * 1.1e-5
+        # calculate_fungus_distribution, whole: ~0.55 ms of fixed work, a little per dispenser and cycle
+        est_sec = 5.5e-4 + c_eff * m_eff * 1.8e-5
         formatted = _format_eval_duration(est_sec)
         headline = f"Light ({formatted})"
         detail = "Fastest baseline model (1x speed)."
     elif solver_type == SOLVER_KIRKWOOD:
-        est_sec = 8.0e-5 + c_eff * m_eff * (
+        est_sec = 4.3e-4 + c_eff * m_eff * (
             9.0e-5 + 1.2e-7 * max(1, m_eff - 1) * max(1, active_cells)
         )
         formatted = _format_eval_duration(est_sec)
@@ -217,7 +219,17 @@ def estimate_solver_compute_info(
         detail = "Captures overlapping foliage correlations; ~5-30x slower than Light."
     else:  # SOLVER_EXACT
         work_units = sum(mc * (2.0 ** min(mc, 1000)) for mc in comp_sizes)
-        est_sec = 5.0e-5 + c_eff * (m_eff * 5.0e-5 + work_units * 3.8e-6)
+        if max_comp_m > MAX_EXACT_COMPONENT_M:
+            # past what the app supports the cost is only extrapolated: kept as the conservative figure that warns early
+            est_sec = 5.0e-5 + c_eff * (m_eff * 5.0e-5 + work_units * 3.8e-6)
+        elif native.available():
+            # the kernel (``native.exact_grid``): a call's own cost, a little per dispenser and cycle, then the 2^N states
+            est_sec = NATIVE_EXACT_BASE_S + c_eff * (m_eff * NATIVE_EXACT_PER_DISPENSER_S + work_units * NATIVE_EXACT_PER_STATE_S)
+        else:
+            # NumPy: ~0.65 ms a cycle of calls however few dispensers, then ~2 us a state of a component, a cycle
+            # (measured 5x5, 4 to 14 dispensers, 3 cycles: 2.2 ms with 4, 4.1 with 8, 9.4 with 10, 28 with 12, 137 with 14)
+            states = sum(2.0 ** min(mc, 1000) for mc in comp_sizes)
+            est_sec = 1.0e-4 + c_eff * (6.5e-4 + states * 2.1e-6)
         formatted = _format_eval_duration(est_sec)
         headline = f"Exact Tracking ({formatted})"
         detail = "Exact Tracking (2^N, exponential in overlap size; compare with Light/Kirkwood)."
@@ -277,20 +289,44 @@ Y1_SET_MS = {
 }
 
 
-# the same with the native kernel, one thread: milliseconds per set on a 5x5, both y+1 options on (one cycle, two cycles)
-# by dispensers. Timed on a 5x5 over random sets (the figure for 2 to 4 dispensers is mostly the call's own cost)
+# the same with the native kernel, one thread: milliseconds the kernel takes to score every order of a set on a 5x5, both
+# y+1 options on (one cycle, two cycles) by dispensers, timed over random sets scored together (so without the call's own
+# cost, which the search pays per set: ``NATIVE_SET_MS_OVERHEAD``). Brute Force, no row bound
 Y1_NATIVE_SET_MS = {
-    SOLVER_LIGHT: {2: (0.10, 0.09), 3: (0.10, 0.10), 4: (0.10, 0.125), 5: (0.16, 0.27), 6: (0.27, 0.94),
-                   7: (1.5, 5.1), 8: (13.0, 39.8)},
-    SOLVER_KIRKWOOD: {2: (0.09, 0.12), 3: (0.09, 0.10), 4: (0.09, 0.21), 5: (0.40, 0.79), 6: (1.6, 4.4),
-                      7: (11.0, 36.4), 8: (108.0, 363.0)},
+    SOLVER_LIGHT: {2: (0.001, 0.002), 3: (0.002, 0.004), 4: (0.005, 0.018), 5: (0.023, 0.10), 6: (0.17, 0.61),
+                   7: (1.26, 4.3), 8: (12.0, 36.0)},
+    SOLVER_KIRKWOOD: {2: (0.001, 0.002), 3: (0.002, 0.008), 4: (0.013, 0.046), 5: (0.083, 0.29), 6: (0.735, 2.36),
+                      7: (6.3, 21.7), 8: (67.0, 205.0)},
 }
+# what a set (or a set with one more cleared choice) costs the search on top of scoring it, with the kernel: the bounds' gate,
+# the call and its arrays, the bookkeeping (milliseconds; measured on Brute Force 5x5 to 8x8, 3 dispensers)
+NUMPY_SET_MS_OVERHEAD = 1.0  # the same without the kernel
+NATIVE_SET_MS_OVERHEAD = 0.14
+NATIVE_MASK_MS_OVERHEAD = 0.12
+NATIVE_STARTUP_S = 0.03  # building the engine, the tables and the first call
+NATIVE_PLATFORM_EXPONENT = 0.9  # scoring cost ~ cells ** this, from 4x4 to 10x10
+# Kirkwood Branch-and-Bound with the kernel skips the last cycle of the orders that can't reach the best (measured -17 to
+# -21% on 5x5 M5 to M6), Brute Force can't
+NATIVE_KIRKWOOD_FLOOR_SHARE = 0.9
+# Branch-and-Bound with no y+1 option, with the kernel, against the figure the older formulas below give (fitted to
+# 5x5 to 9x4, 3 to 5 dispensers, 1 to 3 cycles): Light ~0.55x, Kirkwood ~0.19x
+# Exact Tracking with the kernel, seconds (5x5, 4 to 12 dispensers; timed through ``calc_crimson_grid``, 3 cycles, wart
+# occlusion + root popping): a layout costs ~35 us of fixed work, ~4 us per dispenser and cycle, 1.7e-8 s per state of a
+# component (m 2^m) and cycle; the search around a layout adds what the share below says
+NATIVE_EXACT_BASE_S = 3.5e-5
+NATIVE_EXACT_PER_DISPENSER_S = 4.2e-6
+NATIVE_EXACT_PER_STATE_S = 1.7e-8
+NATIVE_EXACT_SEARCH_SHARE = 1.0
+NATIVE_PLAIN_BNB_SCALE = {SOLVER_LIGHT: 0.55, SOLVER_KIRKWOOD: 0.19, SOLVER_EXACT: 1.0}
+NATIVE_PLAIN_BNB_SCALE_CLEARED = {SOLVER_LIGHT: 0.85, SOLVER_KIRKWOOD: 0.5, SOLVER_EXACT: 1.0}  # with cleared choices searched
 
 
 def _y1_set_seconds(num_disps: int, cycles: int, cells: int, light: bool, hats: bool = True,
-                    cleared_cost: float = 1.0) -> float:
+                    cleared_cost: float = 1.0, bound_floor: bool = False) -> float:
     """Seconds ``score_all_orders_y1`` takes on one set of positions. Without the hats (finite post-round growth
-    only) it's about 0.45x (Light) or 0.85x (Kirkwood) of that with the NumPy code, 0.5x and 0.8x with the kernel."""
+    only) it's about 0.45x (Light) or 0.85x (Kirkwood) of that with the NumPy code, 0.5x and 0.8x with the kernel.
+    ``bound_floor`` is for Branch-and-Bound with the kernel, which skips the last cycle of orders that can't beat the best
+    (Kirkwood only)."""
     kernel = native.available()
     table = (Y1_NATIVE_SET_MS if kernel else Y1_SET_MS)[SOLVER_LIGHT if light else SOLVER_KIRKWOOD]
     top = max(table)
@@ -298,15 +334,18 @@ def _y1_set_seconds(num_disps: int, cycles: int, cells: int, light: bool, hats: 
     one, two = (value * 9.0 ** max(0, num_disps - top) for value in table[min(num_disps, top)])
     per_set = one if cycles == 1 else two * (cycles / 2.0) ** 1.2
     if not hats and cycles >= 2:
-        per_set *= (0.5 if light else 0.8) if kernel else (0.45 if light else 0.85)
+        per_set *= ((0.5 if num_disps <= 5 else 1.0) if light else 0.8) if kernel else (0.45 if light else 0.85)
     if kernel:
-        # the kernel's cost follows the windows' size (the blocks a firing reaches, which a small platform clips): measured
-        # on 2x7 to 8x8 with 5 to 7 dispensers it grows about as cells^0.6; each set also costs the search ~0.15 ms of its own
-        per_set = per_set * (cells / 25.0) ** 0.6 + 0.15
-        return per_set * cleared_cost * _machine_slowness() / 1000.0
+        # the kernel's cost follows the windows' size (the blocks a firing reaches, which a small platform clips)
+        per_set *= (cells / 25.0) ** NATIVE_PLATFORM_EXPONENT
+        if bound_floor and not light and cycles >= 2:
+            per_set *= NATIVE_KIRKWOOD_FLOOR_SHARE
+        overhead = NATIVE_MASK_MS_OVERHEAD if cleared_cost > 1.0 else NATIVE_SET_MS_OVERHEAD
+        return (per_set * cleared_cost + overhead) * _machine_slowness() / 1000.0
     # bigger platforms mean longer rows of blocks, which tells more with more dispensers (measured 4x4 to 8x8)
     per_set *= (cells / 25.0) ** min(1.0, max(0.05, 0.3 * (num_disps - 3) + 0.05))
-    return per_set * 1.25 * cleared_cost * _machine_slowness() / 1000.0  # 1.25: the search's own bookkeeping per set
+    # + what the NumPy search costs around a set (the bounds, _try, bookkeeping: ~1 ms, measured on Brute Force 4x4 to 5x5)
+    return (per_set * cleared_cost + NUMPY_SET_MS_OVERHEAD) * _machine_slowness() / 1000.0
 
 
 @lru_cache(maxsize=256)
@@ -348,8 +387,8 @@ def _kirkwood_search_seconds(positions: int, num_disps: int, cycles: int, includ
 
 
 # milliseconds per set of positions on a 5x5 with one cycle, measured on an RTX 2070: {dispensers: ms}
-GPU_SET_MS = {2: 0.008, 3: 0.008, 4: 0.01, 5: 0.012, 6: 0.042, 7: 0.34, 8: 3.3, 9: 28.4}
-GPU_CYCLE_COST = {5: 2.5, 6: 3.7, 7: 3.8, 8: 4.1, 9: 4.3}  # each further cycle, next to the first (else 1.5)
+GPU_SET_MS = {2: 0.008, 3: 0.008, 4: 0.01, 5: 0.012, 6: 0.042, 7: 0.34, 8: 3.8, 9: 37.0, 10: 430.0}
+GPU_CYCLE_COST = {5: 2.5, 6: 3.7, 7: 3.8, 8: 4.1, 9: 4.3, 10: 4.3}  # each further cycle, next to the first (else 1.5)
 
 
 def _gpu_search_seconds(positions: int, num_disps: int, cycles: int, cells: int, light: bool = False,
@@ -360,7 +399,8 @@ def _gpu_search_seconds(positions: int, num_disps: int, cycles: int, cells: int,
         * (1.0 + GPU_CYCLE_COST.get(num_disps, 1.5) * (cycles - 1))
     )
     if light:
-        per_position *= 0.5  # no pair rows: measured 0.2 to 0.5 of Kirkwood's time
+        # no pair rows: measured 0.3 of Kirkwood's time with 5 and 6 dispensers, 0.45 with 7, 0.33, 0.25 and 0.19 with 8 to 10
+        per_position *= {5: 0.3, 6: 0.3, 7: 0.45, 8: 0.33, 9: 0.25, 10: 0.19}.get(num_disps, 0.4)
     if masks > 1.0 and cycles >= 2:
         per_position *= 1.4  # the clearing steps between cycles, measured 1.2 to 2x
     return 0.2 + positions * (18e-6 + per_position * masks / 1000.0)  # 18e-6: listing the positions
@@ -510,7 +550,7 @@ def _estimate_fixed_count(
     comb_count = math.comb(n_cells, num_disps)
 
     # [Heuristic — non-paper] Empirical BnB model calibrated across real runs (M=1..5, C=1..4, 3x3..7x7 platforms)
-    gen_cost = comb_count * 1.1e-6
+    gen_cost = comb_count * 1.1e-6 + (NATIVE_STARTUP_S if native.available() else 0.0)
     if solver_type == SOLVER_LIGHT:
         root_ub_cost = (0.000040 + 0.000010 * int(num_disps)) * (c_eff ** 0.45)
         overlap = min(1.0, (19.0 / max(16.0, float(n_cells))) ** 3.2)
@@ -565,7 +605,8 @@ def _estimate_fixed_count(
             blocked_blocks=sorted(blocked),
         )
         eval_sec = single["estimated_seconds"] if single["feasible"] else (0.001 * c_eff)
-        est_sec = gen_cost + evals * eval_sec
+        # the search scores with ``warped_calc_fung_dist`` alone, about half of what a whole output calculation takes
+        est_sec = gen_cost + evals * eval_sec * 0.52
     elif solver_type == SOLVER_EXACT:
         # The Exact model runs on every layout and firing order, apart from the placements
         # Branch-and-Bound can rule out (roughly 40% at 1 cycle, few with more)
@@ -577,8 +618,15 @@ def _estimate_fixed_count(
         searched = 1.0 if is_brute else (0.6 if c_eff == 1 else 0.9)
         evals = subset_count * math.factorial(int(num_disps))
         if include_cleared and c_eff >= 2:  # Branch-and-Bound drops most of the cleared choices with its bounds
-            evals *= 2 ** free_cleared if is_brute else _cleared_search_factor(int(num_disps), c_eff, n_cells, free_cleared)
-        est_sec = gen_cost + 0.6 * searched * evals * exact_eval  # 0.6: fitted to real runs
+            evals *= 2 ** free_cleared if is_brute or native.available() else _cleared_search_factor(
+                int(num_disps), c_eff, n_cells, free_cleared)
+        if native.available():
+            # with the kernel a layout is dominated by the search's own work around it, which the bounds don't save (and
+            # with cleared choices searched Branch-and-Bound scores about as many layouts as Brute Force)
+            est_sec = gen_cost + NATIVE_EXACT_SEARCH_SHARE * (1.0 if (model_options or y1_options) else 0.78) * (
+                1.25 if include_cleared and c_eff >= 2 and not is_brute else 1.0) * evals * exact_eval
+        else:
+            est_sec = gen_cost + 0.85 * searched * evals * exact_eval  # 0.85: fitted to real runs
 
     # With the model options (the y+1 options, finite post-round growth) every order of a set is scored at once with
     # the outputs' maths (``score_all_orders_y1``, up to 7 dispensers), Brute Force and Branch-and-Bound alike
@@ -590,21 +638,52 @@ def _estimate_fixed_count(
     # Light ~21 us + ~150 us. Exact keeps its own figure above
     per_layout = (is_brute or y1_options) and model_on and not batched
     searching_masks = include_cleared and c_eff >= 2
-    if batched:
+    # Brute Force without the options still scores each set's orders together with the kernel (the same cost as the batched
+    # scorer with no hats); Branch-and-Bound there walks a prefix tree of bounds first, which the old figures above describe
+    plain_native = (native.available() and not model_on and nylium_type != WARPED and solver_type != SOLVER_EXACT
+                    and 2 <= int(num_disps) <= y1_batch_limit())
+    if plain_native and not is_brute:
+        est_sec = gen_cost + (est_sec - gen_cost) * (NATIVE_PLAIN_BNB_SCALE_CLEARED if searching_masks else NATIVE_PLAIN_BNB_SCALE)[solver_type]
+        if solver_type == SOLVER_LIGHT and int(num_disps) >= 6:  # its bounds stop paying off
+            est_sec = gen_cost + (est_sec - gen_cost) * 2.8
+    if batched or (plain_native and is_brute):
         light = solver_type == SOLVER_LIGHT
         # each set of positions with each cleared choice is scored whole; the clearing steps make that ~1.4x dearer
         masks = (2.0 ** free_cleared) if searching_masks else 1.0
         sets = subset_count * masks
         est_sec = gen_cost + sets * _y1_set_seconds(
-            int(num_disps), c_eff, n_cells, light, y1_options, 1.4 if searching_masks else 1.0)
+            int(num_disps), c_eff, n_cells, light, bool(y1_options) and batched, 1.4 if searching_masks else 1.0,
+            bound_floor=not is_brute)
+        if is_brute and plain_native:
+            batched = True
         if not is_brute:
             # Branch-and-Bound scores about as many sets as Brute Force once its bounds' own cost is counted
             # (measured on 4x4 to 7x7, 3 to 5 dispensers, 3 cycles: 0.6 to 1.2x, less when the platform is roomy);
             # with cleared dispensers it keeps 0.15x (roomy) to 0.75x (crowded) of Brute Force's work
             crowding = int(num_disps) / max(1, n_cells)
-            est_sec = gen_cost + (est_sec - gen_cost) * (
-                min(1.0, 0.07 * math.exp(9.2 * crowding)) if searching_masks else 1.0 if crowding >= 0.115 else 0.6)
-            if light and _bnb.TRACE_POR and native.available():
+            fitted = light and not searching_masks and _bnb.BATCH_SET_BOUND and int(num_disps) <= 6
+            if fitted:
+                # Light's root bound of the next sets is computed in bulk (``bnb.batch_set_bounds``) and rules out
+                # most sets on a roomy platform. Measured 4x4 to 10x10, 3 to 6 dispensers, 3 cycles, one process, the
+                # partial-order saving included: 0.16x of Brute Force's time with 6 to 8% of the blocks holding
+                # dispensers, 0.45x at 11%, 0.75x at 16%, 1x from 20%
+                kept = min(1.0, max(0.16, 0.16 + 6.5 * (crowding - 0.07)))
+            elif native.available():
+                # with the kernel Branch-and-Bound scores about every set too (or every cleared choice of each), and
+                # its bounds cost more than the sets they save on small platforms (measured 4x4 to 8x8, 3 to 6
+                # dispensers, 2 and 3 cycles, against Brute Force: Light 1.2x with room to spare, up to 1.9x crowded;
+                # Kirkwood 1.4x to 3x with cleared choices, 1.35x (up to 4 dispensers) or 1.15x without)
+                if searching_masks:
+                    # pruning gets better with more dispensers (5: about 0.6x of 4's share) and on a big platform
+                    base = (0.9 + 6.7 * (crowding - 0.05)) if light else (1.4 + 8.0 * (crowding - 0.05))
+                    kept = min(1.9 if light else 3.0, max(0.9 if light else 1.4, base))
+                    kept *= (0.65 if int(num_disps) >= 5 else 1.0) * min(1.0, (25.0 / max(1, n_cells)) ** 0.3)
+                else:
+                    kept = 1.0 if light else 1.15 if int(num_disps) >= 5 else 1.35
+            else:
+                kept = min(1.0, 0.07 * math.exp(9.2 * crowding)) if searching_masks else 1.0 if crowding >= 0.115 else 0.6
+            est_sec = gen_cost + (est_sec - gen_cost) * kept
+            if light and _bnb.TRACE_POR and native.available() and not fitted:
                 # Light Branch-and-Bound with the kernel leaves out the orders that only swap dispensers whose
                 # windows don't meet: on a platform with room, a large share of them
                 est_sec = gen_cost + (est_sec - gen_cost) * _trace_kept_share(
@@ -641,7 +720,10 @@ def _estimate_fixed_count(
         est_sec = 1.0 + est_sec / (0.7 * processes)  # starting them, then not quite one core's worth each
     elif batched and native.available() and int(num_disps) >= 7:
         # one process, but the kernel splits a set's thousands of orders over threads (measured ~2.4x with 6 cores)
-        est_sec = gen_cost + (est_sec - gen_cost) / max(1.0, 0.4 * min(os.cpu_count() or 1, 8))
+        # (measured: 2.9x to 3.2x on 6 cores for one set, and Branch-and-Bound gets about that; Brute Force with 7 or more
+        # dispensers takes about the one-thread time, whatever the cores)
+        speedup = 1.0 if is_brute else (0.3 if solver_type == SOLVER_LIGHT else 0.4) * min(os.cpu_count() or 1, 8)
+        est_sec = gen_cost + (est_sec - gen_cost) / max(1.0, speedup)
 
     formatted = _format_eval_duration(est_sec)
     display_fmt = formatted if formatted.startswith(("~", "<", "≥")) else f"~{formatted}"
@@ -892,21 +974,34 @@ def estimate_bm_efficiency_window(
 ANNEAL_STEP_FACTOR = {SOLVER_LIGHT: 1.5, SOLVER_KIRKWOOD: 2.0, SOLVER_EXACT: 2.0}
 
 
+def _rule_of_thumb_eval_seconds(num_disps: int, free_cells: int, cycles: int, warped: bool, solver_type: str) -> float:
+    """The per-layout figure ``recommended_anneal_seconds`` has always scaled by ``ANNEAL_STEP_FACTOR``: a rough cost of
+    one move on a 6 core machine, between the kernel's step (45 to 130 us, about 100 to 250 us with a Net Bone Meal
+    minimum) and the NumPy one (0.7 to 6 ms) for Light and Kirkwood. Kept apart from ``estimate_solver_compute_info`` so
+    that the suggested run times don't follow its refits (a run time is a rule, not a prediction)."""
+    c_eff = max(1, int(cycles))
+    m_eff = int(num_disps)
+    if warped:
+        return c_eff * m_eff * (4.0e-5 + 2.5e-7 * 1 * free_cells)
+    if solver_type == SOLVER_LIGHT:
+        return 2.0e-5 + c_eff * m_eff * 1.1e-5
+    if solver_type == SOLVER_KIRKWOOD:
+        return 8.0e-5 + c_eff * m_eff * (9.0e-5 + 1.2e-7 * max(1, m_eff - 1) * max(1, min(free_cells, m_eff * 25)))
+    return 5.0e-5 + c_eff * (m_eff * 5.0e-5 + m_eff * (2.0 ** min(m_eff, 1000)) * 3.8e-6)
+
+
 def recommended_anneal_seconds(num_disps: int, free_cells: int, cycles: int, warped: bool,
                                include_cleared: bool, solver_type: str = DEFAULT_SOLVER) -> int:
     """Suggested Simulated Annealing run time, rounded to a whole second, minute or hour.
 
     A rule of thumb: about 30 moves per dispenser per free cell (twice that when cleared states
-    are searched too), times what one move costs with this foliage model on a 6 core machine.
+    are searched too), times what one move costs with this foliage model (``_anneal_step_seconds``).
     """
     free_cells = max(1, int(free_cells))
     num_disps = max(1, min(int(num_disps), free_cells))
     # small boards need extra moves to settle, more so the more pairs of dispensers can interact
     moves = max(30 * num_disps * free_cells, 150 * num_disps * (num_disps - 1)) * (2 if include_cleared else 1)
-    single = estimate_solver_compute_info(
-        1, free_cells, num_disps, max(1, int(cycles)),
-        nylium_type=WARPED if warped else CRIMSON, solver_type=solver_type,
-    )["estimated_seconds"]
+    single = _rule_of_thumb_eval_seconds(num_disps, free_cells, cycles, warped, solver_type)
     factor = 1.3 if warped else ANNEAL_STEP_FACTOR.get(solver_type, 2.0)
     seconds = moves * (3e-5 + factor * min(single, 1e6))
     if seconds < 59.5:

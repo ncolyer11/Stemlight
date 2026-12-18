@@ -19,7 +19,7 @@ from src.model.batch_orders import score_all_orders
 from src.model.foliage_grid import (
     calc_crimson_grid, crimson_fungus_chances_per_cycle, post_growth_factors, warped_calc_fung_dist,
 )
-from src.optimiser.bnb import _KirkwoodGridEngine, _build_symmetry_maps, _to_dispensers, optimise_bnb
+from src.optimiser.bnb import _KirkwoodGridEngine, _LightGridEngine, _build_symmetry_maps, _to_dispensers, optimise_bnb
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -93,6 +93,23 @@ def test_gpu_passes_for_nine_dispensers_cover_every_order(research_gpu):
     for column in range(0, 362880, 12007):
         expected = engine.eval_order(tuple(cells[0][final_orders[column]].tolist()), 9, 2)
         assert (fungi[0, column], raw_bm[0, column]) == pytest.approx(expected, abs=1e-12)
+
+
+def test_gpu_ten_dispensers_cover_every_order_in_groups_of_passes(research_gpu, monkeypatch):
+    """10! orders of one set, scored a few passes at a time (the group size is forced small): every order once, same numbers as the CPU."""
+    monkeypatch.setattr(gpu_scoring, "GROUP_BYTES", 2e8)  # a few passes per group instead of all 720 at once
+    engine = _LightGridEngine(5, 5)
+    cells = np.array([[0, 2, 4, 6, 8, 12, 16, 18, 20, 24]], dtype=np.int32)
+    clear = np.zeros((1, 10), dtype=bool)
+    clear[0, [1, 7]] = True
+    fungi, raw_bm, final_orders = gpu_scoring.score_sets(cells, 10, (5, 5), 2, np.float64, clear=clear, light=True)
+    assert final_orders.shape == (3628800, 10) and fungi.shape == raw_bm.shape == (1, 3628800)
+    index = (final_orders.astype(np.int64) * 10 ** np.arange(10)[::-1]).sum(axis=1)  # one number per order
+    assert len(np.unique(index)) == 3628800
+    cleared = tuple(int(c) for c in cells[0][[1, 7]])
+    for column in list(range(0, 3628800, 700001)) + [int(np.argmax(fungi[0]))]:
+        expected = engine.eval_order(tuple(cells[0][final_orders[column]].tolist()), 10, 2, cleared_cells=cleared)
+        assert (fungi[0, column], raw_bm[0, column]) == pytest.approx(expected[:2], abs=1e-11)
 
 
 def test_bnb_on_gpu_returns_the_cpu_result(research_gpu):
@@ -225,6 +242,22 @@ def test_bnb_on_gpu_with_blocked_blocks_cleared_dispensers_light_and_a_range_ret
         assert sorted((d.row, d.col, d.cleared) for d in gpu[0]) == sorted((d.row, d.col, d.cleared) for d in cpu[0])
 
 
+def test_bnb_on_gpu_with_ten_dispensers_finds_the_best_layout(research_gpu):
+    """Brute Force of 10 dispensers on 11 blocks (Light): the layout's value is its exact score and the best of every set and order."""
+    core = _core(10, 2, None, side=4, blocked_blocks=[(2, 3)], solver_type=SOLVER_LIGHT, wart_occlusion=False, root_popping=False)
+    core = replace(core, size=Dimensions(3, 4))
+    devices = []
+    best = optimise_bnb(core, brute_force=True, use_gpu=True, device_callback=devices.append)
+    assert devices[-1] == f"GPU: {research_gpu.name}"
+    engine = _LightGridEngine(3, 4, [11])
+    grid_to_cell = {int(g): i for i, g in enumerate(engine.cells)}
+    order = tuple(grid_to_cell[d.row * 4 + d.col] for d in best[0])
+    assert engine.eval_order(order, 10, 2)[0] == pytest.approx(best[1], rel=1e-12)
+    every_set = np.array([[c for c in range(11) if c != skipped] for skipped in range(11)], dtype=np.int32)
+    fungi, _, _ = gpu_scoring.score_sets(every_set, 10, (3, 4), 2, np.float64, blocked=[11], light=True)
+    assert fungi.max() == pytest.approx(best[1], rel=1e-12)
+
+
 def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path):
     script = (
         "import sys\n"
@@ -270,5 +303,5 @@ def test_without_gpu_bnb_falls_back_and_never_imports_cupy(monkeypatch, tmp_path
     assert not _eligible(positions=300) and _eligible(positions=300, cleared_factor=64.0)  # cleared choices are searches
     assert _eligible(solver_type=SOLVER_LIGHT) and _eligible(solver_type=SOLVER_LIGHT, brute_force=False)
     assert _eligible(nylium_type=WARPED, positions=300)  # Warped Brute Force is scored a layout at a time
-    for changed in (dict(solver_type=SOLVER_EXACT), dict(num_disps=10), dict(positions=2)):
+    for changed in (dict(solver_type=SOLVER_EXACT), dict(num_disps=11), dict(positions=2)):
         assert not _eligible(**changed)
