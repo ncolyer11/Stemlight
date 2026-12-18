@@ -1,36 +1,60 @@
 # Optimal dispenser layouts, 5x5 Crimson, 1-10 dispensers, 1-5 cycles
 
-Files
+Every fungi and net bone meal number here is computed with **Exact Tracking** (solver `exact`), not Kirkwood.
 
-- `optimal_layouts_5x5_crimson.png` (200 dpi) and `.svg`: the main figure, 10 rows (dispensers) by 5 columns (cycles).
-- `optimal_score_vs_dispensers.png` / `.svg`: optimal fungi against dispenser count, one line per cycle count.
-- `optimal_layouts.csv`: every layout (cells in firing order as `(row;col)`, 0-based from the top-left, fungi, net bone meal, status, solver, seconds, tie counts).
+## Files
+
+- `optimal_layouts_5x5_crimson.png` (200 dpi) / `.svg`: main figure, the layout with the most Exact-scored fungi for each dispenser count (rows) and cycle count (columns), no Net BM minimum.
+- `optimal_layouts_5x5_crimson_self_sustaining.png` / `.svg`: the same grid, but for each cell the layout with the most Exact fungi among layouts that are self-sustaining (Exact net bone meal >= 0).
+- `optimal_score_vs_dispensers.png` / `.svg`: the main figure's fungi against dispenser count, one line per cycle count.
+- `optimal_layouts.csv`: main figure data. Exact columns first, then the Kirkwood optimum for comparison (its layout, its Kirkwood score and net BM, and that layout scored by Exact), and the Exact gain over the Kirkwood layout. 9-digit precision.
+- `optimal_layouts_self_sustaining.csv`: second figure data.
+
+Cells are `(row;col)`, 0-based from the top-left, listed in firing order.
 
 ## Settings
 
-Everything is the app's default except where stated.
+App defaults except where stated: 5x5 Crimson, no blocked blocks, no cleared dispensers, no locks, y+1 wart occlusion ON, root popping ON, unlimited post-round growth, default foliage collection. The net bone meal uses blast chamber efficiency **65 %**, and is the app's own number (`calc_net_bm`, which equals the Net Bone Meal row: wart blocks / (137/17) minus `bm_total`). Self-sustaining means net bone meal >= 0 (green in the app).
 
-- 5x5 Crimson platform, no blocked blocks, no cleared dispensers, no locked dispensers.
-- Solver Kirkwood (the app default), y+1 wart occlusion ON, root popping ON, post-round growth unlimited (`post_growth_cycles=None`).
-- Objective: maximise Crimson fungi per run of K cycles (`total_des_fungi` from `calculate_fungus_distribution`, the "Crimson Fungi" output). No Net Bone Meal minimum (`min_net_bm=None`), so the search does not depend on blast chamber efficiency at all.
-- Net bone meal shown in the figure uses blast chamber efficiency 65 %, default foliage collection efficiency, and the app's formula: wart blocks / (137/17) minus `bm_total`. Self-sustaining means net bone meal >= 0 (the app colours it green when >= 0 and red below). The CSV also holds the values at 100 % (`*_bce100`): at 100 % every one of the 50 layouts is self-sustaining.
-- Ties: each tile is one representative. All proven cells have exactly one distinct geometry up to rotation/reflection (`tied_distinct_geometries` = 1); firing-order variants with an equal score exist for some cells (`tied_ordered_layouts`, counted including the 8 board symmetries).
+Objective of the main figure: maximise Crimson fungi, no Min Net BM, so the layouts do not depend on blast chamber efficiency. Only the net bone meal and the green/red outline do.
 
-## Method and what is proven
+## Main figure: what is proven
 
-- M = 1..7, all K: Branch-and-Bound, Kirkwood, native kernel, 5 worker processes. These 35 cells are **proven optimal**. Time: 3035 s in total, almost all of it M=7 (108, 253, 644, 921, 987 s for K=1..5).
-- M = 8, 9, 10 (15 cells): **best found, not proven**. Branch-and-Bound at M=8 is estimated at about 26 min (K=1) up to 3.6 h (K=5) and M=9/10 much longer, so these were annealed instead: 45 s annealing runs from random starts, from the best M-1 layout plus one dispenser, and from the best layouts of the other K at the same M, then a one-move hill climb (relocate one dispenser or swap two firing slots). Each round of runs and the polish ended on the same layout for every M and K, but that is evidence, not proof. The GPU was not used.
-- Check of the annealer on solved cases: the same annealing code, with shorter 20 s runs and no seeding, reproduced the proven optimum value for every cell at M=5 and M=6 and for K=1..5 at M=7 (round 1; run finished early for the report).
+- **1 to 5 dispensers (25 cells): proven optimal under Exact Tracking**, by Exact Branch-and-Bound (single core, 590 s in total).
+- **6 to 10 dispensers (25 cells): best found, not proven.** An Exact proof is too slow there. Each cell started from the Kirkwood optimum (proven for 6-7, annealed for 8-10) and the layouts of the other cycle counts, and was improved under Exact scoring by climbing to a fixed point of every single-dispenser relocation, every firing-order swap and every two-dispenser relocation, followed by many random kicks of 2-4 dispensers, each re-climbed. A second 110 s per cell pass for 8-10 dispensers improved nothing. Under Exact the search never found a better layout than the Kirkwood one in any of these 25 cells.
+- Cells where the Exact layout differs from the Kirkwood one (all with 4-5 dispensers):
+  - **5 dispensers, 3 cycles**: the Exact optimum has 2.308486322 fungi (net BM -0.5342 at 65 %); the Kirkwood optimum scores 2.308246504 under Exact, so it is worse by 0.000239819 fungi. Same cells, different firing order.
+  - 4 dispensers (3, 4, 5 cycles) and 5 dispensers (2, 4, 5 cycles): the Exact and Kirkwood layouts use the same cells in a different firing order and have the identical Exact value to double-precision rounding (difference below 1e-15). The figure shows the order Exact Branch-and-Bound returned.
+- 20 of the 50 main-figure layouts are self-sustaining at 65 %: every 1 to 3 dispenser layout, 4 dispensers at 1 and 5 cycles, and 5, 6, 7 dispensers at 1 cycle. Scoring by Exact instead of Kirkwood did not change any cell's green/red status. At 100 % efficiency every layout is self-sustaining.
 
-## Validation
+## Self-sustaining figure
 
-1. **Branch-and-Bound vs Brute Force (Kirkwood, M=1..5, all K, 25 cells): no disagreement.** Same optimal value (difference 0 to 1e-12) and the same optimal geometry in all 25. The tie lists agree on distinct geometries (1 each). The count of ordered tied layouts found by the alternate-layout search differs in a few cells (M=4 K=2,3,4: 7/3, 5/1, 3/1; M=5 K=5: 8/5), a limit of that search's time budget, not of the optimum.
-2. **Kirkwood vs Exact Tracking (M=1..5, all K, 25 cells; Exact BnB with the same options).** The optimal value agrees to 1e-9 or better in 24 of 25 cells. The one real disagreement is **M=5, K=3**: the Kirkwood optimum scores 2.308246504 under Exact, the Exact optimum is 2.308486322, a loss of 2.4e-4 (0.01 %); same cells, different firing order. In 9 more cells (M=4 K=3,4,5; M=5 K=2,4,5) the same cells fire in a different order, but the Kirkwood layout scores the Exact optimum within 1e-15 (an Exact-tie), and the Exact layout is worse under Kirkwood by at most 4e-7 (M=4 K=5) and 2.9e-5 (M=5 K=3). Exact was not run at M>=6 (estimated 4 to 12 min for M=6 on one core per cell, 1.6+ h at M=7).
-3. **Light vs Kirkwood (Light BnB, M=1..6).** Light finds the same layout in most cells, but not all: M=4 K=5, M=6 K=1,2,3 pick different cells, and the Light optimum loses up to 0.0156 fungi under Kirkwood (M=6 K=2), 0.0055 (M=5 K=1), 0.0023 (M=4 K=5), 0.0009 (M=4 K=1). Light is not interchangeable with Kirkwood here.
+For each cell: the highest Exact fungi among layouts with Exact net bone meal >= 0 at 65 % efficiency. The app's own Min Net BM constraint is exactly this: a layout is accepted when its net bone meal (`calc_net_bm`, 3D wart blocks) is >= the threshold, so it was set to **0.0**. Note the slider default is 1.0, which asks for net bone meal >= 1.
 
-## Patterns
+Method: Branch-and-Bound with `min_net_bm = 0` (65 % efficiency) under Kirkwood for 1-6 dispensers and 7 dispensers at 1 and 2 cycles, then everything re-scored by Exact and its constraint re-checked under Exact (only candidates with Exact net bone meal >= 0 are kept). For 1-5 dispensers also Exact Branch-and-Bound with the constraint (644 s). For 6-10 dispensers an Exact-scored climb with random kicks (fungi minus 5 times the net bone meal deficit as the walk score; every layout visited that was self-sustaining under Exact was recorded). Kirkwood Branch-and-Bound with the constraint was stopped after 7 dispensers 2 cycles (about 25 min of the 7-dispenser run), so 7 dispensers 3-5 cycles are search-only.
 
-- The layouts are very stable across K: M=1, 2, 3 and 5 use the same cells for every K (M=5 only reorders the firing); M=4 and M=7 have two cell sets, M=6 three.
-- For K=1 the best layouts stay spread out; adding cycles moves dispensers into the diagonal chains seen at M>=6.
-- Fungi per dispenser fall steadily (about 0.81 for one dispenser to 2.20 for ten at K=1) and gains per extra cycle shrink quickly.
-- Net bone meal at 65 % efficiency: 20 of 50 layouts are self-sustaining: every 1-3 dispenser layout, plus 4 dispensers at K=1 and K=5 and 5, 6, 7 dispensers at K=1 only. Every other layout, including all best-found 8-10 dispenser ones, is negative.
+- **1 to 5 dispensers: proven optimal under Exact** for the constraint (25 cells).
+- **6 to 10 dispensers: best found (Exact), not proven.**
+- 44 of 50 cells have a self-sustaining layout. **Six cells found none** (dashed grey tile, faint layout and the best net bone meal seen): 8 disp. 5 cycles (-0.2870), 9 disp. 4 cycles (-0.3150), 9 disp. 5 cycles (-0.6980), 10 disp. 3, 4, 5 cycles (-0.2449, -0.7770, -1.2207). These are "not found, not proven": the search maximised net bone meal as well as fungi.
+- 20 cells have the same Exact fungi as the main figure (the unconstrained optimum is already self-sustaining); the amber note marks them. In the other 24 cells the self-sustaining layout has fewer fungi, by 0.004 (8 disp. 1 cycle) up to 0.311 (8 disp. 4 cycles); the full list is in the CSV (`unconstrained_exact_fungi`).
+- The cost of self-sustaining shrinks with fewer cycles and more spread layouts; from 6 dispensers up the self-sustaining optimum has a cross or plus shape that packs dispensers in the middle.
+- The margin is thin in many cells (net bone meal within 0.01 of zero in 11 of them), so the verdict depends on the model: it was checked under Exact only.
+
+## Branch-and-Bound vs Brute Force, Kirkwood vs Exact vs Light (from the first version)
+
+Kirkwood Branch-and-Bound agreed with Kirkwood Brute Force in all 25 cells with 1 to 5 dispensers (value difference at most 1e-12, same geometry); Kirkwood vs Exact is described above (only 5 dispensers 3 cycles differs in value); Light picks different cells than Kirkwood at 4 dispensers 5 cycles and 6 dispensers 1-3 cycles and loses up to 0.0156 fungi under Kirkwood (6 dispensers 2 cycles). Kirkwood Branch-and-Bound proved 1-7 dispensers in 3035 s on 5 worker processes (the 8-10 dispenser Kirkwood layouts were annealed).
+
+## 4 dispensers, 4 cycles: corner layout vs diamond
+
+Exact, wart occlusion and root popping on, 65 %:
+
+| Layout | Exact fungi | Exact net BM |
+|---|---|---|
+| (0;0) (0;3) (3;1) (3;4), corner-like, unconstrained optimum | 2.2034318719 | -0.6043 |
+| (2;3) (2;0) (0;2) (4;2), diamond | 2.1913753768 | +0.2834 |
+
+The corner layout has 0.0120564951 more fungi and wins in every combination of model (Light, Kirkwood, Exact) and wart occlusion / root popping on or off. The diamond wins when: (a) **Min Net BM is set to 0 or a small positive value** at 65 % blast chamber efficiency (the diamond is the proven Exact optimum for net bone meal >= 0; with Min Net BM = 1.0 the optimum is the straight line (3;2) (2;2) (1;2) (0;2) at 2.0152 under Kirkwood, and with 2.0 nothing qualifies); at 100 % efficiency the corner layout is already self-sustaining and wins even with a Min Net BM of 2.0; or (b) **"Include cleared in search" is on**: Kirkwood Branch-and-Bound then picks the diamond cells with all four dispensers cleared, (0;2) (2;4) (4;2) (2;0), at 2.9386 fungi, a different model (cleared dispensers) from the one in the figures.
+
+## Runtimes
+
+Exact Branch-and-Bound 1-5 dispensers 590 s (one core); Exact-constrained Branch-and-Bound 644 s; Kirkwood-constrained Branch-and-Bound 1497 s (4 workers, shared with other jobs); Exact local search roughly 45-110 s per cell for 6-10 dispensers on 2 processes, about 45 minutes for the main figure and 25 for the self-sustaining one.

@@ -1,51 +1,51 @@
-dispensers,cycles,cells_in_firing_order(row;col),crimson_fungi,status,solver,seconds,tied_distinct_geometries,tied_ordered_layouts,net_bone_meal_bce100,self_sustaining_bce100,net_bone_meal_bce65,self_sustaining_bce65
-1,1,(2;2),0.811534148,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,3.564064,True,1.439785,True
-1,2,(2;2),1.025429993,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,4.297049,True,1.642265,True
-1,3,(2;2),1.104766021,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,4.524369,True,1.675658,True
-1,4,(2;2),1.144212425,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,4.627466,True,1.682913,True
-1,5,(2;2),1.167309588,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,1,4.686017,True,1.685532,True
-2,1,(0;2) (3;2),1.166618368,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,4.429999,True,1.422119,True
-2,2,(0;2) (3;2),1.452927656,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,5.089798,True,1.394673,True
-2,3,(0;2) (3;2),1.559078361,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,5.249471,True,1.304280,True
-2,4,(0;2) (3;2),1.612034857,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,5.312162,True,1.243188,True
-2,5,(0;2) (3;2),1.642955401,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,4,5.346141,True,1.205190,True
-3,1,(0;1) (2;4) (3;1),1.447887194,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,8,4.856838,True,1.166961,True
-3,2,(0;1) (2;4) (3;1),1.783828393,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,8,5.319091,True,0.842451,True
-3,3,(0;1) (2;4) (3;1),1.908735805,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,8,5.366857,True,0.603825,True
-3,4,(0;1) (2;4) (3;1),1.971332116,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,8,5.367948,True,0.462643,True
-3,5,(0;1) (2;4) (3;1),2.007816874,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.3,1,8,5.365398,True,0.377548,True
-4,1,(2;3) (0;2) (2;0) (4;2),1.633418472,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,8,5.323065,True,1.197248,True
-4,2,(0;0) (0;3) (3;1) (3;4),1.997786005,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,7,4.968981,True,-0.006954,False
-4,3,(0;3) (3;4) (0;0) (3;1),2.134884454,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,5,4.895424,True,-0.390430,False
-4,4,(0;3) (3;4) (0;0) (3;1),2.203472205,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.4,1,3,4.835263,True,-0.604224,False
-4,5,(2;3) (2;0) (0;2) (4;2),2.245424630,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.5,1,4,5.665902,True,0.149906,True
-5,1,(0;1) (2;2) (1;4) (3;0) (4;3),1.791046006,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.8,1,8,5.209491,True,0.712864,True
-5,2,(0;1) (4;3) (2;2) (3;0) (1;4),2.150924255,proven optimal,"Branch-and-Bound (Kirkwood, native)",0.9,1,8,5.224745,True,-0.091794,False
-5,3,(0;1) (3;0) (4;3) (2;2) (1;4),2.307889437,proven optimal,"Branch-and-Bound (Kirkwood, native)",1.3,1,8,5.070183,True,-0.595740,False
-5,4,(0;1) (3;0) (4;3) (2;2) (1;4),2.399296795,proven optimal,"Branch-and-Bound (Kirkwood, native)",1.7,1,8,4.993672,True,-0.872374,False
-5,5,(0;1) (3;0) (4;3) (2;2) (1;4),2.458223323,proven optimal,"Branch-and-Bound (Kirkwood, native)",2.0,1,8,4.940663,True,-1.053358,False
-6,1,(3;1) (4;2) (3;4) (1;2) (0;0) (0;3),1.894014069,proven optimal,"Branch-and-Bound (Kirkwood, native)",5.1,1,3,5.192578,True,0.458699,True
-6,2,(3;4) (0;3) (2;2) (0;0) (3;1) (4;0),2.260140263,proven optimal,"Branch-and-Bound (Kirkwood, native)",10.7,1,2,4.914014,True,-0.650589,False
-6,3,(0;3) (3;4) (2;2) (0;0) (3;1) (4;0),2.425996674,proven optimal,"Branch-and-Bound (Kirkwood, native)",22.0,1,1,4.740137,True,-1.189488,False
-6,4,(4;3) (3;0) (1;4) (2;2) (1;2) (0;1),2.528558086,proven optimal,"Branch-and-Bound (Kirkwood, native)",30.1,1,1,4.967713,True,-1.173519,False
-6,5,(4;3) (3;0) (1;4) (2;2) (1;2) (0;1),2.600155821,proven optimal,"Branch-and-Bound (Kirkwood, native)",40.5,1,1,4.881680,True,-1.412682,False
-7,1,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),1.997715171,proven optimal,"Branch-and-Bound (Kirkwood, native)",108.4,1,1,5.136932,True,0.164616,True
-7,2,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),2.359945055,proven optimal,"Branch-and-Bound (Kirkwood, native)",253.4,1,1,4.932512,True,-0.849584,False
-7,3,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),2.533283899,proven optimal,"Branch-and-Bound (Kirkwood, native)",644.3,1,1,4.694167,True,-1.465636,False
-7,4,(0;3) (3;0) (0;0) (2;2) (3;3) (4;2) (2;4),2.641686988,proven optimal,"Branch-and-Bound (Kirkwood, native)",920.6,1,1,4.564064,True,-1.826697,False
-7,5,(0;3) (3;0) (0;0) (2;2) (3;3) (4;2) (2;4),2.717721759,proven optimal,"Branch-and-Bound (Kirkwood, native)",986.5,1,1,4.437838,True,-2.114478,False
-8,1,(3;1) (1;0) (0;1) (1;3) (4;0) (0;4) (3;4) (4;3),2.078669924,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.866905,True,-0.294008,False
-8,2,(4;0) (2;2) (4;3) (3;4) (1;0) (0;1) (1;3) (0;4),2.444883956,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.546570,True,-1.427529,False
-8,3,(1;4) (4;4) (2;2) (4;1) (3;0) (1;1) (0;0) (0;3),2.624438693,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.168594,True,-2.195196,False
-8,4,(0;3) (2;4) (3;3) (4;2) (3;0) (2;1) (1;2) (0;0),2.743226978,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.283339,True,-2.321711,False
-8,5,(3;0) (4;2) (3;3) (2;4) (0;3) (1;2) (2;1) (0;0),2.827465383,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.108881,True,-2.673195,False
-9,1,(0;1) (1;0) (2;2) (3;1) (4;0) (4;3) (3;4) (1;3) (0;4),2.147158375,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.897046,True,-0.414838,False
-9,2,(0;3) (1;4) (2;2) (3;3) (4;4) (4;1) (3;0) (1;1) (0;0),2.516123745,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.410332,True,-1.716778,False
-9,3,(4;3) (3;4) (2;2) (1;3) (0;4) (0;1) (1;0) (3;1) (4;0),2.704666126,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.024884,True,-2.507307,False
-9,4,(1;0) (0;1) (2;2) (1;3) (0;4) (3;4) (4;3) (3;1) (4;0),2.826504708,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.746406,True,-3.043259,False
-9,5,(4;1) (2;0) (1;1) (0;2) (1;4) (2;2) (2;3) (3;2) (4;4),2.917618210,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.925303,True,-3.040628,False
-10,1,(0;1) (1;0) (2;2) (3;1) (1;3) (2;4) (4;0) (4;3) (4;4) (0;4),2.203354302,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.831575,True,-0.608441,False
-10,2,(1;4) (0;3) (2;2) (1;1) (0;0) (3;2) (4;3) (3;0) (4;4) (4;0),2.569817645,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,4.234269,True,-2.012310,False
-10,3,(4;1) (3;0) (2;2) (1;1) (0;0) (2;3) (3;4) (0;3) (4;4) (0;4),2.764306056,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.789038,True,-2.873549,False
-10,4,(4;3) (4;0) (3;2) (2;1) (2;2) (1;1) (0;0) (0;3) (2;4) (1;4),2.896129798,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.602706,True,-3.327419,False
-10,5,(4;3) (4;0) (3;2) (2;1) (2;2) (1;1) (0;0) (0;3) (2;4) (1;4),2.992925615,best found (not proven),Simulated Annealing (Kirkwood) + 1-move polish,n/a (about 20 min of annealing per dispenser count),n/a,n/a,3.342419,True,-3.788034,False
+dispensers,cycles,exact_cells_in_firing_order(row;col),exact_crimson_fungi,exact_net_bone_meal_bce65,self_sustaining_bce65,exact_status,how_found,kirkwood_cells_in_firing_order,kirkwood_crimson_fungi,kirkwood_net_bone_meal_bce65,kirkwood_status,kirkwood_layout_scored_by_exact,layout_differs_from_kirkwood,exact_gain_over_kirkwood_layout
+1,1,(2;2),0.811534148,1.439784996,True,proven optimal (Exact Branch-and-Bound),exact BnB,(2;2),0.811534148,1.439784996,proven optimal (Kirkwood BnB),0.811534148,False,0.000000000
+1,2,(2;2),1.025429993,1.642264602,True,proven optimal (Exact Branch-and-Bound),exact BnB,(2;2),1.025429993,1.642264602,proven optimal (Kirkwood BnB),1.025429993,False,0.000000000
+1,3,(2;2),1.104766021,1.675657506,True,proven optimal (Exact Branch-and-Bound),exact BnB,(2;2),1.104766021,1.675657506,proven optimal (Kirkwood BnB),1.104766021,False,0.000000000
+1,4,(2;2),1.144212425,1.682913315,True,proven optimal (Exact Branch-and-Bound),exact BnB,(2;2),1.144212425,1.682913315,proven optimal (Kirkwood BnB),1.144212425,False,0.000000000
+1,5,(2;2),1.167309588,1.685532077,True,proven optimal (Exact Branch-and-Bound),exact BnB,(2;2),1.167309588,1.685532077,proven optimal (Kirkwood BnB),1.167309588,False,0.000000000
+2,1,(0;2) (3;2),1.166618368,1.422118695,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;2) (3;2),1.166618368,1.422118695,proven optimal (Kirkwood BnB),1.166618368,False,0.000000000
+2,2,(0;2) (3;2),1.452926473,1.394670309,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;2) (3;2),1.452927656,1.394673166,proven optimal (Kirkwood BnB),1.452926473,False,0.000000000
+2,3,(0;2) (3;2),1.559071420,1.304263855,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;2) (3;2),1.559078361,1.304280100,proven optimal (Kirkwood BnB),1.559071420,False,0.000000000
+2,4,(0;2) (3;2),1.612023485,1.243162556,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;2) (3;2),1.612034857,1.243187988,proven optimal (Kirkwood BnB),1.612023485,False,0.000000000
+2,5,(0;2) (3;2),1.642941800,1.205161510,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;2) (3;2),1.642955401,1.205190360,proven optimal (Kirkwood BnB),1.642941800,False,0.000000000
+3,1,(0;1) (2;4) (3;1),1.447887194,1.166961332,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (2;4) (3;1),1.447887194,1.166961332,proven optimal (Kirkwood BnB),1.447887194,False,0.000000000
+3,2,(0;1) (2;4) (3;1),1.783825930,0.842445059,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (2;4) (3;1),1.783828393,0.842450743,proven optimal (Kirkwood BnB),1.783825930,False,0.000000000
+3,3,(0;1) (2;4) (3;1),1.908721042,0.603792413,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (2;4) (3;1),1.908735805,0.603825274,proven optimal (Kirkwood BnB),1.908721042,False,0.000000000
+3,4,(0;1) (2;4) (3;1),1.971307676,0.462591436,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (2;4) (3;1),1.971332116,0.462642868,proven optimal (Kirkwood BnB),1.971307676,False,0.000000000
+3,5,(0;1) (2;4) (3;1),2.007787500,0.377489958,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (2;4) (3;1),2.007816874,0.377547762,proven optimal (Kirkwood BnB),2.007787500,False,0.000000000
+4,1,(2;3) (0;2) (2;0) (4;2),1.633419822,1.197251105,True,proven optimal (Exact Branch-and-Bound),exact BnB,(2;3) (0;2) (2;0) (4;2),1.633418472,1.197248042,proven optimal (Kirkwood BnB),1.633419822,False,0.000000000
+4,2,(0;0) (0;3) (3;1) (3;4),1.997781846,-0.006963909,False,proven optimal (Exact Branch-and-Bound),exact BnB,(0;0) (0;3) (3;1) (3;4),1.997786005,-0.006954433,proven optimal (Kirkwood BnB),1.997781846,False,0.000000000
+4,3,(0;0) (0;3) (3;1) (3;4),2.134859827,-0.390484263,False,proven optimal (Exact Branch-and-Bound),exact BnB,(0;3) (3;4) (0;0) (3;1),2.134884454,-0.390430325,proven optimal (Kirkwood BnB),2.134859827,True,0.000000000
+4,4,(0;0) (0;3) (3;1) (3;4),2.203431872,-0.604307276,False,proven optimal (Exact Branch-and-Bound),exact BnB,(0;3) (3;4) (0;0) (3;1),2.203472205,-0.604224310,proven optimal (Kirkwood BnB),2.203431872,True,-0.000000000
+4,5,(2;0) (2;3) (0;2) (4;2),2.245720311,0.150466928,True,proven optimal (Exact Branch-and-Bound),exact BnB,(2;3) (2;0) (0;2) (4;2),2.245424630,0.149905634,proven optimal (Kirkwood BnB),2.245720311,True,0.000000000
+5,1,(0;1) (2;2) (1;4) (3;0) (4;3),1.790899204,0.712514334,True,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (2;2) (1;4) (3;0) (4;3),1.791046006,0.712864250,proven optimal (Kirkwood BnB),1.790899204,False,0.000000000
+5,2,(0;1) (4;3) (2;2) (1;4) (3;0),2.151506406,-0.090298311,False,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (4;3) (2;2) (3;0) (1;4),2.150924255,-0.091794018,proven optimal (Kirkwood BnB),2.151506406,True,0.000000000
+5,3,(0;1) (4;3) (2;2) (1;4) (3;0),2.308486322,-0.534208026,False,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (3;0) (4;3) (2;2) (1;4),2.307889437,-0.595739940,proven optimal (Kirkwood BnB),2.308246504,True,0.000239819
+5,4,(0;1) (1;4) (3;0) (2;2) (4;3),2.399584204,-0.871792518,False,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (3;0) (4;3) (2;2) (1;4),2.399296795,-0.872374016,proven optimal (Kirkwood BnB),2.399584204,True,-0.000000000
+5,5,(0;1) (3;0) (1;4) (2;2) (4;3),2.458453208,-1.052937880,False,proven optimal (Exact Branch-and-Bound),exact BnB,(0;1) (3;0) (4;3) (2;2) (1;4),2.458223323,-1.053357879,proven optimal (Kirkwood BnB),2.458453208,True,0.000000000
+6,1,(3;1) (4;2) (3;4) (1;2) (0;0) (0;3),1.893926471,0.458483471,True,"best found (Exact), not proven",kirkwood optimum,(3;1) (4;2) (3;4) (1;2) (0;0) (0;3),1.894014069,0.458698809,proven optimal (Kirkwood BnB),1.893926471,False,0.000000000
+6,2,(3;4) (0;3) (2;2) (0;0) (3;1) (4;0),2.260867407,-0.648398174,False,"best found (Exact), not proven",kirkwood optimum,(3;4) (0;3) (2;2) (0;0) (3;1) (4;0),2.260140263,-0.650588515,proven optimal (Kirkwood BnB),2.260867407,False,0.000000000
+6,3,(0;3) (3;4) (2;2) (0;0) (3;1) (4;0),2.426744458,-1.187227946,False,"best found (Exact), not proven",kirkwood optimum,(0;3) (3;4) (2;2) (0;0) (3;1) (4;0),2.425996674,-1.189487705,proven optimal (Kirkwood BnB),2.426744458,False,0.000000000
+6,4,(4;3) (3;0) (1;4) (2;2) (1;2) (0;1),2.529148500,-1.171875735,False,"best found (Exact), not proven",kirkwood optimum,(4;3) (3;0) (1;4) (2;2) (1;2) (0;1),2.528558086,-1.173519325,proven optimal (Kirkwood BnB),2.529148500,False,0.000000000
+6,5,(4;3) (3;0) (1;4) (2;2) (1;2) (0;1),2.600647098,-1.411349264,False,"best found (Exact), not proven",kirkwood optimum,(4;3) (3;0) (1;4) (2;2) (1;2) (0;1),2.600155821,-1.412681969,proven optimal (Kirkwood BnB),2.600647098,False,0.000000000
+7,1,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),1.997420027,0.163918905,True,"best found (Exact), not proven",kirkwood optimum,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),1.997715171,0.164616391,proven optimal (Kirkwood BnB),1.997420027,False,0.000000000
+7,2,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),2.360928482,-0.845910319,False,"best found (Exact), not proven",kirkwood optimum,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),2.359945055,-0.849584432,proven optimal (Kirkwood BnB),2.360928482,False,0.000000000
+7,3,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),2.534274609,-1.461674833,False,"best found (Exact), not proven",kirkwood optimum,(3;0) (4;2) (3;3) (2;4) (1;2) (0;0) (0;3),2.533283899,-1.465635674,proven optimal (Kirkwood BnB),2.534274609,False,0.000000000
+7,4,(0;3) (3;0) (0;0) (2;2) (3;3) (4;2) (2;4),2.641833287,-1.824835736,False,"best found (Exact), not proven",kirkwood optimum,(0;3) (3;0) (0;0) (2;2) (3;3) (4;2) (2;4),2.641686988,-1.826696819,proven optimal (Kirkwood BnB),2.641833287,False,0.000000000
+7,5,(0;3) (3;0) (0;0) (2;2) (3;3) (4;2) (2;4),2.717767033,-2.112820747,False,"best found (Exact), not proven",kirkwood optimum,(0;3) (3;0) (0;0) (2;2) (3;3) (4;2) (2;4),2.717721759,-2.114477854,proven optimal (Kirkwood BnB),2.717767033,False,0.000000000
+8,1,(3;1) (1;0) (0;1) (1;3) (4;0) (0;4) (3;4) (4;3),2.078600637,-0.294172889,False,"best found (Exact), not proven",kirkwood optimum,(3;1) (1;0) (0;1) (1;3) (4;0) (0;4) (3;4) (4;3),2.078669924,-0.294008331,best found (Kirkwood),2.078600637,False,0.000000000
+8,2,(4;0) (2;2) (4;3) (3;4) (1;0) (0;1) (1;3) (0;4),2.445695499,-1.424918158,False,"best found (Exact), not proven",kirkwood optimum,(4;0) (2;2) (4;3) (3;4) (1;0) (0;1) (1;3) (0;4),2.444883956,-1.427528737,best found (Kirkwood),2.445695499,False,0.000000000
+8,3,(1;4) (4;4) (2;2) (4;1) (3;0) (1;1) (0;0) (0;3),2.625022598,-2.192647833,False,"best found (Exact), not proven",kirkwood optimum,(1;4) (4;4) (2;2) (4;1) (3;0) (1;1) (0;0) (0;3),2.624438693,-2.195195543,best found (Kirkwood),2.625022598,False,0.000000000
+8,4,(0;3) (2;4) (3;3) (4;2) (3;0) (2;1) (1;2) (0;0),2.743942007,-2.318526784,False,"best found (Exact), not proven",kirkwood optimum,(0;3) (2;4) (3;3) (4;2) (3;0) (2;1) (1;2) (0;0),2.743226978,-2.321710865,best found (Kirkwood),2.743942007,False,0.000000000
+8,5,(3;0) (4;2) (3;3) (2;4) (0;3) (1;2) (2;1) (0;0),2.828052489,-2.670395697,False,"best found (Exact), not proven",kirkwood optimum,(3;0) (4;2) (3;3) (2;4) (0;3) (1;2) (2;1) (0;0),2.827465383,-2.673194974,best found (Kirkwood),2.828052489,False,0.000000000
+9,1,(4;3) (3;4) (2;2) (1;3) (0;4) (0;1) (1;0) (3;1) (4;0),2.146823312,-0.415771911,False,"best found (Exact), not proven",exact search,(0;1) (1;0) (2;2) (3;1) (4;0) (4;3) (3;4) (1;3) (0;4),2.147158375,-0.414838451,best found (Kirkwood),2.146823312,False,0.000000000
+9,2,(0;3) (1;4) (2;2) (3;3) (4;4) (4;1) (3;0) (1;1) (0;0),2.516885003,-1.713501740,False,"best found (Exact), not proven",kirkwood optimum,(0;3) (1;4) (2;2) (3;3) (4;4) (4;1) (3;0) (1;1) (0;0),2.516123745,-1.716778183,best found (Kirkwood),2.516885003,False,0.000000000
+9,3,(4;3) (3;4) (2;2) (1;3) (0;4) (0;1) (1;0) (3;1) (4;0),2.705383265,-2.503808756,False,"best found (Exact), not proven",kirkwood optimum,(4;3) (3;4) (2;2) (1;3) (0;4) (0;1) (1;0) (3;1) (4;0),2.704666126,-2.507307110,best found (Kirkwood),2.705383265,False,0.000000000
+9,4,(0;3) (1;4) (2;2) (3;3) (4;4) (4;1) (3;0) (1;1) (0;0),2.827074160,-3.040164202,False,"best found (Exact), not proven",exact search,(1;0) (0;1) (2;2) (1;3) (0;4) (3;4) (4;3) (3;1) (4;0),2.826504708,-3.043258930,best found (Kirkwood),2.827074160,False,0.000000000
+9,5,(4;1) (2;0) (1;1) (0;2) (1;4) (2;2) (2;3) (3;2) (4;4),2.918070600,-3.037536266,False,"best found (Exact), not proven",kirkwood optimum,(4;1) (2;0) (1;1) (0;2) (1;4) (2;2) (2;3) (3;2) (4;4),2.917618210,-3.040628492,best found (Kirkwood),2.918070600,False,0.000000000
+10,1,(0;1) (1;0) (2;2) (3;1) (1;3) (2;4) (4;0) (4;3) (4;4) (0;4),2.203068760,-0.609425794,False,"best found (Exact), not proven",kirkwood optimum,(0;1) (1;0) (2;2) (3;1) (1;3) (2;4) (4;0) (4;3) (4;4) (0;4),2.203354302,-0.608440913,best found (Kirkwood),2.203068760,False,0.000000000
+10,2,(1;4) (0;3) (2;2) (1;1) (0;0) (3;2) (4;3) (3;0) (4;4) (4;0),2.570360410,-2.009125442,False,"best found (Exact), not proven",kirkwood optimum,(1;4) (0;3) (2;2) (1;1) (0;0) (3;2) (4;3) (3;0) (4;4) (4;0),2.569817645,-2.012310225,best found (Kirkwood),2.570360410,False,0.000000000
+10,3,(4;1) (3;0) (2;2) (1;1) (0;0) (2;3) (3;4) (0;3) (4;4) (0;4),2.764775579,-2.869988805,False,"best found (Exact), not proven",kirkwood optimum,(4;1) (3;0) (2;2) (1;1) (0;0) (2;3) (3;4) (0;3) (4;4) (0;4),2.764306056,-2.873549225,best found (Kirkwood),2.764775579,False,0.000000000
+10,4,(4;3) (4;0) (3;2) (2;1) (2;2) (1;1) (0;0) (0;3) (2;4) (1;4),2.896584017,-3.322764939,False,"best found (Exact), not proven",kirkwood optimum,(4;3) (4;0) (3;2) (2;1) (2;2) (1;1) (0;0) (0;3) (2;4) (1;4),2.896129798,-3.327418890,best found (Kirkwood),2.896584017,False,0.000000000
+10,5,(4;3) (4;0) (3;2) (2;1) (2;2) (1;1) (0;0) (0;3) (2;4) (1;4),2.993250029,-3.783701421,False,"best found (Exact), not proven",kirkwood optimum,(4;3) (4;0) (3;2) (2;1) (2;2) (1;1) (0;0) (0;3) (2;4) (1;4),2.992925615,-3.788033603,best found (Kirkwood),2.993250029,False,0.000000000
