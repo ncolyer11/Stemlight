@@ -465,7 +465,7 @@ TRANSLATIONS: dict[str, str] = {
 }
 
 TEMPLATES: dict[str, str] = {
-    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": '每个无玩家下界树场核心都使用一块带有 1 个或多个发射器的菌岩平台。\n\n1. 用 - / + 按钮或文本框设置长度、宽度和周期数。\n2. 左键点击方块按发射顺序放置发射器，并在右侧查看实时输出。点击已放置发射器右下角的顺序编号可交换发射顺序。\n3. 点击优化前，选择 Foliage 模型（{}、{}或{}）和优化器模式（Branch-and-Bound (Exact)、Simulated Annealing 或 Brute Force）。\n4. 优化期间可使用暂停 / 继续或取消，并可随时调整 设置 -> 小数位数（1-5）。',
+    "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust View -> Decimal Places (1-5) at any time.": '每个无玩家下界树场核心都使用一块带有 1 个或多个发射器的菌岩平台。\n\n1. 用 - / + 按钮或文本框设置长度、宽度和周期数。\n2. 左键点击方块按发射顺序放置发射器，并在右侧查看实时输出。点击已放置发射器右下角的顺序编号可交换发射顺序。\n3. 点击优化前，选择 Foliage 模型（{}、{}或{}）和优化器模式（Branch-and-Bound (Exact)、Simulated Annealing 或 Brute Force）。\n4. 优化期间可使用暂停 / 继续或取消，并可随时调整 视图 -> 小数位数（1-5）。',
     '1+2*{} = {}-Dimensional (projected down) plot<br>for total desired {} fungi for {} dispensers': '1+2*{} = {} 维（降维投影）图<br>共 {} 株目标菌，{} 个发射器',
     'Active range: {}–{} (efficient ◀ ▶ max fungi)': '有效范围：{}–{}（高效率 ◀ ▶ 最大产菌量）',
     'Active threshold: ~{} (efficient ◀ ▶ max fungi)': '有效阈值：~{}（高效率 ◀ ▶ 最大产菌量）',
@@ -1145,7 +1145,7 @@ TRANSLATIONS.update({
 TRANSLATIONS.update({
     'Show Results With Full Realism': '以完全真实模式显示结果',
     "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": '已用完全真实模式显示：疣块遮挡和根须破坏已开启。优化器的最佳得分使用的是你当前的设置。',
-    'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': '设置 > 以完全真实模式显示结果：输出、方块数据和热力图预览中的数值会在开启疣块遮挡和根须破坏的情况下计算，即使你搜索时没有开启。搜索、导出和已保存的布局仍使用你自己的设置。',
+    'View > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': '视图 > 以完全真实模式显示结果：输出、方块数据和热力图预览中的数值会在开启疣块遮挡和根须破坏的情况下计算，即使你搜索时没有开启。搜索、导出和已保存的布局仍使用你自己的设置。',
 })
 
 TEMPLATES.update({

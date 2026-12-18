@@ -58,7 +58,7 @@ class HelpMixin:
             f"({i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_KIRKWOOD])}, {i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_LIGHT])}, or "
             f"{i18n.tr(SOLVER_DISPLAY_NAMES[SOLVER_EXACT])}) and Optimiser Mode "
             "(Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n"
-            "4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.",
+            "4. Use Pause / Resume or Cancel while optimising, and adjust View -> Decimal Places (1-5) at any time.",
         )
 
     def show_gpu_help(self):

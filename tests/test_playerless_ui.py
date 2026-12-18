@@ -1232,3 +1232,4 @@ def test_show_results_with_full_realism_changes_only_the_shown_numbers(monkeypat
         assert app._display_layout() is app.L
     finally:
         view["cleanup"]()
+

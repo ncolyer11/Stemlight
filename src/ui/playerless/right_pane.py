@@ -510,7 +510,7 @@ class RightPaneMixin:
         self._realism_note_lbl.grid_remove()
         ToolTip(
             self._realism_note_lbl,
-            "Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview "
+            "View > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview "
             "are worked out with wart occlusion and root popping on, even if you searched without them. "
             "Searches, exports and saved layouts still use your own settings.",
         )

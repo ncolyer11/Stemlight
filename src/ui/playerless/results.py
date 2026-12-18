@@ -27,7 +27,7 @@ FULL_REALISM_NOTE = "Shown with full realism: wart occlusion and root popping on
 
 class ResultsMixin:
     def _fmt_num(self, value: float) -> str:
-        """Format floating-point metrics using the user's Config -> Decimal Places setting."""
+        """Format floating-point metrics using the user's View -> Decimal Places setting."""
         try:
             dp = max(1, min(5, int(self.dp_var.get())))
         except Exception:
