@@ -1150,3 +1150,10 @@ TEMPLATES.update({
 TRANSLATIONS.update({
     "The text is not a valid layout.": "该文本不是有效的布局。",
 })
+
+TRANSLATIONS.update({
+    'Show Results With Full Realism': '以完全真实模式显示结果',
+    "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": '已用完全真实模式显示：疣块遮挡和根须破坏已开启。优化器的最佳得分使用的是你当前的设置。',
+    'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': '设置 > 以完全真实模式显示结果：输出、方块数据和热力图预览中的数值会在开启疣块遮挡和根须破坏的情况下计算，即使你搜索时没有开启。搜索、导出和已保存的布局仍使用你自己的设置。',
+    'wart occlusion and root popping are both on': '疣块遮挡和根须破坏均已开启',
+})

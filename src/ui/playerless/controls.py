@@ -74,6 +74,8 @@ _Y1_MENU_LABELS = {
 }
 # the option's menu label, then why it can't do anything right now
 Y1_MENU_UNAVAILABLE = "{} ({})"
+FULL_REALISM_LABEL = "Show Results With Full Realism"
+FULL_REALISM_BOTH_ON = "wart occlusion and root popping are both on"
 
 
 class ControlsMixin:
@@ -196,6 +198,25 @@ class ControlsMixin:
                                     state=tk.DISABLED if reasons or self._is_optimising else tk.NORMAL)
             except Exception:
                 pass
+
+        self._show_effective_full_realism()
+
+    def _show_effective_full_realism(self):
+        """Grey "Show Results With Full Realism" where it can't change a number, saying why, and keep the pick."""
+        entry = (getattr(self, "_y1_menu_entries", None) or {}).get("full_realism")
+        if entry is None:
+            return
+        reasons = self._model_option_reasons()
+        if not reasons and bool(getattr(self.L, "wart_occlusion", False)) and bool(getattr(self.L, "root_popping", False)):
+            reasons = [FULL_REALISM_BOTH_ON]
+        label = _i18n.tr(FULL_REALISM_LABEL)
+        if reasons:
+            label = _i18n.tr(Y1_MENU_UNAVAILABLE).format(label, "; ".join(_i18n.tr(r) for r in reasons))
+        menu, index = entry
+        try:
+            menu.entryconfigure(index, label=label, state=tk.DISABLED if reasons else tk.NORMAL)
+        except Exception:
+            pass
 
     def _optimiser_unavailable(self, mode: str) -> bool:
         return mode == OPTIMISER_BNB and self.L.nylium_type == WARPED
@@ -666,7 +687,7 @@ class ControlsMixin:
         current_net = None
         ref = dist_data if dist_data is not None else self._last_dist_data
         if ref is not None and getattr(ref, "total_des_fungi", 0.0) > 1e-12:
-            current_net = calc_net_bm(self.L, ref)
+            current_net = calc_net_bm(self._display_layout(), ref)
 
         est_fn = getattr(_estimates_mod, "estimate_bm_efficiency_window", None) or estimate_bm_efficiency_window
         low, high = self._disp_span()

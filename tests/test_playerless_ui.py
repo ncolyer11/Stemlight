@@ -1176,3 +1176,38 @@ def test_net_zero_line_sits_a_quarter_along_the_net_bone_meal_slider(monkeypatch
         assert kwargs["relheight"] == 1.0 and kwargs["width"] == 1
     finally:
         view["cleanup"]()
+
+
+def test_show_results_with_full_realism_changes_only_the_shown_numbers(monkeypatch):
+    from src.model.foliage import calculate_fungus_distribution
+    _patch_headless_tk(monkeypatch)
+    _patch_frontend(monkeypatch, "messagebox", MagicMock())
+    saved_prefs = {}
+    view = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None)
+    app = view["app"]
+    app._save_pref = lambda key, value: saved_prefs.__setitem__(key, value)
+    try:
+        for r, c in ((1, 1), (1, 3), (3, 2)):
+            app.add_dispenser(r, c)
+        app.L.cycles = 3
+        app.L.wart_occlusion = app.L.root_popping = False
+        plain = calculate_fungus_distribution(app.L).total_des_fungi
+        full = calculate_fungus_distribution(
+            PlayerlessCore(**{**app.L.__dict__, "wart_occlusion": True, "root_popping": True})).total_des_fungi
+        assert abs(plain - full) > 1e-9  # the options really change this layout
+        state_before = view["get_state"]()
+
+        assert app._display_layout() is app.L  # off: shown as set
+        app.full_realism_results_var.set(True)
+        app._toggle_full_realism_results()
+        assert saved_prefs == {"results_full_realism": True}
+        shown = app._display_layout()
+        assert shown is not app.L and shown.wart_occlusion and shown.root_popping
+        assert abs(app._last_dist_data.total_des_fungi - full) < 1e-9
+        assert (app.L.wart_occlusion, app.L.root_popping) == (False, False)  # the layout itself is untouched
+        assert view["get_state"]() == state_before  # nothing about it reaches a saved layout
+
+        app.L.wart_occlusion = app.L.root_popping = True  # both already on: nothing to add
+        assert app._display_layout() is app.L
+    finally:
+        view["cleanup"]()

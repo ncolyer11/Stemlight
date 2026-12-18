@@ -127,6 +127,12 @@ class MenuMixin:
             command=self._toggle_root_popping,
         )
         self._y1_menu_entries["root_popping"] = (config_menu, config_menu.index(tk.END))
+        config_menu.add_checkbutton(
+            label="Show Results With Full Realism",
+            variable=self.full_realism_results_var,
+            command=self._toggle_full_realism_results,
+        )
+        self._y1_menu_entries["full_realism"] = (config_menu, config_menu.index(tk.END))
         overhead_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
         config_menu.add_cascade(label="Overhead Core Occlusion", menu=overhead_menu)
         for val, lbl in (

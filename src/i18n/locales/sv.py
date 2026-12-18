@@ -1882,3 +1882,10 @@ TEMPLATES.update({
 TRANSLATIONS.update({
     "The text is not a valid layout.": "Texten är inte en giltig layout.",
 })
+
+TRANSLATIONS.update({
+    'Show Results With Full Realism': 'Visa resultat med full realism',
+    "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": 'Visas med full realism: vårtocklusion och rotsprängning på. Optimerarens bästa poäng använde dina nuvarande inställningar.',
+    'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': 'Inställningar > Visa resultat med full realism: Siffrorna under Utdata, Blockstatistik och värmekartans förhandsvisning beräknas med vårtocklusion och rotsprängning på, även om du sökte utan dem. Sökningar, exporter och sparade layouter använder fortfarande dina egna inställningar.',
+    'wart occlusion and root popping are both on': 'vårtocklusion och rotsprängning är båda på',
+})

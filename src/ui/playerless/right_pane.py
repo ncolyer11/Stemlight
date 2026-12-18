@@ -29,6 +29,7 @@ from .constants import (
 )
 
 
+from .results import FULL_REALISM_NOTE
 from .selectable import add_copy_menu, selectable_label
 
 
@@ -500,6 +501,20 @@ class RightPaneMixin:
             self.D.output_label[idx] = lbl
             self.D.output_value[idx] = val
             self._output_rows[idx] = (lbl, val)
+
+        self._realism_note_lbl = tk.Label(
+            out_body, text=FULL_REALISM_NOTE, bg=CARD_BG, fg=MUTED_FG, font=self._scaled_font("Segoe UI", 8),
+            wraplength=int(round(295 * self.ui_scale)), anchor="w", justify=tk.LEFT,
+        )
+        self._realism_note_lbl.grid(row=10, column=0, columnspan=2, sticky="ew", pady=(self._pad(5), 0))
+        self._wrap_to_width(self._realism_note_lbl)
+        self._realism_note_lbl.grid_remove()
+        ToolTip(
+            self._realism_note_lbl,
+            "Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview "
+            "are worked out with wart occlusion and root popping on, even if you searched without them. "
+            "Searches, exports and saved layouts still use your own settings.",
+        )
 
         add_copy_menu(
             [w for pair in self._output_rows for w in pair],

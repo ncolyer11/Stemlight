@@ -281,7 +281,7 @@ class LayoutIOMixin:
 
             win = open_heatmap_preview(
                 self.host_window,
-                self.L,
+                self._display_layout(),
                 ui_scale=self.ui_scale,
                 on_export_excel=self.export_heatmaps,
             )
@@ -313,7 +313,7 @@ class LayoutIOMixin:
         )
         if not out_path:
             return
-        disp_des_fungi_grids = calculate_fungus_distribution(self.L).disp_des_fungi_grids
+        disp_des_fungi_grids = calculate_fungus_distribution(self._display_layout()).disp_des_fungi_grids
         platform_dims = Dimensions(self.L.size.length, self.L.size.width)
         result = export_custom_heatmaps(
             platform_dims, np.sum(disp_des_fungi_grids, axis=(0, 1)), output_path=out_path,

@@ -1277,3 +1277,10 @@ TEMPLATES.update({
 TRANSLATIONS.update({
     "The text is not a valid layout.": "El texto no es un diseño válido.",
 })
+
+TRANSLATIONS.update({
+    'Show Results With Full Realism': 'Mostrar resultados con realismo completo',
+    "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": 'Mostrado con realismo completo: oclusión de verrugas y rotura de raíces activadas. La mejor puntuación del optimizador usó tu configuración actual.',
+    'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': 'Configuración > Mostrar resultados con realismo completo: las cifras de Resultados, Estadísticas del bloque y la vista previa del mapa de calor se calculan con la oclusión de verrugas y la rotura de raíces activadas, aunque hayas buscado sin ellas. Las búsquedas, las exportaciones y los diseños guardados siguen usando tu propia configuración.',
+    'wart occlusion and root popping are both on': 'la oclusión de verrugas y la rotura de raíces ya están activadas',
+})

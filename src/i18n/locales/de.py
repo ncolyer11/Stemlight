@@ -1157,3 +1157,10 @@ TEMPLATES.update({
 TRANSLATIONS.update({
     "The text is not a valid layout.": "Der Text ist kein gültiges Layout.",
 })
+
+TRANSLATIONS.update({
+    'Show Results With Full Realism': 'Ergebnisse mit voller Realitätsnähe zeigen',
+    "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": 'Angezeigt mit voller Realitätsnähe: Warzen-Verdeckung und Wurzelplatzen an. Der beste Wert des Optimierers nutzte deine aktuellen Einstellungen.',
+    'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': 'Einstellungen > Ergebnisse mit voller Realitätsnähe zeigen: Die Zahlen unter Ergebnisse, Blockwerte und in der Heatmap-Vorschau werden mit eingeschalteter Warzen-Verdeckung und eingeschaltetem Wurzelplatzen berechnet, auch wenn du ohne sie gesucht hast. Suchen, Exporte und gespeicherte Layouts nutzen weiterhin deine eigenen Einstellungen.',
+    'wart occlusion and root popping are both on': 'Warzen-Verdeckung und Wurzelplatzen sind beide an',
+})

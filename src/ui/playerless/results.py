@@ -1,4 +1,5 @@
 import tkinter as tk
+from dataclasses import replace
 import numpy as np
 from src.core.constants import (
     CLEARED,
@@ -16,8 +17,12 @@ from typing import (
 from src.i18n import tr
 from src.core.data_classes import PlayerlessCoreOutput
 from src.model.foliage import calc_3d_stems_harvested_and_warts, calculate_fungus_distribution
+from src.optimiser.estimates import unsupported_model_reason
 from src.ui.common import colours
 from .constants import DEFAULT_DP
+
+FULL_REALISM_PREF = "results_full_realism"
+FULL_REALISM_NOTE = "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings."
 
 
 class ResultsMixin:
@@ -31,6 +36,54 @@ class ResultsMixin:
         if abs(val) < 0.5 * (10 ** (-dp)):
             val = 0.0
         return f"{val:.{dp}f}"
+
+    def _display_layout(self):
+        """The ONE place that picks the model the shown results are worked out with.
+
+        Normally the layout as set. With "Show Results With Full Realism" on, a copy with the wart occlusion and
+        root popping options on, so a layout found with lighter options still shows its fully accurate numbers.
+        Searches, exports and the live view never use this: they keep the current options."""
+        if not self._full_realism_active():
+            return self.L
+        return replace(self.L, wart_occlusion=True, root_popping=True)
+
+    def _full_realism_active(self) -> bool:
+        """Whether the shown results really are worked out with more options on than the layout has."""
+        var = getattr(self, "full_realism_results_var", None)
+        try:
+            picked = bool(var.get()) if var is not None else False
+        except Exception:
+            picked = False
+        if not picked or self._model_option_reasons():
+            return False
+        if bool(getattr(self.L, "wart_occlusion", False)) and bool(getattr(self.L, "root_popping", False)):
+            return False
+        # Exact Tracking has a limit on jamming cleared dispensers: where full realism would break it, show as set
+        return not unsupported_model_reason(
+            self.L.size.length, self.L.size.width, self.L.nylium_type, self._effective_solver(),
+            self.L.disp_coords, self.L.blocked_blocks, wart_occlusion=True,
+        )
+
+    def _toggle_full_realism_results(self):
+        self._save_pref(FULL_REALISM_PREF, bool(self.full_realism_results_var.get()))
+        self._apply_full_realism_results()
+
+    def _apply_full_realism_results(self):
+        """Show the current layout's results again with the display model that is now picked."""
+        if getattr(self, "_cleaned_up", False):
+            return
+        self._last_dist_data = None
+        self.recalculate_all()
+
+    def _update_realism_note(self):
+        note = getattr(self, "_realism_note_lbl", None)
+        if note is None:
+            return
+        if self._full_realism_active():
+            note.config(text=FULL_REALISM_NOTE)
+            note.grid()
+        else:
+            note.grid_remove()
 
     def schedule_recalculate(self):
         """Coalesce rapid tile clicks before running calculation."""
@@ -48,7 +101,8 @@ class ResultsMixin:
         self.update_job = None
         self._apply_default_bce()
         self.update_compute_estimate()
-        eval_layout = self.L
+        self._show_effective_full_realism()
+        eval_layout = self._display_layout()
         if self._unsupported_model_reason():
             self._show_outputs_unavailable()
             return None
@@ -81,16 +135,18 @@ class ResultsMixin:
         if self._unsupported_model_reason():
             self._show_outputs_unavailable()
             return
+        shown = self._display_layout()
         if dist_data is None:
-            dist_data = calculate_fungus_distribution(self.L)
+            dist_data = calculate_fungus_distribution(shown)
         self._last_dist_data = dist_data
+        self._update_realism_note()
 
         total_foliage = dist_data.total_foliage
         total_des_fungi = dist_data.total_des_fungi
         bm_for_prod = dist_data.bm_for_prod
         bm_for_grow = dist_data.bm_for_grow
         bm_total = dist_data.bm_total
-        _, total_stems, total_wart_blocks, _ = calc_3d_stems_harvested_and_warts(self.L, dist_data)
+        _, total_stems, total_wart_blocks, _ = calc_3d_stems_harvested_and_warts(shown, dist_data)
         net_bm = total_wart_blocks / WARTS_PER_BM - bm_total
         pg = getattr(self.L, "post_growth_cycles", None)
         rst = int(getattr(self.L, "reset_ticks", 8))
@@ -143,6 +199,9 @@ class ResultsMixin:
     def _show_outputs_unavailable(self):
         """Blank every number rather than show one the model can't work out."""
         self._last_dist_data = None
+        note = getattr(self, "_realism_note_lbl", None)
+        if note is not None:
+            note.grid_remove()
         for row_pair in self._output_rows:
             if row_pair is not None:
                 row_pair[1].config(text="\u2014", fg=colours.fg)
@@ -190,7 +249,7 @@ class ResultsMixin:
 
         if dist_data is None:
             self.update_compute_estimate()
-            dist_data = calculate_fungus_distribution(self.L)
+            dist_data = calculate_fungus_distribution(self._display_layout())
 
         disp_foliage_grids = dist_data.disp_foliage_grids
         disp_des_fungi_grids = dist_data.disp_des_fungi_grids

@@ -346,7 +346,11 @@ class PreferencesMixin:
         if key == "decimal_places":
             self.set_decimal_places(value)
             return
-        if key == "hide_wb_in_outputs":
+        if key == "results_full_realism":
+            if bool(self.full_realism_results_var.get()) != bool(value):
+                self.full_realism_results_var.set(bool(value))
+                self._apply_full_realism_results()
+        elif key == "hide_wb_in_outputs":
             self._apply_hide_wb_in_outputs(bool(value), refresh_ui=True)
         elif key == "language":
             try:
