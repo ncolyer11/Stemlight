@@ -50,3 +50,11 @@ thesis/*.out
 thesis/*.synctex.gz
 thesis/*.toc
 poetry.lock
+docs/profiling/v1_1_bnb_math_and_speedup_report.md
+CHANGELOG.md
+THINKTANK_SPEEDUP_BLUEPRINT.md
+docs/ROADMAP_V1_1_SPEED.md
+docs/README_GUIDE.md
+CODE_AUDIT_REPORT.md
+RELEASE_CHECKLIST.md
+CHANGELOG.md
