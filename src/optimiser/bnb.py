@@ -83,6 +83,8 @@ Y1_NODE_BOUNDS_FROM_DEFAULT = 6
 
 
 # [Heuristic — non-paper] relative cost per model, only used to decide when to go parallel
+# (Exact with the kernel measured 2026-12-18 at ~90 us a layout in one process; going parallel started paying at ~3 s of single
+# process time (4x5 M4 K2: 3.25 s -> 1.59 s, 3x6 M4 K3 1.7 s -> 1.7 s), which weight 100 and PARALLEL_FROM_WORK put at ~2 s)
 PARALLEL_WEIGHT = {SOLVER_LIGHT: 1, SOLVER_EXACT: 100}  # any other model is Kirkwood
 GPU_PROBE_PATIENCE = 2.0  # seconds a search waits for a GPU that is still being looked for before using the CPU
 KIRKWOOD_WEIGHT = 6
@@ -377,7 +379,7 @@ class _BoundGate:
     a bound that stopped paying is tried again now and then (the incumbent keeps rising)."""
     # [Heuristic — non-paper] only which bounds are computed; every bound used is a sound one, so the answer is unchanged
     ALPHA = 0.1      # weight of the newest result
-    WARMUP = 16      # always computed this many times first
+    WARMUP = 6       # always computed this many times first
     RETRY = 16       # when not worth it, one set in this many tries it anyway
 
     def __init__(self) -> None:
@@ -385,19 +387,35 @@ class _BoundGate:
         self.cost = 0.0   # seconds a call takes
         self.seen = 0
         self.skipped = 0
+        self.backoff = 1  # the retry interval grows (up to BACKOFF_MAX times) while retries keep finding it not worth it
+        self._retrying = False
+        self._scoring_cost = 0.0
+
+    BACKOFF_MAX = 64
 
     def record(self, seconds: float, hit: bool) -> None:
         weight = max(self.ALPHA, 1.0 / (self.seen + 1))
         self.cost += weight * (seconds - self.cost)
         self.rate += weight * (float(hit) - self.rate)
         self.seen += 1
+        if self._retrying:
+            self._retrying = False
+            if self.rate * self._scoring_cost < self.cost:
+                self.backoff = min(self.backoff * 2, self.BACKOFF_MAX)
+            else:
+                self.backoff = 1
 
     def worth(self, scoring: "_BoundGate") -> bool:
         """Whether to compute the bound for the next set; ``scoring`` holds the cost of scoring a set in ``cost``."""
         if self.seen < self.WARMUP or self.rate * scoring.cost >= self.cost:
+            self.backoff = 1
             return True
         self.skipped += 1
-        return self.skipped % self.RETRY == 0
+        if self.skipped % (self.RETRY * self.backoff) == 0:
+            self._retrying = True
+            self._scoring_cost = scoring.cost
+            return True
+        return False
 
 
 def _spread_order(engine: "_GridEngineBase", smap: np.ndarray, m: int, cycles: int, total: int,
@@ -3149,6 +3167,7 @@ def optimise_bnb(
             seen_masks.append(cl)
         return seen_masks
 
+    union_gates = (_BoundGate(), _BoundGate())  # the union-clear root filter, (cost of searching a set's cleared masks)
     static_gates = (_BoundGate(), _BoundGate())  # the root bound of the static batched search, (cost of scoring a set)
     y1_gates = (_BoundGate(), _BoundGate(), _BoundGate())  # placement bound, root cascade, (cost of scoring a set)
     # Light, uncleared sets: the root 1-box bound of the next ``SET_BOUND_CHUNK`` sets in one go (``batch_set_bounds``,
@@ -3458,8 +3477,14 @@ def optimise_bnb(
         all_stab = [sym for sym in smap[1:] if all(sym[idx] in sub_set for idx in sub)]
 
         # [P2 Thm. 8.2 (thm:global_opt_ext)] (ii) optional union_clear root filter, K >= 2; m >= 2 because Stage 1 needs R >= 2 ([P2 Sec. 4 (sec:bound)])
-        if search_cleared and not brute_force and m >= 2 and UNION_FILTER != "off" and _union_filter(sub):
-            return True  # no choice of cleared dispensers could do it
+        # (only while it saves more scoring than it costs: with few dispensers it rarely rules a set out)
+        if search_cleared and not brute_force and m >= 2 and UNION_FILTER != "off" and union_gates[0].worth(union_gates[1]):
+            began = time.perf_counter()
+            pruned = _union_filter(sub)
+            union_gates[0].record(time.perf_counter() - began, pruned)
+            if pruned:
+                return True  # no choice of cleared dispensers could do it
+        searching_began = time.perf_counter()
         all_pruned = True
         for cl_t in _canonical_cleared_masks(sub, all_stab):
             if _wait_if_paused(pause_event, cancel_event):
@@ -3479,6 +3504,7 @@ def optimise_bnb(
                     checked_layouts += done
                     partial_layouts += done
                 _beat()
+        union_gates[1].record(time.perf_counter() - searching_began, True)  # what searching a set's masks costs
         return all_pruned
 
     def _record_kept(sub: Tuple[int, ...], cl_t: Tuple[int, ...], positions: np.ndarray,

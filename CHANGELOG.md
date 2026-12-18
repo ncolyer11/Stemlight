@@ -120,6 +120,12 @@ for several cycles. You can now choose how that's handled:
   take about as long as Brute Force on small platforms.
 - With the native library, Light Branch-and-Bound skips firing orders that only swap dispensers too far apart to touch
   each other (55 to 80% fewer orders on a 9x4 platform with 6 to 8 dispensers, nothing on 5x5 or smaller). Results are identical.
+- Light Branch-and-Bound has a tighter native set bound, so it rules out many more layout sets on 5x5 and larger
+  (5x5 with 5 dispensers about 2.5x faster, 6x6 with 5 about 6.5x, 9x4 with 5 about 4.5x). Results are identical.
+- Without the model options, Branch-and-Bound now scores a set's firing orders together with the native library
+  (Kirkwood 5x5 with 5 dispensers 15 s to 2.7 s, Light 3.1 s to 0.2 s).
+- Branch-and-Bound no longer wastes time on bounds that can't prune at 3 to 4 dispensers: cleared search is up to 2x
+  faster there and now as quick as Brute Force or quicker.
 - Without the native library, Branch-and-Bound also drops firing orders that can't reach the best score before the
   last cycle (about 1.4x on Kirkwood 4x4 with 5 dispensers).
 - The 3D wart block check is about 2.2x faster. With a minimum Net Bone Meal set, layouts that can't beat the best

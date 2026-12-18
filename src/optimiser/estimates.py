@@ -317,6 +317,9 @@ NATIVE_EXACT_BASE_S = 3.5e-5
 NATIVE_EXACT_PER_DISPENSER_S = 4.2e-6
 NATIVE_EXACT_PER_STATE_S = 1.7e-8
 NATIVE_EXACT_SEARCH_SHARE = 1.0
+# ln(share of Brute Force's time) of Light Branch-and-Bound with the kernel's set bound: a + b crowding + c M + d ln cells
+LIGHT_BOUND_FIT = (-4.875, 9.606, 0.037, 0.554)
+LIGHT_BOUND_STATIC_SCALE = 0.45  # without the model options (no hats to bound, the batched scorer is cheaper too)
 NATIVE_PLAIN_BNB_SCALE = {SOLVER_LIGHT: 0.55, SOLVER_KIRKWOOD: 0.19, SOLVER_EXACT: 1.0}
 NATIVE_PLAIN_BNB_SCALE_CLEARED = {SOLVER_LIGHT: 0.85, SOLVER_KIRKWOOD: 0.5, SOLVER_EXACT: 1.0}  # with cleared choices searched
 
@@ -642,11 +645,13 @@ def _estimate_fixed_count(
     # scorer with no hats); Branch-and-Bound there walks a prefix tree of bounds first, which the old figures above describe
     plain_native = (native.available() and not model_on and nylium_type != WARPED and solver_type != SOLVER_EXACT
                     and 2 <= int(num_disps) <= y1_batch_limit())
-    if plain_native and not is_brute:
+    # with the kernel Branch-and-Bound without the options scores a set's orders together too (bnb.BATCH_STATIC_NATIVE)
+    static_batched = plain_native and _bnb.BATCH_STATIC_NATIVE and not is_brute
+    if plain_native and not is_brute and not static_batched:
         est_sec = gen_cost + (est_sec - gen_cost) * (NATIVE_PLAIN_BNB_SCALE_CLEARED if searching_masks else NATIVE_PLAIN_BNB_SCALE)[solver_type]
         if solver_type == SOLVER_LIGHT and int(num_disps) >= 6:  # its bounds stop paying off
             est_sec = gen_cost + (est_sec - gen_cost) * 2.8
-    if batched or (plain_native and is_brute):
+    if batched or (plain_native and (is_brute or static_batched)):
         light = solver_type == SOLVER_LIGHT
         # each set of positions with each cleared choice is scored whole; the clearing steps make that ~1.4x dearer
         masks = (2.0 ** free_cleared) if searching_masks else 1.0
@@ -663,23 +668,28 @@ def _estimate_fixed_count(
             crowding = int(num_disps) / max(1, n_cells)
             fitted = light and not searching_masks and _bnb.BATCH_SET_BOUND and int(num_disps) <= 6
             if fitted:
-                # Light's root bound of the next sets is computed in bulk (``bnb.batch_set_bounds``) and rules out
-                # most sets on a roomy platform. Measured 4x4 to 10x10, 3 to 6 dispensers, 3 cycles, one process, the
-                # partial-order saving included: 0.16x of Brute Force's time with 6 to 8% of the blocks holding
-                # dispensers, 0.45x at 11%, 0.75x at 16%, 1x from 20%
-                kept = min(1.0, max(0.16, 0.16 + 6.5 * (crowding - 0.07)))
+                # Light's root bound of the next sets is computed in bulk (the kernel's ``light_set_bounds``: per-block
+                # subset DP, conservation of the foliage, Abel sums) and rules out most sets on a roomy platform.
+                # Fitted to runs of 1 s and more, 4x4 to 10x10, 4 to 6 dispensers, 2 to 4 cycles, one machine
+                # (within about 35%): the share of Brute Force's time is lower on a big platform and with fewer dispensers
+                kept = min(1.0, math.exp(LIGHT_BOUND_FIT[0] + LIGHT_BOUND_FIT[1] * crowding
+                                         + LIGHT_BOUND_FIT[2] * int(num_disps) + LIGHT_BOUND_FIT[3] * math.log(max(1, n_cells))))
+                if static_batched:
+                    kept *= LIGHT_BOUND_STATIC_SCALE
             elif native.available():
                 # with the kernel Branch-and-Bound scores about every set too (or every cleared choice of each), and
                 # its bounds cost more than the sets they save on small platforms (measured 4x4 to 8x8, 3 to 6
                 # dispensers, 2 and 3 cycles, against Brute Force: Light 1.2x with room to spare, up to 1.9x crowded;
                 # Kirkwood 1.4x to 3x with cleared choices, 1.35x (up to 4 dispensers) or 1.15x without)
                 if searching_masks:
-                    # pruning gets better with more dispensers (5: about 0.6x of 4's share) and on a big platform
-                    base = (0.9 + 6.7 * (crowding - 0.05)) if light else (1.4 + 8.0 * (crowding - 0.05))
-                    kept = min(1.9 if light else 3.0, max(0.9 if light else 1.4, base))
-                    kept *= (0.65 if int(num_disps) >= 5 else 1.0) * min(1.0, (25.0 / max(1, n_cells)) ** 0.3)
+                    # Branch-and-Bound skips its bounds when they can't pay (``_BoundGate``, the union-clear filter's
+                    # too), so it now takes about Brute Force's time (measured 4x4 to 6x6, 3 and 4 dispensers, 3 cycles:
+                    # 0.8x to 1.0x with the options, a little less without)
+                    kept = (0.9 if light else 0.85) * min(1.0, (25.0 / max(1, n_cells)) ** 0.3)
+                elif static_batched:
+                    kept = 0.65 if not light else 1.0  # (the options-off Light kept share is scaled below)
                 else:
-                    kept = 1.0 if light else 1.15 if int(num_disps) >= 5 else 1.35
+                    kept = 1.0 if light else 0.9 if int(num_disps) < 5 else 0.77
             else:
                 kept = min(1.0, 0.07 * math.exp(9.2 * crowding)) if searching_masks else 1.0 if crowding >= 0.115 else 0.6
             est_sec = gen_cost + (est_sec - gen_cost) * kept

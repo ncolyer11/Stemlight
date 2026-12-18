@@ -346,14 +346,15 @@ LIGHT_BOUND_DP_LATER = False
 def light_set_bounds(
     engine, cells: np.ndarray, cycles: int, wart_occlusion: bool = False, root_popping: bool = False,
     post_growth_cycles: Optional[int] = None, y1: bool = True, threads: Optional[int] = None,
-    dp_later: Optional[bool] = None,
+    dp_later: Optional[bool] = None, _unsound: int = 0,
 ) -> np.ndarray:
     """A sound upper bound, for every row of ``cells`` ((sets, m) engine cell numbers, uncleared Light sets), on the
     best score over all firing orders of that set (``batch_orders_y1.score_sets_y1`` maximum): the root 1-box bound of
     ``bnb._LightGridEngine.run_1box_ub`` tightened by the per-block subset DP of a cycle, the conservation identity of
     the foliage on a block (what bounds the fungi that grow, the hats and the walls from below), the roots popped and
     Abel summation of the cycles' foliage (see the comment above ``sl_light_set_bounds`` in the C file).
-    ``y1`` False: the model has no y+1 options (the static bound ``(1 - Q^L) / 9``)."""
+    ``y1`` False: the model has no y+1 options (the static bound ``(1 - Q^L) / 9``). ``_unsound`` (4, 8, 16) switches
+    on the deliberately wrong variants the tests use to check the dominance check can fail."""
     lib = _load()
     if lib is None:
         raise RuntimeError("native kernel not available")
@@ -375,7 +376,7 @@ def light_set_bounds(
         count = _auto_threads(sets * 8) if threads is None else max(1, min(int(threads), MAX_THREADS))
         _check(lib.sl_light_set_bounds(
             plat.address, opts_ptr, m, sets, cells.ctypes.data, out.ctypes.data, count,
-            (_LB_Y1 if y1 else 0) | (_LB_DP_LATER if later else 0)))
+            (_LB_Y1 if y1 else 0) | (_LB_DP_LATER if later else 0) | int(_unsound)))
     return out
 
 

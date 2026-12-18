@@ -177,3 +177,48 @@ def test_without_the_kernel_everything_runs_on_numpy(monkeypatch):
     for other in (off, missing):
         for a, b in zip(default[:3], other[:3]):
             assert np.allclose(a, b, rtol=1e-12, atol=1e-12)
+
+
+@needs_kernel
+def test_native_light_set_bound_dominates_every_order_and_the_oracle_catches_weakened_variants():
+    """``light_set_bounds`` (the per-block subset DP, foliage conservation and Abel sums on top of the root 1-box bound)
+    is never under the best order's exact score, on random uncleared sets with blocked blocks, 1 to 4 cycles, every
+    wart / root combination, post-round growth and no options at all; and variants with W_c^{mid,U} halved or g_c^L
+    doubled (switched on only for this test) are caught by the same check."""
+    from src.model.foliage_grid import post_growth_factors
+
+    rng = random.Random(21)
+    checked = {0: 0, 4: 0, 16: 0}
+    caught = {0: 0, 4: 0, 16: 0}
+    for case in range(36):
+        length, width = rng.choice([(4, 4), (5, 5), (3, 6), (4, 5)])
+        blocked = rng.sample(range(length * width), rng.choice([0, 0, 2]))
+        engine = _LightGridEngine(length, width, blocked)
+        m, cycles = rng.choice([3, 4, 5, 6]), rng.choice([1, 2, 3, 4])
+        opts = rng.choice([(True, True), (True, False), (False, True), None])
+        growth = rng.choice([None, 0, 2]) if opts else None
+        sets = np.array([sorted(rng.sample(range(engine.n), m)) for _ in range(12)])
+        best = score_sets_y1(engine, sets, cycles, None, *(opts or (False, False)), growth)[0].max(axis=1)
+        for unsound in (0, 4, 16):
+            if unsound and (opts is None or cycles < 3):
+                continue  # the weakened terms only exist from the second boundary on
+            ub = native.light_set_bounds(engine, sets, cycles, *(opts or (False, False)), growth, y1=opts is not None,
+                                         _unsound=unsound)
+            checked[unsound] += len(best)
+            caught[unsound] += int((ub < best - 1e-12).sum())
+    assert checked[0] > 400 and caught[0] == 0
+    assert caught[4] > 0 and caught[16] > 0
+
+
+@needs_kernel
+def test_native_light_set_bound_is_tighter_than_the_numpy_bound_and_both_are_sound():
+    """The kernel's bound is never above the NumPy ``batch_set_bounds`` by more than rounding, and is under it for
+    most sets (that is what lets Branch-and-Bound drop more sets)."""
+    rng = random.Random(4)
+    engine = _LightGridEngine(5, 5, ())
+    engine.y1_options = (True, True)
+    sets = np.array([sorted(rng.sample(range(25), 5)) for _ in range(200)])
+    old = engine.batch_set_bounds(sets, 3)
+    new = native.light_set_bounds(engine, sets, 3, True, True, None)
+    assert np.all(new <= old * (1 + 1e-12))
+    assert np.mean(new < old - 1e-6) > 0.9

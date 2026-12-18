@@ -873,8 +873,9 @@ def test_bnb_bounds_sound_for_tiny_denominators_and_exact_bm_filter(monkeypatch)
 
 def test_pause_and_resume_bnb_and_sa():
     # BnB: pausing really stops progress, and resuming still reaches the brute-force optimum
-    core_bnb = _make_core(3, 4, 3, cycles=8, solver_type=SOLVER_KIRKWOOD)  # long enough to be paused midway
-    expected_f = _brute_force_canonical_kirkwood(4, 3, 3, 8)
+    # long enough to be paused midway (the kernel searches 4x3 in a few hundredths of a second, so a bigger one)
+    core_bnb = _make_core(4, 5, 5, cycles=8, solver_type=SOLVER_KIRKWOOD)
+    expected_f = optimise_bnb(core_bnb, brute_force=True, workers=1)[1]
     pause_ev = threading.Event()
     paused_at, seen_while_paused, box = [], [], {}
 
@@ -899,7 +900,7 @@ def test_pause_and_resume_bnb_and_sa():
     assert not th.is_alive()
     _, best_f, checked = box["res"]
     assert best_f == pytest.approx(expected_f, rel=1e-12, abs=1e-12)
-    assert checked == len(generate_canonical_subsets(4, 3, 3))
+    assert checked == len(generate_canonical_subsets(5, 5, 4))
 
     # SA (timed): paused time must not be charged against the time budget
     core_sa = _make_core(3, 5, 5, cycles=1, solver_type=SOLVER_LIGHT)
@@ -1616,3 +1617,20 @@ def test_light_branch_and_bound_with_batched_set_bounds_keeps_the_same_layouts(m
     assert found["batched"][0] == pytest.approx(found["brute"][0], abs=1e-12)
     assert found["plain"][0] == pytest.approx(found["brute"][0], abs=1e-12)
     assert found["batched"][1] == found["plain"][1] == found["brute"][1]
+
+
+@pytest.mark.parametrize("solver", [SOLVER_LIGHT, SOLVER_KIRKWOOD])
+def test_branch_and_bound_without_the_model_options_equals_brute_force_with_the_kernel(solver):
+    """Without the model options the kernel scores a set's orders together in Branch-and-Bound too (and the Light set
+    bound prunes with it); value and alternates must equal Brute Force's, uncleared and with cleared choices searched,
+    with a blocked block."""
+    base = _make_core(4, 4, 4, disp_coords=[], cycles=3, blocked=[(1, 2)], solver_type=solver)
+    for core, cleared in ((base, False), (base, True), (replace(base, num_disps=3, cycles=2), True)):
+        found = {}
+        for brute in (False, True):
+            cands = []
+            _, value, _ = optimise_bnb(core, brute_force=brute, include_cleared=cleared, candidate_out=cands,
+                                       workers=1, use_gpu=False)
+            found[brute] = (value, sorted(tuple(sorted((d.row, d.col, d.cleared) for d in c)) for c in cands))
+        assert found[False][0] == pytest.approx(found[True][0], abs=1e-12)
+        assert found[False][1] == found[True][1]
