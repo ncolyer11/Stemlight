@@ -19,11 +19,11 @@ _TIP_FULL_REALISM = (
     "own settings."
 )
 _TIP_WART_OCCLUSION = (
-    "Counts wart blocks and stems that grown fungi put in the layer above the platform (y+1): they can block "
+    "Counts wart blocks and stems that grown fungi put in the layer above the platform: they can block "
     "foliage and jam dispensers in later cycles. On by default; Crimson only."
 )
 _TIP_ROOT_POPPING = (
-    "Counts roots and foliage destroyed when a growing fungus takes the air space above them (y+1). "
+    "Counts roots and foliage destroyed when a growing fungus takes the air space above them. "
     "On by default; Crimson only."
 )
 _TIP_OVERHEAD = (
