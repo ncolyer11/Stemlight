@@ -64,7 +64,7 @@ class PlayerlessCore:
     min_net_bm: Optional[float] = None  # minimum per-harvest Net Bone Meal buffer (None = unconstrained)
     no_clear_blocks: List[Tuple[int, int]] = field(default_factory=list)  # blocks that can't support a cleared dispenser
     post_growth_cycles: Optional[int] = None  # extra 4gt growth cycles after K foliage cycles (None = unlimited, gamma_fin=1)
-    reset_ticks: int = 8  # Stage-2 reset duration in game ticks (0..60 gt), used for rounds/hr and stems/hr
+    reset_ticks: int = 0  # Stage-2 reset duration in game ticks (0..60 gt), used for rounds/hr and stems/hr
     wart_occlusion: bool = True  # [P1 §11.1] PBLOCK ring-2 wart occlusion & wart-induced cleared-dispenser jamming at y_plat+1
     root_popping: bool = True  # [P1 §11.1] placeHat air-space root thinning at y_plat+1
     overhead_occluded_layers: int = 0  # [Paper 03] 0=none, 1=layer 2 (dy=1 growth disps), 2=layers 2&3 (+ hoppers)
@@ -94,7 +94,7 @@ class PlayerlessCore:
             payload["no_clear_blocks"] = [[int(r), int(c)] for r, c in self.no_clear_blocks]
         else:
             payload.pop("no_clear_blocks", None)
-        for key, default in (("post_growth_cycles", None), ("reset_ticks", 8),
+        for key, default in (("post_growth_cycles", None), ("reset_ticks", 0),
                              ("wart_occlusion", True), ("root_popping", True),
                              ("overhead_occluded_layers", 0)):
             if payload.get(key) == default:

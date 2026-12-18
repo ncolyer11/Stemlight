@@ -444,7 +444,7 @@ class RightPaneMixin:
         self.reset_ticks_slider = self._make_scale(
             params_body, from_=0, to=60, resolution=1, command=self._on_reset_ticks_slider,
         )
-        self.reset_ticks_slider.set(int(getattr(self.L, "reset_ticks", 8)))
+        self.reset_ticks_slider.set(int(getattr(self.L, "reset_ticks", 0)))
         self.reset_ticks_slider.grid(row=18, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(2)))
 
         # Card 2: Grouped Persistent Outputs (preserving self.D.output_label/value[0..6] indices)

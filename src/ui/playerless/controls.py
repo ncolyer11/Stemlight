@@ -95,7 +95,7 @@ class ControlsMixin:
             self.post_growth_var.set("Unlim" if pg is None else f"{int(pg)} cyc")
             if getattr(self, "post_growth_slider", None) is not None:
                 self.post_growth_slider.set(-1 if pg is None else int(pg))
-            rst = int(getattr(self.L, "reset_ticks", 8))
+            rst = int(getattr(self.L, "reset_ticks", 0))
             self.reset_ticks_var.set(f"{rst} gt")
             if getattr(self, "reset_ticks_slider", None) is not None:
                 self.reset_ticks_slider.set(rst)
@@ -554,7 +554,7 @@ class ControlsMixin:
         self.reset_ticks_var.set(f"{val} gt")
         if self._syncing_controls or self._is_optimising:
             return
-        if int(getattr(self.L, "reset_ticks", 8)) != val:
+        if int(getattr(self.L, "reset_ticks", 0)) != val:
             self.L.reset_ticks = val
             self.recalculate_all()
 

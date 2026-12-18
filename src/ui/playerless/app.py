@@ -192,7 +192,7 @@ class PlayerlessCoreToolsApp(
         self.overhead_layers_var = tk.IntVar(value=int(getattr(self.L, "overhead_occluded_layers", 0)))
         pg_init = getattr(self.L, "post_growth_cycles", None)
         self.post_growth_var = tk.StringVar(value="Unlim" if pg_init is None else f"{int(pg_init)} cyc")
-        self.reset_ticks_var = tk.StringVar(value=f"{int(getattr(self.L, 'reset_ticks', 8))} gt")
+        self.reset_ticks_var = tk.StringVar(value=f"{int(getattr(self.L, 'reset_ticks', 0))} gt")
         self.grid_zoom_var = tk.StringVar(value=f"{int(round(self._grid_zoom * 100))}%")
 
         self.solver_key_var = tk.StringVar(value=self._normalize_solver(self.L.solver_type))

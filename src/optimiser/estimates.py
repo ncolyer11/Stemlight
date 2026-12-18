@@ -1002,7 +1002,7 @@ def _rule_of_thumb_eval_seconds(num_disps: int, free_cells: int, cycles: int, wa
 
 def recommended_anneal_seconds(num_disps: int, free_cells: int, cycles: int, warped: bool,
                                include_cleared: bool, solver_type: str = DEFAULT_SOLVER) -> int:
-    """Suggested Simulated Annealing run time, rounded to a whole second, minute or hour.
+    """Suggested Simulated Annealing run time, rounded up to a whole second, minute or hour.
 
     A rule of thumb: about 30 moves per dispenser per free cell (twice that when cleared states
     are searched too), times what one move costs with this foliage model (``_anneal_step_seconds``).
@@ -1014,8 +1014,9 @@ def recommended_anneal_seconds(num_disps: int, free_cells: int, cycles: int, war
     single = _rule_of_thumb_eval_seconds(num_disps, free_cells, cycles, warped, solver_type)
     factor = 1.3 if warped else ANNEAL_STEP_FACTOR.get(solver_type, 2.0)
     seconds = moves * (3e-5 + factor * min(single, 1e6))
-    if seconds < 59.5:
-        return max(1, round(seconds))
-    if seconds < 3570:
-        return 60 * round(seconds / 60)
-    return 3600 * min(60, max(1, round(seconds / 3600)))
+    # always rounded up to the next whole unit (2 min 12 s becomes 3 min), so the suggestion is never too short
+    if seconds <= 60:
+        return max(1, math.ceil(seconds))
+    if seconds <= 3600:
+        return 60 * math.ceil(seconds / 60)
+    return 3600 * min(60, math.ceil(seconds / 3600))

@@ -873,6 +873,17 @@ def test_recommended_run_time_and_estimate_cap():
     assert rec(8, 49, 2, False, False, "light") < rec(8, 49, 2, False, False, "kirkwood") < rec(8, 49, 2, False, False, "exact")
     assert rec(400, 400, 5, True, True) % 3600 == 0
 
+    # the suggestion is always rounded up to the next whole second, minute or hour
+    import src.optimiser.estimates as est
+    factor = est.ANNEAL_STEP_FACTOR.get("light", 2.0)
+    real = est._rule_of_thumb_eval_seconds
+    try:
+        for seconds, expected in ((132, 180), (60.5, 120), (12.2, 13), (3601, 7200), (7200, 7200)):
+            est._rule_of_thumb_eval_seconds = lambda *args, _s=seconds: (_s / 30 - 3e-5) / factor
+            assert rec(1, 1, 1, False, False, "light") == expected, seconds
+    finally:
+        est._rule_of_thumb_eval_seconds = real
+
     # time estimates stop counting at 50 hours
     from src.optimiser.estimates import _format_eval_duration
     from src.optimiser.manager import format_eta

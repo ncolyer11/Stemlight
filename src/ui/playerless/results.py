@@ -149,7 +149,7 @@ class ResultsMixin:
         _, total_stems, total_wart_blocks, _ = calc_3d_stems_harvested_and_warts(shown, dist_data)
         net_bm = total_wart_blocks / WARTS_PER_BM - bm_total
         pg = getattr(self.L, "post_growth_cycles", None)
-        rst = int(getattr(self.L, "reset_ticks", 8))
+        rst = int(getattr(self.L, "reset_ticks", 0))
         round_ticks = DSPNR_CLDWN * int(self.L.cycles) + DSPNR_CLDWN * (0 if pg is None else int(pg)) + rst
         rounds_per_hr = TICKS_PER_HR / max(1, round_ticks)
         stems_per_hr = total_stems * rounds_per_hr

@@ -163,7 +163,7 @@ class LeftPaneMixin:
         grid_footer = tk.Frame(grid_card, bg=CARD_BG)
         grid_footer.grid(row=3, column=0, columnspan=2, sticky="ew")
 
-        self._legend_base = "Left-click: Dispenser \u2022 Right-click: Inspect Block"
+        self._legend_base = "Left-click: Dispenser   \u2022   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked"
         # on a row of its own: beside the zoom and brush buttons it didn't fit on one line at larger fonts
         self.legend_lbl = tk.Label(
             grid_card,

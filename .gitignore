@@ -58,3 +58,6 @@ docs/README_GUIDE.md
 CODE_AUDIT_REPORT.md
 RELEASE_CHECKLIST.md
 CHANGELOG.md
+
+# private helper: runs the Windows copy from WSL
+run_windows.sh
