@@ -21,20 +21,20 @@ REF_SCHEM_PATH = "/home/nc/dev/nether-silviculture/30gt self-sus NTF.litematic"
 
 
 def _extract_b36_module(side: str = "left") -> tuple[Region, tuple[int, int, int]]:
-    """Extract the 4x4x5 B36 TNT module from the reference schematic.
+    """Extract the 4x6x6 B36 TNT module from the reference schematic.
     Returns (region, tnt_local_xyz) where tnt_local_xyz is the TNT block offset inside the module."""
     ref = Schematic.load(REF_SCHEM_PATH)
     reg = ref.regions["30gt self-sus NTF"]
-    # Left module sits at x=[0..3], y=[18..21], z=[6..10], TNT at (2, 20, 8)
-    # Right module sits at x=[12..15], y=[18..21], z=[6..10], TNT at (13, 20, 8)
+    # Left module sits at x=[0..3], y=[16..21], z=[6..11], TNT at (2, 20, 8)
+    # Right module sits at x=[12..15], y=[16..21], z=[6..11], TNT at (13, 20, 8)
     x0 = 0 if side == "left" else 12
-    y0, z0 = 18, 6
-    mod = Region(0, 0, 0, 4, 4, 5)
+    y0, z0 = 16, 6
+    mod = Region(0, 0, 0, 4, 6, 6)
     for dx in range(4):
-        for dy in range(4):
-            for dz in range(5):
+        for dy in range(6):
+            for dz in range(6):
                 mod[dx, dy, dz] = reg[x0 + dx, y0 + dy, z0 + dz]
-    tnt_local = (2 if side == "left" else 1, 2, 2)
+    tnt_local = (2 if side == "left" else 1, 4, 2)
     return mod, tnt_local
 
 
@@ -99,16 +99,16 @@ def assemble_core_and_tnt_schematic(
             ty = int(round(oy + d.dy))
             tz = int(round(oz_out + d.dz))
             mx0 = max(0, min(SX - 4, tx - tnt_off[0]))
-            my0 = max(0, min(H - 4, ty - tnt_off[1]))
-            mz0 = max(0, min(SZ - 5, tz - tnt_off[2]))
+            my0 = max(0, min(H - 6, ty - tnt_off[1]))
+            mz0 = max(0, min(SZ - 6, tz - tnt_off[2]))
             for mx in range(4):
-                for my in range(4):
-                    for mz in range(5):
+                for my in range(6):
+                    for mz in range(6):
                         blk = mod[mx, my, mz]
                         if blk.id != "minecraft:air":
                             out_reg[mx0 + mx, my0 + my, mz0 + mz] = blk
             # Label duper timing on a sign at module top
-            sx, sy, sz = mx0, min(H - 1, my0 + 4), mz0
+            sx, sy, sz = mx0, min(H - 1, my0 + 6), mz0
             out_reg[sx, sy, sz] = BlockState("minecraft:crimson_sign", rotation="0")
             out_reg.tile_entities.append(
                 _sign_entity(
