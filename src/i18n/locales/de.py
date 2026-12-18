@@ -238,7 +238,7 @@ TRANSLATIONS: dict[str, str] = {
     'Click: save layout to a YAML file.\nShift+Click: copy layout YAML to clipboard.': 'Klick: Layout in YAML-Datei speichern.\nUmschalt+Klick: Layout-YAML in die Zwischenablage kopieren.',
     'Click: load layout from a YAML file.\nShift+Click: paste layout YAML from clipboard.': 'Klick: Layout aus YAML-Datei laden.\nUmschalt+Klick: Layout-YAML aus der Zwischenablage einfügen.',
     'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked': 'Linksklick: Werfer   •   Rechtsklick: Block ansehen\nMittelklick (oder Strg+Klick): Geräumt / Blockiert',
-    'Reset grid zoom to 100%.': 'Rasterzoom auf 100 % zurücksetzen.',
+    'Grid zoom. Click to reset to 100%.': 'Rasterzoom. Klicken, um auf 100 % zurückzusetzen.',
     'Zoom grid in (or Ctrl+MouseWheel up).': 'Raster vergrößern (oder Strg+Mausrad hoch).',
     'Zoom grid out (or Ctrl+MouseWheel down).': 'Raster verkleinern (oder Strg+Mausrad runter).',
     'Right-click any tile in the grid to inspect block & dispenser stats.': 'Rechtsklicke auf ein Feld im Raster, um Block- und Werferwerte anzusehen.',
@@ -1144,8 +1144,8 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Mittelklick (oder Strg+Klick): Räum-Zustand eines Werfers oder Blockiert-Zustand eines Nezel-Blocks umschalten.\nAlt+Klick: einen Block als ungeeignet für einen Räum-Werfer markieren (oder den Kein-Räumen-Pinsel nutzen).',
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.": 'Mittelklick (oder Strg+Klick): Räum-Zustand eines Werfers oder Blockiert-Zustand eines Nezel-Blocks umschalten.',
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nCtrl+MouseWheel: zoom the grid.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Mittelklick (oder Strg+Klick): Räum-Zustand eines Werfers oder Blockiert-Zustand eines Nezel-Blocks umschalten.\nStrg+Mausrad: Raster zoomen.\nAlt+Klick: einen Block als ungeeignet für einen Räum-Werfer markieren (oder den Kein-Räumen-Pinsel nutzen).',
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nCtrl+MouseWheel: zoom the grid.": 'Mittelklick (oder Strg+Klick): Räum-Zustand eines Werfers oder Blockiert-Zustand eines Nezel-Blocks umschalten.\nStrg+Mausrad: Raster zoomen.',
 })
 
 TEMPLATES.update({

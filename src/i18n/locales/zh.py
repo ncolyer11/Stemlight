@@ -267,7 +267,7 @@ TRANSLATIONS: dict[str, str] = {
     'Raw Wart Blocks per VRM': '每 VRM 原始疣块数',
     'Regions & VRM': '区域与 VRM',
     'Reset Grid': '重置网格',
-    'Reset grid zoom to 100%.': '将网格缩放重置为 100%。',
+    'Grid zoom. Click to reset to 100%.': '网格缩放。点击可重置为 100%。',
     'Resume': '继续',
     'Resuming optimisation...': '正在继续优化...',
     'Right-click any tile in the grid to inspect block & dispenser stats.': '右键点击网格中的任意方块，可查看方块与发射器数据。',
@@ -1137,8 +1137,8 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": '中键点击（或 Ctrl+点击）：切换发射器的清除状态，或菌岩方块的阻挡状态。\nAlt+点击：将方块标记为无法支持清除发射器（或使用“禁清除画笔”）。',
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.": '中键点击（或 Ctrl+点击）：切换发射器的清除状态，或菌岩方块的阻挡状态。',
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nCtrl+MouseWheel: zoom the grid.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": '中键点击（或 Ctrl+点击）：切换发射器的清除状态，或菌岩方块的阻挡状态。\nCtrl+鼠标滚轮：缩放网格。\nAlt+点击：将方块标记为无法支持清除发射器（或使用“禁清除画笔”）。',
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nCtrl+MouseWheel: zoom the grid.": '中键点击（或 Ctrl+点击）：切换发射器的清除状态，或菌岩方块的阻挡状态。\nCtrl+鼠标滚轮：缩放网格。',
 })
 
 TEMPLATES.update({

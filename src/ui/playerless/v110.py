@@ -12,7 +12,8 @@ from src.ui.common.helpers import ToolTip
 from .constants import CARD_BG, MUTED_FG
 
 LEGEND_TOOLTIP = (
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state."
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\n"
+    "Ctrl+MouseWheel: zoom the grid."
 )
 LEGEND_TOOLTIP_V1_1 = (
     LEGEND_TOOLTIP + "\n"
@@ -141,8 +142,7 @@ class V110Mixin:
             row.grid_remove()
         legend = getattr(self, "legend_lbl", None)
         if legend is not None:
-            base = _i18n.tr(self._legend_base)
-            legend.config(text=base)
+            self._render_legend()
             if not hasattr(self, "_legend_tooltip"):
                 self._legend_tooltip = ToolTip(legend, "")
             tip = _i18n.tr(LEGEND_TOOLTIP_V1_1 if on else LEGEND_TOOLTIP)
@@ -157,11 +157,10 @@ class V110Mixin:
         if btn is None:
             return
         if self._features_on():
-            if not btn.winfo_manager():
-                btn.pack(side=tk.RIGHT, padx=(self._pad(2), self._pad(2)), pady=self._pad(3))
+            btn.grid(row=0, column=0, sticky="e", pady=(0, self._pad(3)))
             self._refresh_no_clear_control()
-        elif btn.winfo_manager():
-            btn.pack_forget()
+        else:
+            btn.grid_remove()
 
     def _apply_features_v1_1(self):
         """The testing switch was flipped: show or hide everything v1.1.0 adds, and recount."""

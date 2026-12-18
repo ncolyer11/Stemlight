@@ -272,7 +272,7 @@ TRANSLATIONS: dict[str, str] = {
         "Clic: carga un diseño desde un archivo YAML.\nMayús+clic: pega el YAML del diseño desde el portapapeles.",
     "Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked":
         "Clic izquierdo: dispensador   •   Clic derecho: inspeccionar bloque\nClic central (o Ctrl+clic): despejado / bloqueado",
-    "Reset grid zoom to 100%.": "Restablece el zoom de la cuadrícula al 100 %.",
+    "Grid zoom. Click to reset to 100%.": "Zoom de la cuadrícula. Haz clic para restablecerlo al 100 %.",
     "Zoom grid in (or Ctrl+MouseWheel up).": "Acerca la cuadrícula (o Ctrl+rueda del ratón hacia arriba).",
     "Zoom grid out (or Ctrl+MouseWheel down).": "Aleja la cuadrícula (o Ctrl+rueda del ratón hacia abajo).",
     "Right-click any tile in the grid to inspect block & dispenser stats.":
@@ -1262,8 +1262,8 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Clic central (o Ctrl+clic): alterna el estado despejado de un dispensador o el estado bloqueado de un bloque de necelio.\nAlt+clic: marca un bloque como incapaz de admitir un dispensador despejado (o usa el pincel de no despejar).',
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.": 'Clic central (o Ctrl+clic): alterna el estado despejado de un dispensador o el estado bloqueado de un bloque de necelio.',
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nCtrl+MouseWheel: zoom the grid.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Clic central (o Ctrl+clic): alterna el estado despejado de un dispensador o el estado bloqueado de un bloque de necelio.\nCtrl+rueda del ratón: acerca o aleja la cuadrícula.\nAlt+clic: marca un bloque como incapaz de admitir un dispensador despejado (o usa el pincel de no despejar).',
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nCtrl+MouseWheel: zoom the grid.": 'Clic central (o Ctrl+clic): alterna el estado despejado de un dispensador o el estado bloqueado de un bloque de necelio.\nCtrl+rueda del ratón: acerca o aleja la cuadrícula.',
 })
 
 TEMPLATES.update({

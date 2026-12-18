@@ -470,8 +470,8 @@ TRANSLATIONS: dict[str, str] = {
         'Klick: läs in en layout från en YAML-fil.\nSkift+klick: klistra in layout-YAML från urklipp.',
     'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked':
         'Vänsterklick: automat   •   Högerklick: inspektera block\nMittenklick (eller Ctrl+klick): rensad / blockerad',
-    'Reset grid zoom to 100%.':
-        'Återställ rutnätets zoom till 100 %.',
+    'Grid zoom. Click to reset to 100%.':
+        'Rutnätets zoom. Klicka för att återställa till 100 %.',
     'Zoom grid in (or Ctrl+MouseWheel up).':
         'Zooma in rutnätet (eller Ctrl+mushjulet uppåt).',
     'Zoom grid out (or Ctrl+MouseWheel down).':
@@ -1865,8 +1865,8 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Mittenklick (eller Ctrl+klick): växla en automats rensade läge eller ett nycelblocks blockerade läge.\nAlt+klick: markera ett block som oförmöget att bära en rensad automat (eller använd Rensa-inte-penseln).',
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.": 'Mittenklick (eller Ctrl+klick): växla en automats rensade läge eller ett nycelblocks blockerade läge.',
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nCtrl+MouseWheel: zoom the grid.\nAlt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush).": 'Mittenklick (eller Ctrl+klick): växla en automats rensade läge eller ett nycelblocks blockerade läge.\nCtrl+mushjul: zooma rutnätet.\nAlt+klick: markera ett block som oförmöget att bära en rensad automat (eller använd Rensa-inte-penseln).',
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\nCtrl+MouseWheel: zoom the grid.": 'Mittenklick (eller Ctrl+klick): växla en automats rensade läge eller ett nycelblocks blockerade läge.\nCtrl+mushjul: zooma rutnätet.',
 })
 
 TEMPLATES.update({
