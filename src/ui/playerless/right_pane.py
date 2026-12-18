@@ -424,7 +424,7 @@ class RightPaneMixin:
         self.post_growth_slider.set(-1 if getattr(self.L, "post_growth_cycles", None) is None else int(self.L.post_growth_cycles))
         self.post_growth_slider.grid(row=16, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(2)))
 
-        # Reset Duration Slider (4..30 gt)
+        # Reset Duration Slider (0..60 gt)
         rst_head = tk.Frame(params_body, bg=CARD_BG)
         rst_head.grid(row=17, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), 0))
         rst_lbl = tk.Label(
@@ -434,7 +434,7 @@ class RightPaneMixin:
         rst_lbl.pack(side=tk.LEFT)
         ToolTip(
             rst_lbl,
-            "Stage-2 piston reset duration in game ticks (4..30 gt; 1 gt = 0.05 s).\n"
+            "Stage-2 piston reset duration in game ticks (0..60 gt; 1 gt = 0.05 s).\n"
             "Determines full core rounds/hr = 72000 / (4K + 4*post_growth + reset_gt) and Stems/hr.",
         )
         tk.Label(
@@ -442,7 +442,7 @@ class RightPaneMixin:
             font=self._scaled_font("Segoe UI Semibold", 9), padx=self._pad(8), pady=1,
         ).pack(side=tk.RIGHT)
         self.reset_ticks_slider = self._make_scale(
-            params_body, from_=4, to=30, resolution=1, command=self._on_reset_ticks_slider,
+            params_body, from_=0, to=60, resolution=1, command=self._on_reset_ticks_slider,
         )
         self.reset_ticks_slider.set(int(getattr(self.L, "reset_ticks", 8)))
         self.reset_ticks_slider.grid(row=18, column=0, columnspan=2, sticky="ew", pady=(self._pad(2), self._pad(2)))

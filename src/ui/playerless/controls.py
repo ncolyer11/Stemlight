@@ -550,7 +550,7 @@ class ControlsMixin:
             self.recalculate_all()
 
     def _on_reset_ticks_slider(self, val_str):
-        val = max(4, min(30, int(round(float(val_str)))))
+        val = max(0, min(60, int(round(float(val_str)))))
         self.reset_ticks_var.set(f"{val} gt")
         if self._syncing_controls or self._is_optimising:
             return

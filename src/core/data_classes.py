@@ -64,7 +64,7 @@ class PlayerlessCore:
     min_net_bm: Optional[float] = None  # minimum per-harvest Net Bone Meal buffer (None = unconstrained)
     no_clear_blocks: List[Tuple[int, int]] = field(default_factory=list)  # blocks that can't support a cleared dispenser
     post_growth_cycles: Optional[int] = None  # extra 4gt growth cycles after K foliage cycles (None = unlimited, gamma_fin=1)
-    reset_ticks: int = 8  # Stage-2 reset duration in game ticks (4..30 gt), used for rounds/hr and stems/hr
+    reset_ticks: int = 8  # Stage-2 reset duration in game ticks (0..60 gt), used for rounds/hr and stems/hr
     wart_occlusion: bool = True  # [P1 §11.1] PBLOCK ring-2 wart occlusion & wart-induced cleared-dispenser jamming at y_plat+1
     root_popping: bool = True  # [P1 §11.1] placeHat air-space root thinning at y_plat+1
     overhead_occluded_layers: int = 0  # [Paper 03] 0=none, 1=layer 2 (dy=1 growth disps), 2=layers 2&3 (+ hoppers)
@@ -145,7 +145,7 @@ class PlayerlessCore:
         if 'post_growth_cycles' in data and data['post_growth_cycles'] is not None:
             data['post_growth_cycles'] = max(0, int(data['post_growth_cycles']))
         if 'reset_ticks' in data and data['reset_ticks'] is not None:
-            data['reset_ticks'] = max(4, min(30, int(data['reset_ticks'])))
+            data['reset_ticks'] = max(0, min(60, int(data['reset_ticks'])))
         for bkey in ('wart_occlusion', 'root_popping'):
             if bkey in data:
                 data[bkey] = bool(data[bkey])

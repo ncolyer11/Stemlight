@@ -93,7 +93,7 @@ def build_default_core() -> PlayerlessCore:
         additional_property=False,
         solver_type=DEFAULT_SOLVER,
         optimiser_mode=DEFAULT_OPTIMISER,
-        min_net_bm=NET_BM_DEFAULT,
+        min_net_bm=None,  # off at the start; the entry still opens at NET_BM_DEFAULT when it is switched on
     )
 
 

@@ -472,6 +472,7 @@ def test_state_persistence_get_state_and_saved_state_roundtrip(monkeypatch):
         app1.add_dispenser(3, 4, cleared=False)
         app1.set_cleared_or_blocked(2, 5)  # asymmetric: catches row/col swaps
         app1.L.min_net_bm = 2.35
+        app1._disable_bm_check = False
         app1.set_bce(0.85)
         app1.select_optimiser_mode(OPTIMISER_SA)
         app1.select_solver(SOLVER_LIGHT)
@@ -1066,6 +1067,10 @@ def test_min_net_bm_entry_slider_state_and_yaml_roundtrip(monkeypatch):
     view = pct_ui.mount(container, host_window=host, embedded=True, on_back=lambda: None)
     app = view["app"]
     try:
+        # the minimum starts switched off, and opens at the default value when it is switched on
+        assert app.L.min_net_bm is None and app._disable_bm_check and app.wb_readout_var.get() == "Off"
+        app.disable_bm_check_var.set(False)
+        app._on_disable_bm_check_toggle()
         assert app.L.min_net_bm == pytest.approx(pct_ui.constants.NET_BM_DEFAULT)
         assert app.wb_readout_var.get() == "1.00"
 
