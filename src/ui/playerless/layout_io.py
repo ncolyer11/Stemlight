@@ -304,7 +304,7 @@ class LayoutIOMixin:
         if self._heatmaps_unsupported():
             return
         out_path = filedialog.asksaveasfilename(
-            title="Export Custom Heatmaps",
+            title="Export Heatmap",
             initialdir=outputs_dir(),
             initialfile="weighted_fungi_heatmap.xlsx",
             defaultextension=".xlsx",

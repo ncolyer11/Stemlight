@@ -147,7 +147,7 @@ class OptimisationMixin:
                     pass
         for menu, item_labels in (
             (self._config_menu, ("Foliage Model", "Optimiser Mode")),
-            (self._file_menu, ("Import Layout...", "Preview Heatmap...", "Export Custom Heatmaps...")),
+            (self._file_menu, ("Import Layout...", "Preview Heatmap...", "Export Heatmap...")),
         ):
             if menu is not None:
                 for label in item_labels:

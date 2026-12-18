@@ -111,9 +111,11 @@ _CLEARING_NOTE = (
     "Inside the platform there's no room for a growth dispenser, so it never jams, but its fungi never "
     'grow either. Everything it produces is composted.\n'
     '\n'
-    'Wart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the '
-    'Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth '
-    "dispenser isn't modelled yet."
+    'Wart blocks from grown fungi filling nearby gaps are covered by the Wart Occlusion & Jamming option in the '
+    'Config menu. Not modelled yet: blocked blocks beside a cleared dispenser.\n'
+    '\n'
+    'On Warped nylium, cleared dispensers follow the same rule: no fungus stays on the block, inside ones add '
+    'nothing, and edge ones get a 40% growth chance each cycle.'
 )
 # Dropdown labels are shown translated; accept both English and translated text when mapping back.
 _SOLVER_LABEL_TO_KEY.update({_i18n.tr(SOLVER_DISPLAY_NAMES[k]): k for k in _SOLVER_KEY_ORDER})

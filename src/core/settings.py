@@ -182,23 +182,19 @@ def set_foliage_collection_effic(percent) -> float:
     return _foliage_collection_effic
 
 
-NET_BM_USE_LINEAR_PREF = "net_bm_use_linear"
-_net_bm_use_linear = None  # cached bool; worker processes load it from preferences / parent
+NET_BM_USE_LINEAR_PREF = "net_bm_use_linear"  # no longer offered in the UI; old saved values are ignored
+_net_bm_use_linear = None  # in-memory only (tests, worker processes); the default is the exact 3D heatmap
 
 
 def get_net_bm_use_linear() -> bool:
     """Whether Net Bone Meal constraints use the linear AVG_WARTS model instead of the 3D heatmap."""
-    global _net_bm_use_linear
-    if _net_bm_use_linear is None:
-        _net_bm_use_linear = bool(get_preference(NET_BM_USE_LINEAR_PREF, False))
-    return _net_bm_use_linear
+    return bool(_net_bm_use_linear)
 
 
 def set_net_bm_use_linear(use_linear: bool) -> bool:
-    """Set and persist whether Net Bone Meal constraints use linear wart blocks (False = exact 3D heatmap)."""
+    """Set (in memory only, never saved) whether Net Bone Meal constraints use linear wart blocks."""
     global _net_bm_use_linear
     _net_bm_use_linear = bool(use_linear)
-    save_preference(NET_BM_USE_LINEAR_PREF, _net_bm_use_linear)
     return _net_bm_use_linear
 
 

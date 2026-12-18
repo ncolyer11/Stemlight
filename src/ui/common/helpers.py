@@ -144,6 +144,108 @@ class ToolTip:
 
 
 
+class _MenuTooltips:
+    """Hover tooltips for the entries of a Tk menu (Tk has none of its own)."""
+
+    def __init__(self, menu, tips):
+        self.menu = menu
+        self.tips = dict(tips)
+        self.tip_window = None
+        self.timer = None
+        self.index = None
+        for seq in ("<<MenuSelect>>", "<Unmap>", "<Leave>", "<Escape>", "<Destroy>"):
+            menu.bind(seq, self._on_event if seq == "<<MenuSelect>>" else self.hide, add="+")
+
+    def _text_for(self, index):
+        from src import i18n
+        for key, text in self.tips.items():
+            if isinstance(key, int):
+                match = key == index
+            else:
+                label = str(self.menu.entrycget(index, "label"))
+                match = label.startswith(i18n.tr(key)) or label.startswith(key)
+            if match:
+                return i18n.tr(text)
+        return None
+
+    def _on_event(self, event=None):
+        try:
+            active = self.menu.index("active")
+        except Exception:
+            active = None
+        if active == self.index and (self.tip_window or self.timer):
+            return
+        self.hide()
+        if active is None or active == "none":
+            return
+        self.index = active
+        try:
+            if self._text_for(active):
+                self.timer = self.menu.after(500, self._show)
+        except Exception:
+            self.timer = None
+
+    def _show(self):
+        self.timer = None
+        try:
+            if self.tip_window or not self.menu.winfo_exists() or not self.menu.winfo_ismapped():
+                return
+            text = self._text_for(self.index)
+            if not text:
+                return
+            tw = tk.Toplevel(self.menu)
+            self.tip_window = tw
+            tw.withdraw()
+            tw.wm_overrideredirect(True)
+            try:
+                main_font = font.Font(family="Segoe UI", size=int((RSF ** 1.765) * 8))
+            except Exception:
+                main_font = ("Segoe UI", max(8, int((RSF ** 1.765) * 8)))
+            tk.Label(tw, text=text, justify=tk.LEFT, bg="#ffffe0", fg="#111111", relief=tk.SOLID,
+                     borderwidth=1, wraplength=320, font=main_font).pack(ipadx=3, ipady=1)
+            tw.update_idletasks()
+            x = int(self.menu.winfo_rootx() + self.menu.winfo_width())
+            y = int(self.menu.winfo_rooty() + self.menu.yposition(self.index))
+            left, top, right, bottom = popup_bounds(tw, x, y)
+            tip_w, tip_h = int(tw.winfo_reqwidth()), int(tw.winfo_reqheight())
+            if x + tip_w > right - 8:  # no room on the right: put it left of the menu
+                x = int(self.menu.winfo_rootx()) - tip_w
+            x = max(left, x)
+            y = max(top, min(y, bottom - tip_h - 8))
+            tw.wm_geometry(f"+{x}+{y}")
+            tw.deiconify()
+            tw.lift()
+        except Exception:
+            self.hide()
+
+    def hide(self, event=None):
+        if self.timer is not None:
+            try:
+                self.menu.after_cancel(self.timer)
+            except Exception:
+                pass
+            self.timer = None
+        if self.tip_window is not None:
+            try:
+                self.tip_window.destroy()
+            except Exception:
+                pass
+            self.tip_window = None
+        self.index = None
+
+
+def add_menu_tooltips(menu, tips):
+    """Show a tooltip beside a menu entry after hovering it ~500 ms.
+
+    *tips* maps an entry index (int) or its English label (str, matched as a prefix of the shown label) to text.
+    Never raises; returns the helper object, or None if the menu can't take bindings.
+    """
+    try:
+        return _MenuTooltips(menu, tips)
+    except Exception:
+        return None
+
+
 _IS_WINDOWS = os.name == "nt" or sys.platform.startswith("win")
 _LINUX_FONT_SIZE_PRESETS = {"small": 0.85, "medium": 1.0, "large": 1.18}
 _WINDOWS_FONT_SIZE_PRESETS = {"small": 0.94, "medium": 1.1, "large": 1.3}

@@ -175,7 +175,6 @@ class PlayerlessCoreToolsApp(
             value="Off" if self._disable_bm_check else f"{float(self.L.min_net_bm):.2f}"
         )
         self.disable_bm_check_var = tk.BooleanVar(value=bool(self._disable_bm_check))
-        self.use_linear_net_bm_var = tk.BooleanVar(value=bool(_settings_mod.get_net_bm_use_linear()))
         self.dp_var = tk.IntVar(value=self._dp_value)
         self.font_size_var = tk.StringVar(value=self._current_font_preset_title())
         self.language_var = tk.StringVar(value=_i18n.get_language())

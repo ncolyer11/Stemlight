@@ -315,8 +315,7 @@ TRANSLATIONS: dict[str, str] = {
         'Exportera layout...',
     'Preview Heatmap...':
         'Förhandsvisa värmekarta...',
-    'Export Custom Heatmaps...':
-        'Exportera egna värmekartor...',
+    'Export Heatmap...': 'Exportera värmekarta...',
     'Optimal Layouts...':
         'Optimala layouter...',
     'Import Layout':
@@ -327,8 +326,6 @@ TRANSLATIONS: dict[str, str] = {
         'Importfel',
     'Export Error':
         'Exportfel',
-    'Export Custom Heatmaps':
-        'Exportera egna värmekartor',
     'Export Heatmap':
         'Exportera värmekarta',
     'Preview Heatmap':
@@ -1734,7 +1731,6 @@ TRANSLATIONS.update({
     'Disable Net BM check': 'Stäng av netto-benmjölskontroll',
     'Place ≥1 dispenser to highlight active Net BM range':
         'Placera ≥1 automater för att markera aktivt netto-benmjölsintervall',
-    'Use Linear Wart Blocks for Net BM': 'Använd linjära vårtblock för netto-benmjöl',
     'Only layouts with at least this much net bone meal can be the best:':
         'Bara layouter med minst så här mycket netto-benmjöl kan bli bäst:',
     'Tried, below the limit': 'Testad, under gränsen',
@@ -1829,9 +1825,15 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    '3D Wart Occlusion & Jamming': '3D-vårtocklusion och blockering',
-    "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.": 'Rensade automater\n\nEn kolv rensar bort Foliage från en rensad automats nycel mellan cyklerna, så att den kan producera igen.\n\nPå kanten (en sida mot plattformens kant) får en odlingsautomat plats bredvid. En svamp som uppstår där har 40% chans att växa varje cykel, och dess stjälk blockerar då rensningskolven, så den automaten producerar inget mer förrän kärnan återställs efter sista cykeln.\n\nInne på plattformen finns ingen plats för en odlingsautomat, så den fastnar aldrig, men dess svampar växer heller aldrig. Allt den producerar komposteras.\n\nNetherväxtblock från uppvuxna svampar som fyller luckor i närheten täcks av alternativet 3D-vårtocklusion i Config-menyn. Ännu inte modellerat: blockerade block bredvid en rensad automat. På förvrängd nycel töms rensade automater mellan cyklerna, men odlingsautomaten är ännu inte modellerad.',
-    '3D Air-Space Root Popping': '3D-rotsprängning i luftrum',
+    'Wart Occlusion & Jamming': 'Vårtocklusion och blockering',
+    "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the Wart Occlusion & Jamming option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser.\n\nOn Warped nylium, cleared dispensers follow the same rule: no fungus stays on the block, inside ones add nothing, and edge ones get a 40% growth chance each cycle.": 'Rensade automater\n\nEn kolv rensar bort Foliage från en rensad automats nycel mellan cyklerna, så att den kan producera igen.\n\nPå kanten (en sida mot plattformens kant) får en odlingsautomat plats bredvid. En svamp som uppstår där har 40% chans att växa varje cykel, och dess stjälk blockerar då rensningskolven, så den automaten producerar inget mer förrän kärnan återställs efter sista cykeln.\n\nInne på plattformen finns ingen plats för en odlingsautomat, så den fastnar aldrig, men dess svampar växer heller aldrig. Allt den producerar komposteras.\n\nNetherväxtblock från uppvuxna svampar som fyller luckor i närheten täcks av alternativet Vårtocklusion och blockering i Config-menyn. Ännu inte modellerat: blockerade block bredvid en rensad automat.\n\nPå förvrängd nycel följer rensade automater samma regel: ingen svamp blir kvar på blocket, inre automater tillför inget och kantautomater har 40% växtchans per cykel.',
+    'Shows Outputs, Block Stats and the heatmap preview as if Wart Occlusion & Jamming and Air-Space Root Popping were both on, even if you searched with them off. Searches, exports and saved layouts keep your own settings.': 'Visar Outputs, Block Stats och värmekartans förhandsvisning som om Vårtocklusion och blockering och Rotsprängning i luftrum båda vore på, även om du sökte med dem av. Sökningar, exporter och sparade layouter behåller dina egna inställningar.',
+    'Counts wart blocks and stems that grown fungi put in the layer above the platform (y+1): they can block foliage and jam dispensers in later cycles. On by default; Crimson only.': 'Räknar vårtblock och stjälkar som uppvuxna svampar placerar i lagret ovanför plattformen (y+1): de kan blockera Foliage och blockera automater i senare cykler. På som standard; endast Crimson.',
+    'Counts roots and foliage destroyed when a growing fungus takes the air space above them (y+1). On by default; Crimson only.': 'Räknar rötter och Foliage som förstörs när en växande svamp tar luftrummet ovanför dem (y+1). På som standard; endast Crimson.',
+    'How many layers of the core above the platform (growth dispensers on layer 2, feeder hoppers on layer 3) block fungi from growing upwards.': 'Hur många lager av kärnan ovanför plattformen (odlingsautomater på lager 2, matartrattar på lager 3) som hindrar svampar från att växa uppåt.',
+    'How much of the leftover foliage you collect and compost back into bone meal (default 82.5%). Used by every Net Bone Meal figure.': 'Hur mycket av den överblivna Foliagen du samlar in och komposterar tillbaka till benmjöl (standard 82,5%). Används av alla netto-benmjölssiffror.',
+    'How close to the best score (in %) a Simulated Annealing layout must be to be listed as an alternative. Branch-and-Bound lists exact ties only.': 'Hur nära bästa poäng (i %) en Simulated Annealing-layout måste ligga för att visas som alternativ. Branch-and-Bound listar bara exakta delade resultat.',
+    'Air-Space Root Popping': 'Rotsprängning i luftrum',
     'Overhead Core Occlusion': 'Ocklusion från kärna ovanför',
     'None (0 layers)': 'Ingen (0 lager)',
     'Layer 2 (Growth Dispensers)': 'Lager 2 (tillväxtautomater)',

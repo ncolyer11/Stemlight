@@ -203,7 +203,7 @@ def test_running_ui_state_locks_menus_slider_radios_and_exports(monkeypatch):
         app._config_menu.entryconfigure.assert_any_call("Foliage Model", state=pct_ui.tk.DISABLED)
         app._config_menu.entryconfigure.assert_any_call("Optimiser Mode", state=pct_ui.tk.DISABLED)
         app._file_menu.entryconfigure.assert_any_call("Import Layout...", state=pct_ui.tk.DISABLED)
-        app._file_menu.entryconfigure.assert_any_call("Export Custom Heatmaps...", state=pct_ui.tk.DISABLED)
+        app._file_menu.entryconfigure.assert_any_call("Export Heatmap...", state=pct_ui.tk.DISABLED)
 
         # Simulate Tk radiobutton setting its StringVar before invoking command during optimisation
         orig_solver = app.L.solver_type
@@ -229,7 +229,7 @@ def test_running_ui_state_locks_menus_slider_radios_and_exports(monkeypatch):
         app._config_menu.entryconfigure.assert_any_call("Foliage Model", state=pct_ui.tk.NORMAL)
         app._config_menu.entryconfigure.assert_any_call("Optimiser Mode", state=pct_ui.tk.NORMAL)
         app._file_menu.entryconfigure.assert_any_call("Import Layout...", state=pct_ui.tk.NORMAL)
-        app._file_menu.entryconfigure.assert_any_call("Export Custom Heatmaps...", state=pct_ui.tk.NORMAL)
+        app._file_menu.entryconfigure.assert_any_call("Export Heatmap...", state=pct_ui.tk.NORMAL)
     finally:
         view["cleanup"]()
 
@@ -1233,3 +1233,29 @@ def test_show_results_with_full_realism_changes_only_the_shown_numbers(monkeypat
     finally:
         view["cleanup"]()
 
+
+
+def test_menu_tooltips_show_and_hide_on_a_real_menu():
+    import tkinter
+    from src.ui.common.helpers import add_menu_tooltips
+    try:
+        root = tkinter.Tk()
+    except tkinter.TclError:
+        pytest.skip("no display")
+    try:
+        menu = tkinter.Menu(root, tearoff=0)
+        menu.add_command(label="Alpha")
+        menu.add_separator()
+        helper = add_menu_tooltips(menu, {"Alpha": "Some tip"})
+        root.update()
+        menu.post(100, 100)
+        root.update()
+        menu.activate(0)
+        helper._on_event()
+        helper._show()
+        assert helper.tip_window is not None
+        menu.activate(1)
+        helper._on_event()
+        assert helper.tip_window is None
+    finally:
+        root.destroy()

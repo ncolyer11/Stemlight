@@ -185,13 +185,12 @@ TRANSLATIONS: dict[str, str] = {
     "Import Layout...": "Importar diseño...",
     "Export Layout...": "Exportar diseño...",
     "Preview Heatmap...": "Vista previa del mapa de calor...",
-    "Export Custom Heatmaps...": "Exportar mapas de calor personalizados...",
+    'Export Heatmap...': 'Exportar mapa de calor...',
     "Optimal Layouts...": "Diseños óptimos...",
     "Import Layout": "Importar diseño",
     "Export Layout": "Exportar diseño",
     "Import Error": "Error de importación",
     "Export Error": "Error de exportación",
-    "Export Custom Heatmaps": "Exportar mapas de calor personalizados",
     "Export Heatmap": "Exportar mapa de calor",
     "Preview Heatmap": "Vista previa del mapa de calor",
     "Heatmap Preview Error": "Error en la vista previa del mapa de calor",
@@ -1126,7 +1125,6 @@ TRANSLATIONS.update({
     'Disable Net BM check': 'Desactivar límite neto de polvo de hueso',
     'Place ≥1 dispenser to highlight active Net BM range':
         'Coloca ≥1 dispensador para resaltar el rango neto activo',
-    'Use Linear Wart Blocks for Net BM': 'Usar bloques de verrugas lineales para polvo neto',
     'Only layouts with at least this much net bone meal can be the best:':
         'Solo pueden ser el mejor los diseños con al menos este polvo de hueso neto:',
     'Tried, below the limit': 'Probado, por debajo del mínimo',
@@ -1221,9 +1219,15 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    '3D Wart Occlusion & Jamming': 'Oclusión y atasco de verrugas en 3D',
-    "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.": 'Dispensadores despejados\n\nUn pistón quita el foliage del necelio de un dispensador despejado entre ciclos, para que pueda volver a producir.\n\nEn el borde (con un lado tocando el borde de la plataforma), cabe un dispensador de crecimiento al lado. Un hongo que aparezca ahí tiene un 40% de probabilidad de crecer en cada ciclo, y su tallo atasca entonces el pistón despejador, así que ese dispensador no produce nada más hasta que el núcleo se reinicia tras el último ciclo.\n\nDentro de la plataforma no hay sitio para un dispensador de crecimiento, así que nunca se atasca, pero sus hongos tampoco crecen nunca. Todo lo que produce se composta.\n\nLos bloques de verrugas del Nether de hongos crecidos que llenan huecos cercanos los cubre la opción Oclusión de verrugas en 3D del menú Config. Aún sin modelar: los bloques bloqueados junto a un dispensador despejado. En necelio distorsionado, los dispensadores despejados se vacían entre ciclos, pero el dispensador de crecimiento aún no está modelado.',
-    '3D Air-Space Root Popping': 'Rotura de raíces en espacios de aire en 3D',
+    'Wart Occlusion & Jamming': 'Oclusión y atasco de verrugas',
+    "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the Wart Occlusion & Jamming option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser.\n\nOn Warped nylium, cleared dispensers follow the same rule: no fungus stays on the block, inside ones add nothing, and edge ones get a 40% growth chance each cycle.": 'Dispensadores despejados\n\nUn pistón quita el foliage del necelio de un dispensador despejado entre ciclos, para que pueda volver a producir.\n\nEn el borde (con un lado tocando el borde de la plataforma), cabe un dispensador de crecimiento al lado. Un hongo que aparezca ahí tiene un 40% de probabilidad de crecer en cada ciclo, y su tallo atasca entonces el pistón despejador, así que ese dispensador no produce nada más hasta que el núcleo se reinicia tras el último ciclo.\n\nDentro de la plataforma no hay sitio para un dispensador de crecimiento, así que nunca se atasca, pero sus hongos tampoco crecen nunca. Todo lo que produce se composta.\n\nLos bloques de verrugas del Nether de hongos crecidos que llenan huecos cercanos los cubre la opción Oclusión y atasco de verrugas del menú Config. Aún sin modelar: los bloques bloqueados junto a un dispensador despejado.\n\nEn necelio distorsionado, los dispensadores despejados siguen la misma regla: ningún hongo se queda en el bloque, los interiores no aportan nada y los del borde tienen un 40% de probabilidad de crecimiento por ciclo.',
+    'Shows Outputs, Block Stats and the heatmap preview as if Wart Occlusion & Jamming and Air-Space Root Popping were both on, even if you searched with them off. Searches, exports and saved layouts keep your own settings.': 'Muestra Outputs, Block Stats y la vista previa del mapa de calor como si Oclusión y atasco de verrugas y Rotura de raíces en espacios de aire estuvieran activadas, aunque hayas buscado sin ellas. Las búsquedas, exportaciones y diseños guardados mantienen tu propia configuración.',
+    'Counts wart blocks and stems that grown fungi put in the layer above the platform (y+1): they can block foliage and jam dispensers in later cycles. On by default; Crimson only.': 'Cuenta los bloques de verrugas y tallos que los hongos crecidos colocan en la capa sobre la plataforma (y+1): pueden bloquear el foliage y atascar dispensadores en ciclos posteriores. Activada por defecto; solo Crimson.',
+    'Counts roots and foliage destroyed when a growing fungus takes the air space above them (y+1). On by default; Crimson only.': 'Cuenta las raíces y el foliage destruidos cuando un hongo en crecimiento ocupa el espacio de aire sobre ellos (y+1). Activada por defecto; solo Crimson.',
+    'How many layers of the core above the platform (growth dispensers on layer 2, feeder hoppers on layer 3) block fungi from growing upwards.': 'Cuántas capas del núcleo sobre la plataforma (dispensadores de crecimiento en la capa 2, tolvas alimentadoras en la capa 3) impiden que los hongos crezcan hacia arriba.',
+    'How much of the leftover foliage you collect and compost back into bone meal (default 82.5%). Used by every Net Bone Meal figure.': 'Cuánto del foliage sobrante recoges y compostas de nuevo en polvo de hueso (por defecto 82,5%). Se usa en todas las cifras de polvo de hueso neto.',
+    'How close to the best score (in %) a Simulated Annealing layout must be to be listed as an alternative. Branch-and-Bound lists exact ties only.': 'Qué tan cerca de la mejor puntuación (en %) debe estar un diseño de Simulated Annealing para aparecer como alternativa. Branch-and-Bound solo lista empates exactos.',
+    'Air-Space Root Popping': 'Rotura de raíces en espacios de aire',
     'Overhead Core Occlusion': 'Oclusión del núcleo superior',
     'None (0 layers)': 'Ninguna (0 capas)',
     'Layer 2 (Growth Dispensers)': 'Capa 2 (dispensadores de crecimiento)',

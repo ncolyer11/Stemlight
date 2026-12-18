@@ -69,8 +69,8 @@ NO_CLEAR_TOOLTIP = (
 
 
 _Y1_MENU_LABELS = {
-    "wart_occlusion": "3D Wart Occlusion & Jamming",
-    "root_popping": "3D Air-Space Root Popping",
+    "wart_occlusion": "Wart Occlusion & Jamming",
+    "root_popping": "Air-Space Root Popping",
 }
 # the option's menu label, then why it can't do anything right now
 Y1_MENU_UNAVAILABLE = "{} ({})"

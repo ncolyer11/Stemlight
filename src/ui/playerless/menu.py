@@ -13,6 +13,32 @@ from .constants import (
     _SOLVER_KEY_ORDER,
 )
 
+_TIP_FULL_REALISM = (
+    "Shows Outputs, Block Stats and the heatmap preview as if Wart Occlusion & Jamming and Air-Space Root "
+    "Popping were both on, even if you searched with them off. Searches, exports and saved layouts keep your "
+    "own settings."
+)
+_TIP_WART_OCCLUSION = (
+    "Counts wart blocks and stems that grown fungi put in the layer above the platform (y+1): they can block "
+    "foliage and jam dispensers in later cycles. On by default; Crimson only."
+)
+_TIP_ROOT_POPPING = (
+    "Counts roots and foliage destroyed when a growing fungus takes the air space above them (y+1). "
+    "On by default; Crimson only."
+)
+_TIP_OVERHEAD = (
+    "How many layers of the core above the platform (growth dispensers on layer 2, feeder hoppers on layer 3) "
+    "block fungi from growing upwards."
+)
+_TIP_FOLIAGE = (
+    "How much of the leftover foliage you collect and compost back into bone meal (default 82.5%). "
+    "Used by every Net Bone Meal figure."
+)
+_TIP_ALT_TOLERANCE = (
+    "How close to the best score (in %) a Simulated Annealing layout must be to be listed as an alternative. "
+    "Branch-and-Bound lists exact ties only."
+)
+
 
 class MenuMixin:
     def _build_menu(self):
@@ -50,7 +76,7 @@ class MenuMixin:
         file_menu.add_command(label="Export Layout...", command=self.export_layout)
         file_menu.add_command(label="Export Schematic...", command=self.export_schematic)
         file_menu.add_command(label="Preview Heatmap...", command=self.preview_heatmap)
-        file_menu.add_command(label="Export Custom Heatmaps...", command=self.export_heatmaps)
+        file_menu.add_command(label="Export Heatmap...", command=self.export_heatmaps)
         file_menu.add_separator()
         file_menu.add_command(
             label="Exit" if self.embedded else "Close Window",
@@ -113,22 +139,17 @@ class MenuMixin:
         # --- Config: outputs maths ---
         config_menu.add_separator()
         config_menu.add_command(label="Foliage Collected...", command=self._prompt_foliage_collection)
-        config_menu.add_checkbutton(
-            label="Use Linear Wart Blocks for Net BM",
-            variable=self.use_linear_net_bm_var,
-            command=self._toggle_use_linear_net_bm_pref,
-        )
 
         # --- Config: realism ---
         config_menu.add_separator()
         config_menu.add_checkbutton(
-            label="3D Wart Occlusion & Jamming",
+            label="Wart Occlusion & Jamming",
             variable=self.wart_occlusion_var,
             command=self._toggle_wart_occlusion,
         )
         self._y1_menu_entries = {"wart_occlusion": (config_menu, config_menu.index(tk.END))}
         config_menu.add_checkbutton(
-            label="3D Air-Space Root Popping",
+            label="Air-Space Root Popping",
             variable=self.root_popping_var,
             command=self._toggle_root_popping,
         )
@@ -219,6 +240,14 @@ class MenuMixin:
         self._file_menu = file_menu
         self._view_menu = view_menu
         self._config_menu = config_menu
+        _helpers_mod.add_menu_tooltips(config_menu, {
+            "Alternate Layout Tolerance": _TIP_ALT_TOLERANCE,
+            "Foliage Collected...": _TIP_FOLIAGE,
+            "Wart Occlusion & Jamming": _TIP_WART_OCCLUSION,
+            "Air-Space Root Popping": _TIP_ROOT_POPPING,
+            "Overhead Core Occlusion": _TIP_OVERHEAD,
+        })
+        _helpers_mod.add_menu_tooltips(view_menu, {"Show Results With Full Realism": _TIP_FULL_REALISM})
         return toolbar
 
     def _on_gpu_setting(self):
