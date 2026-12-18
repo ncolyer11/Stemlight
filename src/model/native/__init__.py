@@ -12,6 +12,7 @@ Public API (cells are engine cell numbers, ``engine.raw_to_act``):
     score_sets_y1(engine, cells, cycles, ...)     like batch_orders_y1.score_sets_y1, threaded, no GIL
     score_orders_y1(engine, cells, orders, ...)   chosen orders of one set -> (fungi, raw_bm, compost)
     light_set_bounds(engine, cells, cycles, ...)  upper bound on the best order of each uncleared Light set
+    light_prefix_bounds(length, width, blocked, ...) upper bound on every completion of a prefix of an uncleared Light set
     kirkwood_set_bounds(engine, cells, cycles, ...) the same for Pairs + Kirkwood sets
     wart_blocks_3d(length, width, grid, ...)      heatmaps.calc_3d_wart_blocks (the exact 3D Net BM check)
     exact_grid(length, width, specs, cycles, ...) foliage_grid._crimson_exact_grid (Exact Tracking); None = use NumPy
@@ -29,7 +30,7 @@ from src.core.constants import (
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
 
-ABI = 6
+ABI = 7
 MAX_THREADS = 64
 _MAX_M, _MAX_N = 255, 4096
 MAX_DISPENSERS = _MAX_M
@@ -93,6 +94,10 @@ def _load():
             lib.sl_score_sets.argtypes = [vp, vp, ip, ip, ip, vp, vp, vp, vp, vp, vp, ip, ctypes.c_double]
             lib.sl_light_set_bounds.restype = ip
             lib.sl_light_set_bounds.argtypes = [vp, vp, ip, ip, vp, vp, ip, ip]
+            lib.sl_light_prefix_bounds.restype = ip
+            lib.sl_light_prefix_bounds.argtypes = [vp, vp, ip, ip, ip, vp, vp, ip, ip]
+            lib.sl_light_prefix_debug.restype = ip
+            lib.sl_light_prefix_debug.argtypes = [vp, vp, ip, ip, vp, vp, ip]
             lib.sl_kirkwood_set_bounds.restype = ip
             lib.sl_kirkwood_set_bounds.argtypes = [vp, vp, ip, ip, vp, vp, ip, ip]
             lib.sl_wart_blocks.restype = ip
@@ -341,6 +346,7 @@ def score_orders_y1(
 
 LIGHT_BOUND_MAX_CYCLES = 4096
 NATIVE_KIRKWOOD_BOUND = True  # the same for Pairs + Kirkwood (``kirkwood_set_bounds``; False: the per-set NumPy Stage 1)
+NATIVE_LIGHT_PREFIX_BOUND = True  # Branch-and-Bound may bound prefixes with ``light_prefix_bounds`` (needs the library to have it)
 NATIVE_LIGHT_BOUND = True  # Branch-and-Bound uses ``light_set_bounds`` (False: the NumPy ``batch_set_bounds``)
 _LB_Y1, _LB_DP_LATER = 1, 2
 # the subset DP in every cycle, not just the first (measured: 2-3x the cost for ~2% more sets pruned: not worth it)
@@ -366,6 +372,74 @@ def light_set_bounds(
         raise ValueError("native light_set_bounds: Light engines only")
     return _set_bounds(lib.sl_light_set_bounds, engine, cells, cycles, wart_occlusion, root_popping, post_growth_cycles,
                        y1, threads, dp_later, _unsound)
+
+
+_prefix_engines: dict = {}
+_PB_MAX_R = 8
+
+
+def light_prefix_bounds(
+    length: int, width: int, blocked_cells: Sequence[int], cycles: int, wart_occlusion: bool, root_popping: bool,
+    prefixes: np.ndarray, m: int, r: Optional[int] = None, post_growth_cycles: Optional[int] = None,
+    nthreads: Optional[int] = None, _unsound: int = 0,
+) -> Optional[np.ndarray]:
+    """For each row ``P`` of ``prefixes`` ((npref, k) int32 engine cell numbers, ascending, no repeats; engine cell =
+    the active block's position in grid order, ``_LightGridEngine.cells``) a float64 upper bound on the Light score of
+    the best firing order of ``P u R``, over EVERY ``R`` of ``r`` (default ``m - k``) active cells numbered above
+    ``max(P)`` and not in ``P`` (uncleared dispensers only). Sound for those completions only: a set with a cell below
+    ``max(P)`` that is not in ``P`` is not covered. ``+inf`` (never prune) where it does not apply: fewer than ``r``
+    cells above ``max(P)``, ``r`` outside 1..8, finite post-round growth that rises between cycles. The y+1 model is
+    taken as on when wart occlusion, root popping or post-round growth is on, else the bound is the static one (as
+    ``light_set_bounds(y1=False)``); post-round growth is only used with the y+1 options. None when the library has
+    no ``sl_light_prefix_bounds``. See the comment above
+    ``sl_light_prefix_bounds`` in the C file for the proof and ``docs/profiling/partial_layout_bound_kernel.md``."""
+    lib = _load()
+    if lib is None or not hasattr(lib, "sl_light_prefix_bounds"):
+        return None
+    pref = np.ascontiguousarray(prefixes, dtype=np.int32)
+    if pref.ndim != 2 or pref.shape[1] < 1:
+        raise ValueError("prefixes must be (npref, k)")
+    npref, k = pref.shape
+    r = int(m) - k if r is None else int(r)
+    if int(m) > _MAX_M or not 1 <= cycles <= LIGHT_BOUND_MAX_CYCLES:
+        raise ValueError("native kernel: need up to 255 dispensers and 1..4096 cycles")
+    if npref and np.any(np.sort(pref, axis=1)[:, 1:] == np.sort(pref, axis=1)[:, :-1]):
+        raise ValueError("native kernel: dispensers must be on different blocks")
+    key = (int(length), int(width), tuple(sorted(int(b) for b in blocked_cells)))
+    engine = _prefix_engines.get(key)
+    if engine is None:
+        from src.optimiser.bnb import _LightGridEngine  # (bnb imports this module: not at import time)
+        engine = _LightGridEngine(*key[:2], key[2])
+        if len(_prefix_engines) > 16:
+            _prefix_engines.clear()
+        _prefix_engines[key] = engine
+    plat = _platform(engine)
+    y1 = bool(wart_occlusion or root_popping or post_growth_cycles is not None)
+    out = np.full(npref, np.inf)
+    if not npref:
+        return out
+    if not 1 <= r <= _PB_MAX_R:
+        return out
+    _opts, opts_ptr = plat.options(cycles, bool(wart_occlusion), bool(root_popping), post_growth_cycles if y1 else None)
+    count = _auto_threads(npref * 8) if nthreads is None else max(1, min(int(nthreads), MAX_THREADS))
+    _check(lib.sl_light_prefix_bounds(
+        plat.address, opts_ptr, k, r, npref, pref.ctypes.data, out.ctypes.data, count, (_LB_Y1 if y1 else 0) | int(_unsound)))
+    return out
+
+
+def _light_prefix_debug(engine, prefix, r, cycles, wart_occlusion=False, root_popping=False, post_growth_cycles=None,
+                        _unsound=0) -> np.ndarray:
+    """Test only: (cycles, 3, n) Q^U and Q^L at the start of each cycle and phi^U of every block, of the prefix bound's
+    envelope chain for one prefix (engine cell numbers)."""
+    lib = _load()
+    plat = _platform(engine)
+    cells = np.ascontiguousarray(prefix, dtype=np.int32)
+    y1 = bool(wart_occlusion or root_popping or post_growth_cycles is not None)
+    _opts, opts_ptr = plat.options(cycles, bool(wart_occlusion), bool(root_popping), post_growth_cycles if y1 else None)
+    out = np.zeros((cycles, 3, plat.n))
+    _check(lib.sl_light_prefix_debug(plat.address, opts_ptr, len(cells), int(r), cells.ctypes.data, out.ctypes.data,
+                                     (_LB_Y1 if y1 else 0) | int(_unsound)))
+    return out
 
 
 def kirkwood_set_bounds(

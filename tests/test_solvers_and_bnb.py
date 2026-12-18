@@ -792,6 +792,41 @@ def test_canonical_subset_counting_matches_enumeration():
     assert count_canonical_subsets(11, 11, 5) > 24_000_000
 
 
+def test_orderly_prefixes_lose_no_canonical_set():
+    """Extending every canonical (m - r)-prefix (lex-first in its orbit, room left above it) by r cells and checking the
+    whole set gives exactly the canonical m-sets, with and without blocked blocks, for r = 1 and 2."""
+    from src.optimiser.bnb import _blocked_symmetry_maps, _canonical_array, _compact_symmetry_maps, partial_layout_sets
+    for length, width, blocked, m in [(5, 5, set(), 5), (5, 5, set(), 6), (6, 6, set(), 4), (9, 4, set(), 5), (5, 5, {0, 12, 13}, 4)]:
+        smap = np.array(_compact_symmetry_maps(length, width, blocked), dtype=np.int32)
+        flat = _canonical_array(smap, m)
+        for r in (1, 2):
+            got = partial_layout_sets(smap, m, r)
+            assert len(got) == len(flat)
+            assert np.array_equal(got[np.lexsort(got.T[::-1])], flat[np.lexsort(flat.T[::-1])]), (length, width, m, r)
+
+
+def test_prefix_branch_and_bound_equals_the_flat_search(monkeypatch):
+    """Partial-layout Branch-and-Bound (forced on) finds the same best value and the same near-best layouts as the flat set
+    bounds, whatever the options, with the kernel's prefix bound."""
+    from src.model import native
+    from src.optimiser import bnb
+    if not (native.available() and getattr(native, "NATIVE_LIGHT_PREFIX_BOUND", False)):
+        pytest.skip("native prefix bound not built")
+    for length, width, blocked, m, cycles, wart, pop in [(5, 5, [], 4, 3, True, True), (5, 5, [(0, 0), (2, 3)], 4, 2, True, False),
+                                                           (6, 6, [], 5, 3, False, False), (9, 4, [], 4, 2, False, True)]:
+        core = _make_core(m, length, width, cycles=cycles, blocked=blocked, solver_type=SOLVER_LIGHT,
+                          wart_occlusion=wart, root_popping=pop)
+        results = []
+        for force in (False, True):
+            monkeypatch.setattr(bnb, "FORCE_PARTIAL_BNB", force)
+            alts = []
+            _, value, _ = optimise_bnb(core, candidate_out=alts, workers=1)
+            results.append((value, sorted(tuple(sorted((d.row, d.col) for d in alt)) for alt in alts)))
+            if force:
+                assert bnb.PREFIX_STATS["prefixes"] > 0
+        assert results[0][0] == pytest.approx(results[1][0], abs=1e-12) and results[0][1] == results[1][1]
+
+
 def test_canonical_array_handles_platforms_over_128_blocks_and_a_range_with_none_placed():
     """12x12 has 144 blocks: the bit numbers of the first 16 once collided with the last 16 (506 of 1347 kept),
     and a dispenser range is searched even when none is placed."""

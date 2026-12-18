@@ -22,7 +22,7 @@
 #define SL_EXPORT __attribute__((visibility("default")))
 #endif
 
-#define SL_ABI 6
+#define SL_ABI 7
 #define SL_MAX_M 255
 #define SL_MAX_N 4096
 #define SL_MAX_THREADS 64
@@ -538,8 +538,10 @@ static int lb_alloc(sl_lb_ws *W, int n, int m, int K) {
     return 0;
 }
 
-/* the subset DP of one cycle: tightens phiL / phiU (the ratios Q_end / Q_start of every block) */
-static void lb_dp(const sl_plat *P, sl_lb_ws *W, double omd, int flags) {
+/* the subset DP of one cycle: tightens phiL / phiU (the ratios Q_end / Q_start of every block). env (NULL for a whole set):
+ * per block the product over the dispensers still to come (a prefix's unknown R) of the least they can take off a Q^L, which
+ * goes into every lower bound of a dispenser's Q (qA, Lw) so the DP only claims what holds with them in the set. */
+static void lb_dp(const sl_plat *P, sl_lb_ws *W, double omd, int flags, const double *env) {
     const int n = W->n, m = W->m;
     const int *T = W->T;
     int x;
@@ -578,7 +580,7 @@ static void lb_dp(const sl_plat *P, sl_lb_ws *W, double omd, int flags) {
                 {
                     double pr = prodO[i];
                     for (j = 0; j < k; j++) if ((A >> j & 1) && j != i) pr *= fac6[j][i];
-                    qA[i] = fmax2(W->qmin[s6[i]], W->bql[s6[i]] * pr);
+                    qA[i] = fmax2(W->qmin[s6[i]], W->bql[s6[i]] * pr * (env ? env[T[s6[i]]] : 1.0));
                     if (flags & SL_LB_MUT_QMIN) qA[i] = W->bql[s6[i]];
                 }
             }
@@ -590,7 +592,7 @@ static void lb_dp(const sl_plat *P, sl_lb_ws *W, double omd, int flags) {
                 if (T[d] == x) {
                     fl = fu = omd;
                 } else {
-                    double U = W->bqu[d], Lw = W->bql[d] * prodO[i], sdx = P->s_cell[(size_t)T[d] * n + x];
+                    double U = W->bqu[d], Lw = W->bql[d] * prodO[i] * (env ? env[T[d]] : 1.0), sdx = P->s_cell[(size_t)T[d] * n + x];
                     for (j = 0; j < k; j++) {
                         if (!(A >> j & 1)) continue;
                         U *= 1.0 - st6[j][i] * qA[j];
@@ -802,7 +804,7 @@ static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags,
         }
         if (c == 0 || (flags & SL_LB_FLAG_DP_LATER)) {
             for (d = 0; d < m; d++) for (e = 0; e < m; e++) W->fac[(size_t)d * m + e] = 1.0 - W->st[(size_t)d * m + e] * W->bqu[d];
-            lb_dp(P, W, omd, flags);
+            lb_dp(P, W, omd, flags, NULL);
         }
         }
         if (!KB) for (x = 0; x < n; x++) { W->QeL[x] = W->QsL[x] * W->phiL[x]; W->QeU[x] = W->QsU[x] * W->phiU[x]; }
@@ -997,6 +999,594 @@ SL_EXPORT int sl_light_set_bounds(const sl_plat *P, const sl_opts *O, int m, int
 SL_EXPORT int sl_kirkwood_set_bounds(const sl_plat *P, const sl_opts *O, int m, int nsets, const int *cells, double *out,
                                      int nthreads, int flags) {
     return set_bounds(P, O, m, nsets, cells, out, nthreads, flags, 1);
+}
+
+/* ---- Light prefix bound ----------------------------------------------------------------------------------------------
+ * U_prefix(P, r): a sound upper bound on the best score (over every firing order) of EVERY uncleared Light set P u R, R
+ * any r cells that are active, not in P and numbered above max(P) (engine cell numbers, ascending = grid order).
+ * ("avail" is exactly that set, the cells y > max(P); the theory note's A_avail is all non-P cells, but the completions
+ * a sorted prefix has are only these, and fewer candidates only tighten the envelopes and the gains, so it is sound
+ * for every set whose sorted first k cells are P. NOT sound for completions with a cell below max(P).)
+ *
+ * The proof goes through the enclosure that sl_light_set_bounds (lb_one) builds for ONE set T: every line of it
+ * deduces an enclosure of a true quantity of the process of T from enclosures of earlier ones, and only five things
+ * depend on T: the products phiL / phiU (hits on a block per cycle), the sum `reach`, the subset DP and the per-
+ * dispenser Q^U / Q^L at the start of a cycle. Here the whole chain is run once for P with the part R could add
+ * replaced by something valid for every R:
+ *   - phi^L_all(x) = phi^L_P(x) prod_{j<=r} m_j(x), the r smallest m_c(y->x) = 1 - s_y(x) Qself_c(y) (omd for y = x) over
+ *     avail y: any R has prod_{y in R} m_c(y->x) >= that (all m in [0,1]). Q_end^L = Q_start^L phi^L_all.
+ *   - qmin_d (P's dispensers only) = min(Q_start^L(t_d), Q_start^L phi^L_all(t_d) / omd), a lower bound on the chance d
+ *     fires whatever R is, so phi^U_P(x) = prod_{d in P} (1 - s_d(x) qmin_d) >= the true ratio (the factors of R are <= 1).
+ *   - Qself_c(y), y in avail: the start-of-cycle Q^U of a block y that IS in R: Qself_0 = 1, Qself_{c+1} = sigma^U min(1,
+ *     cpop + (1 - cpop) Qe, Qe + rise) with Qe = Qself_c phi^U_P(y) omd (it fires and hits itself with chance 1 - omd).
+ *     It is the only place the extra dispensers' own firing is bounded, and it feeds the m_c above.
+ *   - growth: G_c(x) <= min(reachP + sum_{y in R} h_{c,y,x}, cap_c(x)), h_{c,y,x} = s_y(x) min(Qself_c(y), Q^U_start(x)) and
+ *     cap_c(x) = min(Q^U_start - Q^L_end, Q^U_start (1 - phi^L_all)). The "envelope" chain adds the r LARGEST h of x
+ *     (what any R can add to x, cell by cell) and drives the hats (walls, popped roots, growth lower bounds) and Q^U.
+ *   - the conservation cap G_{<=c}(x) <= 1 - Qe^L + Ppop^U - Wwall^L of the envelope chain holds for every R.
+ * With Gs'_c = min(Gs'_{c-1} + gu_c, cons_c) and min(a, b + t) <= min(a, b) + t, a set's foliage on x satisfies (Abel
+ * summation, weights w_c = gamma_c - gamma_{c+1} >= 0, sum = gamma_0)
+ *     tot_x(R) <= min( totE_x ,  totB_x + gamma_0 sum_{y in R} H_{y,x} ),   H_{y,x} = sum_c h_{c,y,x},
+ * totE the Abel total of the envelope chain (reach + r largest h) and totB the same with reachP only. With cap_x =
+ * max(0, totE_x - totB_x) and gain_{y,x} = gamma_0 H_{y,x}:
+ *     U = FC ( sum_x totB_x + max_{R, |R|=r} sum_x min(cap_x, sum_{y in R} gain_{y,x}) ).
+ * r = 1: the max over y. r = 2: the max over pairs (exact: min(cap, g1 + g2) <= min(cap, g1) + min(cap, g2), so a pair is
+ * the sum of its two singles less the overlap, searched with that pruning). r >= 3: min(cap, S) <= (1 - lam) cap + lam S
+ * for any lam in [0,1], so U <= sum (1 - lam_x) cap_x + the r largest sum_x lam_x gain_{y,x}; projected subgradient on lam
+ * (any lam is valid, the minimum over the lam actually evaluated is taken).
+ * Without the y+1 options (flag SL_LB_FLAG_Y1 off) the static bound (1/9) sum (1 - Q_K^L): Q_K >= Phi_P prod_{y in R} M_y with
+ * Phi_P = prod_c phi^L_P,c and M_y(x) = prod_c m_c(y->x), and 1 - Phi prod M <= (1 - Phi) + Phi sum (1 - M_y) (Weierstrass),
+ * so base_x = 1 - Phi_P, gain_{y,x} = Phi_P (1 - M_y(x)), the cap 1 - Q_K^L(env).
+ * Anything the proof does not cover (cleared sets never reach here; gammas that increase, r above SL_PB_MAXR, fewer avail
+ * cells than r) gives +inf = never prune (or, for no completion at all, +inf as well). The result carries 1e-9 slack. */
+#define SL_PB_MAXR 8
+#define SL_PB_MUT_ENV 64   /* test-only, UNSOUND on purpose: the envelope of the r-1 smallest m (not r) */
+#define SL_PB_MUT_SELF 128 /* Qself halved every cycle (over-decayed self chain) */
+#define SL_PB_MUT_GAIN 256 /* the extra foliage R adds is dropped from the envelope chain and the gains are halved */
+#define SL_PB_MUT_QMIN 512 /* qmin_d := Q_start^L(t_d), as if R never fired first */
+#define SL_PB_MUT_PICK 1024 /* the best r-1 cells instead of r */
+#define SL_PB_MUT_DPENV 2048 /* the subset DP without R in its lower bounds of the dispensers' Q */
+#define SL_PB_MUT_QMINP 4096 /* qmin_d from phi^L_P (R's hits on the dispenser left out) */
+#define SL_PB_MUT_CONS 8192  /* the conservation cap from Q_end^L without the envelope of R */
+/* test-only switches that leave the bound sound: no pair skip (the pair search then evaluates every pair), and the exact
+ * max over the r-sets (r <= 3, y+1 on or off) of the relaxation in place of the bound (what the Lagrangian must dominate) */
+#define SL_PB_TEST_NOSKIP 16384
+#define SL_PB_TEST_EXACT 32768
+
+typedef struct {
+    double *QsL, *QsU, *QeL, *QeU, *phiLP, *phiLA, *phiU, *Qself, *wpreU, *wpreL, *RinU, *RinL, *PpopU, *PpopL, *WwU,
+        *WwL, *GsumE, *GsumL, *GU, *GL, *gU, *gL, *aU, *aL, *sL, *sU, *RmidU, *RmidL, *basex, *ceilx, *PhiP,
+        *capx, *lam, *sg, *av, *envE, *GLs, *GsumUsE, *RP, *QU, *PL, *QS, *CONS, *tmpK, *hacc, *gain, *qmin, *bqu, *bql;
+    double *dbg; /* test-only: per cycle Q^U, Q^L at its start and phi^U, 3 x n each (NULL: off) */
+    int *T;
+    void *mem;
+    int n, k, K;
+    size_t nwin;
+} sl_pb_ws;
+
+static int pb_alloc(sl_pb_ws *W, int n, int k, int K, size_t nwin) {
+    size_t nd = (size_t)n * 41 + (size_t)K * n * 7 + (size_t)K + nwin * 2 + (size_t)k * 3;
+    size_t bytes = nd * sizeof(double) + (size_t)k * sizeof(int) + 64;
+    char *mem = (char *)calloc(1, bytes);
+    double *d;
+    if (!mem) return -3;
+    W->mem = mem;
+    d = (double *)mem;
+#define PB_TAKE(f, cnt) do { W->f = d; d += (cnt); } while (0)
+    PB_TAKE(QsL, n); PB_TAKE(QsU, n); PB_TAKE(QeL, n); PB_TAKE(QeU, n); PB_TAKE(phiLP, n); PB_TAKE(phiLA, n);
+    PB_TAKE(phiU, n); PB_TAKE(Qself, n); PB_TAKE(wpreU, n); PB_TAKE(wpreL, n); PB_TAKE(RinU, n); PB_TAKE(RinL, n);
+    PB_TAKE(PpopU, n); PB_TAKE(PpopL, n); PB_TAKE(WwU, n); PB_TAKE(WwL, n); PB_TAKE(GsumE, n);
+    PB_TAKE(GsumL, n); PB_TAKE(GU, n); PB_TAKE(GL, n); PB_TAKE(gU, n); PB_TAKE(gL, n); PB_TAKE(aU, n); PB_TAKE(aL, n);
+    PB_TAKE(sL, n); PB_TAKE(sU, n); PB_TAKE(RmidU, n); PB_TAKE(RmidL, n); PB_TAKE(basex, n); PB_TAKE(ceilx, n);
+    PB_TAKE(PhiP, n); PB_TAKE(capx, n); PB_TAKE(lam, n); PB_TAKE(sg, n); PB_TAKE(av, n); PB_TAKE(envE, n);
+    PB_TAKE(GLs, (size_t)K * n); PB_TAKE(GsumUsE, (size_t)K * n); PB_TAKE(RP, (size_t)K * n); PB_TAKE(QU, (size_t)K * n);
+    PB_TAKE(PL, (size_t)K * n); PB_TAKE(QS, (size_t)K * n); PB_TAKE(CONS, (size_t)K * n); PB_TAKE(tmpK, K);
+    PB_TAKE(hacc, nwin); PB_TAKE(gain, nwin);
+    PB_TAKE(qmin, k); PB_TAKE(bqu, k); PB_TAKE(bql, k);
+#undef PB_TAKE
+    W->T = (int *)d;
+    W->n = n; W->k = k; W->K = K; W->nwin = nwin; W->dbg = NULL;
+    return 0;
+}
+
+/* the r smallest of m_c(y->x) over avail y in x's window, multiplied (r' of them) */
+static double pb_envelope(const sl_plat *P, const double *Qself, int x, int maxP, int r, double omd) {
+    const int n = P->n;
+    double best[SL_PB_MAXR], prod = 1.0;
+    int i, j;
+    for (j = 0; j < r; j++) best[j] = 1.0;
+    if (r < 1) return 1.0;
+    for (i = P->win_off[x]; i < P->win_off[x + 1]; i++) {
+        const int y = P->win_idx[i];
+        double mv;
+        if (y <= maxP) continue;
+        mv = y == x ? omd : 1.0 - P->s_cell[(size_t)y * n + x] * Qself[y];
+        if (mv < best[r - 1]) {
+            j = r - 1;
+            while (j > 0 && best[j - 1] > mv) { best[j] = best[j - 1]; j--; }
+            best[j] = mv;
+        }
+    }
+    for (j = 0; j < r; j++) prod *= best[j];
+    return prod;
+}
+
+/* the sum of the r largest h_y(x) = s_y(x) min(Qself[y], qsx) over avail y in x's window */
+static double pb_top_gain(const sl_plat *P, const double *Qself, int x, int maxP, int r, double qsx, double phiLP) {
+    const int n = P->n;
+    double best[SL_PB_MAXR], sum = 0.0;
+    int i, j;
+    for (j = 0; j < r; j++) best[j] = 0.0;
+    if (r < 1) return 0.0;
+    for (i = P->win_off[x]; i < P->win_off[x + 1]; i++) {
+        const int y = P->win_idx[i];
+        double h;
+        if (y <= maxP) continue;
+        h = P->s_cell[(size_t)y * n + x] * (y == x ? fmax2(fmin2(Qself[y], qsx), qsx * phiLP) : fmin2(Qself[y], qsx));
+        if (h > best[r - 1]) {
+            j = r - 1;
+            while (j > 0 && best[j - 1] < h) { best[j] = best[j - 1]; j--; }
+            best[j] = h;
+        }
+    }
+    for (j = 0; j < r; j++) sum += best[j];
+    return sum;
+}
+
+/* Submodularity (what 'a set adds at most the sum of its singles' needs; concave + nondecreasing is NOT enough): per cycle
+ * gu = min(A, B), A = reachP + sum_y a_y (modular), B = Q^U (1 - phi_P prod_y m_y) (submodular, its increments
+ * q phi_P prod_S m (1 - m_y) fall as S grows). min(A, B) is submodular when a_y >= b_y(empty) = q phi_P (1 - m_y): for a
+ * foreign y a_y = s_y min(Qself, q) >= q s_y Qself >= b_y; for the block's own hit (y = x) b = q phi_P s_0 but min(Qself, q)
+ * can be under it, so that term is lifted to max(min(Qself, q), q phi_P) (still an upper bound of the hit, as it only grows).
+ * The truncation by the conservation cap, the backward running min and the Abel sum (weights >= 0) keep submodularity.
+ * one block's bound on the foliage it holds (Abel total over the cycles) when R = ys[0..ny) (ny 0..2) is added, from what the
+ * envelope chain stored per cycle: reach of P, Q^U_start, phi^L_P, Qself and the conservation cap. The cycle's growth is
+ * min(reachP + sum h, Q^U (1 - phi^L_P prod m)) (G_c <= Q^U_start - Q_end^L and Q_end^L = Q^L_start phi^L, Q^L <= Q^U). */
+static double pb_cell_y1(const sl_plat *P, const sl_opts *O, const sl_pb_ws *W, int x, int ny, const int *ys, double omd) {
+    const int n = W->n, K = W->K;
+    double Gs = 0.0, tot;
+    int c, j;
+    for (c = 0; c < K; c++) {
+        const double qsu = W->QU[(size_t)c * n + x];
+        double X = 0.0, Phi = W->PL[(size_t)c * n + x], gu;
+        for (j = 0; j < ny; j++) {
+            const int y = ys[j];
+            const double qs = W->QS[(size_t)c * n + y], sy = P->s_cell[(size_t)y * n + x];
+            /* a block's own hit: its factor omd in Phi does not depend on Qself, so the term is lifted to at least what the
+             * cap gives it (qsu phi^L_P s_0): that keeps a_y >= b_y(empty), which is what makes min(A, B) submodular */
+            X += y == x ? sy * fmax2(fmin2(qs, qsu), qsu * W->PL[(size_t)c * n + x]) : sy * fmin2(qs, qsu);
+            Phi *= y == x ? omd : 1.0 - sy * qs;
+        }
+        gu = fmin2(W->RP[(size_t)c * n + x] + X, qsu * (1.0 - Phi));
+        Gs = fmin2(Gs + gu, W->CONS[(size_t)c * n + x]);
+        W->tmpK[c] = Gs;
+    }
+    for (c = K - 2; c >= 0; c--) if (W->tmpK[c + 1] < W->tmpK[c]) W->tmpK[c] = W->tmpK[c + 1];
+    tot = (O->has_chances ? O->chances[K - 1] / O->crms : 1.0) * W->tmpK[K - 1];
+    for (c = 0; c < K - 1; c++)
+        tot += (O->has_chances ? (O->chances[c] - O->chances[c + 1]) / O->crms : 0.0) * W->tmpK[c];
+    return tot;
+}
+
+/* the exact value of a cell with y and y2 both added (static bound: 1 - Phi_P M_y M_y2) */
+static double pb_cell_pair(const sl_plat *P, const sl_opts *O, const sl_pb_ws *W, int x, int y, int y2, double m1, double m2,
+                           int y1on, double omd) {
+    int ys[2];
+    if (!y1on) return 1.0 - W->PhiP[x] * m1 * m2;
+    ys[0] = y; ys[1] = y2;
+    return pb_cell_y1(P, O, W, x, 2, ys, omd);
+}
+
+/* the sum over y's cells of the foliage it alone adds (the slots gain[]) bounded by cap */
+static double pb_single(const sl_pb_ws *W, const sl_plat *P, int y, int capped) {
+    double s = 0.0;
+    int i;
+    for (i = P->win_off[y]; i < P->win_off[y + 1]; i++) s += capped ? fmin2(W->capx[P->win_idx[i]], W->gain[i]) : W->gain[i];
+    return s;
+}
+
+/* max over R of the foliage R adds: r = 1 the best single; r = 2 the best pair (a pair adds at most the sum of its two
+ * singles, SUBMODULARITY of the per-block chain in R (see pb_cell_y1), less what they overlap on: the shared blocks are evaluated with both);
+ * r >= 3 the Lagrangian relaxation of sum_x min(cap_x, sum_{y in R} gain_{y,x}) (a set adds at most the sum of its singles, by submodularity) */
+static double pb_pick(sl_pb_ws *W, const sl_plat *P, const sl_opts *O, int maxP, int r, int flags, int y1on, double omd) {
+    const int n = P->n;
+    int y, y2, i, j, t, it;
+    double best = 0.0;
+    if (flags & SL_PB_MUT_PICK) r--;
+    if (r < 1) return 0.0;
+    if ((flags & SL_PB_TEST_EXACT) && r <= 3) { /* every r-set, every block: f_x(R) - base_x summed */
+        int ys[3], a, b, c3, x;
+        for (a = maxP + 1; a < n; a++)
+            for (b = r > 1 ? a + 1 : n; b < n; b++)
+                for (c3 = r > 2 ? b + 1 : n; c3 < n; c3++) {
+                    double v = 0.0;
+                    ys[0] = a; ys[1] = b; ys[2] = c3;
+                    for (x = 0; x < n; x++) {
+                        int ny = 0, q, j2, hit[3];
+                        double f;
+                        for (q = 0; q < r; q++) {
+                            for (j2 = P->win_off[ys[q]]; j2 < P->win_off[ys[q] + 1] && P->win_idx[j2] < x; j2++) ;
+                            if (j2 < P->win_off[ys[q] + 1] && P->win_idx[j2] == x) hit[ny++] = j2;
+                        }
+                        if (!ny) continue;
+                        if (y1on) {
+                            int ys2[3], q2 = 0;
+                            for (q = 0; q < r; q++) {
+                                int jj;
+                                for (jj = P->win_off[ys[q]]; jj < P->win_off[ys[q] + 1]; jj++) if (P->win_idx[jj] == x) ys2[q2++] = ys[q];
+                            }
+                            f = pb_cell_y1(P, O, W, x, q2, ys2, omd);
+                        } else {
+                            f = W->PhiP[x];
+                            for (q = 0; q < ny; q++) f *= W->hacc[hit[q]];
+                            f = 1.0 - f;
+                        }
+                        v += f - W->basex[x];
+                    }
+                    if (v > best) best = v;
+                }
+        return best;
+    }
+    for (y = maxP + 1; y < n; y++) W->av[y] = pb_single(W, P, y, r >= 3);
+    if (r == 1) {
+        for (y = maxP + 1; y < n; y++) if (W->av[y] > best) best = W->av[y];
+        return best;
+    }
+    if (r == 2) {
+        for (y = maxP + 1; y < n; y++) {
+            for (y2 = y + 1; y2 < n; y2++) {
+                double v = W->av[y] + W->av[y2];
+                int a, b, ea, eb;
+                if (!(flags & SL_PB_TEST_NOSKIP) && v <= best) continue;
+                a = P->win_off[y]; ea = P->win_off[y + 1]; b = P->win_off[y2]; eb = P->win_off[y2 + 1];
+                while (a < ea && b < eb) { /* the blocks both reach (sorted windows) */
+                    const int xa = P->win_idx[a], xb = P->win_idx[b];
+                    if (xa < xb) a++;
+                    else if (xb < xa) b++;
+                    else {
+                        double f2 = pb_cell_pair(P, O, W, xa, y, y2, W->hacc[a], W->hacc[b], y1on, omd);
+                        v += f2 - W->basex[xa] - W->gain[a] - W->gain[b];
+                        a++; b++;
+                    }
+                }
+                if (v > best) best = v;
+            }
+        }
+        return best;
+    }
+    {   /* Lagrangian: min over the evaluated lam of sum (1 - lam) cap + the r largest sum_x lam_x gain_{y,x} */
+        double sumcap = 0.0, bestL = HUGE_VAL, step = 0.5;
+        int chosen[SL_PB_MAXR];
+        for (i = 0; i < n; i++) { sumcap += W->capx[i]; W->lam[i] = 0.5; }
+        bestL = sumcap; /* lam = 0 */
+        for (it = 0; it < 12; it++) {
+            double L = 0.0, norm = 0.0, top[SL_PB_MAXR];
+            int nsel = 0;
+            for (i = 0; i < n; i++) L += (1.0 - W->lam[i]) * W->capx[i];
+            for (j = 0; j < r; j++) { top[j] = -1.0; chosen[j] = -1; }
+            for (y = maxP + 1; y < n; y++) {
+                double v = 0.0;
+                for (i = P->win_off[y]; i < P->win_off[y + 1]; i++) v += W->lam[P->win_idx[i]] * W->gain[i];
+                if (v > top[r - 1]) {
+                    j = r - 1;
+                    while (j > 0 && top[j - 1] < v) { top[j] = top[j - 1]; chosen[j] = chosen[j - 1]; j--; }
+                    top[j] = v; chosen[j] = y;
+                }
+            }
+            for (j = 0; j < r; j++) if (chosen[j] >= 0) { L += top[j]; nsel++; }
+            if (nsel == r && L < bestL) bestL = L;
+            for (i = 0; i < n; i++) W->sg[i] = -W->capx[i];
+            for (j = 0; j < r; j++) {
+                if (chosen[j] < 0) continue;
+                for (i = P->win_off[chosen[j]]; i < P->win_off[chosen[j] + 1]; i++) W->sg[P->win_idx[i]] += W->gain[i];
+            }
+            for (i = 0; i < n; i++) norm += W->sg[i] * W->sg[i];
+            if (norm <= 0.0) break;
+            norm = sqrt(norm);
+            for (i = 0; i < n; i++) {
+                double l = W->lam[i] - step * W->sg[i] / norm;
+                W->lam[i] = l < 0.0 ? 0.0 : (l > 1.0 ? 1.0 : l);
+            }
+            step *= 0.75;
+        }
+        {   /* lam = 1 */
+            double top[SL_PB_MAXR], L = 0.0;
+            for (j = 0; j < r; j++) top[j] = -1.0;
+            for (y = maxP + 1; y < n; y++) {
+                double v = 0.0;
+                for (i = P->win_off[y]; i < P->win_off[y + 1]; i++) v += W->gain[i];
+                if (v > top[r - 1]) {
+                    j = r - 1;
+                    while (j > 0 && top[j - 1] < v) { top[j] = top[j - 1]; j--; }
+                    top[j] = v;
+                }
+            }
+            for (t = 0; t < r; t++) L += top[t] > 0.0 ? top[t] : 0.0;
+            if (L < bestL) bestL = L;
+        }
+        return bestL;
+    }
+}
+
+static double pb_one(const sl_plat *P, const sl_opts *O, sl_pb_ws *W, sl_lb_ws *D, int r, int flags) {
+    const int n = P->n, k = W->k, K = O->cycles, y1 = flags & SL_LB_FLAG_Y1;
+    const int *T = W->T;
+    const double omd = P->one_m_sdiag, RC = O->roots_chance, FC = O->crms, GR = O->growth;
+    const int wart = y1 && O->wart, pop = y1 && O->pop;
+    int maxP = -1, c, d, x, y, i;
+    double bsum = 0.0, extra;
+    for (d = 0; d < k; d++) if (T[d] > maxP) maxP = T[d];
+    if (r < 1 || r > SL_PB_MAXR || n - 1 - maxP < r) return HUGE_VAL;
+    if (y1 && O->has_chances) {
+        for (c = 0; c + 1 < K; c++) if (O->chances[c] < O->chances[c + 1]) return HUGE_VAL;
+    }
+    for (x = 0; x < n; x++) {
+        W->QsL[x] = W->QsU[x] = W->Qself[x] = 1.0;
+        W->PhiP[x] = 1.0;
+        W->wpreU[x] = W->wpreL[x] = W->RinU[x] = W->RinL[x] = W->PpopU[x] = W->PpopL[x] = 0.0;
+        W->WwU[x] = W->WwL[x] = W->GsumE[x] = W->GsumL[x] = 0.0;
+    }
+    for (i = 0; i < (int)W->nwin; i++) W->hacc[i] = y1 ? 0.0 : 1.0;
+    for (c = 0; c < K; c++) {
+        const int last = c == K - 1;
+        const int renv = (flags & SL_PB_MUT_ENV) ? r - 1 : r;
+        for (d = 0; d < k; d++) { W->bqu[d] = W->QsU[T[d]]; W->bql[d] = W->QsL[T[d]]; }
+        for (x = 0; x < n; x++) {
+            double pl = 1.0;
+            for (d = 0; d < k; d++) pl *= T[d] == x ? omd : 1.0 - P->s_cell[(size_t)T[d] * n + x] * W->bqu[d];
+            W->envE[x] = pb_envelope(P, W->Qself, x, maxP, renv, omd);
+            W->phiLP[x] = pl;
+            W->phiLA[x] = pl * W->envE[x];
+        }
+        for (d = 0; d < k; d++) {
+            W->qmin[d] = fmin2(W->bql[d], W->QsL[T[d]] * ((flags & SL_PB_MUT_QMINP) ? W->phiLP[T[d]] : W->phiLA[T[d]]) / omd);
+            if (flags & SL_PB_MUT_QMIN) W->qmin[d] = W->bql[d];
+        }
+        for (x = 0; x < n; x++) {
+            double pu = 1.0;
+            for (d = 0; d < k; d++) pu *= T[d] == x ? omd : 1.0 - P->s_cell[(size_t)T[d] * n + x] * W->qmin[d];
+            W->phiU[x] = pu;
+        }
+        if (c == 0 || (flags & SL_LB_FLAG_DP_LATER)) { /* the per-block subset DP on P's dispensers, R in its Q^L's */
+            for (d = 0; d < k; d++) for (i = 0; i < k; i++) D->fac[(size_t)d * k + i] = 1.0 - D->st[(size_t)d * k + i] * W->bqu[d];
+            lb_dp(P, D, omd, flags, (flags & SL_PB_MUT_DPENV) ? NULL : W->envE);
+            for (x = 0; x < n; x++) W->phiLA[x] = W->phiLP[x] * W->envE[x];
+        }
+        for (x = 0; x < n; x++) {
+            W->QeL[x] = W->QsL[x] * W->phiLA[x];
+            W->QeU[x] = W->QsU[x] * W->phiU[x];
+            if (W->dbg) { W->dbg[((size_t)c * 3) * n + x] = W->QsU[x]; W->dbg[((size_t)c * 3 + 1) * n + x] = W->QsL[x]; W->dbg[((size_t)c * 3 + 2) * n + x] = W->phiU[x]; }
+        }
+        if (!y1) {
+            for (x = 0; x < n; x++) W->PhiP[x] *= W->phiLP[x];
+            for (y = maxP + 1; y < n; y++)
+                for (i = P->win_off[y]; i < P->win_off[y + 1]; i++)
+                    W->hacc[i] *= y == P->win_idx[i] ? omd : 1.0 - P->s_cell[(size_t)y * n + P->win_idx[i]] * W->Qself[y];
+            for (y = maxP + 1; y < n; y++) W->Qself[y] *= W->phiU[y] * omd * ((flags & SL_PB_MUT_SELF) ? 0.5 : 1.0);
+            memcpy(W->QsL, W->QeL, (size_t)n * sizeof(double));
+            memcpy(W->QsU, W->QeU, (size_t)n * sizeof(double));
+            continue;
+        }
+        /* the foliage of the cycle: the envelope chain (reach + the r largest h) and the base (reach of P) */
+        for (x = 0; x < n; x++) {
+            double reach = 0.0, capg, guE, gl = 0.0, cons, ex;
+            for (d = 0; d < k; d++) reach += P->s_cell[(size_t)T[d] * n + x] * fmin2(W->bqu[d], W->QsU[x]);
+            ex = (flags & SL_PB_MUT_GAIN) ? 0.0 : pb_top_gain(P, W->Qself, x, maxP, r, W->QsU[x], W->phiLP[x]);
+            capg = fmin2(fmax2(0.0, W->QsU[x] - W->QeL[x]), W->QsU[x] * (1.0 - W->phiLA[x]));
+            guE = fmin2(reach + ex, capg);
+            if (!last) gl = fmax2(0.0, fmax2(W->QsL[x] - W->QeU[x], W->QsL[x] * (1.0 - W->phiU[x])));
+            cons = fmax2(0.0, 1.0 - ((flags & SL_PB_MUT_CONS) ? W->QsL[x] * W->phiLP[x] : W->QeL[x]) + W->PpopU[x] - W->WwL[x]);
+            W->GsumE[x] = fmin2(W->GsumE[x] + guE, cons);
+            W->GsumUsE[(size_t)c * n + x] = W->GsumE[x];
+            W->RP[(size_t)c * n + x] = reach;
+            W->QU[(size_t)c * n + x] = W->QsU[x];
+            W->PL[(size_t)c * n + x] = W->phiLP[x];
+            W->QS[(size_t)c * n + x] = W->Qself[x];
+            W->CONS[(size_t)c * n + x] = cons;
+            W->GU[x] = guE;
+            W->GL[x] = gl;
+        }
+        for (y = maxP + 1; y < n; y++)
+            for (i = P->win_off[y]; i < P->win_off[y + 1]; i++)
+                W->hacc[i] += P->s_cell[(size_t)y * n + P->win_idx[i]] * fmin2(W->Qself[y], W->QsU[P->win_idx[i]]);
+        if (last) break;
+        for (x = 0; x < n; x++) {
+            double wmu, wml, sub = 0.0, rmu, rml;
+            int rr;
+            W->GsumL[x] = fmax2(0.0, fmax2(W->GsumL[x] + W->GL[x], 1.0 - W->QeU[x] + W->PpopL[x] - W->WwU[x]));
+            W->GLs[(size_t)c * n + x] = W->GL[x];
+            wmu = W->wpreU[x] + W->GU[x] * FC;
+            for (rr = 0; rr < c; rr++) sub += (1.0 - pow(1.0 - GR, (double)(c - rr))) * W->GLs[(size_t)rr * n + x];
+            wmu = fmin2(wmu, fmax2(0.0, W->GsumE[x] - sub) * FC);
+            wml = fmax2(W->wpreL[x] + W->GL[x] * FC, pow(1.0 - GR, (double)c) * FC * fmax2(0.0, W->GsumL[x]));
+            W->gU[x] = GR * wmu;
+            W->gL[x] = GR * wml;
+            W->wpreU[x] = (1.0 - GR) * wmu;
+            W->wpreL[x] = (1.0 - GR) * wml;
+            rmu = fmin2(W->RinU[x] + RC * W->GU[x], fmax2(0.0, RC * (1.0 - W->QeL[x] - W->WwL[x]) - (1.0 - RC) * W->PpopL[x]));
+            rml = fmax2(0.0, W->RinL[x] + RC * W->GL[x]);
+            W->RmidU[x] = rmu;
+            W->RmidL[x] = rml;
+        }
+        if (pop) {
+            lb_hats(P, O, W->gU, W->aU, NULL);
+            lb_hats(P, O, W->gL, W->aL, NULL);
+        } else {
+            for (x = 0; x < n; x++) W->aU[x] = W->aL[x] = 0.0;
+        }
+        if (wart) {
+            lb_hats(P, O, W->gU, NULL, W->sL);
+            lb_hats(P, O, W->gL, NULL, W->sU);
+        } else {
+            for (x = 0; x < n; x++) W->sL[x] = W->sU[x] = 1.0;
+        }
+        for (x = 0; x < n; x++) {
+            double cpop = RC * W->aU[x], rise, riseL, qpU, qpL;
+            rise = pop ? W->aU[x] * fmin2(W->RmidU[x], RC * (1.0 - W->QeL[x])) : 0.0;
+            riseL = pop ? W->aL[x] * W->RmidL[x] : 0.0;
+            qpU = fmin2(1.0, fmin2(cpop + (1.0 - cpop) * W->QeU[x], W->QeU[x] + rise));
+            qpL = W->QeL[x];
+            if (pop) {
+                double f = W->aL[x] * W->RinL[x] + RC * W->aL[x] * W->QsL[x] + (1.0 - RC * W->aL[x]) * W->QeL[x];
+                qpL = fmax2(qpL, f);
+            }
+            if (x > maxP) { /* the block as a dispenser of R: it fires and hits itself, then the same boundary */
+                double qe = W->Qself[x] * W->phiU[x] * omd, qs;
+                if (flags & SL_PB_MUT_SELF) qe *= 0.5;
+                qs = W->sU[x] * fmin2(1.0, fmin2(cpop + (1.0 - cpop) * qe, qe + rise));
+                W->Qself[x] = fmin2(qs, W->sU[x] * qpU);
+            }
+            W->PpopU[x] += rise;
+            W->PpopL[x] += riseL;
+            W->WwL[x] += (1.0 - W->sU[x]) * qpL;
+            W->WwU[x] += (1.0 - W->sL[x]) * qpU;
+            W->RinU[x] = (1.0 - W->aL[x]) * W->RmidU[x];
+            W->RinL[x] = (1.0 - W->aU[x]) * W->RmidL[x];
+            W->QsL[x] = W->sL[x] * qpL;
+            W->QsU[x] = W->sU[x] * qpU;
+        }
+    }
+    if (y1) {
+        int cc;
+        for (cc = K - 2; cc >= 0; cc--)
+            for (x = 0; x < n; x++) {
+                double a = W->GsumUsE[(size_t)cc * n + x], b = W->GsumUsE[(size_t)(cc + 1) * n + x];
+                W->GsumUsE[(size_t)cc * n + x] = a < b ? a : b;
+            }
+        for (x = 0; x < n; x++) {
+            double tE = (O->has_chances ? O->chances[K - 1] / O->crms : 1.0) * W->GsumUsE[(size_t)(K - 1) * n + x];
+            for (c = 0; c < K - 1; c++)
+                tE += (O->has_chances ? (O->chances[c] - O->chances[c + 1]) / O->crms : 0.0) * W->GsumUsE[(size_t)c * n + x];
+            W->ceilx[x] = tE;
+            W->basex[x] = pb_cell_y1(P, O, W, x, 0, NULL, omd);
+        }
+        for (y = maxP + 1; y < n; y++)
+            for (i = P->win_off[y]; i < P->win_off[y + 1]; i++) {
+                const int ys = y;
+                const double f = pb_cell_y1(P, O, W, P->win_idx[i], 1, &ys, omd) - W->basex[P->win_idx[i]];
+                W->gain[i] = fmax2(0.0, f) * ((flags & SL_PB_MUT_GAIN) ? 0.5 : 1.0);
+            }
+    } else {
+        for (x = 0; x < n; x++) {
+            W->ceilx[x] = 1.0 - W->QsL[x];
+            W->basex[x] = 1.0 - W->PhiP[x];
+        }
+        for (y = maxP + 1; y < n; y++)
+            for (i = P->win_off[y]; i < P->win_off[y + 1]; i++)
+                W->gain[i] = W->PhiP[P->win_idx[i]] * (1.0 - W->hacc[i]) * ((flags & SL_PB_MUT_GAIN) ? 0.5 : 1.0);
+    }
+    for (x = 0; x < n; x++) {
+        W->capx[x] = fmax2(0.0, W->ceilx[x] - W->basex[x]);
+        bsum += W->basex[x];
+    }
+    extra = pb_pick(W, P, O, maxP, r, flags, y1, omd);
+    return (bsum + extra) * (y1 ? FC : 1.0 / 9.0) * (1.0 + 1e-9) + 1e-13;
+}
+
+typedef struct {
+    const sl_plat *P; const sl_opts *O;
+    int k, r, npref, nthreads, tid, err, flags;
+    const int *cells;
+    double *out;
+} sl_pbjob;
+
+static void pb_run_job(sl_pbjob *J) {
+    sl_pb_ws W;
+    sl_lb_ws D;
+    const int n = J->P->n, k = J->k;
+    long s;
+    int d, e;
+    if (pb_alloc(&W, n, k, J->O->cycles, (size_t)J->P->win_off[n])) { J->err = -3; return; }
+    if (lb_alloc(&D, n, k, 1)) { free(W.mem); J->err = -3; return; }
+    D.T = W.T; D.bqu = W.bqu; D.bql = W.bql; D.qmin = W.qmin; D.phiL = W.phiLP; D.phiU = W.phiU; /* the DP works in place */
+    for (s = J->tid; s < J->npref; s += J->nthreads) {
+        for (d = 0; d < k; d++) W.T[d] = J->cells[s * k + d];
+        for (d = 0; d < k; d++) for (e = 0; e < k; e++) D.st[(size_t)d * k + e] = J->P->s_cell[(size_t)W.T[d] * n + W.T[e]];
+        J->out[s] = pb_one(J->P, J->O, &W, &D, J->r, J->flags);
+    }
+    free(D.mem);
+    free(W.mem);
+}
+
+#ifdef _WIN32
+static DWORD WINAPI pb_thread_main(LPVOID arg) { pb_run_job((sl_pbjob *)arg); return 0; }
+#else
+static void *pb_thread_main(void *arg) { pb_run_job((sl_pbjob *)arg); return NULL; }
+#endif
+
+/* test-only: the per-cycle Q^U, Q^L (start of the cycle) and phi^U of every block for ONE prefix, out[K][3][n] */
+SL_EXPORT int sl_light_prefix_debug(const sl_plat *P, const sl_opts *O, int k, int r, const int *cells, double *out, int flags) {
+    sl_pb_ws W;
+    sl_lb_ws D;
+    const int n = P ? P->n : 0;
+    int d, e, rc = check(P, O, k);
+    if (rc) return rc;
+    if (P->kirkwood || O->cycles > 4096 || r < 1 || r > SL_PB_MAXR) return -1;
+    for (d = 0; d < k; d++) if (cells[d] < 0 || cells[d] >= n) return -2;
+    if (pb_alloc(&W, n, k, O->cycles, (size_t)P->win_off[n])) return -3;
+    if (lb_alloc(&D, n, k, 1)) { free(W.mem); return -3; }
+    D.T = W.T; D.bqu = W.bqu; D.bql = W.bql; D.qmin = W.qmin; D.phiL = W.phiLP; D.phiU = W.phiU;
+    for (d = 0; d < k; d++) W.T[d] = cells[d];
+    for (d = 0; d < k; d++) for (e = 0; e < k; e++) D.st[(size_t)d * k + e] = P->s_cell[(size_t)W.T[d] * n + W.T[e]];
+    W.dbg = out;
+    memset(out, 0, sizeof(double) * (size_t)O->cycles * 3 * n);
+    pb_one(P, O, &W, &D, r, flags);
+    free(D.mem);
+    free(W.mem);
+    return 0;
+}
+
+/* Upper bounds on the best score of every uncleared Light set P u R, |R| = r, R above max(P): npref prefixes of k cells
+ * (engine cell numbers, no repeats), out[npref]. +inf where the bound does not apply. flags as sl_light_set_bounds. */
+SL_EXPORT int sl_light_prefix_bounds(const sl_plat *P, const sl_opts *O, int k, int r, int npref, const int *cells,
+                                     double *out, int nthreads, int flags) {
+    int t, rc = check(P, O, k);
+    long q;
+    sl_pbjob jobs[SL_MAX_THREADS];
+    int started[SL_MAX_THREADS];
+#ifdef _WIN32
+    HANDLE th[SL_MAX_THREADS];
+#else
+    pthread_t th[SL_MAX_THREADS];
+#endif
+    if (rc) return rc;
+    if (P->kirkwood || !P->nb_off || !P->nb_z || !P->nb_ring || O->cycles > 4096 || r < 1 || r > SL_PB_MAXR) return -1;
+    if (npref < 0) return -1;
+    if (npref == 0) return 0;
+    for (q = 0; q < (long)npref * k; q++) if (cells[q] < 0 || cells[q] >= P->n) return -2;
+    for (q = 0; q < npref; q++) {
+        int a, b;
+        for (a = 0; a < k; a++) for (b = a + 1; b < k; b++) if (cells[q * k + a] == cells[q * k + b]) return -2;
+    }
+    if (nthreads < 1) nthreads = 1;
+    if (nthreads > SL_MAX_THREADS) nthreads = SL_MAX_THREADS;
+    if (nthreads > npref) nthreads = npref;
+    for (t = 0; t < nthreads; t++) {
+        jobs[t].P = P; jobs[t].O = O; jobs[t].k = k; jobs[t].r = r; jobs[t].npref = npref; jobs[t].nthreads = nthreads;
+        jobs[t].tid = t; jobs[t].err = 0; jobs[t].flags = flags; jobs[t].cells = cells; jobs[t].out = out;
+        started[t] = 0;
+    }
+    for (t = 1; t < nthreads; t++) {
+#ifdef _WIN32
+        th[t] = CreateThread(NULL, 0, pb_thread_main, &jobs[t], 0, NULL);
+        started[t] = th[t] != NULL;
+#else
+        started[t] = pthread_create(&th[t], NULL, pb_thread_main, &jobs[t]) == 0;
+#endif
+        if (!started[t]) pb_run_job(&jobs[t]);
+    }
+    pb_run_job(&jobs[0]);
+    for (t = 1; t < nthreads; t++) {
+        if (!started[t]) continue;
+#ifdef _WIN32
+        WaitForSingleObject(th[t], INFINITE);
+        CloseHandle(th[t]);
+#else
+        pthread_join(th[t], NULL);
+#endif
+    }
+    for (t = 0; t < nthreads; t++) if (jobs[t].err) return jobs[t].err;
+    return 0;
 }
 
 /* Expected wart blocks of the 3D overlapping heatmap (heatmaps._random_order_generation with wart_total_only), from the

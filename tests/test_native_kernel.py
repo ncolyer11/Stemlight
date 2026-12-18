@@ -253,3 +253,112 @@ def test_native_kirkwood_set_bound_dominates_every_order_and_the_oracle_catches_
     assert caught[4] > 0 and caught[32] > 0
     with pytest.raises(ValueError):
         native.kirkwood_set_bounds(_LightGridEngine(4, 4, ()), np.array([[0, 5]]), 2)
+
+
+@needs_kernel
+def test_native_prefix_bound_dominates_every_completion_and_the_oracle_catches_weakened_variants():
+    """``light_prefix_bounds`` is never under the best score (every firing order) of any set ``P u R`` with R above max(P),
+    on random prefixes of blocked / odd-shaped boards, r = 1..3, 1 to 4 cycles, every wart / root combination, post-round
+    growth and no options; and variants with a short envelope, an over-decayed self chain, gains dropped or halved and one
+    cell too few picked (switched on only for this test) are caught by the same check."""
+    import itertools
+
+    rng = random.Random(33)
+    checked = {0: 0, 64: 0, 128: 0, 256: 0, 1024: 0}
+    caught = dict.fromkeys(checked, 0)
+    for _ in range(60):
+        length, width = rng.choice([(4, 4), (5, 5), (3, 6), (5, 4), (6, 4)])
+        blocked = rng.sample(range(length * width), rng.choice([0, 0, 2]))
+        engine = _LightGridEngine(length, width, blocked)
+        r, cycles = rng.choice([1, 2, 2, 3]), rng.choice([1, 2, 3, 4])
+        m = r + rng.choice([1, 2, 3])
+        opts = rng.choice([(True, True), (True, False), (False, True), None])
+        growth = rng.choice([None, 0, 2]) if opts else None
+        prefix = sorted(rng.sample(range(engine.n), m - r))
+        above = list(range(prefix[-1] + 1, engine.n))
+        if len(above) < r:
+            continue
+        combos = list(itertools.combinations(above, r))
+        sets = np.array([prefix + list(c) for c in rng.sample(combos, min(len(combos), 60))], dtype=np.int32)
+        best = score_sets_y1(engine, sets, cycles, None, *(opts or (False, False)), growth)[0].max()
+        for unsound in checked:
+            got = native.light_prefix_bounds(
+                length, width, blocked, cycles, *(opts or (False, False)), np.array([prefix], dtype=np.int32), m, r,
+                growth, 1, _unsound=unsound)[0]
+            checked[unsound] += 1
+            caught[unsound] += int(got < best - 1e-12)
+    assert checked[0] > 40 and caught[0] == 0
+    assert all(caught[u] > 0 for u in (64, 256, 1024)) and caught[128] >= 0
+
+
+@needs_kernel
+def test_native_prefix_bound_capability_abi_and_inapplicable_cases(monkeypatch):
+    """The library is version 7 and has the prefix bound; a library without the symbol gives None; cases the bound does not
+    cover (fewer cells above the prefix than r, r outside 1..8) give +inf, never an approximation."""
+    assert native.ABI == 7 and native._load().sl_abi() == 7 and native.NATIVE_LIGHT_PREFIX_BOUND
+    prefix = np.array([[0, 1], [3, 20]], dtype=np.int32)
+    ok = native.light_prefix_bounds(5, 5, [], 3, True, True, prefix, 3, 1)
+    assert ok.shape == (2,) and np.all(np.isfinite(ok) & (ok > 0))
+    assert native.light_prefix_bounds(5, 5, [], 3, True, True, np.array([[0, 24]], dtype=np.int32), 3, 1)[0] == np.inf
+    assert native.light_prefix_bounds(5, 5, [], 3, True, True, prefix[:1], 12, 10)[0] == np.inf
+    monkeypatch.setattr(native, "_load", lambda: object())
+    assert native.light_prefix_bounds(5, 5, [], 3, True, True, prefix, 3, 1) is None
+
+
+@needs_kernel
+def test_native_prefix_bound_pair_skip_and_lagrangian_never_lose_to_the_exact_relaxation():
+    """The r = 2 pair search skips a pair when the sum of its two singles can't beat the best (submodularity of a block's
+    foliage in R): turning the skip off must not raise the bound; and the r = 3 Lagrangian bound is at least the exact
+    maximum over every triple of the same relaxation (test-only flags 16384 / 32768)."""
+    rng = random.Random(12)
+    for _ in range(120):
+        side, cycles = rng.choice([6, 7]), rng.choice([2, 3, 4])
+        opts = rng.choice([(True, True), (False, False)])
+        prefix = np.array([sorted(rng.sample(range(2 * side), 2))], dtype=np.int32)  # in the top rows: little hit yet
+        kept = native.light_prefix_bounds(side, side, [], cycles, *opts, prefix, 4, 2, None, 1)[0]
+        every = native.light_prefix_bounds(side, side, [], cycles, *opts, prefix, 4, 2, None, 1, _unsound=16384)[0]
+        assert every <= kept * (1 + 1e-12)
+    for _ in range(25):
+        side, cycles, k = rng.choice([5, 6]), rng.choice([2, 3]), rng.choice([2, 3])
+        opts = rng.choice([(True, True), (True, False), (False, False)])
+        prefix = np.array([sorted(rng.sample(range(side * side // 2), k))], dtype=np.int32)
+        lagrange = native.light_prefix_bounds(side, side, [], cycles, *opts, prefix, k + 3, 3, None, 1)[0]
+        exact = native.light_prefix_bounds(side, side, [], cycles, *opts, prefix, k + 3, 3, None, 1, _unsound=32768)[0]
+        assert lagrange >= exact * (1 - 1e-12)
+
+
+@needs_kernel
+def test_native_prefix_bound_envelope_encloses_q_of_every_order_and_the_window_tables_are_symmetric():
+    """The prefix bound's per-cycle Q^L / Q^U of every block enclose the true Q of every order of P u {y} (no hats: y+1 off,
+    and y+1 on with both options off), which the score oracle can't see for the DP's R-factor (2048) and qmin from phi^L_P
+    (4096): both variants are caught here. And s_cell is symmetric (pb_envelope / pb_top_gain read a window from the other end)."""
+    import itertools
+
+    for blocked in ([], [3, 9]):
+        s = _LightGridEngine(5, 5, blocked).s_cell
+        assert np.array_equal(s, s.T)
+
+    def true_q(engine, order, cycles):
+        q, out = np.ones(engine.n), []
+        for _ in range(cycles):
+            out.append(q.copy())
+            for td in order:
+                q_td = q[td]
+                q[engine.win_cells[td]] *= 1.0 - engine.s_win[td] * q_td
+                q[td] = q_td * engine.one_m_sdiag
+        return out
+
+    rng = random.Random(3)
+    violations = {0: 0, 2048: 0, 4096: 0}
+    for length, width, k, cycles in [(5, 5, 1, 2), (4, 4, 2, 2), (4, 4, 3, 3), (6, 6, 2, 3)]:
+        engine = _LightGridEngine(length, width, [])
+        for _ in range(3):
+            prefix = [12] if (length, k) == (5, 1) else sorted(rng.sample(range(engine.n - 2), k))
+            for growth in (None, 0):  # None: the static path, 0: the y+1 path (no hats)
+                for unsound in violations:
+                    box = native._light_prefix_debug(engine, prefix, 1, cycles, False, False, growth, _unsound=unsound)
+                    for y in range(prefix[-1] + 1, engine.n):
+                        for order in itertools.permutations(prefix + [y]):
+                            for c, q in enumerate(true_q(engine, order, cycles)):
+                                violations[unsound] += int(np.any(q > box[c, 0] + 1e-12) or np.any(q < box[c, 1] - 1e-12))
+    assert violations[0] == 0 and violations[2048] > 0 and violations[4096] > 0

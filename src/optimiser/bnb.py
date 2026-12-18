@@ -314,13 +314,11 @@ def _index_combinations(k: int, r: int) -> np.ndarray:
     return rows
 
 
-def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]] = None):
-    """``_iter_canonical`` as one array in the same order, many times faster (None if stopped).
-
-    ``smap`` is (symmetries, cells), the identity first."""
+def _canonical_filter(smap: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
+    """A function giving, for sorted sets (rows of an int array), whether each is lexicographically first under ``smap``
+    ((symmetries, cells), the identity first): the test ``_canonical_array`` applies, on its own."""
     n = smap.shape[1]
     # [P2 Thm. 7.1 (thm:sym_blocked), part 2] the same T_can as _iter_canonical, vectorised: kept iff no image is lexicographically smaller (a bigger bit number)
-    lowest = smap.min(axis=0)  # the lowest block each can be mirrored or rotated onto
     # A set as a number, block 0 the highest bit: of two sets, the lexicographically first is bigger
     bit = n - 1 - np.arange(n)
     words = (n + 63) // 64  # one 64-bit word per 64 blocks, so grids over 128 blocks do not collide
@@ -328,7 +326,6 @@ def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]
     one = np.uint64(1) << (bit % 64).astype(np.uint64)
     key = np.zeros((n, words), dtype=np.uint64)
     key[np.arange(n), word_of] = one
-    found, tails = [np.zeros((0, m), dtype=np.int32)], {}
 
     def _bigger(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         """Rows of ``a`` lexicographically bigger than ``b`` (highest word first)."""
@@ -339,12 +336,27 @@ def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]
             tie &= a[:, w] == b[:, w]
         return out
 
-    def keep_canonical(sets: np.ndarray) -> None:
+    def canonical(sets: np.ndarray) -> np.ndarray:
         own = np.bitwise_or.reduce(key[sets], axis=1)
         keep = np.ones(len(sets), dtype=bool)
         for sym in smap[1:]:
             keep &= ~_bigger(np.bitwise_or.reduce(key[sym[sets]], axis=1), own)
-        found.append(sets[keep])
+        return keep
+
+    return canonical
+
+
+def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]] = None):
+    """``_iter_canonical`` as one array in the same order, many times faster (None if stopped).
+
+    ``smap`` is (symmetries, cells), the identity first."""
+    n = smap.shape[1]
+    lowest = smap.min(axis=0)  # the lowest block each can be mirrored or rotated onto
+    canonical = _canonical_filter(smap)
+    found, tails = [np.zeros((0, m), dtype=np.int32)], {}
+
+    def keep_canonical(sets: np.ndarray) -> None:
+        found.append(sets[canonical(sets)])
 
     # a canonical set starts with a block that is its own lowest image, and no block in it can go lower
     for first in np.flatnonzero(lowest == np.arange(n)).tolist():
@@ -371,6 +383,87 @@ def _canonical_array(smap: np.ndarray, m: int, stop: Optional[Callable[[], bool]
 
 
 CANONICAL_CHUNK = 200_000  # position sets filtered per numpy call while listing the canonical ones
+
+# Partial-layout (prefix) Branch-and-Bound: the first M - r dispensers of a set (in cell order) are bounded for every way of
+# adding the other r, and a prefix that can't beat the incumbent never has its sets listed (docs/profiling/partial_layout_bnb_*)
+PREFIX_MIN_SETS = 20_000  # canonical sets a search needs before prefix Branch-and-Bound is used (measured: wins from ~25k sets, ties at 7k; the note said 100k)
+FORCE_PARTIAL_BNB: Optional[bool] = None  # True / False: use it / don't, whatever the size (tests and benchmarks)
+PREFIX_CHUNK = 1024  # prefixes bounded in one call of the kernel
+PREFIX_DEAL = 64  # prefixes dealt to a process at a time
+PREFIX_CHILDREN = 150_000  # sets listed and checked for symmetry per numpy call
+PREFIX_SLICE = 2048  # sets whose bounds are checked against the incumbent together before they are searched
+PREFIX_STATS: dict = {}  # what the last prefix search did (prefixes, how many pruned, sets listed, seconds bounding): diagnostics
+
+
+def _prefix_candidates(prefixes: np.ndarray, lowest: np.ndarray) -> np.ndarray:
+    """(prefixes, cells) bool: the cells that can follow each prefix in a canonical set. After the prefix's last cell,
+    and (orbit floor, Paper theory note Thm. 1(2)) none that a symmetry could move below its first cell."""
+    cells = np.arange(len(lowest))
+    return (cells[None, :] > prefixes[:, -1:]) & (lowest[None, :] >= prefixes[:, :1])
+
+
+def _comb_count(n: np.ndarray, r: int) -> np.ndarray:
+    out = np.ones(len(n), dtype=np.int64)
+    for i in range(r):
+        out = out * np.maximum(n.astype(np.int64) - i, 0) // (i + 1)
+    return out
+
+
+def canonical_prefixes(smap: np.ndarray, m: int, r: int,
+                       stop: Optional[Callable[[], bool]] = None) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """The orderly prefixes of the canonical ``m``-sets: every sorted ``k = m - r`` prefix that is lexicographically first in
+    its orbit under ``smap`` and has room left for ``r`` more cells (``avail(d_1, d_k) >= r``), with the number of
+    ways to extend each (before the symmetry check on the whole set). None if stopped.
+
+    A canonical set's first ``k`` cells always form such a prefix (lex-minimal prefix: an image of the prefix that sorts lower
+    would make an image of the whole set sort lower; the last ``r`` cells all lie above ``d_k`` and have no image under
+    ``d_1``), so the sets they extend, checked as whole sets, are exactly ``_canonical_array(smap, m)``."""
+    # [Heuristic — non-paper] orderly prefix generation (partial_layout_bnb.tex Thm. 1); only which sets are listed, never which are searched
+    k = m - r
+    prefixes = _canonical_array(smap, k, stop)
+    if prefixes is None:
+        return None
+    lowest = smap.min(axis=0)
+    ways = np.empty(len(prefixes), dtype=np.int64)
+    for lo in range(0, len(prefixes), 20000):
+        ways[lo:lo + 20000] = _comb_count(_prefix_candidates(prefixes[lo:lo + 20000], lowest).sum(axis=1), r)
+    keep = ways > 0
+    return prefixes[keep], ways[keep]
+
+
+def prefix_children(prefixes: np.ndarray, ways: np.ndarray, smap: np.ndarray, r: int,
+                    stop: Optional[Callable[[], bool]] = None) -> Iterator[np.ndarray]:
+    """The canonical ``m``-sets (rows) that extend ``prefixes`` by ``r`` cells, a few hundred thousand tried at a time."""
+    # [Heuristic — non-paper] orderly generation: append r cells above the prefix, then the usual whole-set symmetry check
+    lowest = smap.min(axis=0)
+    canonical = _canonical_filter(smap)
+    cells = np.arange(smap.shape[1])
+    ends = np.cumsum(ways)
+    start = 0
+    while start < len(prefixes):
+        base = ends[start - 1] if start else 0
+        stop_at = max(int(np.searchsorted(ends, base + PREFIX_CHILDREN, side="right")), start + 1)
+        group = prefixes[start:stop_at]
+        start = stop_at
+        if stop is not None and stop():
+            return
+        cand = _prefix_candidates(group, lowest)
+        rows = np.arange(len(group))
+        sets = group
+        for _ in range(r):  # one more cell above the last, from the ones each prefix may take
+            rows_i, cols = np.nonzero(cand[rows] & (cells[None, :] > sets[:, -1:]))
+            sets = np.column_stack((sets[rows_i], cols.astype(np.int32)))
+            rows = rows[rows_i]
+        yield sets[canonical(sets)]
+
+
+def partial_layout_sets(smap: np.ndarray, m: int, r: int) -> np.ndarray:
+    """Every canonical ``m``-set reached by extending all orderly ``(m - r)``-prefixes, no bound: a check that the prefixes
+    lose nothing (equal to ``_canonical_array(smap, m)`` as a set of rows)."""
+    found = canonical_prefixes(smap, m, r)
+    parts = list(prefix_children(found[0], found[1], smap, r))
+    return np.concatenate(parts) if parts else np.zeros((0, m), dtype=np.int32)
+
 
 
 class _BoundGate:
@@ -2886,6 +2979,7 @@ def optimise_bnb(
     checked_layouts = 0  # Brute Force only: a layout is a set of positions, firing order and cleared states
     partial_layouts = 0  # of those, the ones in the position still being searched
     last_beat = last_cb_time = 0.0
+    prefix_eq: Optional[float] = None  # prefix mode once under way: the sets' worth of positions gone through (a pruned prefix counts as the sets it skipped)
     candidate_orders: List[Tuple[float, Tuple[int, ...], Tuple[int, ...]]] = []
 
     def _net_bm_of(
@@ -3005,6 +3099,8 @@ def optimise_bnb(
 
     def _progress() -> Tuple[int, int]:
         """(checked, total) for the progress callback: positions for BnB, layouts for Brute Force."""
+        if prefix_eq is not None:
+            return min(total_subsets, round(prefix_eq)), total_subsets
         if not brute_force:
             return checked_subsets, total_subsets
         if checked_subsets:  # symmetry makes the exact total unknown until the end, so project it
@@ -3012,6 +3108,10 @@ def optimise_bnb(
             return checked_layouts, max(checked_layouts, round(finished * total_subsets / checked_subsets))
         return checked_layouts, max(checked_layouts,
                                     total_subsets * math.factorial(m) * (2 ** m if search_cleared else 1))
+
+    def _pruned() -> int:
+        """Sets skipped; in prefix mode a pruned prefix's share is an estimate, so it is kept within the total."""
+        return min(pruned_count, total_subsets) if prefix_eq is not None else pruned_count
 
     def _shown_cost(entry: tuple) -> float:
         """The Net Bone Meal of a ``shown`` entry, worked out only when something displays it (3D wart blocks are dear)."""
@@ -3032,7 +3132,7 @@ def optimise_bnb(
             shared_best.value = max(shared_best.value, best_fungi)
             counters[4 * me + 2] = checked_layouts
         if progress_callback is not None:
-            progress_callback(*_progress(), best_fungi, pruned_count)
+            progress_callback(*_progress(), best_fungi, _pruned())
             last_cb_time = now
 
     def _evaluate(order: Tuple[int, ...], cl_t: Tuple[int, ...]) -> Tuple[float, float, Optional[float], Optional[np.ndarray]]:
@@ -3181,6 +3281,16 @@ def optimise_bnb(
         batch_ub = False  # Kirkwood has only the native set bound
     set_ub: dict = {}
     ub_gate = _BoundGate()
+    # Partial-layout Branch-and-Bound: Light, uncleared, unpinned sets, bounded as prefixes by the kernel (see ``PREFIX_MIN_SETS``).
+    # Post-round growth without the y+1 options moves the floor with the set, which a prefix doesn't have: flat then
+    prefix_mode = (batch_ub and native_ub and isinstance(engine, _LightGridEngine) and FORCE_PARTIAL_BNB is not False
+                   and not search_cleared and not fixed_clear and not grouped and m >= 2
+                   and getattr(native, "NATIVE_LIGHT_PREFIX_BOUND", False) and hasattr(native, "light_prefix_bounds")
+                   and (post_growth is None or engine.y1_gamma is not None)
+                   and (FORCE_PARTIAL_BNB or total_subsets >= PREFIX_MIN_SETS or total_subsets > MOST_ORDERED))
+    prefix_r = 2 if m >= 6 else 1  # cells left to add: the prefix has m - prefix_r
+    prefix_stats = PREFIX_STATS
+    prefix_stats.clear()
 
     first_tables: dict = {}  # (m, first slots) -> the orders starting with one of them
 
@@ -3623,7 +3733,7 @@ def optimise_bnb(
                 ub_gate.record(prev[0], float(np.mean(prev[1] < prune_floor(chunk[0]) - 1e-12)))
                 prev = None
             mine = [i for i in range(len(chunk))
-                    if _part is None or ((pos + i) // PARALLEL_CHUNK) % _part[1] == _part[0]]
+                    if _part is None or prefix_mode or ((pos + i) // PARALLEL_CHUNK) % _part[1] == _part[0]]
             if mine and ub_gate.worth(y1_gates[2]):
                 began = time.perf_counter()
                 rows = np.array([chunk[i] for i in mine], dtype=np.intp)
@@ -3640,6 +3750,76 @@ def optimise_bnb(
                     set_ub[chunk[i]] = val
             pos += len(chunk)
             yield from chunk
+
+    def _prefix_positions() -> Iterator[Tuple[int, ...]]:
+        """Prefix Branch-and-Bound: the canonical sets of the prefixes that can still beat the incumbent. The prefixes
+        (the first ``m - prefix_r`` cells of a set) are bounded for every way of adding the rest in batches; one whose bound
+        is under ``to_beat()`` (the same cutoff as the set bounds, ``- 1e-12``, so ties are kept as ever) is dropped with its
+        sets unlisted. A process takes every few blocks of prefixes (``PREFIX_DEAL``)."""
+        nonlocal best_fungi, prefix_eq, pruned_count, last_cb_time
+        stop = lambda: _wait_if_paused(pause_event, cancel_event)
+        prefix_eq = 0.0
+        smap_arr = np.array(smap, dtype=np.int32)
+        found = canonical_prefixes(smap_arr, m, prefix_r, stop)
+        if found is None:
+            return
+        prefixes, ways = found
+        scale = total_subsets / max(1, int(ways.sum()))  # sets a way stands for, for the progress
+        # most spread out first, as the flat search goes, so the incumbent rises early
+        reach = (1.0 - np.prod(1.0 - engine.s_cell[prefixes], axis=1) ** cycles).sum(axis=1)
+        order = np.argsort(-reach.round(9), kind="stable")
+        prefixes, ways = prefixes[order], ways[order]
+        if _part is not None:
+            mine = (np.arange(len(prefixes)) // PREFIX_DEAL) % _part[1] == _part[0]
+            prefixes, ways = prefixes[mine], ways[mine]
+        blocked_cells = sorted(blocked)
+        y1 = engine.y1_options is not None
+        prefix_stats.update(prefixes=len(prefixes), pruned_prefixes=0, listed=0, bound_seconds=0.0, set_bound_seconds=0.0)
+        for lo in range(0, len(prefixes), PREFIX_CHUNK):
+            if stop():
+                return
+            if _part is not None:
+                best_fungi = max(best_fungi, _part[2].value)
+            chunk, chunk_ways = prefixes[lo:lo + PREFIX_CHUNK], ways[lo:lo + PREFIX_CHUNK]
+            began = time.perf_counter()
+            bounds = native.light_prefix_bounds(
+                length, width, blocked_cells, cycles, wart_occ and y1_on, root_pop and y1_on, chunk, m,
+                prefix_r, post_growth if y1 else None, nthreads=1 if _part is not None else None)
+            if bounds is None:  # a library without the prefix bound: nothing is dropped
+                bounds = np.full(len(chunk), np.inf)
+            prefix_stats["bound_seconds"] += time.perf_counter() - began
+            # [P2 Thm. 8.2 (thm:global_opt_ext)] the set bounds' cutoff, here for every completion of the prefix at once
+            dead = bounds < to_beat() - 1e-12
+            prefix_stats["pruned_prefixes"] += int(dead.sum())
+            pruned_count += int(chunk_ways[dead].sum() * scale)
+            alive, alive_ways = chunk[~dead], chunk_ways[~dead]
+            for sets in prefix_children(alive, alive_ways, smap_arr, prefix_r, stop):
+                if not len(sets):
+                    continue
+                prefix_stats["listed"] += len(sets)
+                reach = (1.0 - np.prod(1.0 - engine.s_cell[sets], axis=1) ** cycles).sum(axis=1)
+                sets = sets[np.argsort(-reach.round(9), kind="stable")]
+                # the root bound of every set, in one call of the kernel: a set under the incumbent is never handed on
+                began = time.perf_counter()
+                vals = native.light_set_bounds(engine, sets, cycles, wart_occ and y1_on, root_pop and y1_on, post_growth,
+                                               y1=y1, threads=1 if _part is not None else None)
+                prefix_stats["set_bound_seconds"] += time.perf_counter() - began
+                for at in range(0, len(sets), PREFIX_SLICE):  # the incumbent rises as these are searched, so cut again each slice
+                    if _part is not None:
+                        best_fungi = max(best_fungi, _part[2].value)
+                    part_vals = vals[at:at + PREFIX_SLICE]
+                    live = ~(part_vals < to_beat() - 1e-12)
+                    pruned_count += int(len(part_vals) - live.sum())
+                    set_ub.clear()
+                    for sub, val in zip(map(tuple, sets[at:at + PREFIX_SLICE][live].tolist()), part_vals[live].tolist()):
+                        set_ub[sub] = val
+                        yield sub
+            prefix_eq += float(chunk_ways.sum()) * scale
+            now = time.perf_counter()
+            if progress_callback is not None and now - last_cb_time >= 0.05:
+                progress_callback(*_progress(), best_fungi, _pruned())
+                last_cb_time = now
+        prefix_eq = float(total_subsets) if _part is None else prefix_eq
 
     def _in_order() -> Iterator[Tuple[int, ...]]:
         """The positions for Branch-and-Bound to search, most spread out first (sorted once)."""
@@ -3768,6 +3948,10 @@ def optimise_bnb(
         workers = 1 if _part else search_processes(
             solver_type, total_subsets * layouts_each, m,
             not y1_batched and (warped or y1_on or (brute_force and model_opts)), y1_batched)
+    # [Heuristic — non-paper] prefix search with 5 or fewer dispensers prunes most sets before any are searched (measured on 7x7 and 8x8
+    # M = 5: one process, kernel threads on the bounds, 2.2x and 2.8x the flat search on all cores); from 6 the survivors are many and the processes win
+    if prefix_mode and m < 6 and _part is None:
+        workers = 1
     workers = min(workers, max(1, total_subsets))
 
     results = None
@@ -3778,7 +3962,7 @@ def optimise_bnb(
                                    else KIRKWOOD_WEIGHT)
                                 ) >= PARALLEL_FROM_WORK
     if not done_on_gpu and _part is None and (workers > 1 or move_out):
-        if not brute_force:
+        if not brute_force and not prefix_mode:
             _in_order()  # sort here, once, for all the processes
         try:
             results = _search_in_parallel(
@@ -3801,19 +3985,21 @@ def optimise_bnb(
             if order is not None and (best_order is None or score > own_best):
                 best_order, best_cleared, own_best = order, cleared, score
         best_fungi = max(own_best, _start_best)
+        if prefix_mode and not (cancel_event is not None and cancel_event.is_set()):
+            checked_subsets = total_subsets  # each process counted its share rounded
     elif not done_on_gpu:
         if brute_force:  # prunes nothing, so any order will do
             # [P2 Sec. 8.1 (subsec:cleared_blocked_bench)] Brute Force = the symmetry-reduced exhaustive baseline, no bounds
             subsets = _every_position()
         else:
-            subsets = _in_order()
-            if batch_ub:
+            subsets = _prefix_positions() if prefix_mode else _in_order()
+            if batch_ub and not prefix_mode:  # (prefix mode bounds the sets itself)
                 subsets = _with_set_bounds(subsets)
         for index, sub in enumerate(subsets):
             if _part is not None:
                 me, parts, shared_best, counters = _part
-                # [Heuristic — non-paper] positions dealt out to the processes in chunks
-                if (index // (1 if brute_force else PARALLEL_CHUNK)) % parts != me:
+                # [Heuristic — non-paper] positions dealt out to the processes in chunks (prefix mode: the prefixes were)
+                if not prefix_mode and (index // (1 if brute_force else PARALLEL_CHUNK)) % parts != me:
                     continue
                 best_fungi = max(best_fungi, shared_best.value)
             if _wait_if_paused(pause_event, cancel_event):
@@ -3833,18 +4019,20 @@ def optimise_bnb(
             if _part is not None:
                 # no lock: losing a race only means pruning a little less for a moment
                 shared_best.value = max(shared_best.value, best_fungi)
-                counters[4 * me] = checked_subsets
-                counters[4 * me + 1] = pruned_count
+                counters[4 * me] = _progress()[0] if prefix_eq is not None else checked_subsets
+                counters[4 * me + 1] = _pruned()
                 counters[4 * me + 2] = counters[4 * me + 3] = checked_layouts
 
             if progress_callback is not None:
                 now = time.perf_counter()
                 if now - last_cb_time >= 0.05 or checked_subsets == total_subsets:
-                    progress_callback(*_progress(), best_fungi, pruned_count)
+                    progress_callback(*_progress(), best_fungi, _pruned())
                     last_cb_time = now
 
+    if prefix_eq is not None and not (cancel_event is not None and cancel_event.is_set()):
+        checked_subsets = _progress()[0]  # the sets the pruned prefixes skipped count as checked
     if _part is not None:
-        return (best_order, own_best, best_cleared, checked_subsets, pruned_count, candidate_orders,
+        return (best_order, own_best, best_cleared, checked_subsets, _pruned(), candidate_orders,
                 checked_layouts)
 
     if candidate_out is not None and best_order is not None:
@@ -3866,7 +4054,7 @@ def optimise_bnb(
                 break
 
     if progress_callback is not None:
-        progress_callback(*_progress(), best_fungi, pruned_count)
+        progress_callback(*_progress(), best_fungi, _pruned())
 
     checked = checked_layouts if brute_force else checked_subsets
     if best_order is None:
