@@ -23,41 +23,23 @@ desktop.ini
 .DS_Store
 tempCodeRunnerFile.py
 src/Untitled-1.py
-
-# excel lock files
 ~$*
 
 # local scratch / generated output
 alternate_dispenser_placements.txt
-cpu_benchmark.txt
-optimisation_results.xlsx
-cooling_rate_data.xlsx
-*cooling_rate_data.xlsx
-crimson_simulation_results.xlsx
-fungi_weighted_heatmap.xlsx
-weighted_fungi_heatmap.xlsx
-disp_optimisation/
 test.py
-to-do.txt
-Calculators/foliage.md
+*cooling_rate_data.xlsx
+optimisation_results.xlsx
 
-# latex build files
-thesis/*.aux
-thesis/*.fdb_latexmk
-thesis/*.fls
-thesis/*.log
-thesis/*.out
-thesis/*.synctex.gz
-thesis/*.toc
-poetry.lock
-docs/profiling/v1_1_bnb_math_and_speedup_report.md
+# private notes and helpers (kept on disk, not in the repo)
 CHANGELOG.md
-THINKTANK_SPEEDUP_BLUEPRINT.md
-docs/ROADMAP_V1_1_SPEED.md
-docs/README_GUIDE.md
-CODE_AUDIT_REPORT.md
 RELEASE_CHECKLIST.md
-CHANGELOG.md
-
-# private helper: runs the Windows copy from WSL
+CODE_AUDIT_REPORT.md
+THINKTANK_SPEEDUP_BLUEPRINT.md
+docs/README_GUIDE.md
+docs/ROADMAP_V1_1_SPEED.md
+docs/profiling/v1_1_bnb_math_and_speedup_report.md
 run_windows.sh
+
+# the lockfile is not shared (untracked on purpose)
+poetry.lock
