@@ -69,13 +69,12 @@ NO_CLEAR_TOOLTIP = (
 
 
 _Y1_MENU_LABELS = {
-    "wart_occlusion": "3D Wart Occlusion & Jamming (y+1)",
-    "root_popping": "3D Air-Space Root Popping (y+1)",
+    "wart_occlusion": "3D Wart Occlusion & Jamming",
+    "root_popping": "3D Air-Space Root Popping",
 }
 # the option's menu label, then why it can't do anything right now
 Y1_MENU_UNAVAILABLE = "{} ({})"
 FULL_REALISM_LABEL = "Show Results With Full Realism"
-FULL_REALISM_BOTH_ON = "wart occlusion and root popping are both on"
 
 
 class ControlsMixin:
@@ -202,19 +201,13 @@ class ControlsMixin:
         self._show_effective_full_realism()
 
     def _show_effective_full_realism(self):
-        """Grey "Show Results With Full Realism" where it can't change a number, saying why, and keep the pick."""
+        """"Show Results With Full Realism" always reads that and is always available."""
         entry = (getattr(self, "_y1_menu_entries", None) or {}).get("full_realism")
         if entry is None:
             return
-        reasons = self._model_option_reasons()
-        if not reasons and bool(getattr(self.L, "wart_occlusion", False)) and bool(getattr(self.L, "root_popping", False)):
-            reasons = [FULL_REALISM_BOTH_ON]
-        label = _i18n.tr(FULL_REALISM_LABEL)
-        if reasons:
-            label = _i18n.tr(Y1_MENU_UNAVAILABLE).format(label, "; ".join(_i18n.tr(r) for r in reasons))
         menu, index = entry
         try:
-            menu.entryconfigure(index, label=label, state=tk.DISABLED if reasons else tk.NORMAL)
+            menu.entryconfigure(index, label=_i18n.tr(FULL_REALISM_LABEL), state=tk.NORMAL)
         except Exception:
             pass
 
@@ -1049,8 +1042,8 @@ class ControlsMixin:
 
     @staticmethod
     def _default_bce_for(length: int, width: int) -> float:
-        """The blast chamber efficiency to start from: 75% for platforms 2 wide or less, else 65%."""
-        return 0.75 if min(int(length), int(width)) <= 2 else 0.65
+        """The blast chamber efficiency to start from: 100%, whatever the platform size."""
+        return 1.0
 
     def _apply_default_bce(self):
         """Follow the platform size with the default blast chamber efficiency, until the user has set one."""

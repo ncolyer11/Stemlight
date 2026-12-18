@@ -362,13 +362,6 @@ class LayoutIOMixin:
                             annealed: bool = False):
         if isinstance(result, (int, float)) and not isinstance(result, BaseException):
             n_layouts = int(result)
-            transforms = 8 if self.L.size.length == self.L.size.width else 4
-            trimmed_count = max(0, transforms * math.factorial(self.L.num_disps) - transforms)
-            trimmed_string = (
-                f"\n\nNote {trimmed_count:,} possible "
-                "alternate placements (permutations of firing order) were trimmed "
-                "for computational reasons."
-            )
             if n_layouts <= 0:
                 message = (
                     "Optimisation complete. No additional matching placements within 0.01% of the best "
@@ -377,15 +370,29 @@ class LayoutIOMixin:
                     "Optimisation complete. No other equally optimal placements were found; the best "
                     "layout found has been applied on the grid."
                 )
-            elif n_layouts == 1:
-                message = "Optimisation complete: found 1 optimal layout."
             else:
-                message = (
-                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts within 0.01% "
-                    "of the best."
-                ) if annealed else (
-                    f"Optimisation complete: found {n_layouts:,} equivalent optimal layouts."
+                layouts_for_gallery = (
+                    unique_layouts
+                    if unique_layouts
+                    else self._fallback_unique_d4_layouts(self.L.disp_coords, optimal_fungi or 0.0)
                 )
+                # the same counts the gallery shows: layouts, grouped into positions (up to mirroring and rotating)
+                n_unique, n_positions = self._count_gallery_layouts(layouts_for_gallery)
+                if n_unique <= 1:
+                    message = "Optimisation complete: found 1 optimal layout."
+                elif n_positions == 1:
+                    message = (
+                        f"Optimisation complete: found {n_unique:,} optimal layouts in 1 position within 0.01% of the best."
+                    ) if annealed else (
+                        f"Optimisation complete: found {n_unique:,} optimal layouts in 1 position."
+                    )
+                else:
+                    message = (
+                        f"Optimisation complete: found {n_unique:,} optimal layouts in {n_positions:,} positions "
+                        "within 0.01% of the best."
+                    ) if annealed else (
+                        f"Optimisation complete: found {n_unique:,} optimal layouts in {n_positions:,} positions."
+                    )
             if annealed:  # the messages are written for 0.01%, whatever the Alternate Layout Tolerance is set to
                 tol = get_alt_layout_tolerance_pct()
 
@@ -393,7 +400,6 @@ class LayoutIOMixin:
                     return f"{tol:g}".replace(".", m.group(1)) + m.group(2)
 
                 message = re.sub(r"0([.,])01(\s?%)", _tol_text, i18n.tr(message))
-            message = f"{message}{trimmed_string if self.L.num_disps > 8 else ''}"
             layouts_for_gallery = (
                 unique_layouts
                 if unique_layouts

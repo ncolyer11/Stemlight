@@ -1092,8 +1092,6 @@ TEMPLATES: dict[str, str] = {
         'Ange heltal mellan 1 och {}.',
     'Please enter whole numbers between 1 and {} for layer bounds.':
         'Ange heltal mellan 1 och {} för lagergränserna.',
-    '\n\nNote {} possible alternate placements (permutations of firing order) were trimmed for computational reasons.':
-        '\n\nObservera: {} möjliga alternativa placeringar (permutationer av avfyrningsordningen) har sållats bort av beräkningsskäl.',
     'Active range: {}–{} (efficient ◀ ▶ max fungi)':
         'Aktivt intervall: {}–{} (effektivt ◀ ▶ flest svampar)',
     'Active threshold: ~{} (efficient ◀ ▶ max fungi)':
@@ -1138,8 +1136,6 @@ TEMPLATES: dict[str, str] = {
         'Exact Tracking ({})',
     '{} (it just takes a bit longer versus Crimson)':
         '{} (det tar bara lite längre tid än med karmosin)',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best.':
-        'Optimeringen är klar: hittade {} likvärdiga optimala layouter inom 0.01 % av den bästa.',
     'Page {} / {} (#{}–#{} of {})':
         'Sida {} / {} (#{}–#{} av {})',
     'Position {}{}{}  •  {} {}':
@@ -1571,7 +1567,6 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Optimisation complete: found {} equivalent optimal layouts.': 'Optimeringen är klar: hittade {} likvärdiga optimala layouter.',
 })
 
 TRANSLATIONS.update({
@@ -1739,12 +1734,6 @@ TRANSLATIONS.update({
     'Disable Net BM check': 'Stäng av netto-benmjölskontroll',
     'Place ≥1 dispenser to highlight active Net BM range':
         'Placera ≥1 automater för att markera aktivt netto-benmjölsintervall',
-    'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
-    'Double-click the slider to reset to 100%.\n'
-    'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
-        'Andel vårtblock som Blast Chamber tar till vara (0–100 %).\n'
-        'Dubbelklicka på reglaget för att återställa till 100 %.\n'
-        'Börjar på 75 % för plattformar med bredd 2 eller mindre och 65 % för större, tills du ändrar det.',
     'Use Linear Wart Blocks for Net BM': 'Använd linjära vårtblock för netto-benmjöl',
     'Only layouts with at least this much net bone meal can be the best:':
         'Bara layouter med minst så här mycket netto-benmjöl kan bli bäst:',
@@ -1840,9 +1829,9 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    '3D Wart Occlusion & Jamming (y+1)': '3D-vårtocklusion och blockering (y+1)',
+    '3D Wart Occlusion & Jamming': '3D-vårtocklusion och blockering',
     "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.": 'Rensade automater\n\nEn kolv rensar bort Foliage från en rensad automats nycel mellan cyklerna, så att den kan producera igen.\n\nPå kanten (en sida mot plattformens kant) får en odlingsautomat plats bredvid. En svamp som uppstår där har 40% chans att växa varje cykel, och dess stjälk blockerar då rensningskolven, så den automaten producerar inget mer förrän kärnan återställs efter sista cykeln.\n\nInne på plattformen finns ingen plats för en odlingsautomat, så den fastnar aldrig, men dess svampar växer heller aldrig. Allt den producerar komposteras.\n\nNetherväxtblock från uppvuxna svampar som fyller luckor i närheten täcks av alternativet 3D-vårtocklusion i Config-menyn. Ännu inte modellerat: blockerade block bredvid en rensad automat. På förvrängd nycel töms rensade automater mellan cyklerna, men odlingsautomaten är ännu inte modellerad.',
-    '3D Air-Space Root Popping (y+1)': '3D-rotsprängning i luftrum (y+1)',
+    '3D Air-Space Root Popping': '3D-rotsprängning i luftrum',
     'Overhead Core Occlusion': 'Ocklusion från kärna ovanför',
     'None (0 layers)': 'Ingen (0 lager)',
     'Layer 2 (Growth Dispensers)': 'Lager 2 (tillväxtautomater)',
@@ -1887,5 +1876,11 @@ TRANSLATIONS.update({
     'Show Results With Full Realism': 'Visa resultat med full realism',
     "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": 'Visas med full realism: vårtocklusion och rotsprängning på. Optimerarens bästa poäng använde dina nuvarande inställningar.',
     'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': 'Inställningar > Visa resultat med full realism: Siffrorna under Utdata, Blockstatistik och värmekartans förhandsvisning beräknas med vårtocklusion och rotsprängning på, även om du sökte utan dem. Sökningar, exporter och sparade layouter använder fortfarande dina egna inställningar.',
-    'wart occlusion and root popping are both on': 'vårtocklusion och rotsprängning är båda på',
+})
+
+TEMPLATES.update({
+    'Optimisation complete: found {} optimal layouts in 1 position within 0.01% of the best.': 'Optimeringen är klar: hittade {} optimala layouter på 1 position inom 0.01 % av den bästa.',
+    'Optimisation complete: found {} optimal layouts in 1 position.': 'Optimeringen är klar: hittade {} optimala layouter på 1 position.',
+    'Optimisation complete: found {} optimal layouts in {} positions within 0.01% of the best.': 'Optimeringen är klar: hittade {} optimala layouter på {} positioner inom 0.01 % av den bästa.',
+    'Optimisation complete: found {} optimal layouts in {} positions.': 'Optimeringen är klar: hittade {} optimala layouter på {} positioner.',
 })

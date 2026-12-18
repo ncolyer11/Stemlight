@@ -188,7 +188,7 @@ class PlayerlessCoreToolsApp(
         self.no_clear_brush_var = tk.BooleanVar(value=False)
         self.wart_occlusion_var = tk.BooleanVar(value=bool(getattr(self.L, "wart_occlusion", True)))
         self.root_popping_var = tk.BooleanVar(value=bool(getattr(self.L, "root_popping", True)))
-        self.full_realism_results_var = tk.BooleanVar(value=bool(self._get_pref("results_full_realism", False)))
+        self.full_realism_results_var = tk.BooleanVar(value=bool(self._get_pref("results_full_realism", True)))
         self.overhead_layers_var = tk.IntVar(value=int(getattr(self.L, "overhead_occluded_layers", 0)))
         pg_init = getattr(self.L, "post_growth_cycles", None)
         self.post_growth_var = tk.StringVar(value="Unlim" if pg_init is None else f"{int(pg_init)} cyc")

@@ -52,6 +52,16 @@ class GalleryMixin:
                 out.append((int(pos[0]), int(pos[1]), clr))
         return out
 
+    def _count_gallery_layouts(self, layouts) -> Tuple[int, int]:
+        """(layouts, positions) the gallery shows for these layouts: the same grouping by position up to symmetry."""
+        rows, cols = max(1, int(self.L.size.length)), max(1, int(self.L.size.width))
+        positions = set()
+        for entry in layouts or ():
+            pts = self._extract_gallery_placements(entry)
+            gkey, _ = _symmetry_mod._align_and_key_geom_d4(pts, rows, cols, self.L.blocked_blocks or ())
+            positions.add(gkey)
+        return len(layouts or ()), len(positions)
+
     @staticmethod
     def _display_labels_for_layout(
         placements: List[Tuple[int, int, int]], fixed_k: Optional[int] = None

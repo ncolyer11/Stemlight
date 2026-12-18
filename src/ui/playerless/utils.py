@@ -88,7 +88,7 @@ def build_default_core() -> PlayerlessCore:
         cycles=1,
         blocked_blocks=[],
         wb_per_fungus=UNCONSTRAINED_WB_PER_FUNGUS,
-        blast_chamber_effic=0.65,  # the default for platforms wider than 2
+        blast_chamber_effic=1.0,
         run_time=DEFAULT_RUN_TIME,
         additional_property=False,
         solver_type=DEFAULT_SOLVER,

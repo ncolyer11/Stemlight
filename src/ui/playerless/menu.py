@@ -116,13 +116,13 @@ class MenuMixin:
             command=self._toggle_use_linear_net_bm_pref,
         )
         config_menu.add_checkbutton(
-            label="3D Wart Occlusion & Jamming (y+1)",
+            label="3D Wart Occlusion & Jamming",
             variable=self.wart_occlusion_var,
             command=self._toggle_wart_occlusion,
         )
         self._y1_menu_entries = {"wart_occlusion": (config_menu, config_menu.index(tk.END))}
         config_menu.add_checkbutton(
-            label="3D Air-Space Root Popping (y+1)",
+            label="3D Air-Space Root Popping",
             variable=self.root_popping_var,
             command=self._toggle_root_popping,
         )

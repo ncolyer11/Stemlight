@@ -611,8 +611,6 @@ TEMPLATES: dict[str, str] = {
         "Introduce números enteros entre 1 y {} para los límites de capa.",
 
     # ------------------------------------------------------------------ Playerless
-    "\n\nNote {} possible alternate placements (permutations of firing order) were trimmed for computational reasons.":
-        "\n\nNota: se recortaron {} posibles colocaciones alternativas (permutaciones del orden de disparo) por motivos de cálculo.",
     "Active range: {}–{} (efficient ◀ ▶ max fungi)": "Rango activo: {}–{} (eficiente ◀ ▶ máx. de hongos)",
     "Active threshold: ~{} (efficient ◀ ▶ max fungi)": "Umbral activo: ~{} (eficiente ◀ ▶ máx. de hongos)",
     "An error occurred:\n{}": "Se produjo un error:\n{}",
@@ -636,8 +634,6 @@ TEMPLATES: dict[str, str] = {
     "Kirkwood ({})": "Kirkwood ({})",
     "Exact Tracking ({})": "Exact Tracking ({})",
     "{} (it just takes a bit longer versus Crimson)": "{} (solo tarda un poco más que con carmesí)",
-    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best.':
-        'Optimización completada: se encontraron {} diseños óptimos equivalentes dentro del 0,01 % del mejor.',
     "Page {} / {} (#{}–#{} of {})": "Página {} / {} (#{}–#{} de {})",
     "Position {}{}{}  •  {} {}": "Posición {}{}{}  •  {} {}",
     "Simulated Annealing runs timed cooling for {}.": "Simulated Annealing realiza un enfriamiento temporizado durante {}.",
@@ -963,7 +959,6 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Optimisation complete: found {} equivalent optimal layouts.': 'Optimización completada: se encontraron {} diseños óptimos equivalentes.',
 })
 
 TRANSLATIONS.update({
@@ -1131,12 +1126,6 @@ TRANSLATIONS.update({
     'Disable Net BM check': 'Desactivar límite neto de polvo de hueso',
     'Place ≥1 dispenser to highlight active Net BM range':
         'Coloca ≥1 dispensador para resaltar el rango neto activo',
-    'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
-    'Double-click the slider to reset to 100%.\n'
-    'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
-        'Porcentaje de bloques de verrugas recuperados por la Blast Chamber (0-100%).\n'
-        'Haz doble clic en el control deslizante para restablecerlo al 100%.\n'
-        'Empieza en 75% para plataformas de ancho 2 o menos y en 65% para las más grandes, hasta que lo cambies.',
     'Use Linear Wart Blocks for Net BM': 'Usar bloques de verrugas lineales para polvo neto',
     'Only layouts with at least this much net bone meal can be the best:':
         'Solo pueden ser el mejor los diseños con al menos este polvo de hueso neto:',
@@ -1232,9 +1221,9 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    '3D Wart Occlusion & Jamming (y+1)': 'Oclusión y atasco de verrugas en 3D (y+1)',
+    '3D Wart Occlusion & Jamming': 'Oclusión y atasco de verrugas en 3D',
     "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.": 'Dispensadores despejados\n\nUn pistón quita el foliage del necelio de un dispensador despejado entre ciclos, para que pueda volver a producir.\n\nEn el borde (con un lado tocando el borde de la plataforma), cabe un dispensador de crecimiento al lado. Un hongo que aparezca ahí tiene un 40% de probabilidad de crecer en cada ciclo, y su tallo atasca entonces el pistón despejador, así que ese dispensador no produce nada más hasta que el núcleo se reinicia tras el último ciclo.\n\nDentro de la plataforma no hay sitio para un dispensador de crecimiento, así que nunca se atasca, pero sus hongos tampoco crecen nunca. Todo lo que produce se composta.\n\nLos bloques de verrugas del Nether de hongos crecidos que llenan huecos cercanos los cubre la opción Oclusión de verrugas en 3D del menú Config. Aún sin modelar: los bloques bloqueados junto a un dispensador despejado. En necelio distorsionado, los dispensadores despejados se vacían entre ciclos, pero el dispensador de crecimiento aún no está modelado.',
-    '3D Air-Space Root Popping (y+1)': 'Rotura de raíces en espacios de aire en 3D (y+1)',
+    '3D Air-Space Root Popping': 'Rotura de raíces en espacios de aire en 3D',
     'Overhead Core Occlusion': 'Oclusión del núcleo superior',
     'None (0 layers)': 'Ninguna (0 capas)',
     'Layer 2 (Growth Dispensers)': 'Capa 2 (dispensadores de crecimiento)',
@@ -1282,5 +1271,11 @@ TRANSLATIONS.update({
     'Show Results With Full Realism': 'Mostrar resultados con realismo completo',
     "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": 'Mostrado con realismo completo: oclusión de verrugas y rotura de raíces activadas. La mejor puntuación del optimizador usó tu configuración actual.',
     'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': 'Configuración > Mostrar resultados con realismo completo: las cifras de Resultados, Estadísticas del bloque y la vista previa del mapa de calor se calculan con la oclusión de verrugas y la rotura de raíces activadas, aunque hayas buscado sin ellas. Las búsquedas, las exportaciones y los diseños guardados siguen usando tu propia configuración.',
-    'wart occlusion and root popping are both on': 'la oclusión de verrugas y la rotura de raíces ya están activadas',
+})
+
+TEMPLATES.update({
+    'Optimisation complete: found {} optimal layouts in 1 position within 0.01% of the best.': 'Optimización completada: se encontraron {} diseños óptimos en 1 posición dentro del 0,01 % del mejor.',
+    'Optimisation complete: found {} optimal layouts in 1 position.': 'Optimización completada: se encontraron {} diseños óptimos en 1 posición.',
+    'Optimisation complete: found {} optimal layouts in {} positions within 0.01% of the best.': 'Optimización completada: se encontraron {} diseños óptimos en {} posiciones dentro del 0,01 % del mejor.',
+    'Optimisation complete: found {} optimal layouts in {} positions.': 'Optimización completada: se encontraron {} diseños óptimos en {} posiciones.',
 })

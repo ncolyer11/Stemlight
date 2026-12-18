@@ -211,8 +211,7 @@ class RightPaneMixin:
         ToolTip(
             bc_lbl,
             "Percentage of wart blocks recovered by the blast chamber (0-100%).\n"
-            "Double-click the slider to reset to 100%.\n"
-            "Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.",
+            "Double-click the slider to reset to 100%.",
         )
         self.bc_readout_entry = self._make_readout_entry(
             bc_head,

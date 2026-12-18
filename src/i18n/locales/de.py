@@ -550,7 +550,6 @@ TEMPLATES: dict[str, str] = {
     'layers 1-{}': 'Ebenen 1-{}',
     'Please enter whole numbers between 1 and {}.': 'Bitte gib ganze Zahlen zwischen 1 und {} ein.',
     'Please enter whole numbers between 1 and {} for layer bounds.': 'Bitte gib für die Ebenengrenzen ganze Zahlen zwischen 1 und {} ein.',
-    '\n\nNote {} possible alternate placements (permutations of firing order) were trimmed for computational reasons.': '\n\nHinweis: {} mögliche alternative Platzierungen (Permutationen der Feuerreihenfolge) wurden aus Rechengründen weggelassen.',
     'Active range: {}–{} (efficient ◀ ▶ max fungi)': 'Aktiver Bereich: {}–{} (effizient ◀ ▶ max. Pilze)',
     'Active threshold: ~{} (efficient ◀ ▶ max fungi)': 'Aktiver Schwellenwert: ~{} (effizient ◀ ▶ max. Pilze)',
     'An error occurred:\n{}': 'Ein Fehler ist aufgetreten:\n{}',
@@ -573,7 +572,6 @@ TEMPLATES: dict[str, str] = {
     'Kirkwood ({})': 'Kirkwood ({})',
     'Exact Tracking ({})': 'Exact Tracking ({})',
     '{} (it just takes a bit longer versus Crimson)': '{} (dauert nur etwas länger als Karmesin)',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best.': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts innerhalb von 0.01 % des Bestwerts gefunden.',
     'Page {} / {} (#{}–#{} of {})': 'Seite {} / {} (#{}–#{} von {})',
     'Position {}{}{}  •  {} {}': 'Position {}{}{}  •  {} {}',
     'Simulated Annealing runs timed cooling for {}.': 'Simulated Annealing kühlt zeitgesteuert über {} ab.',
@@ -865,7 +863,6 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Optimisation complete: found {} equivalent optimal layouts.': 'Optimierung abgeschlossen: {} gleichwertige optimale Layouts gefunden.',
 })
 
 TRANSLATIONS.update({
@@ -1014,12 +1011,6 @@ TRANSLATIONS.update({
         '  • Blauer Strich: aktuelles Layout im Raster',
     'Disable Net BM check': 'Netto-Knochenmehl-Prüfung aus',
     'Place ≥1 dispenser to highlight active Net BM range': 'Platziere ≥1 Werfer für den aktiven Netto-Knochenmehlbereich',
-    'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
-    'Double-click the slider to reset to 100%.\n'
-    'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
-        'Anteil der Warzenblöcke, den die Blast Chamber zurückgewinnt (0-100 %).\n'
-        'Doppelklicke auf den Regler, um ihn auf 100 % zu setzen.\n'
-        'Startet bei 75 % für Plattformen bis Breite 2 und 65 % für größere, bis du ihn änderst.',
     'Use Linear Wart Blocks for Net BM': 'Lineare Warzenblöcke für Netto-Knochenmehl verwenden',
     'Only layouts with at least this much net bone meal can be the best:':
         'Am besten sein können nur Layouts mit mindestens so viel Netto-Knochenmehl:',
@@ -1115,9 +1106,9 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    '3D Wart Occlusion & Jamming (y+1)': '3D-Warzen-Verdeckung & Blockierung (y+1)',
+    '3D Wart Occlusion & Jamming': '3D-Warzen-Verdeckung & Blockierung',
     "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.": 'Räum-Werfer\n\nEin Kolben räumt zwischen den Zyklen den Foliage vom Nezel eines Räum-Werfers, damit er wieder produzieren kann.\n\nAm Rand (eine Seite berührt den Rand der Plattform) passt ein Wachstums-Werfer daneben. Ein dort entstandener Pilz wächst pro Zyklus mit 40% Chance, und sein Stiel blockiert dann den Räumkolben, sodass dieser Werfer bis zum Zurücksetzen des Kerns nach dem letzten Zyklus nichts mehr produziert.\n\nIm Inneren der Plattform ist kein Platz für einen Wachstums-Werfer, also klemmt er nie, aber seine Pilze wachsen auch nie. Alles, was er erzeugt, wird kompostiert.\n\nNetherwarzenblöcke gewachsener Pilze, die nahe Lücken füllen, deckt die Option 3D-Warzen-Verdeckung im Config-Menü ab. Noch nicht modelliert: blockierte Blöcke neben einem Räum-Werfer. Auf Wirr-Nezel werden Räum-Werfer zwischen den Zyklen geleert, der Wachstums-Werfer ist aber noch nicht modelliert.',
-    '3D Air-Space Root Popping (y+1)': '3D-Wurzelplatzen im Luftraum (y+1)',
+    '3D Air-Space Root Popping': '3D-Wurzelplatzen im Luftraum',
     'Overhead Core Occlusion': 'Verdeckung durch Core darüber',
     'None (0 layers)': 'Keine (0 Ebenen)',
     'Layer 2 (Growth Dispensers)': 'Ebene 2 (Wachstumswerfer)',
@@ -1162,5 +1153,11 @@ TRANSLATIONS.update({
     'Show Results With Full Realism': 'Ergebnisse mit voller Realitätsnähe zeigen',
     "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": 'Angezeigt mit voller Realitätsnähe: Warzen-Verdeckung und Wurzelplatzen an. Der beste Wert des Optimierers nutzte deine aktuellen Einstellungen.',
     'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': 'Einstellungen > Ergebnisse mit voller Realitätsnähe zeigen: Die Zahlen unter Ergebnisse, Blockwerte und in der Heatmap-Vorschau werden mit eingeschalteter Warzen-Verdeckung und eingeschaltetem Wurzelplatzen berechnet, auch wenn du ohne sie gesucht hast. Suchen, Exporte und gespeicherte Layouts nutzen weiterhin deine eigenen Einstellungen.',
-    'wart occlusion and root popping are both on': 'Warzen-Verdeckung und Wurzelplatzen sind beide an',
+})
+
+TEMPLATES.update({
+    'Optimisation complete: found {} optimal layouts in 1 position within 0.01% of the best.': 'Optimierung abgeschlossen: {} optimale Layouts an 1 Position innerhalb von 0.01 % des Bestwerts gefunden.',
+    'Optimisation complete: found {} optimal layouts in 1 position.': 'Optimierung abgeschlossen: {} optimale Layouts an 1 Position gefunden.',
+    'Optimisation complete: found {} optimal layouts in {} positions within 0.01% of the best.': 'Optimierung abgeschlossen: {} optimale Layouts an {} Positionen innerhalb von 0.01 % des Bestwerts gefunden.',
+    'Optimisation complete: found {} optimal layouts in {} positions.': 'Optimierung abgeschlossen: {} optimale Layouts an {} Positionen gefunden.',
 })

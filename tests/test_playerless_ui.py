@@ -325,7 +325,7 @@ def test_bnb_with_light_solver_uses_kirkwood_for_viable_coords_and_status(monkey
         view["cleanup"]()
 
 
-def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatch, tmp_path):
+def test_print_viable_coords_counts_what_the_gallery_shows(monkeypatch, tmp_path):
     import math
 
     _patch_headless_tk(monkeypatch)
@@ -340,9 +340,11 @@ def test_print_viable_coords_subtracts_transforms_not_hardcoded_eight(monkeypatc
     try:
         app.L.size = Dimensions(5, 6)
         app.L.num_disps = 9
-        app.print_viable_coords(2)
-        expected = 4 * math.factorial(9) - 4
-        assert shown and f"{expected:,}" in shown[0]
+        # the popup counts what the gallery shows: 3 layouts in 2 positions (the first two differ only in firing order),
+        # not the optimiser's raw candidate count, and says nothing about trimmed permutations
+        layouts = [{"coords": [(0, 0, 0), (1, 1, 0)]}, {"coords": [(1, 1, 0), (0, 0, 0)]}, {"coords": [(2, 2, 0), (2, 3, 0)]}]
+        app.print_viable_coords(9, unique_layouts=layouts, optimal_fungi=1.0)
+        assert shown and "found 3 optimal layouts in 2 positions" in shown[0] and "trimmed" not in shown[0]
 
         shown.clear()
         app.L.num_disps = 2
@@ -1132,14 +1134,14 @@ def test_min_net_bm_entry_slider_state_and_yaml_roundtrip(monkeypatch):
             view2["cleanup"]()
 
 
-def test_default_blast_chamber_follows_platform_size_until_the_user_sets_it(monkeypatch):
+def test_default_blast_chamber_is_100_whatever_the_size_until_the_user_sets_it(monkeypatch):
     _patch_headless_tk(monkeypatch)
     view = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None)
     app = view["app"]
     try:
         app.recalculate_all()
-        assert app.L.blast_chamber_effic == pytest.approx(0.65) and not app._bce_manual  # 5x5
-        for (length, width), expected in (((2, 7), 0.75), ((9, 1), 0.75), ((2, 2), 0.75), ((3, 3), 0.65), ((4, 8), 0.65)):
+        assert app.L.blast_chamber_effic == pytest.approx(1.0) and not app._bce_manual  # 5x5
+        for (length, width), expected in (((2, 7), 1.0), ((9, 1), 1.0), ((2, 2), 1.0), ((3, 3), 1.0), ((4, 8), 1.0)):
             app.L.size = Dimensions(length, width)
             app.rebuild_grid()
             app.recalculate_all()
@@ -1159,16 +1161,16 @@ def test_default_blast_chamber_follows_platform_size_until_the_user_sets_it(monk
 
         # a reset starts following the size again
         app.reset_all()
-        assert not app._bce_manual and app.L.blast_chamber_effic == pytest.approx(0.65)
+        assert not app._bce_manual and app.L.blast_chamber_effic == pytest.approx(1.0)
         # typing a value counts as touching it, even the default one
-        app.bc_effic_label_var.set("65")
+        app.bc_effic_label_var.set("100")
         app._commit_bc_entry()
         assert app._bce_manual
     finally:
         view["cleanup"]()
 
     # the choice is remembered with the saved state, as is leaving it alone
-    for manual, effic, expected in ((True, 0.9, 0.9), (False, 0.65, 0.75)):
+    for manual, effic, expected in ((True, 0.9, 0.9), (False, 0.65, 1.0)):
         state = dict(saved, blast_chamber_effic=effic, bc_effic_manual=manual, size=(2, 6))
         view2 = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None,
                              saved_state=state)
@@ -1207,6 +1209,9 @@ def test_show_results_with_full_realism_changes_only_the_shown_numbers(monkeypat
             app.add_dispenser(r, c)
         app.L.cycles = 3
         app.L.wart_occlusion = app.L.root_popping = False
+        app.full_realism_results_var.set(False)  # it starts on
+        app._toggle_full_realism_results()
+        saved_prefs.clear()
         plain = calculate_fungus_distribution(app.L).total_des_fungi
         full = calculate_fungus_distribution(
             PlayerlessCore(**{**app.L.__dict__, "wart_occlusion": True, "root_popping": True})).total_des_fungi

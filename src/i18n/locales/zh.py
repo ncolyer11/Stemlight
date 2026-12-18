@@ -466,7 +466,6 @@ TRANSLATIONS: dict[str, str] = {
 
 TEMPLATES: dict[str, str] = {
     "Each playerless nether tree farm core uses a platform of nylium with 1 or more dispensers.\n\n1. Set Length, Width, and Cycles using the - / + buttons or text boxes.\n2. Left-click tiles to place dispensers (in firing order) and check live outputs on the right. Click a placed dispenser's bottom-right order number to swap firing order.\n3. Choose Foliage Model ({}, {}, or {}) and Optimiser Mode (Branch-and-Bound (Exact), Simulated Annealing, or Brute Force) before clicking Optimise.\n4. Use Pause / Resume or Cancel while optimising, and adjust Config -> Decimal Places (1-5) at any time.": '每个无玩家下界树场核心都使用一块带有 1 个或多个发射器的菌岩平台。\n\n1. 用 - / + 按钮或文本框设置长度、宽度和周期数。\n2. 左键点击方块按发射顺序放置发射器，并在右侧查看实时输出。点击已放置发射器右下角的顺序编号可交换发射顺序。\n3. 点击优化前，选择 Foliage 模型（{}、{}或{}）和优化器模式（Branch-and-Bound (Exact)、Simulated Annealing 或 Brute Force）。\n4. 优化期间可使用暂停 / 继续或取消，并可随时调整 设置 -> 小数位数（1-5）。',
-    '\n\nNote {} possible alternate placements (permutations of firing order) were trimmed for computational reasons.': '\n\n注意：为控制计算量，已省略 {} 种可能的备选摆放方案（发射顺序的排列）。',
     '1+2*{} = {}-Dimensional (projected down) plot<br>for total desired {} fungi for {} dispensers': '1+2*{} = {} 维（降维投影）图<br>共 {} 株目标菌，{} 个发射器',
     'Active range: {}–{} (efficient ◀ ▶ max fungi)': '有效范围：{}–{}（高效率 ◀ ▶ 最大产菌量）',
     'Active threshold: ~{} (efficient ◀ ▶ max fungi)': '有效阈值：~{}（高效率 ◀ ▶ 最大产菌量）',
@@ -507,7 +506,6 @@ TEMPLATES: dict[str, str] = {
     'Heatmaps successfully exported to:\n{}': '热力图已成功导出到：\n{}',
     'Imported layout: {}': '已导入布局：{}',
     'Optimisation complete: found 1 optimal layout.': '优化完成：找到 1 个最优布局。',
-    'Optimisation complete: found {} equivalent optimal layouts within 0.01% of the best.': '优化完成：找到 {} 个与最佳结果相差 0.01% 以内的等效最优布局。',
     'Optimisation error: {}': '优化错误：{}',
     'Optimising in Background — {}': '后台优化中——{}',
     'Page {} / {} (#{}–#{} of {})': '第 {} / {} 页（#{}–#{}，共 {} 个）',
@@ -860,7 +858,6 @@ TRANSLATIONS.update({
 })
 
 TEMPLATES.update({
-    'Optimisation complete: found {} equivalent optimal layouts.': '优化完成：找到 {} 个等效最优布局。',
 })
 
 TRANSLATIONS.update({
@@ -1009,12 +1006,6 @@ TRANSLATIONS.update({
         '  • 蓝色刻度：当前网格布局',
     'Disable Net BM check': '禁用净骨粉检查',
     'Place ≥1 dispenser to highlight active Net BM range': '放置 ≥1 个发射器以高亮有效净骨粉范围',
-    'Percentage of wart blocks recovered by the blast chamber (0-100%).\n'
-    'Double-click the slider to reset to 100%.\n'
-    'Starts at 75% for platforms 2 wide or less and 65% for larger ones, until you change it.':
-        'Blast Chamber 回收的疣块百分比（0-100%）。\n'
-        '双击滑块可重置为 100%。\n'
-        '在您手动更改之前，宽度 ≤ 2 的平台默认 75%，更大平台默认 65%。',
     'Use Linear Wart Blocks for Net BM': '使用线性疣块计算净骨粉',
     'Only layouts with at least this much net bone meal can be the best:': '只有净骨粉不少于此值的布局才能成为最佳：',
     'Tried, below the limit': '已尝试，低于下限',
@@ -1106,9 +1097,9 @@ TEMPLATES.update({
 })
 
 TRANSLATIONS.update({
-    '3D Wart Occlusion & Jamming (y+1)': '3D 疣块遮挡与堵塞 (y+1)',
+    '3D Wart Occlusion & Jamming': '3D 疣块遮挡与堵塞',
     "Cleared dispensers\n\nA piston clears the foliage off a cleared dispenser's nylium between cycles, so it can produce again.\n\nOn the edge (a side touching the platform's border), a growth dispenser fits beside it. A fungus that generates there has a 40% chance to grow each cycle, and its stem then jams the clearing piston, so that dispenser produces nothing more until the core resets after the last cycle.\n\nInside the platform there's no room for a growth dispenser, so it never jams, but its fungi never grow either. Everything it produces is composted.\n\nWart blocks from grown fungi filling nearby gaps are covered by the 3D Wart Occlusion option in the Config menu. Not modelled yet: blocked blocks beside a cleared dispenser. On Warped nylium, cleared dispensers are emptied between cycles but the growth dispenser isn't modelled yet.": '清除发射器\n\n每个周期之间，活塞会清掉清除发射器所在菌岩上的 Foliage，让它可以再次产出。\n\n在边缘（有一侧贴着平台边界）时，旁边能放一个催熟发射器。在那里生成的菌每个周期有 40% 的几率长大，长出的菌柄会卡住清理活塞，因此这个发射器在最后一个周期后核心重置之前不会再产出任何东西。\n\n在平台内部没有放催熟发射器的位置，所以永远不会卡住，但它上面的菌也永远不会长大。它产出的所有东西都会被堆肥。\n\n长大的菌产生的下界疣块填满附近空隙，由 Config 菜单中的 3D 疣块遮挡选项负责。尚未模拟：清除发射器旁边被阻挡的方块。在诡异菌岩上，清除发射器会在周期之间清空，但还没有模拟催熟发射器。',
-    '3D Air-Space Root Popping (y+1)': '3D 空气空间根须破坏 (y+1)',
+    '3D Air-Space Root Popping': '3D 空气空间根须破坏',
     'Overhead Core Occlusion': '上方核心遮挡',
     'None (0 layers)': '无（0 层）',
     'Layer 2 (Growth Dispensers)': '第 2 层（生长发射器）',
@@ -1155,5 +1146,11 @@ TRANSLATIONS.update({
     'Show Results With Full Realism': '以完全真实模式显示结果',
     "Shown with full realism: wart occlusion and root popping on. The optimiser's best score used your current settings.": '已用完全真实模式显示：疣块遮挡和根须破坏已开启。优化器的最佳得分使用的是你当前的设置。',
     'Config > Show Results With Full Realism: the numbers in Outputs, Block Stats and the heatmap preview are worked out with wart occlusion and root popping on, even if you searched without them. Searches, exports and saved layouts still use your own settings.': '设置 > 以完全真实模式显示结果：输出、方块数据和热力图预览中的数值会在开启疣块遮挡和根须破坏的情况下计算，即使你搜索时没有开启。搜索、导出和已保存的布局仍使用你自己的设置。',
-    'wart occlusion and root popping are both on': '疣块遮挡和根须破坏均已开启',
+})
+
+TEMPLATES.update({
+    'Optimisation complete: found {} optimal layouts in 1 position within 0.01% of the best.': '优化完成：在 1 个位置找到 {} 个与最佳结果相差 0.01% 以内的最优布局。',
+    'Optimisation complete: found {} optimal layouts in 1 position.': '优化完成：在 1 个位置找到 {} 个最优布局。',
+    'Optimisation complete: found {} optimal layouts in {} positions within 0.01% of the best.': '优化完成：找到 {} 个与最佳结果相差 0.01% 以内的最优布局，分布在 {} 个位置。',
+    'Optimisation complete: found {} optimal layouts in {} positions.': '优化完成：找到 {} 个最优布局，分布在 {} 个位置。',
 })
