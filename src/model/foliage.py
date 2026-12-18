@@ -9,6 +9,7 @@ from src.core.constants import (
     DEFAULT_SOLVER,
     FOLIAGE_PER_BM,
     NETHER_FOLIAGE_SEL_CACHE,
+    TWISTING_COMPOST_WEIGHT,
     TWISTING_RADIUS,
     TWISTING_SEL_CHANCE,
     WARPED,
@@ -182,9 +183,9 @@ def get_totals(D: PlayerlessCoreDistOutput) -> Tuple[float, float, float]:
     total_fungi = np.sum(D.total_des_fungi_grid)
     # [P1 Eq. 22 (eq:compost)] Crimson, theta = 1: C_comp = G_tot - F_real
     # [Warped v1.2.0 — unpapered] the sprout and twisting vine terms (zero on Crimson)
-    # Total foliage EXCLUDES desired fungi and sprouts, and 2 / 3 of twisting vines don't drop
+    # Total foliage EXCLUDES desired fungi and sprouts, 2 / 3 of twisting vines don't drop and the rest compost at 50%
     total_foliage = np.sum(D.total_foliage_grid - D.sprouts_grid
-                           - 2 * D.twisting_grid / 3) - total_fungi
+                           - (1 - TWISTING_COMPOST_WEIGHT) * D.twisting_grid) - total_fungi
     bm_for_grow = AVG_BM_TO_GROW_FUNG * total_fungi  # [P1 Prop. 10, Eq. 25 (eq:wald)] B_grow = 2.5 F_real
 
     return total_fungi, total_foliage, bm_for_grow

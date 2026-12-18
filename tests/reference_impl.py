@@ -113,8 +113,8 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
                     twisting_grid[disp.row, disp.col] = 0
     
     total_des_fungi = np.sum(des_fungi_grid)
-    # Sprouts don't drop as an item here, and twisting vines only have a 1/3 chance of dropping
-    composted_plants = np.sum(foliage_grid - sprouts_grid - 2 * twisting_grid / 3) - total_des_fungi
+    # Sprouts don't drop as an item here, only 1 in 3 twisting vines drops and those compost at 50%
+    composted_plants = np.sum(foliage_grid - sprouts_grid - (1 - TWISTING_COMPOST_WEIGHT) * twisting_grid) - total_des_fungi
     bm_from_compost = composted_plants / FOLIAGE_PER_BM
     return total_des_fungi, bm_for_prod - bm_from_compost
 

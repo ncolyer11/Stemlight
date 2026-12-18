@@ -89,11 +89,11 @@ def _reference_warped_hf_with_twisting_grid():
     anchor = "    sprouts_grid = np.zeros((p_length, p_width))\n"
     assert anchor in source
     source = source.replace(anchor, anchor + "    twisting_grid = np.zeros((p_length, p_width))\n")
-    # the old compost line also never deducted the 2/3 of twisting vines that don't drop
+    # the old compost line also never deducted the twisting vines that don't drop (2/3) or compost at 50% (the rest)
     old_compost = "(np.sum(foliage_grid - des_fungi_grid - sprouts_grid))"
     assert old_compost in source
     source = source.replace(
-        old_compost, "(np.sum(foliage_grid - des_fungi_grid - sprouts_grid - 2 * twisting_grid / 3))"
+        old_compost, "(np.sum(foliage_grid - des_fungi_grid - sprouts_grid - (1 - TWISTING_COMPOST_WEIGHT) * twisting_grid))"
     )
     namespace = dict(vars(ref))
     exec(textwrap.dedent(source), namespace)

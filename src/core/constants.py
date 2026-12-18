@@ -61,6 +61,11 @@ CUML_TRUNK_DIST = CUML_TRUNK_DIST[NT_MAX_HT - 1::-1]
 # [Foundations §1, P1 §10.1 (eq:bprod, prop:wald), P2 Eq. 13 (eq:bm_feas)] composter conversion rates (137/17 warts/BM, 133/13 foliage/BM)
 WARTS_PER_BM = 137 / 17
 FOLIAGE_PER_BM = 133 / 13
+# Twisting vines compost at 50% (roots and fungi 65%, nether sprouts 50% but they never drop). A composter takes its first
+# item for sure and then needs 6 more layers at the item's chance: 1 + 6 / 0.65 = 133 / 13 items per bone meal, 1 + 6 / 0.5 = 13.
+# Only 1 in 3 twisting vines drops as an item, so a vine is worth (1 / 3) * (133 / 13) / 13 of a root in bone meal
+TWISTING_PER_BM = 13
+TWISTING_COMPOST_WEIGHT = (1 / 3) * FOLIAGE_PER_BM / TWISTING_PER_BM
 UNCONSTRAINED_WB_PER_FUNGUS = 1_000_000.0
 DEFAULT_MIN_NET_BM = 1.0
 # [Heuristic — non-paper] legacy empirical constant
