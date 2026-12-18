@@ -3170,11 +3170,15 @@ def optimise_bnb(
     union_gates = (_BoundGate(), _BoundGate())  # the union-clear root filter, (cost of searching a set's cleared masks)
     static_gates = (_BoundGate(), _BoundGate())  # the root bound of the static batched search, (cost of scoring a set)
     y1_gates = (_BoundGate(), _BoundGate(), _BoundGate())  # placement bound, root cascade, (cost of scoring a set)
-    # Light, uncleared sets: the root 1-box bound of the next ``SET_BOUND_CHUNK`` sets in one go (``batch_set_bounds``,
-    # the same bound as ``run_1box_ub``, ~30x cheaper a set), kept here until the loop reaches the set
-    batch_ub = (BATCH_SET_BOUND and y1_batched and not brute_force and isinstance(engine, _LightGridEngine)
+    # Light and Kirkwood, uncleared sets: the root bound of the next ``SET_BOUND_CHUNK`` sets in one go (Light's NumPy
+    # ``batch_set_bounds`` is the same bound as ``run_1box_ub``, ~30x cheaper a set; the kernel's ``light_set_bounds`` and
+    # ``kirkwood_set_bounds`` are tighter), kept here until the loop reaches the set
+    batch_ub = (BATCH_SET_BOUND and y1_batched and not brute_force and isinstance(engine, (_LightGridEngine, _KirkwoodGridEngine))
                 and engine.bm_prune is None)
-    native_ub = batch_ub and native.available() and native.NATIVE_LIGHT_BOUND and m <= native.MAX_DISPENSERS
+    native_ub = (batch_ub and native.available() and m <= native.MAX_DISPENSERS
+                 and (native.NATIVE_KIRKWOOD_BOUND if engine.has_pair_state else native.NATIVE_LIGHT_BOUND))
+    if batch_ub and not native_ub and not isinstance(engine, _LightGridEngine):
+        batch_ub = False  # Kirkwood has only the native set bound
     set_ub: dict = {}
     ub_gate = _BoundGate()
 
@@ -3624,10 +3628,11 @@ def optimise_bnb(
                 began = time.perf_counter()
                 rows = np.array([chunk[i] for i in mine], dtype=np.intp)
                 if native_ub:
-                    # the C99 Light set bound (tighter than the NumPy one: per-block subset DP, conservation of the
-                    # foliage on a block, Abel summation of the cycles), ~microseconds a set
-                    vals = native.light_set_bounds(engine, rows, cycles, wart_occ and y1_on, root_pop and y1_on,
-                                                   post_growth, y1=engine.y1_options is not None, threads=1)
+                    # the C99 set bound (Light: per-block subset DP; Kirkwood: the pair box of Stage 1; both with the
+                    # conservation of the foliage on a block and Abel summation of the cycles), ~microseconds a set
+                    bound = native.kirkwood_set_bounds if engine.has_pair_state else native.light_set_bounds
+                    vals = bound(engine, rows, cycles, wart_occ and y1_on, root_pop and y1_on,
+                                 post_growth, y1=engine.y1_options is not None, threads=1)
                 else:
                     vals = engine.batch_set_bounds(rows, cycles)
                 prev = ((time.perf_counter() - began) / len(mine), vals)

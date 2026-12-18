@@ -222,3 +222,34 @@ def test_native_light_set_bound_is_tighter_than_the_numpy_bound_and_both_are_sou
     new = native.light_set_bounds(engine, sets, 3, True, True, None)
     assert np.all(new <= old * (1 + 1e-12))
     assert np.mean(new < old - 1e-6) > 0.9
+
+
+@needs_kernel
+def test_native_kirkwood_set_bound_dominates_every_order_and_the_oracle_catches_weakened_variants():
+    """``kirkwood_set_bounds`` (Stage 1 of Kirkwood's 1-box tail over the whole set with the foliage conservation and
+    Abel sums on top) is never under the best order's exact score, on random uncleared sets with blocked blocks, 1 to 5
+    cycles, every wart / root combination, post-round growth and no options; a Q^L raised by 1e-6 and W_c^{mid,U} halved
+    (switched on only for this test) are caught by the same check, and Light engines are refused."""
+    rng = random.Random(7)
+    checked = {0: 0, 4: 0, 32: 0}
+    caught = {0: 0, 4: 0, 32: 0}
+    for case in range(60):
+        length, width = rng.choice([(4, 4), (5, 5), (3, 6), (6, 6), (7, 3)])
+        blocked = rng.sample(range(length * width), rng.choice([0, 0, 2]))
+        engine = _KirkwoodGridEngine(length, width, blocked)
+        m, cycles = rng.choice([1, 2, 3, 4, 5]), rng.choice([1, 2, 3, 4, 5])
+        opts = rng.choice([(True, True), (True, False), (False, True), None])
+        growth = rng.choice([None, 0, 2]) if opts else None
+        sets = np.array([sorted(rng.sample(range(engine.n), m)) for _ in range(6)])
+        best = score_sets_y1(engine, sets, cycles, None, *(opts or (False, False)), growth)[0].max(axis=1)
+        for unsound in (0, 4, 32):
+            if unsound == 4 and (opts is None or cycles < 3):
+                continue  # W^{mid,U} only exists from the second boundary on
+            ub = native.kirkwood_set_bounds(engine, sets, cycles, *(opts or (False, False)), growth, y1=opts is not None,
+                                            _unsound=unsound)
+            checked[unsound] += len(best)
+            caught[unsound] += int((ub < best - 1e-12).sum())
+    assert checked[0] > 250 and caught[0] == 0
+    assert caught[4] > 0 and caught[32] > 0
+    with pytest.raises(ValueError):
+        native.kirkwood_set_bounds(_LightGridEngine(4, 4, ()), np.array([[0, 5]]), 2)

@@ -320,6 +320,11 @@ NATIVE_EXACT_SEARCH_SHARE = 1.0
 # ln(share of Brute Force's time) of Light Branch-and-Bound with the kernel's set bound: a + b crowding + c M + d ln cells
 LIGHT_BOUND_FIT = (-4.875, 9.606, 0.037, 0.554)
 LIGHT_BOUND_STATIC_SCALE = 0.45  # without the model options (no hats to bound, the batched scorer is cheaper too)
+# Kirkwood Branch-and-Bound with the kernel's set bound (``native.kirkwood_set_bounds``): the share of its earlier time
+# (no set bound) left, by crowding (dispensers / cells), 1 / the measured speedup, one process, 3 cycles, 4x4 to 9x9, 4 and 5
+# dispensers; with the y+1 options and without them (the static bound is much tighter); 1 from 20% crowding
+KIRKWOOD_BOUND_KEPT = ((0.0625, 0.22), (0.082, 0.56), (0.111, 0.66), (0.139, 0.96), (0.2, 1.0))
+KIRKWOOD_BOUND_KEPT_STATIC = ((0.0625, 0.14), (0.082, 0.13), (0.111, 0.25), (0.139, 0.6), (0.16, 0.78), (0.2, 1.0))
 NATIVE_PLAIN_BNB_SCALE = {SOLVER_LIGHT: 0.55, SOLVER_KIRKWOOD: 0.19, SOLVER_EXACT: 1.0}
 NATIVE_PLAIN_BNB_SCALE_CLEARED = {SOLVER_LIGHT: 0.85, SOLVER_KIRKWOOD: 0.5, SOLVER_EXACT: 1.0}  # with cleared choices searched
 
@@ -690,6 +695,10 @@ def _estimate_fixed_count(
                     kept = 0.65 if not light else 1.0  # (the options-off Light kept share is scaled below)
                 else:
                     kept = 1.0 if light else 0.9 if int(num_disps) < 5 else 0.77
+                if not light and not searching_masks and _bnb.BATCH_SET_BOUND and native.NATIVE_KIRKWOOD_BOUND \
+                        and int(num_disps) <= native.MAX_DISPENSERS:
+                    table = KIRKWOOD_BOUND_KEPT_STATIC if static_batched else KIRKWOOD_BOUND_KEPT
+                    kept *= float(np.interp(crowding, [c for c, _ in table], [k for _, k in table]))
             else:
                 kept = min(1.0, 0.07 * math.exp(9.2 * crowding)) if searching_masks else 1.0 if crowding >= 0.115 else 0.6
             est_sec = gen_cost + (est_sec - gen_cost) * kept

@@ -22,7 +22,7 @@
 #define SL_EXPORT __attribute__((visibility("default")))
 #endif
 
-#define SL_ABI 5
+#define SL_ABI 6
 #define SL_MAX_M 255
 #define SL_MAX_N 4096
 #define SL_MAX_THREADS 64
@@ -501,6 +501,7 @@ SL_EXPORT int sl_score_sets(const sl_plat *P, const sl_opts *O, int m, int nsets
 #define SL_LB_MUT_WMID 4  /* W_c^{mid,U} halved */
 #define SL_LB_MUT_QMIN 8  /* q_min,e^L(A) taken as the whole start lower bound (ignores the dispensers fired before e) */
 #define SL_LB_MUT_GL 16   /* g_c^L doubled */
+#define SL_LB_MUT_KQL 32  /* Kirkwood: Q_end^L raised by 1e-6 on every block */
 
 typedef struct {
     double *QsL, *QsU, *QeL, *QeU, *phiL, *phiU, *qmin, *wpreU, *wpreL, *RinU, *RinL, *PpopU, *PpopL, *WwU, *WwL,
@@ -637,7 +638,138 @@ static void lb_hats(const sl_plat *P, const sl_opts *O, const double *g, double 
     }
 }
 
-static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags) {
+/* ---- Kirkwood pair box (the set bound of a Pairs + Kirkwood set, bnb._KirkwoodGridEngine.fast_1box_tail_tight) -------------
+ * Per set: the interval box [P^L, P^U] of the pairs (one row per dispenser) next to Q's, and Stage 1 of the 1-box tail of
+ * an unordered tail (the whole set, no prefix): Q'^L = max(q_mul, q_sub), Q'^U subtracts s_d P_end,d^L, and the pair rows
+ * contract by their Kirkwood factors. The conservation / Abel part of the Light bound then runs on these Q^L, Q^U. */
+typedef struct {
+    double *pL, *pU, *npL, *npU, *pend, *m9t, *prodall, *bqL, *bqU, *qm, *qs, *qu, *pu, *cpop;
+    void *mem;
+} sl_kb_ws;
+
+static int kb_alloc(sl_kb_ws *B, int n, int m) {
+    size_t nd = (size_t)m * n * 6 + (size_t)n * 9;
+    double *d = (double *)calloc(nd, sizeof(double));
+    if (!d) return -3;
+    B->mem = d;
+    B->pL = d; d += (size_t)m * n; B->pU = d; d += (size_t)m * n; B->npL = d; d += (size_t)m * n;
+    B->npU = d; d += (size_t)m * n; B->pend = d; d += (size_t)m * n; B->m9t = d; d += (size_t)m * n;
+    B->prodall = d; d += n; B->bqL = d; d += n; B->bqU = d; d += n; B->qm = d; d += n; B->qs = d; d += n;
+    B->qu = d; d += n; B->pu = d; d += n; B->cpop = d; d += n;
+    return 0;
+}
+
+/* P = 1, and the products over the set that don't change from cycle to cycle */
+static void kb_init(const sl_plat *P, const sl_lb_ws *W, sl_kb_ws *B) {
+    const int n = W->n, m = W->m, *T = W->T;
+    int d, e, x;
+    for (x = 0; x < m * n; x++) B->pL[x] = B->pU[x] = 1.0;
+    for (x = 0; x < n; x++) {
+        double pr = 1.0;
+        for (d = 0; d < m; d++) pr *= 1.0 - P->s_cell[(size_t)T[d] * n + x];
+        B->prodall[x] = pr;
+    }
+    for (e = 0; e < m; e++)
+        for (x = 0; x < n; x++) {
+            double pr = 1.0;
+            for (d = 0; d < m; d++) pr *= 1.0 - P->alpha[((size_t)T[d] * n + T[e]) * n + x];
+            B->m9t[(size_t)e * n + x] = pr;
+        }
+}
+
+/* Stage 1 of one cycle: QeL, QeU of every block from the box at the start of the cycle (QsL, QsU, pL, pU); the pair
+ * rows at its end replace pL, pU (not on the last cycle, whose pairs nothing reads) */
+static void kb_stage1(const sl_plat *P, sl_lb_ws *W, sl_kb_ws *B, int last, int flags) {
+    const int n = W->n, m = W->m, *T = W->T;
+    const double omd = P->one_m_sdiag;
+    int d, e, i, x;
+    memcpy(B->bqL, W->QsL, (size_t)n * sizeof(double));
+    memcpy(B->bqU, W->QsU, (size_t)n * sizeof(double));
+    memcpy(B->qm, W->QsL, (size_t)n * sizeof(double));
+    memcpy(B->qs, W->QsL, (size_t)n * sizeof(double));
+    memcpy(B->qu, W->QsU, (size_t)n * sizeof(double));
+    if (!last) for (x = 0; x < m * n; x++) B->pend[x] = B->pL[x] * B->m9t[x];
+    if (!last) for (d = 0; d < m; d++) B->qu[T[d]] *= omd;
+    for (d = 0; d < m; d++) {
+        const int sd = T[d];
+        const double *s = P->s_cell + (size_t)sd * n;
+        B->qm[sd] *= omd;
+        for (i = P->win_off[sd]; i < P->win_off[sd + 1]; i++) {
+            double sx, excl, qex, cub, pu;
+            x = P->win_idx[i];
+            if (x == sd) continue;
+            sx = s[x];
+            excl = B->prodall[x] / (1.0 - sx);
+            qex = B->bqL[x] * excl;
+            pu = B->pU[(size_t)d * n + x];
+            cub = qex > 1e-15 ? fmin2(1.0, pu / qex) : 1.0;
+            B->qm[x] *= 1.0 - sx * cub;
+            B->qs[x] -= sx * pu;
+            if (!last) B->qu[x] -= sx * B->pend[(size_t)d * n + x];
+        }
+    }
+    for (d = 0; d < m; d++) B->qs[T[d]] *= omd;
+    for (x = 0; x < n; x++) W->QeL[x] = fmax2(B->qm[x], B->qs[x]) + ((flags & SL_LB_MUT_KQL) ? 1e-6 : 0.0);
+    if (last) return;
+    for (x = 0; x < n; x++) W->QeU[x] = fmax2(W->QeL[x], B->qu[x]);
+    for (e = 0; e < m; e++) {
+        const int te = T[e];
+        const double *pl = B->pend + (size_t)e * n, *pe = B->pU + (size_t)e * n;
+        const double qteU = B->bqU[te];
+        double *pu = B->pu;
+        memcpy(pu, pe, (size_t)n * sizeof(double));
+        for (d = 0; d < m; d++) {
+            const int td = T[d];
+            const double *al = P->alpha + ((size_t)td * n + te) * n;
+            if (d == e) continue;
+            for (x = 0; x < n; x++) {
+                double denom, rval, rsafe;
+                int pos;
+                if (x == td || !(al[x] > 0.0)) continue;
+                denom = B->bqU[x] * (qteU * B->bqU[td]);
+                pos = (W->QeL[x] * (W->QeL[te] * W->QeL[td]) > 1e-15) && (denom > 1e-15);
+                rval = pos ? (B->pend[(size_t)d * n + x] * B->pend[(size_t)e * n + td]) / denom : 0.0;
+                rsafe = fmin2(rval, 1.0 / fmax2(al[x], 1e-15));
+                if (pos && rsafe * pe[x] <= fmin2(B->pend[(size_t)d * n + x], B->pend[(size_t)e * n + td]))
+                    pu[x] *= fmax2(1.0 - al[x], 1.0 - al[x] * rsafe);
+            }
+            pu[td] *= P->m9_pair[(size_t)td * n + te];
+        }
+        for (x = 0; x < n; x++) {
+            double cap;
+            pu[x] *= P->m9_self[(size_t)te * n + x];
+            cap = fmin2(pu[x], fmin2(W->QeU[x], W->QeU[te]));
+            B->npU[(size_t)e * n + x] = cap;
+            B->npL[(size_t)e * n + x] = fmin2(pl[x], cap);
+        }
+        B->npL[(size_t)e * n + te] = W->QeL[te];
+        B->npU[(size_t)e * n + te] = W->QeU[te];
+    }
+    { double *t = B->pL; B->pL = B->npL; B->npL = t; t = B->pU; B->pU = B->npU; B->npU = t; }
+}
+
+/* the pairs through a cycle boundary (bnb._KirkwoodGridEngine._y1_pairs): a block emptied with chance c: P' = c_y c_t +
+ * c_y (1 - c_t) Q_t + (1 - c_y) c_t Q_y + (1 - c_y)(1 - c_t) P, then walled up (sigma_y sigma_t, the upper walls for P^U
+ * and the lower for P^L); P^U stays under the new Q^U, and a dispenser's own pair is its Q. QeU = Q^U before the boundary. */
+static void kb_pairs(sl_lb_ws *W, sl_kb_ws *B) {
+    const int n = W->n, m = W->m, *T = W->T;
+    int e, x;
+    for (e = 0; e < m; e++) {
+        const int t = T[e];
+        const double ct = B->cpop[t], qt = W->QeU[t];
+        for (x = 0; x < n; x++) {
+            double cy = B->cpop[x], hi, *pu = B->pU + (size_t)e * n + x, *pl = B->pL + (size_t)e * n + x;
+            hi = cy * ct + cy * (1.0 - ct) * qt + (1.0 - cy) * ct * W->QeU[x] + (1.0 - cy) * (1.0 - ct) * *pu;
+            hi = hi * (W->sU[x] * W->sU[t]);
+            *pu = fmin2(hi, fmin2(W->QsU[x], W->QsU[t]));
+            *pl = *pl * (W->sL[x] * W->sL[t]);
+        }
+        B->pL[(size_t)e * n + t] = W->QsL[t];
+        B->pU[(size_t)e * n + t] = W->QsU[t];
+    }
+}
+
+static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags, sl_kb_ws *KB) {
     const int n = P->n, m = W->m, K = O->cycles;
     const int *T = W->T;
     const int y1 = flags & SL_LB_FLAG_Y1;
@@ -651,9 +783,12 @@ static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags)
         W->WwU[x] = W->WwL[x] = W->GsumU[x] = W->GsumL[x] = 0.0;
     }
     for (d = 0; d < m; d++) for (e = 0; e < m; e++) W->st[(size_t)d * m + e] = P->s_cell[(size_t)T[d] * n + T[e]];
+    if (KB) kb_init(P, W, KB);
     for (c = 0; c < K; c++) {
         const int last = c == K - 1;
         for (d = 0; d < m; d++) { W->bqu[d] = W->QsU[T[d]]; W->bql[d] = W->QsL[T[d]]; }
+        if (KB) kb_stage1(P, W, KB, last, flags);
+        else {
         for (x = 0; x < n; x++) {
             double pl = 1.0;
             for (d = 0; d < m; d++) pl *= T[d] == x ? omd : 1.0 - P->s_cell[(size_t)T[d] * n + x] * W->bqu[d];
@@ -669,7 +804,8 @@ static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags)
             for (d = 0; d < m; d++) for (e = 0; e < m; e++) W->fac[(size_t)d * m + e] = 1.0 - W->st[(size_t)d * m + e] * W->bqu[d];
             lb_dp(P, W, omd, flags);
         }
-        for (x = 0; x < n; x++) { W->QeL[x] = W->QsL[x] * W->phiL[x]; W->QeU[x] = W->QsU[x] * W->phiU[x]; }
+        }
+        if (!KB) for (x = 0; x < n; x++) { W->QeL[x] = W->QsL[x] * W->phiL[x]; W->QeU[x] = W->QsU[x] * W->phiU[x]; }
         if (!y1) {
             memcpy(W->QsL, W->QeL, (size_t)n * sizeof(double));
             memcpy(W->QsU, W->QeU, (size_t)n * sizeof(double));
@@ -680,10 +816,10 @@ static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags)
             double reach = 0.0, gu, gl = 0.0;
             for (d = 0; d < m; d++) reach += P->s_cell[(size_t)T[d] * n + x] * fmin2(W->bqu[d], W->QsU[x]);
             gu = fmin2(reach, fmax2(0.0, W->QsU[x] - W->QeL[x]));
-            gu = fmin2(gu, W->QsU[x] * (1.0 - W->phiL[x]));
+            if (!KB) gu = fmin2(gu, W->QsU[x] * (1.0 - W->phiL[x]));
             if (!last) {
                 gl = fmax2(0.0, W->QsL[x] - W->QeU[x]);
-                gl = fmax2(gl, W->QsL[x] * (1.0 - W->phiU[x]));
+                if (!KB) gl = fmax2(gl, W->QsL[x] * (1.0 - W->phiU[x]));
             }
             W->GU[x] = gu;
             W->GL[x] = gl;
@@ -726,6 +862,7 @@ static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags)
         }
         for (x = 0; x < n; x++) {
             double cpop = RC * W->aU[x], rise, riseL, qpU, qpL;
+            if (KB) KB->cpop[x] = cpop;
             rise = pop ? W->aU[x] * fmin2(W->RmidU[x], RC * (1.0 - W->QeL[x])) : 0.0;
             riseL = pop ? W->aL[x] * W->RmidL[x] : 0.0;
             qpU = fmin2(1.0, fmin2(cpop + (1.0 - cpop) * W->QeU[x], W->QeU[x] + rise));
@@ -743,6 +880,7 @@ static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags)
             W->QsL[x] = W->sL[x] * qpL;
             W->QsU[x] = W->sU[x] * qpU;
         }
+        if (KB) kb_pairs(W, KB);
     }
     if (!y1) {
         double tot = 0.0;
@@ -773,20 +911,24 @@ static double lb_one(const sl_plat *P, const sl_opts *O, sl_lb_ws *W, int flags)
 
 typedef struct {
     const sl_plat *P; const sl_opts *O;
-    int m, nsets, nthreads, tid, err, flags;
+    int m, nsets, nthreads, tid, err, flags, kirk;
     const int *cells;
     double *out;
 } sl_lbjob;
 
 static void lb_run_job(sl_lbjob *J) {
     sl_lb_ws W;
+    sl_kb_ws B;
     long s;
     int d;
+    memset(&B, 0, sizeof(B));
     if (lb_alloc(&W, J->P->n, J->m, J->O->cycles)) { J->err = -3; return; }
+    if (J->kirk && kb_alloc(&B, J->P->n, J->m)) { free(W.mem); J->err = -3; return; }
     for (s = J->tid; s < J->nsets; s += J->nthreads) {
         for (d = 0; d < J->m; d++) W.T[d] = J->cells[s * J->m + d];
-        J->out[s] = lb_one(J->P, J->O, &W, J->flags);
+        J->out[s] = lb_one(J->P, J->O, &W, J->flags, J->kirk ? &B : NULL);
     }
+    free(B.mem);
     free(W.mem);
 }
 
@@ -798,8 +940,8 @@ static void *lb_thread_main(void *arg) { lb_run_job((sl_lbjob *)arg); return NUL
 
 /* The bound of nsets uncleared Light sets (cells nsets x m, engine cell numbers, no repeats), out[nsets]. The
  * options' cycles, wart, pop and chances (gamma_c = chances[c] / crms) are used; flags as above. */
-SL_EXPORT int sl_light_set_bounds(const sl_plat *P, const sl_opts *O, int m, int nsets, const int *cells, double *out,
-                                  int nthreads, int flags) {
+static int set_bounds(const sl_plat *P, const sl_opts *O, int m, int nsets, const int *cells, double *out,
+                      int nthreads, int flags, int kirk) {
     int t, rc = check(P, O, m);
     long k;
     sl_lbjob jobs[SL_MAX_THREADS];
@@ -810,7 +952,7 @@ SL_EXPORT int sl_light_set_bounds(const sl_plat *P, const sl_opts *O, int m, int
     pthread_t th[SL_MAX_THREADS];
 #endif
     if (rc) return rc;
-    if (P->kirkwood || !P->nb_off || !P->nb_z || !P->nb_ring || O->cycles > 4096) return -1;
+    if (!!P->kirkwood != !!kirk || !P->nb_off || !P->nb_z || !P->nb_ring || O->cycles > 4096) return -1;
     if (nsets < 0) return -1;
     if (nsets == 0) return 0;
     for (k = 0; k < (long)nsets * m; k++) if (cells[k] < 0 || cells[k] >= P->n) return -2;
@@ -819,7 +961,7 @@ SL_EXPORT int sl_light_set_bounds(const sl_plat *P, const sl_opts *O, int m, int
     if (nthreads > nsets) nthreads = nsets;
     for (t = 0; t < nthreads; t++) {
         jobs[t].P = P; jobs[t].O = O; jobs[t].m = m; jobs[t].nsets = nsets; jobs[t].nthreads = nthreads;
-        jobs[t].tid = t; jobs[t].err = 0; jobs[t].flags = flags; jobs[t].cells = cells; jobs[t].out = out;
+        jobs[t].tid = t; jobs[t].err = 0; jobs[t].flags = flags; jobs[t].kirk = kirk; jobs[t].cells = cells; jobs[t].out = out;
         started[t] = 0;
     }
     for (t = 1; t < nthreads; t++) {
@@ -843,6 +985,18 @@ SL_EXPORT int sl_light_set_bounds(const sl_plat *P, const sl_opts *O, int m, int
     }
     for (t = 0; t < nthreads; t++) if (jobs[t].err) return jobs[t].err;
     return 0;
+}
+
+SL_EXPORT int sl_light_set_bounds(const sl_plat *P, const sl_opts *O, int m, int nsets, const int *cells, double *out,
+                                  int nthreads, int flags) {
+    return set_bounds(P, O, m, nsets, cells, out, nthreads, flags, 0);
+}
+
+/* The same for uncleared Pairs + Kirkwood sets: Stage 1 of Kirkwood's 1-box tail over the whole set (the pair box,
+ * kb_stage1) in place of the Light subset DP, then the same conservation, popped roots and Abel summation. */
+SL_EXPORT int sl_kirkwood_set_bounds(const sl_plat *P, const sl_opts *O, int m, int nsets, const int *cells, double *out,
+                                     int nthreads, int flags) {
+    return set_bounds(P, O, m, nsets, cells, out, nthreads, flags, 1);
 }
 
 /* Expected wart blocks of the 3D overlapping heatmap (heatmaps._random_order_generation with wart_total_only), from the

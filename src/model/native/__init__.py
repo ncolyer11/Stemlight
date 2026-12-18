@@ -12,6 +12,7 @@ Public API (cells are engine cell numbers, ``engine.raw_to_act``):
     score_sets_y1(engine, cells, cycles, ...)     like batch_orders_y1.score_sets_y1, threaded, no GIL
     score_orders_y1(engine, cells, orders, ...)   chosen orders of one set -> (fungi, raw_bm, compost)
     light_set_bounds(engine, cells, cycles, ...)  upper bound on the best order of each uncleared Light set
+    kirkwood_set_bounds(engine, cells, cycles, ...) the same for Pairs + Kirkwood sets
     wart_blocks_3d(length, width, grid, ...)      heatmaps.calc_3d_wart_blocks (the exact 3D Net BM check)
     exact_grid(length, width, specs, cycles, ...) foliage_grid._crimson_exact_grid (Exact Tracking); None = use NumPy
 """
@@ -28,7 +29,7 @@ from src.core.constants import (
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
 
-ABI = 5
+ABI = 6
 MAX_THREADS = 64
 _MAX_M, _MAX_N = 255, 4096
 MAX_DISPENSERS = _MAX_M
@@ -92,6 +93,8 @@ def _load():
             lib.sl_score_sets.argtypes = [vp, vp, ip, ip, ip, vp, vp, vp, vp, vp, vp, ip, ctypes.c_double]
             lib.sl_light_set_bounds.restype = ip
             lib.sl_light_set_bounds.argtypes = [vp, vp, ip, ip, vp, vp, ip, ip]
+            lib.sl_kirkwood_set_bounds.restype = ip
+            lib.sl_kirkwood_set_bounds.argtypes = [vp, vp, ip, ip, vp, vp, ip, ip]
             lib.sl_wart_blocks.restype = ip
             lib.sl_wart_blocks.argtypes = [ip, ip, vp, ip, ip, vp, vp, vp, ip, vp, vp, ip, ip, vp, vp, vp, vp]
             lib.sl_exact.restype = ip
@@ -337,6 +340,7 @@ def score_orders_y1(
 
 
 LIGHT_BOUND_MAX_CYCLES = 4096
+NATIVE_KIRKWOOD_BOUND = True  # the same for Pairs + Kirkwood (``kirkwood_set_bounds``; False: the per-set NumPy Stage 1)
 NATIVE_LIGHT_BOUND = True  # Branch-and-Bound uses ``light_set_bounds`` (False: the NumPy ``batch_set_bounds``)
 _LB_Y1, _LB_DP_LATER = 1, 2
 # the subset DP in every cycle, not just the first (measured: 2-3x the cost for ~2% more sets pruned: not worth it)
@@ -360,6 +364,28 @@ def light_set_bounds(
         raise RuntimeError("native kernel not available")
     if getattr(engine, "has_pair_state", False):
         raise ValueError("native light_set_bounds: Light engines only")
+    return _set_bounds(lib.sl_light_set_bounds, engine, cells, cycles, wart_occlusion, root_popping, post_growth_cycles,
+                       y1, threads, dp_later, _unsound)
+
+
+def kirkwood_set_bounds(
+    engine, cells: np.ndarray, cycles: int, wart_occlusion: bool = False, root_popping: bool = False,
+    post_growth_cycles: Optional[int] = None, y1: bool = True, threads: Optional[int] = None, _unsound: int = 0,
+) -> np.ndarray:
+    """``light_set_bounds`` for uncleared Pairs + Kirkwood sets: Stage 1 of ``bnb._KirkwoodGridEngine
+    .fast_1box_tail_tight`` over the whole set (the pair box) with the conservation of the foliage on a block,
+    the roots popped and Abel summation of the cycles' foliage on top (see ``sl_kirkwood_set_bounds``)."""
+    lib = _load()
+    if lib is None:
+        raise RuntimeError("native kernel not available")
+    if not getattr(engine, "has_pair_state", False):
+        raise ValueError("native kirkwood_set_bounds: Kirkwood engines only")
+    return _set_bounds(lib.sl_kirkwood_set_bounds, engine, cells, cycles, wart_occlusion, root_popping,
+                       post_growth_cycles, y1, threads, False, _unsound)
+
+
+def _set_bounds(fn, engine, cells, cycles, wart_occlusion, root_popping, post_growth_cycles, y1, threads, dp_later,
+                _unsound) -> np.ndarray:
     cells = np.ascontiguousarray(cells, dtype=np.int32)
     if cells.ndim != 2:
         raise ValueError("cells must be (sets, m)")
@@ -374,7 +400,7 @@ def light_set_bounds(
         _opts, opts_ptr = plat.options(cycles, wart_occlusion and y1, root_popping and y1, post_growth_cycles if y1 else None)
         later = LIGHT_BOUND_DP_LATER if dp_later is None else dp_later
         count = _auto_threads(sets * 8) if threads is None else max(1, min(int(threads), MAX_THREADS))
-        _check(lib.sl_light_set_bounds(
+        _check(fn(
             plat.address, opts_ptr, m, sets, cells.ctypes.data, out.ctypes.data, count,
             (_LB_Y1 if y1 else 0) | (_LB_DP_LATER if later else 0) | int(_unsound)))
     return out

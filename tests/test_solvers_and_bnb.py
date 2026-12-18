@@ -1634,3 +1634,24 @@ def test_branch_and_bound_without_the_model_options_equals_brute_force_with_the_
             found[brute] = (value, sorted(tuple(sorted((d.row, d.col, d.cleared) for d in c)) for c in cands))
         assert found[False][0] == pytest.approx(found[True][0], abs=1e-12)
         assert found[False][1] == found[True][1]
+
+
+@pytest.mark.parametrize("options", [(True, True), (False, False)], ids=["wart_root", "no_options"])
+def test_kirkwood_branch_and_bound_with_the_native_set_bound_equals_brute_force(monkeypatch, options):
+    """Pairs + Kirkwood Branch-and-Bound drops sets with the native set bound (forced on for every set here); its value
+    and alternates equal Brute Force's, which prunes nothing."""
+    import src.optimiser.bnb as bnb
+    from src.model import native
+
+    if not native.available():
+        pytest.skip("native kernel not built")
+    monkeypatch.setattr(bnb._BoundGate, "worth", lambda self, scoring: True)
+    core = replace(_make_core(4, 4, 4, disp_coords=[], cycles=3, solver_type=SOLVER_KIRKWOOD),
+                   wart_occlusion=options[0], root_popping=options[1])
+    found = {}
+    for brute in (False, True):
+        cands = []
+        _, value, _ = optimise_bnb(core, brute_force=brute, candidate_out=cands, workers=1, use_gpu=False)
+        found[brute] = (value, sorted(tuple(sorted((d.row, d.col, d.cleared) for d in c)) for c in cands))
+    assert found[False][0] == pytest.approx(found[True][0], abs=1e-12)
+    assert found[False][1] == found[True][1]
