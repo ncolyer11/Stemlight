@@ -40,6 +40,7 @@ docs/README_GUIDE.md
 docs/ROADMAP_V1_1_SPEED.md
 docs/profiling/v1_1_bnb_math_and_speedup_report.md
 run_windows.sh
+ntf_coopt
 
 # the lockfile is not shared (untracked on purpose)
 poetry.lock
