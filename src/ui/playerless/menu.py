@@ -57,7 +57,8 @@ class MenuMixin:
             command=self._handle_file_exit,
         )
 
-        # Config: what changes the calculation or the search. View: what changes how results and the window look.
+        # Config: what changes the calculation or the search, then the app preferences (font size, language).
+        # View: what changes how results are shown.
         config_menu = tk.Menu(
             menu_master,
             tearoff=0,
@@ -146,6 +147,27 @@ class MenuMixin:
                 command=lambda v=val: self._set_overhead_layers(v),
             )
 
+        # --- Config: preferences (same place as the Rates and VRM tools) ---
+        config_menu.add_separator()
+        font_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        config_menu.add_cascade(label="Font Size", menu=font_menu)
+        for preset in ("Small", "Medium", "Large"):
+            font_menu.add_radiobutton(
+                label=preset,
+                variable=self.font_size_var,
+                value=preset,
+                command=lambda p=preset: self._on_select_font_size(p),
+            )
+        language_menu = tk.Menu(config_menu, tearoff=0, font=menu_font)
+        _helpers_mod.add_language_cascade(config_menu, language_menu)
+        for code, name in _i18n.LANGUAGES.items():
+            language_menu.add_radiobutton(
+                label=name,
+                variable=self.language_var,
+                value=code,
+                command=lambda c=code: self._on_select_language(c),
+            )
+
         # --- View: results ---
         view_menu.add_command(
             label="Optimal Layouts...",
@@ -186,27 +208,6 @@ class MenuMixin:
             variable=self.show_warped_notice_var,
             command=self._toggle_show_warped_notice_pref,
         )
-
-        # --- View: window ---
-        view_menu.add_separator()
-        font_menu = tk.Menu(view_menu, tearoff=0, font=menu_font)
-        view_menu.add_cascade(label="Font Size", menu=font_menu)
-        for preset in ("Small", "Medium", "Large"):
-            font_menu.add_radiobutton(
-                label=preset,
-                variable=self.font_size_var,
-                value=preset,
-                command=lambda p=preset: self._on_select_font_size(p),
-            )
-        language_menu = tk.Menu(view_menu, tearoff=0, font=menu_font)
-        _helpers_mod.add_language_cascade(view_menu, language_menu)
-        for code, name in _i18n.LANGUAGES.items():
-            language_menu.add_radiobutton(
-                label=name,
-                variable=self.language_var,
-                value=code,
-                command=lambda c=code: self._on_select_language(c),
-            )
 
         help_menu = tk.Menu(menu_master, tearoff=0, font=menu_font)
         toolbar.add_cascade(label="Help", menu=help_menu)
