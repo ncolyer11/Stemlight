@@ -1236,7 +1236,10 @@ def test_show_results_with_full_realism_changes_only_the_shown_numbers(monkeypat
 
 
 def test_menu_tooltips_show_and_hide_on_a_real_menu():
+    import sys
     import tkinter
+    if sys.platform.startswith("win"):
+        pytest.skip("Menu.post() runs a modal loop on Windows; the hover tips are checked by hand there")
     from src.ui.common.helpers import add_menu_tooltips
     try:
         root = tkinter.Tk()
