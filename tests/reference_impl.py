@@ -61,6 +61,12 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
 
     # 2D array for storing distribution of desired fungus
     des_fungi_grid = np.zeros((length, width))
+    # a cleared dispenser's block grows a fungus from its foliage only 40% of the time on the platform's edge, never inside
+    fung_weight = np.full((length, width), WARP_FUNG_CHANCE)
+    for disp in disp_coords:
+        if disp.cleared == CLEARED:
+            edge = disp.row in (0, length - 1) or disp.col in (0, width - 1)
+            fung_weight[disp.row, disp.col] = 0.4 * WARP_FUNG_CHANCE if edge else 0.0
     # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
     bm_for_prod = 0.0
     # Keep track of sprouts to deduct later from foliage compost total
@@ -84,7 +90,7 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
             # Again, again, don't double multiply the air chance above a selected dispenser
             foliage_chance = sel_chance * np.where(row1 + col1 == 0, 1, disp_chance)
 
-            des_fungi_grid += (1 - foliage_grid) * foliage_chance * WARP_FUNG_CHANCE
+            des_fungi_grid += (1 - foliage_grid) * foliage_chance * fung_weight
             
             foliage_grid += (1 - foliage_grid) * foliage_chance
             
@@ -108,7 +114,6 @@ def warped_calc_fung_dist(length, width, disp_coords, cycles, blocked_blocks):
             for disp in disp_coords:
                 if disp.cleared == CLEARED:
                     foliage_grid[disp.row, disp.col] = 0
-                    des_fungi_grid[disp.row, disp.col] = 0
                     sprouts_grid[disp.row, disp.col] = 0
                     twisting_grid[disp.row, disp.col] = 0
     
@@ -190,6 +195,12 @@ def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
 
     # 2D array for storing distribution of desired fungus
     des_fungi_grid = np.zeros((p_length, p_width))
+    # a cleared dispenser's block grows a fungus from its foliage only 40% of the time on the platform's edge, never inside
+    fung_weight = np.full((p_length, p_width), WARP_FUNG_CHANCE)
+    for disp in disp_coords:
+        if disp.cleared == CLEARED:
+            edge = disp.row in (0, p_length - 1) or disp.col in (0, p_width - 1)
+            fung_weight[disp.row, disp.col] = 0.4 * WARP_FUNG_CHANCE if edge else 0.0
     # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
     bm_for_prod = 0.0
     # Keep track of sprouts to deduct later from foliage compost total
@@ -212,7 +223,7 @@ def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
             bm_for_prod += disp_chance
             foliage_chance = sel_chance * np.where(row1 + col1 == 0, 1, disp_chance)
 
-            des_fungi_grid += (1 - foliage_grid) * foliage_chance * WARP_FUNG_CHANCE
+            des_fungi_grid += (1 - foliage_grid) * foliage_chance * fung_weight
             
             foliage_grid += (1 - foliage_grid) * foliage_chance
             
@@ -237,7 +248,6 @@ def warped_calc_hf_dist(p_length, p_width, disp_coords, cycles, blocked_blocks):
                 # Clear foliage only on top of cleared dispensers
                 if disp.cleared == CLEARED:
                     foliage_grid[disp.row, disp.col] = 0
-                    des_fungi_grid[disp.row, disp.col] = 0
                     sprouts_grid[disp.row, disp.col] = 0
                     twisting_grid[disp.row, disp.col] = 0
    

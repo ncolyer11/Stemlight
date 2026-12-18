@@ -13,7 +13,6 @@ from src.core.constants import (
     TWISTING_RADIUS,
     TWISTING_SEL_CHANCE,
     WARPED,
-    WARP_FUNG_CHANCE,
     WARTS_PER_BM,
 )
 from src.core.data_classes import (
@@ -24,6 +23,7 @@ from src.core.data_classes import (
 from typing import Optional, Tuple
 from src.model.foliage_grid import (
     _check_not_blocked, calc_crimson_grid, crimson_fungus_chances_per_cycle, post_growth_factors,
+    warped_fungus_weights,
 )
 from .heatmaps import calc_3d_wart_blocks, compute_custom_heatmap_grids
 
@@ -84,7 +84,7 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
         for r, c in L.blocked_blocks
         if 0 <= int(r) < L.size.length and 0 <= int(c) < L.size.width
     }
-    fungi_weight = WARP_FUNG_CHANCE
+    fungi_weights = warped_fungus_weights(L.size.length, L.size.width, disps)
     # finite post-round growth: only gamma_c of a cycle's fungi grow before the reset
     gamma_c = post_growth_factors(n_cycles, getattr(L, "post_growth_cycles", None))
     sprouts_grid = np.zeros((L.size.length, L.size.width))
@@ -113,7 +113,7 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             for row_b, col_b in valid_blocked:
                 foliage_chance[row_b, col_b] = 0
 
-            des_fungi_chance = foliage_chance * (fungi_weight * gamma_c[cycle])
+            des_fungi_chance = foliage_chance * (fungi_weights * gamma_c[cycle])
             disp_des_fungi_grids[disp_n][cycle] = (1 - total_foliage_grid) * des_fungi_chance
             total_des_fungi_grid += disp_des_fungi_grids[disp_n][cycle]
             
@@ -146,9 +146,7 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
                 if disp.cleared == CLEARED:
                     disp_row, disp_col = disp.row, disp.col
                     total_foliage_grid[disp_row, disp_col] = 0
-                    total_des_fungi_grid[disp_row, disp_col] = 0
                     disp_foliage_grids[:, :, disp_row, disp_col] = 0
-                    disp_des_fungi_grids[:, :, disp_row, disp_col] = 0
                     sprouts_grid[disp_row, disp_col] = 0
                     twisting_grid[disp_row, disp_col] = 0
     

@@ -32,6 +32,21 @@ def cleared_growth_chance(row, col, length, width) -> float:
     return CLEARED_EDGE_GROWTH_CHANCE * CRMS_FUNG_CHANCE if on_edge else 0.0
 
 
+def warped_cleared_growth_chance(row, col, length, width) -> float:
+    """Same as cleared_growth_chance, for Warped: the share of a cleared block's foliage that grows a fungus."""
+    on_edge = row in (0, length - 1) or col in (0, width - 1)
+    return CLEARED_EDGE_GROWTH_CHANCE * WARP_FUNG_CHANCE if on_edge else 0.0
+
+
+def warped_fungus_weights(length, width, disp_coords) -> np.ndarray:
+    """Per-block share of Warped foliage that becomes desired fungi (cleared blocks use the jam chance)."""
+    weights = np.full((length, width), WARP_FUNG_CHANCE)
+    for row, col, cleared in _extract_disp_specs(disp_coords):
+        if cleared and 0 <= row < length and 0 <= col < width:
+            weights[row, col] = warped_cleared_growth_chance(row, col, length, width)
+    return weights
+
+
 def crimson_fungus_chances(length, width, disp_coords) -> np.ndarray:
     """What part of each block's Crimson foliage is grown into fungi. The rest gets composted."""
     # [P1 Eq. 13 (eq:final), Eq. 24 (eq:freal)] 1/9 of foliage is fungi (gamma_fin = 1 when uncleared);
@@ -298,6 +313,7 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks, po
     windows = _build_windows(length, width, disp_coords, blocked_blocks)
     blocked_cells = {(int(r), int(c)) for r, c in blocked_blocks if 0 <= int(r) < length and 0 <= int(c) < width}
     cleared = [(disp.row, disp.col) for disp in disp_coords if disp.cleared == CLEARED]
+    fungus_weights = warped_fungus_weights(length, width, disp_coords)
 
     # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
     bm_for_prod = 0.0
@@ -312,7 +328,7 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks, po
             window = foliage_grid[win]
             not_foliage = 1 - window
             new_foliage = not_foliage * foliage_chance
-            des_fungi_grid[win] += new_foliage * (WARP_FUNG_CHANCE * gamma_c[cyc])
+            des_fungi_grid[win] += new_foliage * (fungus_weights[win] * gamma_c[cyc])
             window += new_foliage
 
             # As it's warped nylium, generate sprouts
@@ -338,7 +354,6 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks, po
         if cyc < cycles - 1:
             for disp_row, disp_col in cleared:
                 foliage_grid[disp_row, disp_col] = 0
-                des_fungi_grid[disp_row, disp_col] = 0
                 sprouts_grid[disp_row, disp_col] = 0
                 twisting_grid[disp_row, disp_col] = 0
 

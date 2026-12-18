@@ -57,6 +57,15 @@ def test_fung_dist_matches_reference(nylium):
             assert_same(new, old)
 
 
+def test_warped_cleared_dispenser_uses_the_jam_chance():
+    """A cleared Warped block grows fungi at 40% * 13% on the edge and never inside, counted every cycle."""
+    centre = fast.warped_calc_fung_dist(5, 5, [Dispenser(2, 2, 0, CLEARED)], 100, [])[0]
+    assert centre == pytest.approx(1.8166, abs=1e-3)  # was 1.9016 when the cleared block kept the full 13%
+    one_cycle = lambda row, col: fast.warped_calc_fung_dist(5, 5, [Dispenser(row, col, 0, CLEARED)], 1, [])[0]
+    uncleared = fast.warped_calc_fung_dist(5, 5, [Dispenser(0, 2, 0, UNCLEARED)], 1, [])[0]
+    assert 0 < one_cycle(0, 2) < uncleared
+
+
 @pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
 def test_fung_dist_edges_corners_and_blocked_blocks(nylium):
     length, width = 6, 9

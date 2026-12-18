@@ -597,11 +597,13 @@ def _score_warped_on_device(cp, cells, size, cycles, dtype, gammas, clear, block
         is_clear = cp.asarray(clear)
     zeros = lambda *shape: cp.zeros(shape, dtype=dtype)  # noqa: E731
     # per row: foliage chance, bone meal, the foliage placed, the twisting vines, the fungi, and for a cleared
-    # block what of those landed on it (a clear takes them off)
+    # block what of those landed on it (a clear takes the first two off; its fungi aren't cleared)
     state = {"f": zeros(sets, 1, n), "bm": zeros(sets, 1), "placed": zeros(sets, 1), "vines": zeros(sets, 1),
              "fungi": zeros(sets, 1)}
     if clearing_any:
-        state.update(placed_at=zeros(sets, 1, m), vines_at=zeros(sets, 1, m), fungi_at=zeros(sets, 1, m))
+        state.update(placed_at=zeros(sets, 1, m), vines_at=zeros(sets, 1, m))
+        # a cleared block's fungi weigh the jam chance (0.4 * 13% on the edge, 0 inside), every cycle, and stay
+        w_pos = geo.lam[cells] * (WARP_FUNG_CHANCE / CRMS_FUNG_CHANCE)
 
     def fire(parent, fires, gamma):
         if parent is not None:
@@ -628,12 +630,13 @@ def _score_warped_on_device(cp, cells, size, cycles, dtype, gammas, clear, block
         if clearing_any:
             state["placed_at"] = state["placed_at"] + _at(cp, new, cells)
             state["vines_at"] = state["vines_at"] + _at(cp, vines, cells)
-            state["fungi_at"] = state["fungi_at"] + _at(cp, new, cells) * (WARP_FUNG_CHANCE * gamma)
+            on_cleared = _at(cp, new, cells) * is_clear[:, None, :]
+            state["fungi"] = state["fungi"] - (on_cleared * (WARP_FUNG_CHANCE - w_pos[:, None, :]) * gamma).sum(axis=2)
 
     def clear_cells():
         """Between cycles a cleared dispenser's block loses what is on it."""
         flags = is_clear[:, None, :]
-        for total, at in (("placed", "placed_at"), ("vines", "vines_at"), ("fungi", "fungi_at")):
+        for total, at in (("placed", "placed_at"), ("vines", "vines_at")):
             state[total] = state[total] - (state[at] * flags).sum(axis=2)
             state[at] = state[at] * ~flags
         mask = cp.zeros((sets, 1, n), dtype=bool)
