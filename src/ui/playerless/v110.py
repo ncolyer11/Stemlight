@@ -12,9 +12,14 @@ from src.ui.common.helpers import ToolTip
 from .constants import CARD_BG, MUTED_FG
 
 LEGEND_TOOLTIP = (
-    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state.\n"
+    "Middle-click (or Ctrl+click): toggle a dispenser's cleared state, or a nylium block's blocked state."
+)
+LEGEND_TOOLTIP_V1_1 = (
+    LEGEND_TOOLTIP + "\n"
     "Alt+click: mark a block as unable to hold a cleared dispenser (or use the No-clear brush)."
 )
+RESET_GRID_TOOLTIP = "Clear placed dispensers and blocked blocks.\nShift-click: reset all parameters too."
+RESET_GRID_TOOLTIP_V1_1 = "Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too."
 LOCK_TOOLTIP = (
     "Shift+click a placed dispenser to cycle its lock:\n"
     "Unlocked: nothing is fixed.\n"
@@ -140,11 +145,30 @@ class V110Mixin:
             legend.config(text=base)
             if not hasattr(self, "_legend_tooltip"):
                 self._legend_tooltip = ToolTip(legend, "")
-            tip = _i18n.tr(LEGEND_TOOLTIP)
+            tip = _i18n.tr(LEGEND_TOOLTIP_V1_1 if on else LEGEND_TOOLTIP)
             self._legend_tooltip.tooltip_text = tip + ("\n\n" + _i18n.tr(LOCK_TOOLTIP) if on else "")
+
+    def _update_no_clear_visibility(self):
+        """The No-clear brush button only exists in the footer while the v1.1.0 features are on."""
+        tip = getattr(self, "reset_grid_tooltip", None)
+        if tip is not None:
+            tip.tooltip_text = _i18n.tr(RESET_GRID_TOOLTIP_V1_1 if self._features_on() else RESET_GRID_TOOLTIP)
+        btn = getattr(self, "no_clear_btn", None)
+        if btn is None:
+            return
+        if self._features_on():
+            if not btn.winfo_manager():
+                btn.pack(side=tk.RIGHT, padx=(self._pad(2), self._pad(2)), pady=self._pad(3))
+            self._refresh_no_clear_control()
+        elif btn.winfo_manager():
+            btn.pack_forget()
 
     def _apply_features_v1_1(self):
         """The testing switch was flipped: show or hide everything v1.1.0 adds, and recount."""
+        if not self._features_on():
+            self.L.no_clear_blocks = []
+            self.no_clear_brush_var.set(False)
+        self._update_no_clear_visibility()
         self._refresh_grid_tile_images()
         self._update_range_controls()
         self.update_compute_estimate()

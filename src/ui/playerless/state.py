@@ -85,7 +85,7 @@ class StateMixin:
                 if isinstance(b, (tuple, list)) and len(b) >= 2 and 0 <= int(b[0]) < rows and 0 <= int(b[1]) < cols
             ]
 
-        if "no_clear_blocks" in saved_state and saved_state["no_clear_blocks"] is not None:
+        if self._features_on() and "no_clear_blocks" in saved_state and saved_state["no_clear_blocks"] is not None:
             self.L.no_clear_blocks = [
                 (int(b[0]), int(b[1]))
                 for b in saved_state["no_clear_blocks"]
@@ -188,7 +188,7 @@ class StateMixin:
             "min_disps": self.L.min_disps,
             "max_disps": self.L.max_disps,
             "blocked_blocks": [(int(b[0]), int(b[1])) for b in self.L.blocked_blocks],
-            "no_clear_blocks": [(int(b[0]), int(b[1])) for b in self.L.no_clear_blocks],
+            "no_clear_blocks": [(int(b[0]), int(b[1])) for b in self.L.no_clear_blocks] if self._features_on() else [],
             "wb_per_fungus": float(self.L.wb_per_fungus),
             "min_net_bm": None if self.L.min_net_bm is None else float(self.L.min_net_bm),
             "post_growth_cycles": self.L.post_growth_cycles,

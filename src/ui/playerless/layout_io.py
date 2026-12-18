@@ -124,6 +124,8 @@ class LayoutIOMixin:
         if loaded.include_cleared is not None:  # older files leave the checkbox as it is
             self._include_cleared = bool(loaded.include_cleared)
             loaded.include_cleared = None
+        if not self._features_on():  # no-clear marks are a v1.1.0 feature: ignored in the file
+            loaded.no_clear_blocks = []
         self.L = loaded
         self._bce_manual = True  # the file's blast chamber efficiency was a choice someone made
         # the file's run time is a choice someone made, so recommendations no longer replace it

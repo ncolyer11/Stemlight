@@ -82,7 +82,8 @@ class LeftPaneMixin:
             right_items=[self.reset_grid_btn], pad_x=self._pad(10), pad_y=self._pad(7),
         )
         self.reset_grid_btn.bind("<Shift-Button-1>", self._on_shift_reset)
-        ToolTip(self.reset_grid_btn, "Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.")
+        self.reset_grid_tooltip = ToolTip(self.reset_grid_btn, "")
+        self._update_no_clear_visibility()  # also sets the Reset Grid tip
 
         # Second row inside top card: Nylium switch with explicit Crimson / Warped labels
         nylium_row = tk.Frame(top_card, bg=CARD_BG, padx=self._pad(10))
@@ -196,7 +197,8 @@ class LeftPaneMixin:
             pady=1,
             cursor="hand2",
         )
-        self.no_clear_btn.pack(side=tk.RIGHT, padx=(self._pad(2), self._pad(2)), pady=self._pad(3))
+        if self._features_on():  # v1.1.0: hidden (not packed) until the features are on
+            self.no_clear_btn.pack(side=tk.RIGHT, padx=(self._pad(2), self._pad(2)), pady=self._pad(3))
         self._utility_buttons.append(self.no_clear_btn)
         self.no_clear_tooltip = ToolTip(self.no_clear_btn, "")
         zoom_btn_kwargs = dict(

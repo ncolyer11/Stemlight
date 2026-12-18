@@ -1259,3 +1259,22 @@ def test_menu_tooltips_show_and_hide_on_a_real_menu():
         assert helper.tip_window is None
     finally:
         root.destroy()
+
+
+def test_no_clear_brush_is_hidden_until_the_v1_1_features_are_on(monkeypatch):
+    from src.core import constants
+    from src.ui.playerless import v110
+    cls = pct_ui.PlayerlessCoreToolsApp
+    monkeypatch.setattr(constants, "FEATURES_V1_1", False)
+    assert "No-clear" not in cls._advanced_features_text()
+    assert "Alt+click" not in v110.LEGEND_TOOLTIP
+    app = MagicMock()
+    app._features_on = lambda: False
+    app._is_optimising = False
+    app.L.size.length = app.L.size.width = 5
+    app.L.no_clear_blocks = []
+    assert cls.set_no_clear_block(app, 1, 1, True) is False and app.L.no_clear_blocks == []
+    app.no_clear_brush_var.get.return_value = True
+    assert cls._no_clear_brush_on(app) is False
+    monkeypatch.setattr(constants, "FEATURES_V1_1", True)
+    assert "No-clear brush" in cls._advanced_features_text()

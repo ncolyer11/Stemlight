@@ -1,3 +1,4 @@
+from src.core import constants as _constants
 import src.ui.common.helpers as _helpers_mod
 from src import i18n
 import tkinter as tk
@@ -83,9 +84,11 @@ class HelpMixin:
             "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\n"
             "A cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi "
             "(40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\n"
-            "With 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks "
-            "that can't support a cleared dispenser to mark them. All three optimisers then never clear a dispenser "
-            "there.\n\n"
+            + (
+                "With 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks "
+                "that can't support a cleared dispenser to mark them. All three optimisers then never clear a dispenser "
+                "there.\n\n" if _constants.FEATURES_V1_1 else ""
+            ) +
             "Right-click any tile to inspect block and dispenser stats.\n\n"
             "Click the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\n"
             "Shift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\n"

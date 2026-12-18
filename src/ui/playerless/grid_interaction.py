@@ -235,10 +235,13 @@ class GridInteractionMixin:
     # -- blocks that can't support a cleared dispenser ("no-clear" marks) ---------------------------------
 
     def _no_clear_brush_on(self) -> bool:
-        return bool(self.no_clear_brush_var.get()) and not self._is_optimising
+        return self._features_on() and bool(self.no_clear_brush_var.get()) and not self._is_optimising
 
     def _prune_no_clear_blocks(self):
         """Marks only stand on nylium: off the grid, on a blocked block or under a cleared dispenser they go."""
+        if not self._features_on():
+            self.L.no_clear_blocks = []
+            return
         rows, cols = self.L.size.length, self.L.size.width
         blocked = set(map(tuple, self.L.blocked_blocks))
         cleared = {(d.row, d.col) for d in self.L.disp_coords if d.cleared == CLEARED}
@@ -255,7 +258,7 @@ class GridInteractionMixin:
 
         A blocked block can't be marked, nor can one holding a cleared dispenser (unmark by clearing the
         dispenser first); an uncleared dispenser can stand on a marked block."""
-        if self._is_optimising or not (0 <= row < self.L.size.length and 0 <= col < self.L.size.width):
+        if not self._features_on() or self._is_optimising or not (0 <= row < self.L.size.length and 0 <= col < self.L.size.width):
             return False
         cell = (row, col)
         if marked == (cell in self.L.no_clear_blocks):
@@ -302,7 +305,7 @@ class GridInteractionMixin:
             return "break"
         if self._is_optimising or not self._pointer_inside_widget(btn, event):
             return "break"
-        if getattr(event, "state", 0) & _ALT_MASK:  # Alt+click toggles the mark
+        if self._features_on() and getattr(event, "state", 0) & _ALT_MASK:  # Alt+click toggles the mark
             self.set_no_clear_block(row, col, (row, col) not in self.L.no_clear_blocks)
             return "break"
         if _constants.FEATURES_V1_1 and getattr(event, "state", 0) & 0x0001 and self.grid_states[row][col] == 1:
