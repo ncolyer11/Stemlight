@@ -30,7 +30,7 @@ from src.core.constants import (
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
 
-ABI = 7
+ABI = 8
 MAX_THREADS = 64
 _MAX_M, _MAX_N = 255, 4096
 MAX_DISPENSERS = _MAX_M

@@ -22,7 +22,7 @@
 #define SL_EXPORT __attribute__((visibility("default")))
 #endif
 
-#define SL_ABI 7
+#define SL_ABI 8
 #define SL_MAX_M 255
 #define SL_MAX_N 4096
 #define SL_MAX_THREADS 64
@@ -47,6 +47,7 @@ typedef struct {
 
 typedef struct {
     double *q, *q0, *qs, *roots, *waiting, *grown, *sg, *sigma, *pop, *chance, *oldown, *clrmask, *p, *a, *buf;
+    double *u, *both; /* Kirkwood with cleared dispensers: u[d*n+x] block x empty and d not jammed, both[d*m+e] neither jammed */
     int *cell;
     unsigned char *clr;
     int n, m;
@@ -54,7 +55,7 @@ typedef struct {
 } sl_ws;
 
 static int ws_alloc(sl_ws *W, int n, int m) {
-    size_t nd = (size_t)n * 13 + (size_t)m * (size_t)n + (size_t)m + (size_t)n;
+    size_t nd = (size_t)n * 13 + (size_t)m * (size_t)n * 2 + (size_t)m * (size_t)m + (size_t)m + (size_t)n;
     size_t bytes = nd * sizeof(double) + (size_t)m * sizeof(int) + (size_t)m;
     char *mem = (char *)calloc(1, bytes + 16);
     double *d;
@@ -76,6 +77,8 @@ static int ws_alloc(sl_ws *W, int n, int m) {
     W->buf = d; d += n;
     W->a = d; d += m;
     W->p = d; d += (size_t)m * (size_t)n;
+    W->u = d; d += (size_t)m * (size_t)n;
+    W->both = d; d += (size_t)m * (size_t)m;
     W->cell = (int *)d;
     W->clr = (unsigned char *)(W->cell + m);
     W->n = n;
@@ -197,22 +200,73 @@ static void fire(const sl_plat *P, sl_ws *W, int h, int last, double *bm) {
     }
 }
 
-/* [P1 sec. 10.3] clear the dispenser at firing position d after a cycle (batch_orders_y1._clear_slot) */
-static void clear_slot(const sl_plat *P, const sl_opts *O, sl_ws *W, int d, int hats_on) {
+/* the jam rows of the cleared dispensers after the firing at position h (batch_orders.Unjammed.fire); q0 and oldown
+ * still hold the values before it */
+static void fire_jams(const sl_plat *P, sl_ws *W, int h) {
+    int n = P->n, m = W->m, td = W->cell[h], i, d, x;
+    const double *s = P->s_cell + (size_t)td * n, *q0 = W->q0, *old = W->oldown;
+    double qtd = q0[td];
+    for (d = 0; d < m; d++) {
+        double *u = W->u + (size_t)d * n, a = W->a[d], qed = u[td];
+        if (!W->clr[d]) continue;
+        for (i = P->win_off[td]; i < P->win_off[td + 1]; i++) {
+            double ux, qxd, qx, denom, raw, low, hi;
+            x = P->win_idx[i];
+            ux = u[x]; qxd = old[x]; qx = q0[x];
+            if (d == h) { u[x] = ux - s[x] * qxd; continue; } /* exact: it only fires when it isn't jammed */
+            denom = qx * (a * qtd);
+            raw = denom > 1e-15 ? (ux * qxd * qed) / denom : 0.0;
+            low = fmax2(0.0, fmax2(ux + qxd - qx, fmax2(ux + qed - a, qxd + qed - qtd)));
+            hi = fmin2(ux, fmin2(qxd, qed));
+            u[x] = ux - s[x] * fmin2(fmax2(raw, low), hi);
+        }
+        if (d != h) u[td] = qed * (1.0 - s[td]);
+        u[W->cell[d]] = W->q[W->cell[d]]; /* an empty block's dispenser isn't jammed */
+    }
+}
+
+/* start the jam rows (first = 1), then keep them within what's possible and no higher than if jams and empty blocks
+ * were independent (batch_orders.Unjammed.limit) */
+static void limit_jams(const sl_plat *P, sl_ws *W, int first) {
+    int n = P->n, m = W->m, d, e, x;
+    const double *q = W->q;
+    for (d = 0; d < m; d++) {
+        double *u = W->u + (size_t)d * n, *both = W->both + (size_t)d * m, a = W->a[d];
+        const double *p = W->p + (size_t)d * n;
+        if (!W->clr[d]) continue;
+        if (first) {
+            memcpy(u, q, (size_t)n * sizeof(double));
+            for (e = 0; e < m; e++) both[e] = 1.0;
+        }
+        for (x = 0; x < n; x++)
+            u[x] = fmin2(fmax2(u[x], fmax2(p[x], q[x] + a - 1.0)), fmax2(p[x], a * q[x]));
+        for (e = 0; e < m; e++) {
+            double pr = p[W->cell[e]];
+            both[e] = fmin2(fmax2(both[e], fmax2(pr, a + W->a[e] - 1.0)), fmax2(pr, a * W->a[e]));
+        }
+    }
+}
+
+/* [P1 sec. 10.3] clear the dispenser at firing position d after a cycle (batch_orders.clear_pairs) */
+static void clear_slot(const sl_plat *P, sl_ws *W, int d, int hats_on) {
     int n = P->n, m = W->m, td = W->cell[d], x, e;
     double lam = P->cleared_growth[td], a_k = W->a[d], qtd = W->q[td];
     double occupied = fmax2(0.0, a_k - qtd);
     double new_a = qtd + (1.0 - lam) * occupied;
-    (void)O;
     if (P->kirkwood) {
-        double *own = W->p + (size_t)d * n, *q = W->q;
-        for (x = 0; x < n; x++) {
-            double unj = fmin2(fmax2(a_k * q[x], own[x]), q[x]);
-            own[x] = fmax2(0.0, fmin2(own[x] + (1.0 - lam) * (unj - own[x]), fmin2(q[x], new_a)));
-        }
+        double *own = W->p + (size_t)d * n, *u = W->u + (size_t)d * n;
+        for (x = 0; x < n; x++) own[x] = own[x] + (1.0 - lam) * (u[x] - own[x]);
         own[td] = new_a;
-        for (e = 0; e < m; e++)
-            if (e != d) W->p[(size_t)e * n + td] = own[W->cell[e]];
+        for (e = 0; e < m; e++) {
+            double *ue = W->u + (size_t)e * n;
+            if (e == d) continue;
+            W->p[(size_t)e * n + td] = own[W->cell[e]];
+            if (!W->clr[e]) continue;
+            ue[td] = ue[td] + (1.0 - lam) * (W->both[(size_t)d * m + e] - ue[td]);
+            W->both[(size_t)d * m + e] = ue[td];
+            W->both[(size_t)e * m + d] = ue[td];
+        }
+        memcpy(u, own, (size_t)n * sizeof(double));
     }
     W->q[td] = new_a;
     W->a[d] = new_a;
@@ -249,6 +303,11 @@ static void between(const sl_plat *P, const sl_opts *O, sl_ws *W, int clearing_a
                 }
             }
         for (x = 0; x < n; x++) q[x] = chance[x] + (1.0 - chance[x]) * q[x];
+        if (P->kirkwood && state_on)
+            for (k = 0; k < m; k++) if (W->clr[k]) {
+                double *u = W->u + (size_t)k * n;
+                for (x = 0; x < n; x++) u[x] = chance[x] * W->a[k] + (1.0 - chance[x]) * u[x];
+            }
     }
     if (O->wart) {
         for (x = 0; x < n; x++) q[x] = q[x] * W->sigma[x];
@@ -259,10 +318,18 @@ static void between(const sl_plat *P, const sl_opts *O, sl_ws *W, int clearing_a
                 for (x = 0; x < n; x++) { pe[x] = pe[x] * W->sigma[x]; pe[x] = pe[x] * st; }
             }
             if (state_on) W->a[k] = W->a[k] * st;
+            if (P->kirkwood && state_on && W->clr[k]) {
+                double *u = W->u + (size_t)k * n, *both = W->both + (size_t)k * m;
+                for (x = 0; x < n; x++) u[x] = u[x] * (W->sigma[x] * st);
+                for (x = 0; x < m; x++) both[x] = both[x] * (st * W->sigma[W->cell[x]]);
+            }
         }
     }
     if (P->kirkwood)
-        for (k = 0; k < m; k++) W->p[(size_t)k * n + W->cell[k]] = q[W->cell[k]];
+        for (k = 0; k < m; k++) {
+            W->p[(size_t)k * n + W->cell[k]] = q[W->cell[k]];
+            if (state_on && W->clr[k]) W->u[(size_t)k * n + W->cell[k]] = q[W->cell[k]];
+        }
 }
 
 /* Upper bound on the fungi of the order once the last cycle is done, from the exact state when that cycle starts
@@ -328,7 +395,10 @@ static int eval_one(const sl_plat *P, const sl_opts *O, sl_ws *W, double *res, d
                 return 1;
             }
         }
-        for (h = 0; h < m; h++) fire(P, W, h, last, &bm);
+        for (h = 0; h < m; h++) {
+            fire(P, W, h, last, &bm);
+            if (P->kirkwood && clearing_any && c > 0 && !last) fire_jams(P, W, h);
+        }
         if (!track) continue;
         {
             double chance = O->has_chances ? O->chances[c] : O->crms, total_c = 0.0, on_sum = 0.0, on_lam = 0.0, fungi_c;
@@ -356,7 +426,8 @@ static int eval_one(const sl_plat *P, const sl_opts *O, sl_ws *W, double *res, d
                 }
                 if (clearing_any) {
                     state_on = hats_on;
-                    for (d = 0; d < m; d++) if (W->clr[d]) clear_slot(P, O, W, d, hats_on);
+                    if (P->kirkwood) limit_jams(P, W, c == 0);
+                    for (d = 0; d < m; d++) if (W->clr[d]) clear_slot(P, W, d, hats_on);
                 }
                 if (hats_on) between(P, O, W, clearing_any, state_on);
             }

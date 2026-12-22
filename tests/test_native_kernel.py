@@ -295,7 +295,7 @@ def test_native_prefix_bound_dominates_every_completion_and_the_oracle_catches_w
 def test_native_prefix_bound_capability_abi_and_inapplicable_cases(monkeypatch):
     """The library is version 7 and has the prefix bound; a library without the symbol gives None; cases the bound does not
     cover (fewer cells above the prefix than r, r outside 1..8) give +inf, never an approximation."""
-    assert native.ABI == 7 and native._load().sl_abi() == 7 and native.NATIVE_LIGHT_PREFIX_BOUND
+    assert native.ABI == 8 and native._load().sl_abi() == 8 and native.NATIVE_LIGHT_PREFIX_BOUND
     prefix = np.array([[0, 1], [3, 20]], dtype=np.int32)
     ok = native.light_prefix_bounds(5, 5, [], 3, True, True, prefix, 3, 1)
     assert ok.shape == (2,) and np.all(np.isfinite(ok) & (ok > 0))

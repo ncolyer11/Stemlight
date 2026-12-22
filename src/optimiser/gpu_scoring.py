@@ -21,6 +21,7 @@ from src.core.constants import (
     WARP_FUNG_CHANCE, WARPED,
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
 )
+from src.model.batch_orders_y1 import _clear_slot, _fire_jams, _limit_jams, _new_jams, _pop_jams, _wall_jams
 
 RESEARCH = os.environ.get("STEMLIGHT_RESEARCH") == "1"
 GPU_DISABLED = os.environ.get("STEMLIGHT_GPU") == "0"
@@ -430,47 +431,9 @@ def _at(cp, values, cells):
     return cp.take_along_axis(values, index, axis=2)
 
 
-def _clear_slot(cp, geo, cells, q, p, state, fires, others, clearing):
-    """Clear the dispenser at position ``fires[r]`` of row r, after a cycle, where ``clearing`` (sets, rows) says it
-    is a cleared one. Same as ``batch_orders.clear_pairs``, all rows at once; ``p`` and ``state`` change in place.
-    Returns the new q. ``state`` is (a, items, grown): the chance it isn't jammed and the foliage it has had, per
-    position, and the fungi grown on the cleared blocks."""
-    a, items, grown = state
-    sets, rows_n, n = q.shape
-    rows = cp.arange(rows_n)
-    td = cells[:, fires]
-    lam = geo.lam[td]
-    a_k = a[:, rows, fires]
-    at_td = cp.arange(n) == td[:, :, None]
-    qtd = cp.take_along_axis(q, td[:, :, None], axis=2)[:, :, 0]
-    # [P1 §10.3, Eq. 26 (eq:jam_marginal)] occupancy a_d - Q(t_d); a'_d = Q'(t_d) = (1 - lambda_d) a_d + lambda_d Q(t_d)
-    occupied = cp.maximum(0.0, a_k - qtd)
-    new_a = qtd + (1.0 - lam) * occupied
-    if p is not None:
-        own = p[:, rows, fires]
-        # [P1 §10.3, Eq. 27 (eq:jam_pair)] block x empty and the dispenser not jammed, only known exactly before any jamming
-        unjammed = cp.minimum(cp.maximum(a_k[:, :, None] * q, own), q)
-        row = cp.maximum(0.0, cp.minimum(own + (1.0 - lam)[:, :, None] * (unjammed - own),
-                                         cp.minimum(q, new_a[:, :, None])))
-        row = cp.where(at_td, new_a[:, :, None], row)
-        p[:, rows, fires] = cp.where(clearing[:, :, None], row, own)
-        te = cells[:, others]
-        sets_i, rows_i = cp.arange(sets)[:, None, None], rows[None, :, None]
-        at = (sets_i, rows_i, others[None], td[:, :, None])
-        p[at] = cp.where(clearing[:, :, None], cp.take_along_axis(row, te, axis=2), p[at])
-    q = cp.where(at_td & clearing[:, :, None], new_a[:, :, None], q)
-    a[:, rows, fires] = cp.where(clearing, new_a, a_k)
-    gone = cp.where(clearing, occupied, 0.0)
-    items[:, rows, fires] += gone
-    if grown is not None:  # [P1 §11.1] a fungus grows on the cleared block with chance lambda of what was on it
-        at = (cp.arange(sets)[:, None], rows[None, :], td)
-        grown[at] += lam * gone
-    return q
-
-
-def _between_cycles(cp, model, geo, cells, q, p, roots, waiting, state, cleared):
+def _between_cycles(cp, model, geo, cells, q, p, roots, waiting, state, cleared, jams):
     """What the fungi grown during the harvest do between two cycles, in every row at once. Returns (q, roots, waiting)
-    and changes ``p`` and ``state`` in place. [P1 §11.1 (subsec:wart_replacement)], as ``_kirkwood_canopy_step`` does.
+    and changes ``p``, ``state`` and ``jams`` in place. [P1 §11.1 (subsec:wart_replacement)], as ``_kirkwood_canopy_step`` does.
 
     ``cleared`` is (sets, 1, blocks): 1 on a cleared dispenser's block, whose roots go with the clearing and which
     grows no waiting fungus (it grew ``state``'s ``grown``)."""
@@ -497,6 +460,8 @@ def _between_cycles(cp, model, geo, cells, q, p, roots, waiting, state, cleared)
             chance_t, q_t = _at(cp, chance, cells), _at(cp, q, cells)
             _pop_kernel(cp)(p, chance[:, :, None, :], chance_t[..., None], q_t[..., None], q[:, :, None, :], p)
         q = chance + (1.0 - chance) * q
+        if jams is not None:
+            _pop_jams(jams, chance, state[0])
     if model.wart_occlusion:
         sigma_t = _at(cp, sigma, cells)
         q = q * sigma
@@ -505,9 +470,13 @@ def _between_cycles(cp, model, geo, cells, q, p, roots, waiting, state, cleared)
             p *= sigma_t[..., None]
         if state is not None:  # a wart block on an emptied cleared block can't be cleared: jammed for good
             state[0] *= sigma_t
+        if jams is not None:
+            _wall_jams(jams, sigma, sigma_t)
     if p is not None:
         k = cp.arange(cells.shape[1])
         p[cp.arange(sets)[:, None, None], cp.arange(rows)[None, :, None], k[None, None, :], cells[:, None, :]] = _at(cp, q, cells)
+        if jams is not None:
+            jams[0][cp.arange(sets)[:, None, None], cp.arange(rows)[None, :, None], k[None, None, :], cells[:, None, :]] = _at(cp, q, cells)
     return q, roots, waiting
 
 
@@ -525,7 +494,7 @@ def _score_on_device(cp, cells, size, cycles, dtype, model=None, clear=None, blo
     chances = None if model is None else model.fungus_chances
     # [P1 Eq. (eq:freal_timed)] fungi = sum over cycles of (foliage the cycle put on) x its chance; composted = all foliage - fungi
     track = hats or chances is not None or clearing_any
-    fungi = grown_total = roots = waiting = state = cleared_cells = None
+    fungi = grown_total = roots = waiting = state = jams = cleared_cells = None
     if clearing_any:
         is_clear = cp.asarray(clear)  # (sets, m)
         lam_pos = geo.lam[cells]
@@ -535,7 +504,7 @@ def _score_on_device(cp, cells, size, cycles, dtype, model=None, clear=None, blo
 
     def _cycle_ends(cycle):
         """The foliage this cycle put on (before any hats act): the fungi and the foliage total so far."""
-        nonlocal fungi, grown_total, roots, waiting, q, qs, p, state
+        nonlocal fungi, grown_total, roots, waiting, q, qs, p, state, jams
         put_on = qs - q
         total = put_on.sum(axis=2)
         chance = CRMS_FUNG_CHANCE if chances is None else chances[cycle]
@@ -556,10 +525,14 @@ def _score_on_device(cp, cells, size, cycles, dtype, model=None, clear=None, blo
                     rows_n = q.shape[1]
                     state = [cp.ones((sets, rows_n, m), dtype=dtype), cp.zeros((sets, rows_n, m), dtype=dtype),
                              cp.zeros((sets, rows_n, n), dtype=dtype) if hats else None]
-                for fires, _remain, others in later:
-                    q = _clear_slot(cp, geo, cells, q, p, state, fires, others, is_clear[:, fires])
+                    if p is not None:
+                        jams = _new_jams(cp, q, m)
+                if p is not None:
+                    _limit_jams(cp, cells, q, p, jams, state[0])
+                for fires, _remain, _others in later:
+                    q = _clear_slot(cp, geo.lam, cells, q, p, state, jams, fires, is_clear[:, fires])
             if hats:
-                q, roots, waiting = _between_cycles(cp, model, geo, cells, q, p, roots, waiting, state, cleared_cells)
+                q, roots, waiting = _between_cycles(cp, model, geo, cells, q, p, roots, waiting, state, cleared_cells, jams)
         qs = q
 
     # in the last cycle only the dispensers yet to fire still need their pair rows
@@ -573,7 +546,11 @@ def _score_on_device(cp, cells, size, cycles, dtype, model=None, clear=None, blo
     for cycle in range(1, cycles):
         last = cycle == cycles - 1
         for fires, remain, others in later:
+            q0, follow = q, jams is not None and not last
+            own = p[:, cp.arange(len(fires)), fires] if follow else None  # a copy, as _fire changes p
             q, p1, used = _fire(cp, geo, cells, q, p, None, fires, remain if last else others, not last)
+            if follow:
+                _fire_jams(cp, geo.s_cell, cells, q0, q, own, jams, state[0], fires)
             p = p if p1 is None else p1
             bm = bm + used
         if track:
@@ -592,17 +569,16 @@ def _score_warped_on_device(cp, cells, size, cycles, dtype, gammas, clear, block
     n = geo.n
     levels, later, _ = _firing_tree(cp, m)
     cells = cp.asarray(cells, dtype=cp.int64)
-    clearing_any = clear is not None and cycles >= 2 and bool(np.any(clear))
+    clearing_any = clear is not None and bool(np.any(clear))  # with 1 cycle too: a cleared block's fungi weigh less
     if clearing_any:
         is_clear = cp.asarray(clear)
     zeros = lambda *shape: cp.zeros(shape, dtype=dtype)  # noqa: E731
-    # per row: foliage chance, bone meal, the foliage placed, the twisting vines, the fungi, and for a cleared
-    # block what of those landed on it (a clear takes the first two off; its fungi aren't cleared)
+    # per row: foliage chance, bone meal, the foliage placed, the twisting vines and the fungi (a clear empties the
+    # block, the totals keep what was on it)
     state = {"f": zeros(sets, 1, n), "bm": zeros(sets, 1), "placed": zeros(sets, 1), "vines": zeros(sets, 1),
              "fungi": zeros(sets, 1)}
     if clearing_any:
-        state.update(placed_at=zeros(sets, 1, m), vines_at=zeros(sets, 1, m))
-        # a cleared block's fungi weigh the jam chance (0.4 * 13% on the edge, 0 inside), every cycle, and stay
+        # a cleared block's fungi weigh the jam chance (0.4 * 13% on the edge, 0 inside), every cycle, whatever gamma
         w_pos = geo.lam[cells] * (WARP_FUNG_CHANCE / CRMS_FUNG_CHANCE)
 
     def fire(parent, fires, gamma):
@@ -628,17 +604,11 @@ def _score_warped_on_device(cp, cells, size, cycles, dtype, gammas, clear, block
         state["vines"] = state["vines"] + vines.sum(axis=2)
         state["fungi"] = state["fungi"] + new.sum(axis=2) * (WARP_FUNG_CHANCE * gamma)
         if clearing_any:
-            state["placed_at"] = state["placed_at"] + _at(cp, new, cells)
-            state["vines_at"] = state["vines_at"] + _at(cp, vines, cells)
             on_cleared = _at(cp, new, cells) * is_clear[:, None, :]
-            state["fungi"] = state["fungi"] - (on_cleared * (WARP_FUNG_CHANCE - w_pos[:, None, :]) * gamma).sum(axis=2)
+            state["fungi"] = state["fungi"] - (on_cleared * (WARP_FUNG_CHANCE * gamma - w_pos[:, None, :])).sum(axis=2)
 
     def clear_cells():
         """Between cycles a cleared dispenser's block loses what is on it."""
-        flags = is_clear[:, None, :]
-        for total, at in (("placed", "placed_at"), ("vines", "vines_at")):
-            state[total] = state[total] - (state[at] * flags).sum(axis=2)
-            state[at] = state[at] * ~flags
         mask = cp.zeros((sets, 1, n), dtype=bool)
         mask[cp.arange(sets)[:, None], 0, cells] = is_clear
         state["f"] = cp.where(mask, 0.0, state["f"])

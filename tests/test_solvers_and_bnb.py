@@ -370,8 +370,8 @@ def test_solver_structural_invariants(solver_type):
 
 @pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
 def test_backend_light_matches_legacy_reference(nylium):
-    cleared = CLEARED if nylium == WARPED else UNCLEARED  # the reference predates the Crimson cleared rules
-    disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 3, 1, cleared), Dispenser(3, 2, 2, UNCLEARED)]
+    # nothing cleared: the reference predates both nyliums' cleared rules
+    disps = [Dispenser(1, 1, 0, UNCLEARED), Dispenser(2, 3, 1, UNCLEARED), Dispenser(3, 2, 2, UNCLEARED)]
     blocked = [(0, 0), (4, 4)]
     core = _make_core(3, 5, 5, nylium=nylium, cycles=3, disp_coords=disps, blocked=blocked,
                       solver_type=SOLVER_LIGHT)
@@ -589,7 +589,7 @@ def _crimson_result(length, width, disps, cycles, solver, blocked=(), **options)
 # The Exact figures were also checked against a Markov chain over every state of the platform
 @pytest.mark.parametrize("solver, edge_growth, fungi, raw, net", [
     (SOLVER_EXACT, 0.4, 1.727645, 6.764934, 5.556645),
-    (SOLVER_KIRKWOOD, 0.4, 1.728830, 6.764902, 5.555848),
+    (SOLVER_KIRKWOOD, 0.4, 1.727405, 6.764934, 5.556800),
     (SOLVER_EXACT, 0.0, 1.649602, 6.852332, 5.627167),  # as if it were pure production
 ])
 def test_cleared_dispenser_known_values(monkeypatch, solver, edge_growth, fungi, raw, net):
@@ -1391,6 +1391,18 @@ def test_brute_force_on_warped_scores_with_warped_maths(length, width, blocked):
     coords, value, _ = optimise_bnb(core, brute_force=True, include_cleared=True)
     assert value == pytest.approx(best, abs=1e-9)
     assert warped_calc_fung_dist(length, width, coords, cycles, blocked)[0] == pytest.approx(value, abs=1e-12)
+
+
+@pytest.mark.parametrize("options", [{}, {"wart_occlusion": True, "root_popping": True}], ids=["plain", "y1"])
+def test_kirkwood_stays_close_to_exact_with_cleared_dispensers_over_many_cycles(options):
+    """A jammed dispenser stops firing, so the blocks near it stay emptier. Treating the two as unrelated put Kirkwood
+    1% too high at 5 cycles and up to 8% at 20."""
+    for length, width, cells in ((5, 5, ((0, 2, 1), (4, 1, 1), (2, 2, 0))), (4, 4, ((0, 1, 1), (1, 2, 1), (3, 0, 1)))):
+        disps = [Dispenser(r, c, i, cl) for i, (r, c, cl) in enumerate(cells)]
+        for cycles, limit in ((3, 1e-3), (5, 1e-3), (20, 3e-3)):
+            kirkwood, exact = (_crimson_result(length, width, disps, cycles, solver, **options)[0]
+                               for solver in (SOLVER_KIRKWOOD, SOLVER_EXACT))
+            assert kirkwood == pytest.approx(exact, rel=limit), (length, cycles)
 
 
 def test_batch_scoring_matches_scoring_one_order_at_a_time():

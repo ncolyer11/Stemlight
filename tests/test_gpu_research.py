@@ -194,7 +194,7 @@ def test_gpu_scores_match_cpu_with_blocked_blocks_cleared_dispensers_and_light(r
 def test_gpu_warped_scores_match_cpu(research_gpu):
     """Warped Brute Force's maths (sprouts, twisting vines, plain clearing, post-round growth, blocked blocks)."""
     rng = np.random.default_rng(2)
-    for (length, width, m, cycles, blocked) in ((5, 5, 3, 3, [(2, 2)]), (4, 6, 4, 2, [(0, 1), (3, 3)])):
+    for (length, width, m, cycles, blocked) in ((5, 5, 3, 3, [(2, 2)]), (4, 6, 4, 2, [(0, 1), (3, 3)]), (3, 3, 3, 1, [])):
         raw_blocked = [r * width + c for r, c in blocked]
         grid_cell = _KirkwoodGridEngine(length, width, raw_blocked).cells
         for growth in (None, 1):

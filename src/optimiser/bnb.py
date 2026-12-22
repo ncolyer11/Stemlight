@@ -31,7 +31,7 @@ from src.optimiser import gpu_scoring
 from src.core import settings
 from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.model import native
-from src.model.batch_orders import MAX_BATCH_DISPENSERS, clear_pairs, score_all_orders
+from src.model.batch_orders import MAX_BATCH_DISPENSERS, Unjammed, clear_pairs, score_all_orders
 from src.model.batch_orders_y1 import MAX_Y1_DISPENSERS, score_all_orders_y1
 from src.optimiser.live_feed import SLOTS, LiveFeed, process_context
 from src.core.constants import (
@@ -2078,12 +2078,8 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 for d in range(m):
                     td = int(ord_arr[d])
                     if td in cleared_cells:
-                        oi = other_list[d]
-                        # [P1 §10.3 (subsec:stem_jam)] pair rows cleared with stem jamming (batch_orders.clear_pairs); the box form is [P2 Eq. 15 (eq:jam_pair_clear)]
-                        occupied, new_a = clear_pairs(q[None], p_mat[None], d, td, oi, ord_arr[oi],
-                                                      unjammed[d:d + 1].copy(), self.cleared_growth[td])
-                        unjammed[d] = new_a[0]
-                        items[d] += occupied[0]
+                        items[d] += clear_pairs(q[None], p_mat[None], jams, d, ord_arr, unjammed[None],
+                                                self.cleared_growth[td])[0]
 
         return self._totals(q, order, cleared_cells, unjammed, items, bm, return_compost, return_grid)
 
@@ -2105,6 +2101,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         des_grid.reshape(-1)[self.cells] = (1.0 - q_fin) / 9.0
         return fungi, raw_bm, des_grid
 
+        jams = None  # from the first clear on
     def exact_step_box(self, s_order: List[int], m: int, d: int, st: _BoxState) -> None:
         """Advance interval box state across one fixed dispenser firing."""
         td = s_order[d]
@@ -2144,8 +2141,14 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 st.p_lb[oi, td] = self.m9_pair_scalar[td, te_arr] * p0[oi, td]
                 st.p_lb[oi, te_arr] = st.q_lb[te_arr]
 
+                if jams is not None and c < cycles - 1:
+                    jams.fire(slice(None), d, ord_arr, q0[None], q[None], p0[d][None], self.s_cell[td], unjammed[None])
             st.q_ub = st.q_lb.copy()
             st.p_ub = st.p_lb.copy()
+                # [P1 §10.3 (subsec:stem_jam)] pair rows cleared with stem jamming; the box form is [P2 Eq. 15 (eq:jam_pair_clear)]
+                if jams is None:
+                    jams = Unjammed(q[None], m)
+                jams.limit(q[None], p_mat[None], ord_arr, unjammed[None])
             return
 
         # [P2 Sec. 4 Step_d (sec:bound), Prop. B.2 (lem:pe_bounds)] interval step: Q'^L, Q'^U by Eq. 6-7, self and target pairs by exact constants, neighbour pairs by g at the box corners
@@ -2443,7 +2446,9 @@ class _KirkwoodGridEngine(_GridEngineBase):
 
         For dispenser e (row) and block x, the cleared dispenser at x (if any) is d, and each of the two is
         jammed with chance ``lam`` if cleared; one that isn't cleared counts as jammed for sure, which
-        leaves ``P_e(x)`` as it was."""
+        leaves ``P_e(x)`` as it was. A block being empty (or another dispenser not being jammed) goes along with this
+        one not being jammed at least as often as it must and at most as often as if independent (``Unjammed.limit``),
+        so the lower bound takes a + b - 1 where the paper has a b."""
         # [P2 Eq. 15 (eq:jam_pair_clear)] P_e'(x) = (1-lam_d)(1-lam_e) max(P, a_d a_e) + (1-lam_d) lam_e max(P, a_d Q(t_e)) + lam_d (1-lam_e) max(P, a_e Q(x)) + lam_d lam_e P
         m = len(cells)
         le = np.where(fixed, lam, 1.0)
@@ -2452,12 +2457,12 @@ class _KirkwoodGridEngine(_GridEngineBase):
         ld[cells[ks]] = lam[ks]
         rows = np.arange(m)
 
-        def clear_pairs_of(p, q_old, a_old, q_new, a_at_x):
+        def clear_pairs_of(p, q_old, a_old, q_new, a_at_x, both):
             a_e, q_te = a_old[:, None], q_old[cells][:, None]
             keep_d, keep_e = (1.0 - ld)[None, :], (1.0 - le)[:, None]
-            new = (keep_d * keep_e * np.maximum(p, a_at_x[None, :] * a_e)
-                   + keep_d * le[:, None] * np.maximum(p, a_at_x[None, :] * q_te)
-                   + ld[None, :] * keep_e * np.maximum(p, a_e * q_old[None, :])
+            new = (keep_d * keep_e * np.maximum(p, both(a_at_x[None, :], a_e))
+                   + keep_d * le[:, None] * np.maximum(p, both(a_at_x[None, :], q_te))
+                   + ld[None, :] * keep_e * np.maximum(p, both(a_e, q_old[None, :]))
                    + ld[None, :] * le[:, None] * p)
             # [P2 Eq. 15 (eq:jam_pair_clear)] diagonal P_e'(t_e) = Q'(t_e)
             new[rows, cells] = q_new[cells]
@@ -2466,8 +2471,9 @@ class _KirkwoodGridEngine(_GridEngineBase):
         a_at_l, a_at_u = np.ones(self.n), np.ones(self.n)
         a_at_l[cells[ks]] = old_al[ks]
         a_at_u[cells[ks]] = old_au[ks]
-        p_lb = clear_pairs_of(st.p_lb, old_ql, old_al, st.q_lb, a_at_l)
-        p_ub = clear_pairs_of(st.p_ub, old_qu, old_au, st.q_ub, a_at_u)
+        p_lb = clear_pairs_of(st.p_lb, old_ql, old_al, st.q_lb, a_at_l, lambda a, b: a + b - 1.0)
+        p_ub = clear_pairs_of(st.p_ub, old_qu, old_au, st.q_ub, a_at_u, np.multiply)
+        st.is_exact = st.is_exact and bool(np.array_equal(p_lb, p_ub))
         st.p_lb, st.p_ub = p_lb, p_ub
 
 

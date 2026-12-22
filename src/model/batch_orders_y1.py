@@ -15,6 +15,7 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 
 from src.model import native
+from src.model.batch_orders import kirkwood_triple
 from src.core.constants import (
     CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE,
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
@@ -112,46 +113,102 @@ def _fire(engine, cells, q0, p, parent, fires, others, keep_own):
     return q1, p1, qtd[:, :, 0]
 
 
-def _at(values, cells):
+def _at(values, cells, xp=np):
     """``values[set, row, cells[set, k]]`` for every dispenser k: (sets, rows, m)."""
-    return np.take_along_axis(values, np.broadcast_to(cells[:, None, :], (cells.shape[0], values.shape[1], cells.shape[1])), axis=2)
+    index = xp.broadcast_to(cells[:, None, :], (cells.shape[0], values.shape[1], cells.shape[1]))
+    return xp.take_along_axis(values, xp.ascontiguousarray(index), axis=2)
 
 
-def _clear_slot(engine, cells, q, p, state, fires, others, clearing):
+# ``jams`` is ``batch_orders.Unjammed`` for every row of every set: [u, both], (sets, rows, m, blocks) and
+# (sets, rows, m, m). These four take ``xp``, NumPy or CuPy, as the GPU scoring uses them too.
+
+def _new_jams(xp, q, m):
+    sets, rows, n = q.shape
+    return [xp.repeat(q[:, :, None, :], m, axis=2), xp.ones((sets, rows, m, m), dtype=q.dtype)]
+
+
+def _fire_jams(xp, s_cell, cells, q0, q1, own, jams, a, fires):
+    """``Unjammed.fire`` for position ``fires[r]`` in row r of every set."""
+    u = jams[0]
+    sets, rows, m, n = u.shape
+    td = cells[:, fires]
+    at_td = (xp.arange(n) == td[:, :, None])[:, :, None, :]
+    s = s_cell[td]
+    qed = xp.take_along_axis(u, xp.repeat(td[:, :, None, None], m, axis=2), axis=3)
+    qtd = xp.take_along_axis(q0, td[:, :, None], axis=2)[..., None]
+    kappa = kirkwood_triple(q0[:, :, None, :], a[..., None], qtd, u, own[:, :, None, :], qed, xp)
+    new = xp.where(at_td, u * (1.0 - s[:, :, None, :]), u - s[:, :, None, :] * kappa)
+    r = xp.arange(rows)
+    new[:, r, fires] = u[:, r, fires] - s * own  # exact: it only fires when it isn't jammed
+    k = xp.arange(m)
+    new[xp.arange(sets)[:, None, None], r[None, :, None], k[None, None, :], cells[:, None, :]] = _at(q1, cells, xp)
+    jams[0] = new
+
+
+def _limit_jams(xp, cells, q, p, jams, a):
+    """``Unjammed.limit`` for every row."""
+    u, both = jams
+    sets, rows, m, _ = u.shape
+    a_d, qx = a[..., None], q[:, :, None, :]
+    jams[0] = xp.minimum(xp.maximum(u, xp.maximum(p, qx + a_d - 1.0)), xp.maximum(p, a_d * qx))
+    k = xp.arange(m)
+    pair = p[xp.arange(sets)[:, None, None, None], xp.arange(rows)[None, :, None, None], k[None, None, :, None], cells[:, None, None, :]]
+    a_e = a[:, :, None, :]
+    jams[1] = xp.minimum(xp.maximum(both, xp.maximum(pair, a_d + a_e - 1.0)), xp.maximum(pair, a_d * a_e))
+
+
+def _clear_slot(xp, growth, cells, q, p, state, jams, fires, clearing):
     """Clear the dispenser at position ``fires[r]`` of row r, after a cycle, where ``clearing`` (sets, rows) says it is
-    a cleared one: ``batch_orders.clear_pairs`` for all rows at once. ``p`` and ``state`` change in place; returns q.
-    ``state`` is (a, items, grown): the chance it isn't jammed and the foliage it has had, per position, and the
-    fungi grown on the cleared blocks."""
+    a cleared one: ``batch_orders.clear_pairs`` for all rows at once. ``p``, ``state`` and ``jams`` (None for Light)
+    change in place; returns q. ``state`` is (a, items, grown): the chance it isn't jammed and the foliage it has had,
+    per position, and the fungi grown on the cleared blocks. ``growth`` is each block's lambda."""
     a, items, grown = state
     sets, rows_n, n = q.shape
-    rows = np.arange(rows_n)
+    rows = xp.arange(rows_n)
     td = cells[:, fires]
-    lam = engine.cleared_growth[td]
+    lam = growth[td]
     a_k = a[:, rows, fires]
-    at_td = np.arange(n) == td[:, :, None]
-    qtd = np.take_along_axis(q, td[:, :, None], axis=2)[:, :, 0]
+    at_td = xp.arange(n) == td[:, :, None]
+    qtd = xp.take_along_axis(q, td[:, :, None], axis=2)[:, :, 0]
     # [P1 §10.3, Eq. 26 (eq:jam_marginal)] occupancy a_d - Q(t_d); a'_d = Q'(t_d) = (1 - lambda_d) a_d + lambda_d Q(t_d)
-    occupied = np.maximum(0.0, a_k - qtd)
+    occupied = xp.maximum(0.0, a_k - qtd)
     new_a = qtd + (1.0 - lam) * occupied
     if p is not None:
+        u, both = jams
+        m = cells.shape[1]
+        here, keep = clearing[:, :, None], (1.0 - lam)[:, :, None]
+        at_set, at_row, k = xp.arange(sets)[:, None, None], rows[None, :, None], xp.arange(m)[None, None, :]
         own = p[:, rows, fires]
-        # [P1 §10.3, Eq. 27 (eq:jam_pair)] block x empty and the dispenser not jammed
-        unjammed = np.minimum(np.maximum(a_k[:, :, None] * q, own), q)
-        row = np.maximum(0.0, np.minimum(own + (1.0 - lam)[:, :, None] * (unjammed - own),
-                                         np.minimum(q, new_a[:, :, None])))
-        row = np.where(at_td, new_a[:, :, None], row)
-        p[:, rows, fires] = np.where(clearing[:, :, None], row, own)
-        if others.shape[1]:
-            te = cells[:, others]
-            at = (np.arange(sets)[:, None, None], rows[None, :, None], others[None], td[:, :, None])
-            p[at] = np.where(clearing[:, :, None], np.take_along_axis(row, te, axis=2), p[at])
-    q = np.where(at_td & clearing[:, :, None], new_a[:, :, None], q)
-    a[:, rows, fires] = np.where(clearing, new_a, a_k)
-    gone = np.where(clearing, occupied, 0.0)
+        row = xp.where(at_td, new_a[:, :, None], own + keep * (u[:, rows, fires] - own))
+        at = (at_set, at_row, k, td[:, :, None])
+        u_td = u[at]
+        pair = u_td + keep * (both[:, rows, fires] - u_td)
+        p[at] = xp.where(here, _at(row, cells, xp), p[at])
+        p[:, rows, fires] = xp.where(here, row, own)
+        u[at] = xp.where(here, pair, u_td)
+        u[:, rows, fires] = xp.where(here, row, u[:, rows, fires])
+        both[:, rows, fires] = xp.where(here, pair, both[:, rows, fires])
+        at = (at_set, at_row, k, fires[None, :, None])
+        both[at] = xp.where(here, pair, both[at])
+    q = xp.where(at_td & clearing[:, :, None], new_a[:, :, None], q)
+    a[:, rows, fires] = xp.where(clearing, new_a, a_k)
+    gone = xp.where(clearing, occupied, 0.0)
     items[:, rows, fires] += gone
     if grown is not None:  # [P1 §11.1] a fungus grows on the cleared block with chance lambda of what was on it
-        grown[np.arange(sets)[:, None], rows[None, :], td] += lam * gone
+        grown[xp.arange(sets)[:, None], rows[None, :], td] += lam * gone
     return q
+
+
+def _pop_jams(jams, chance, a):
+    """A hat empties each occupied block with ``chance``, jammed dispenser or not."""
+    cx = chance[:, :, None, :]
+    jams[0] = cx * a[..., None] + (1.0 - cx) * jams[0]
+
+
+def _wall_jams(jams, sigma, sigma_t):
+    """No new wart block lands on each block with chance ``sigma``, ``sigma_t`` at the dispensers (there it jams)."""
+    jams[0] *= sigma[:, :, None, :] * sigma_t[..., None]
+    jams[1] *= sigma_t[:, :, :, None] * sigma_t[:, :, None, :]
 
 
 class _Hats:
@@ -198,9 +255,9 @@ class _Hats:
         return (flat(sigma) if sigma is not None else None), (1.0 - flat(miss) if miss is not None else None)
 
 
-def _between_cycles(hats, engine, cells, q, p, roots, waiting, state, cleared):
+def _between_cycles(hats, engine, cells, q, p, roots, waiting, state, cleared, jams):
     """What the fungi grown during the harvest do between two cycles, in every row at once. Returns (q, roots, waiting)
-    and changes ``p`` and ``state`` in place. ``_kirkwood_canopy_step`` for all rows."""
+    and changes ``p``, ``state`` and ``jams`` in place. ``_kirkwood_canopy_step`` for all rows."""
     grown = FUNG_GROWTH_CHANCE * waiting
     waiting = waiting - grown
     if state is not None and state[2] is not None:
@@ -219,6 +276,8 @@ def _between_cycles(hats, engine, cells, q, p, roots, waiting, state, cleared):
             # P_e'(x) = E[e'_x e'_te] when each block is emptied independently with chance c
             p[...] = cx * ct + cx * (1.0 - ct) * qt + (1.0 - cx) * ct * q[:, :, None, :] + (1.0 - cx) * (1.0 - ct) * p
         q = chance + (1.0 - chance) * q
+        if jams is not None:
+            _pop_jams(jams, chance, state[0])
     if hats.wart_occlusion:
         sigma_t = _at(sigma, cells)
         q = q * sigma
@@ -227,10 +286,14 @@ def _between_cycles(hats, engine, cells, q, p, roots, waiting, state, cleared):
             p *= sigma_t[..., None]
         if state is not None:  # a wart block on an emptied cleared block can't be cleared: jammed for good
             state[0] *= sigma_t
+        if jams is not None:
+            _wall_jams(jams, sigma, sigma_t)
     if p is not None:
         sets, rows, _ = q.shape
         k = np.arange(cells.shape[1])
         p[np.arange(sets)[:, None, None], np.arange(rows)[None, :, None], k[None, None, :], cells[:, None, :]] = _at(q, cells)
+        if jams is not None:
+            jams[0][np.arange(sets)[:, None, None], np.arange(rows)[None, :, None], k[None, None, :], cells[:, None, :]] = _at(q, cells)
     return q, roots, waiting
 
 
@@ -357,7 +420,7 @@ def _score_chunk(engine, cells, cycles, clear, wart_occlusion, root_popping, pos
     q = np.ones((sets, 1, n))
     p = None if light else np.ones((sets, 1, m, n))  # p[:, :, k, x]: block x and dispenser k's block both empty
     bm = np.zeros((sets, 1))
-    box = {"fungi": None, "total": None, "roots": None, "waiting": None, "state": None, "qs": None, "q": q, "p": p}
+    box = {"fungi": None, "total": None, "roots": None, "waiting": None, "state": None, "jams": None, "qs": None, "q": q, "p": p}
 
     def cycle_ends(cycle):
         q, p = box["q"], box["p"]
@@ -382,11 +445,15 @@ def _score_chunk(engine, cells, cycles, clear, wart_occlusion, root_popping, pos
                     rows_n = q.shape[1]
                     box["state"] = [np.ones((sets, rows_n, m)), np.zeros((sets, rows_n, m)),
                                     np.zeros((sets, rows_n, n)) if hats is not None else None]
-                for fires, _remain, others in later:
-                    q = _clear_slot(engine, cells, q, p, box["state"], fires, others, is_clear[:, fires])
+                    if p is not None:
+                        box["jams"] = _new_jams(np, q, m)
+                if p is not None:
+                    _limit_jams(np, cells, q, p, box["jams"], box["state"][0])
+                for fires, _remain, _others in later:
+                    q = _clear_slot(np, engine.cleared_growth, cells, q, p, box["state"], box["jams"], fires, is_clear[:, fires])
             if hats is not None:
                 q, box["roots"], box["waiting"] = _between_cycles(
-                    hats, engine, cells, q, p, box["roots"], box["waiting"], box["state"], cleared_cells)
+                    hats, engine, cells, q, p, box["roots"], box["waiting"], box["state"], cleared_cells, box["jams"])
         box["q"] = q
         box["qs"] = q
 
@@ -424,7 +491,11 @@ def _score_chunk(engine, cells, cycles, clear, wart_occlusion, root_popping, pos
             else:
                 alive = None
         for fires, remain, others in later:
-            q, p1, used = _fire(engine, cells, box["q"], box["p"], None, fires, remain if last else others, not last)
+            q0, jams = box["q"], None if last else box["jams"]
+            own = box["p"][:, np.arange(len(fires)), fires] if jams is not None else None  # a copy, as _fire changes p
+            q, p1, used = _fire(engine, cells, q0, box["p"], None, fires, remain if last else others, not last)
+            if jams is not None:
+                _fire_jams(np, engine.s_cell, cells, q0, q, own, jams, box["state"][0], fires)
             box["q"] = q
             if p1 is not None:
                 box["p"] = p1

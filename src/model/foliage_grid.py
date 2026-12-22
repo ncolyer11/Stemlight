@@ -12,7 +12,7 @@ from src.core.constants import (
 )
 from src.model import native
 from src.model.heatmap_loader import heatmap_array_xyz
-from src.model.batch_orders import clear_pairs
+from src.model.batch_orders import Unjammed, clear_pairs
 
 
 # The following functions are designed to have little to no looped function calls,
@@ -45,6 +45,17 @@ def warped_fungus_weights(length, width, disp_coords) -> np.ndarray:
         if cleared and 0 <= row < length and 0 <= col < width:
             weights[row, col] = warped_cleared_growth_chance(row, col, length, width)
     return weights
+
+
+def warped_fungus_weights_per_cycle(length, width, disp_coords, cycles, post_growth_cycles=None) -> np.ndarray:
+    """Per-cycle ``warped_fungus_weights`` (cycles, L, W). With finite post-round growth only the share gamma_c of a
+    cycle's fungi grows before the reset, on uncleared blocks: a cleared one keeps its jam chance (as on Crimson)."""
+    base = warped_fungus_weights(length, width, disp_coords)
+    out = base[None, :, :] * post_growth_factors(cycles, post_growth_cycles)[:, None, None]
+    for row, col, cleared in _extract_disp_specs(disp_coords):
+        if cleared and 0 <= row < length and 0 <= col < width:
+            out[:, row, col] = base[row, col]
+    return out
 
 
 def crimson_fungus_chances(length, width, disp_coords) -> np.ndarray:
@@ -294,17 +305,20 @@ def _crimson_foliage_grid(length, width, disp_coords, cycles, blocked_blocks, re
 
 # [Warped v1.2.0 — unpapered] everything Warped below: sprouts, twisting vines, plain clearing
 def warped_foliage_chances(length, width, disp_coords, cycles, blocked_blocks):
-    """Chance each block of a Warped platform ends up with foliage on it."""
+    """Foliage placed on each block of a Warped platform over the harvest (over 1 on a cleared block is possible)."""
     return _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks)[0]
 
 
 def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks, post_growth_cycles=None):
     """Foliage, desired fungi, sprouts and twisting vines distributions, and bone meal used for
-    warped nylium. With finite post-round growth, a cycle's fungi only count the share gamma_c that
-    grows before the reset (the rest is composted)."""
-    gamma_c = post_growth_factors(cycles, post_growth_cycles)
+    warped nylium. With finite post-round growth, a cycle's fungi on uncleared blocks only count the share
+    gamma_c that grows before the reset (the rest is composted).
+
+    The distributions are everything placed over the harvest: clearing a block empties it, but what
+    was on it still counts."""
     _check_not_blocked(disp_coords, blocked_blocks)
-    foliage_grid = np.zeros((length, width))
+    foliage_grid = np.zeros((length, width))  # all placed over the harvest
+    occupancy = np.zeros((length, width))  # what's on each block now
     # 2D array for storing distribution of desired fungus
     des_fungi_grid = np.zeros((length, width))
     # Keep track of sprouts to deduct later from foliage compost total
@@ -313,49 +327,50 @@ def _warped_foliage_grids(length, width, disp_coords, cycles, blocked_blocks, po
     windows = _build_windows(length, width, disp_coords, blocked_blocks)
     blocked_cells = {(int(r), int(c)) for r, c in blocked_blocks if 0 <= int(r) < length and 0 <= int(c) < width}
     cleared = [(disp.row, disp.col) for disp in disp_coords if disp.cleared == CLEARED]
-    fungus_weights = warped_fungus_weights(length, width, disp_coords)
+    fungus_weights = warped_fungus_weights_per_cycle(length, width, disp_coords, cycles, post_growth_cycles)
 
     # 'bm_for_prod': bone meal used during 1 cycle of firing all the given dispensers
     bm_for_prod = 0.0
     for cyc in range(cycles):
         for disp_row, disp_col, win, sel_chance, centre_row, centre_col, centre_sel in windows:
-            disp_chance = 1 - foliage_grid[disp_row, disp_col]
+            disp_chance = 1 - occupancy[disp_row, disp_col]
             bm_for_prod += disp_chance
             # Again, don't double multiply the air chance above a selected dispenser
             foliage_chance = sel_chance * disp_chance
             foliage_chance[centre_row, centre_col] = centre_sel
 
-            window = foliage_grid[win]
+            window = occupancy[win]
             not_foliage = 1 - window
             new_foliage = not_foliage * foliage_chance
-            des_fungi_grid[win] += new_foliage * (fungus_weights[win] * gamma_c[cyc])
+            des_fungi_grid[win] += new_foliage * fungus_weights[cyc][win]
             window += new_foliage
+            foliage_grid[win] += new_foliage
 
             # As it's warped nylium, generate sprouts
             sprouts_chance = (1 - window) * foliage_chance
             window += sprouts_chance
+            foliage_grid[win] += sprouts_chance
             sprouts_grid[win] += sprouts_chance
 
             # Also generate twisting vines: they spread over the 7x7 area around the dispenser
             # (1/7 per axis in TWISTING_SEL_CHANCE) and can't go on blocked blocks.
-            new_disp_chance = 1 - foliage_grid[disp_row, disp_col]
+            new_disp_chance = 1 - occupancy[disp_row, disp_col]
             tw = (slice(max(0, disp_row - TWISTING_RADIUS), disp_row + TWISTING_RADIUS + 1),
                   slice(max(0, disp_col - TWISTING_RADIUS), disp_col + TWISTING_RADIUS + 1))
             twisting_chance = np.zeros((length, width))
-            twisting_chance[tw] = (1 - foliage_grid[tw]) * (TWISTING_SEL_CHANCE * new_disp_chance)
-            twisting_chance[disp_row, disp_col] = (1 - foliage_grid[disp_row, disp_col]) \
+            twisting_chance[tw] = (1 - occupancy[tw]) * (TWISTING_SEL_CHANCE * new_disp_chance)
+            twisting_chance[disp_row, disp_col] = (1 - occupancy[disp_row, disp_col]) \
                                                   * TWISTING_SEL_CHANCE
             for row_b, col_b in blocked_cells:
                 twisting_chance[row_b, col_b] = 0
+            occupancy += twisting_chance
             foliage_grid += twisting_chance
             twisting_grid += twisting_chance
 
         # Clear foliage only between cycles (top dispensers grow fungi before post-cycle clearing)
         if cyc < cycles - 1:
             for disp_row, disp_col in cleared:
-                foliage_grid[disp_row, disp_col] = 0
-                sprouts_grid[disp_row, disp_col] = 0
-                twisting_grid[disp_row, disp_col] = 0
+                occupancy[disp_row, disp_col] = 0
 
     return foliage_grid, des_fungi_grid, sprouts_grid, twisting_grid, bm_for_prod
 
@@ -498,6 +513,7 @@ def _crimson_kirkwood_grid(
         for d, (dr, dc, cl) in enumerate(disp_specs) if cl
     }
     unjammed = np.ones(m, dtype=np.float64)
+    jams = None  # from the first clear on
     items = np.zeros(m, dtype=np.float64)
 
     q = np.ones(n_act, dtype=np.float64)
@@ -564,6 +580,8 @@ def _crimson_kirkwood_grid(
                 p_other[:, td_i] = ((1.0 - p_td - pte[:, 0]) ** 9) * p0[ov, td_i]
                 p_other[np.arange(len(ov)), te_i] = q[te_i]
                 p_mat[ov] = p_other
+            if jams is not None and cyc < cycles - 1:
+                jams.fire(slice(None), d, t_idx, q0[None], q[None], p0[d][None], s_cell[d], unjammed[None])
 
             if canopies is not None:
                 canopies.add_generated(act_r, act_c, q0 - q)
@@ -572,20 +590,20 @@ def _crimson_kirkwood_grid(
 
         # [P1 §9, Prop. 6 (prop:clear_kw); §10.3, Eq. 26-27 (eq:jam_marginal, eq:jam_pair)] clear between cycles only, see clear_pairs
         if cyc < cycles - 1 and (cleared_lam or canopies is not None):
-            # [P2 Prop. 10.2 (prop:jam_box)] applied one at a time, in firing order; on reachable states this equals its simultaneous clear (measured: order changes nothing)
             cleared_grown = {}
-            for d, lam in cleared_lam.items():  # in firing order
-                others = [e for e in range(m) if e != d]
-                occupied, new_a = clear_pairs(q[None], p_mat[None], d, t_idx[d], others, t_idx[others],
-                                              unjammed[d:d + 1].copy(), lam)
-                unjammed[d] = new_a[0]
-                items[d] += occupied[0]
+            if cleared_lam:
+                if jams is None:
+                    jams = Unjammed(q[None], m)
+                jams.limit(q[None], p_mat[None], t_idx, unjammed[None])
+            for d, lam in cleared_lam.items():
+                occupied = float(clear_pairs(q[None], p_mat[None], jams, d, t_idx, unjammed[None], lam)[0])
+                items[d] += occupied
                 if lam > 0.0:
-                    cleared_grown[disp_specs[d][:2]] = float(lam * occupied[0])
+                    cleared_grown[disp_specs[d][:2]] = lam * occupied
 
             if canopies is not None:
                 _kirkwood_canopy_step(canopies, cleared_grown, q, p_mat, t_idx, act_r, act_c,
-                                      unjammed, cleared_lam)
+                                      unjammed, cleared_lam, jams)
 
     foliage_grid = np.zeros((length, width), dtype=np.float64)
     if canopies is not None:
@@ -602,8 +620,8 @@ def _crimson_kirkwood_grid(
     )
 
 
-def _kirkwood_canopy_step(canopies, cleared_grown, q, p_mat, t_idx, act_r, act_c, unjammed, cleared_lam):
-    """[P1 §11.1] Pairs + Kirkwood update for this cycle's mid-harvest hats, in place on q, p_mat, unjammed."""
+def _kirkwood_canopy_step(canopies, cleared_grown, q, p_mat, t_idx, act_r, act_c, unjammed, cleared_lam, jams):
+    """[P1 §11.1] Pairs + Kirkwood update for this cycle's mid-harvest hats, in place on q, p_mat, unjammed, jams."""
     canopies.after_clear()
     sigma_grid, pop_grid = canopies.grow(cleared_grown)
     if canopies.root_popping:
@@ -615,6 +633,8 @@ def _kirkwood_canopy_step(canopies, cleared_grown, q, p_mat, t_idx, act_r, act_c
         p_mat[:] = (c[None, :] * c_t + c[None, :] * (1.0 - c_t) * q_t
                     + (1.0 - c[None, :]) * c_t * q[None, :] + (1.0 - c[None, :]) * (1.0 - c_t) * p_mat)
         q[:] = c + (1.0 - c) * q
+        if jams is not None:  # x emptied with chance c: U_d'(x) = c_x a_d + (1 - c_x) U_d(x)
+            jams.u[:] = c * unjammed[None, :, None] + (1.0 - c) * jams.u
     if canopies.wart_occlusion:
         # [P1 §11.1 PBLOCK] Q'(x) = sigma(x) Q(x), P_e'(x) = sigma(x) sigma(t_e) P_e(x)
         sigma = sigma_grid[act_r, act_c]
@@ -622,8 +642,14 @@ def _kirkwood_canopy_step(canopies, cleared_grown, q, p_mat, t_idx, act_r, act_c
         p_mat *= sigma[None, :] * sigma[t_idx][:, None]
         for e in cleared_lam:  # a wart block on an emptied cleared block can't be cleared: jammed for good
             unjammed[e] *= sigma[int(t_idx[e])]
+        if jams is not None:
+            sigma_t = sigma[t_idx]
+            jams.u *= sigma * sigma_t[None, :, None]
+            jams.both *= sigma_t[:, None] * sigma_t[None, :]
     for e in range(len(t_idx)):
         p_mat[e, int(t_idx[e])] = q[int(t_idx[e])]
+        if jams is not None:
+            jams.u[0, e, int(t_idx[e])] = q[int(t_idx[e])]
 
 
 def _partition_connected_components(length, width, disp_specs, blocked_set):
