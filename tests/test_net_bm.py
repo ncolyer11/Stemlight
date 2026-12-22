@@ -173,6 +173,34 @@ def test_bnb_follows_exact_3d_net_bm_unless_linear_is_chosen(prefs):
         assert on == pytest.approx(off, abs=1e-12) == pytest.approx(brute, abs=1e-12), min_net
 
 
+def test_bnb_drops_only_sets_that_cannot_meet_the_minimum(monkeypatch):
+    # ``net_bm_ub`` and ``WartBound``: right up to the largest minimum a layout can reach, and just past it
+    import src.optimiser.bnb as bnb_mod
+
+    monkeypatch.setattr(bnb_mod, "WART_BOUND_FROM", 0)  # small searches skip the wart bound otherwise
+    dropped = []
+    bound = bnb_mod._KirkwoodGridEngine.net_bm_ub
+    monkeypatch.setattr(bnb_mod._KirkwoodGridEngine, "net_bm_ub",
+                        lambda *a, **k: dropped.append(bound(*a, **k)) or dropped[-1])
+    for blocked, cleared, post_growth in (([], False, None), ([(1, 1)], False, 1), ([], True, None)):
+        base = replace(_core(3, 4, cycles=3), blocked_blocks=blocked, wart_occlusion=True, root_popping=True,
+                       post_growth_cycles=post_growth)
+
+        def search(min_net, **kwargs):
+            return optimise_bnb(replace(base, min_net_bm=min_net), workers=1, use_gpu=False,
+                                include_cleared=cleared, **kwargs)[:2]
+
+        low, high = -6.0, 12.0
+        while high - low > 0.02:
+            middle = (low + high) / 2
+            low, high = (middle, high) if search(middle)[0] else (low, middle)
+        assert search(low)[1] == pytest.approx(search(low, brute_force=True)[1], abs=1e-12)
+        assert not search(high, brute_force=True)[0]
+        dropped.clear()
+        assert not search(12.0)[0]
+        assert (np.concatenate(dropped) < 12.0).any()
+
+
 def test_bnb_returns_nothing_when_no_layout_can_repay_its_bone_meal():
     # no wart blocks collected: a minimum of 0 or more can never be met, and nothing is searched
     sol, value, checked = optimise_bnb(_core(2, 4, min_net_bm=0.0, blast=0.0))

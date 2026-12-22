@@ -28,6 +28,7 @@ from typing import Any, Callable, Iterator, List, Optional, Tuple
 import numpy as np
 
 from src.optimiser import gpu_scoring
+from src.optimiser.net_bound import WartBound, most_net_bm, wart_bound
 from src.core import settings
 from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
 from src.model import native
@@ -35,6 +36,7 @@ from src.model.batch_orders import MAX_BATCH_DISPENSERS, Unjammed, clear_pairs, 
 from src.model.batch_orders_y1 import MAX_Y1_DISPENSERS, score_all_orders_y1
 from src.optimiser.live_feed import SLOTS, LiveFeed, process_context
 from src.core.constants import (
+    AVG_WARTS,
     CRMS_FUNG_CHANCE,
     CRMS_ROOTS_CHANCE,
     OPTIMAL_TOL_EXACT,
@@ -69,6 +71,9 @@ MAX_BNB_SUBSETS = 250000
 BM_PRUNE = True  # prune boxes that can't meet the bone meal cap (Paper 02 Thm 9.1(2)); off leaves it to the leaves
 # [P2 Thm. 8.1 (thm:union_clear)] filter over every cleared choice at once; u1box = Stage 1 only, full = Stages 1-3 (modes benchmarked in [P2 Table 5 (tab:bnb_cleared_blocked)])
 UNION_FILTER = "u1box"  # the filter over every cleared choice at once: "u1box" (Stage 1 only), "full" (all stages) or "off"
+WART_BOUND_FROM = 50_000  # firing orders a search needs before ``WartBound`` is worth its ~0.2 s
+UNMET_PARALLEL_FROM = 1_000_000  # firing orders from which a search with no layout meeting the minimum yet uses every core
+NET_BOUND_CHUNK = 1024  # position sets whose Net Bone Meal is bounded in one go
 # [Heuristic — non-paper] work-sharing, ordering and parallel-start thresholds (speed only, never change the bounds)
 PARALLEL_CHUNK = 16  # positions handed to a process at a time (1 for Brute Force, where each is slow)
 MOST_ORDERED = 12_000_000  # positions; beyond this they aren't sorted, to save memory
@@ -1107,6 +1112,72 @@ class _GridEngineBase:
         net_ub = max(0.0, beta_eff) * fungi_ub - bm_prod_lb
         return net_ub < min_net_bm - 1e-12
 
+    def net_bm_ub(self, sets: np.ndarray, cycles: int, wart: bool, pop: bool, may_clear: bool,
+                  income: Callable[[np.ndarray], np.ndarray], eta_per_foliage: float,
+                  fungi_ub: Optional[np.ndarray] = None, least_gamma: float = 1.0) -> np.ndarray:
+        """Upper bound on the Net Bone Meal of every firing order (and cleared choice, with ``may_clear``) of each set in
+        ``sets`` (sets, m), for all three Crimson models, any post-round growth and both wart block estimates.
+
+        With G the foliage a harvest puts down and F <= G/9 the fungi, G - F is composted, so
+        net <= income(F) + eta G - B_raw, where ``income(F)`` is the most any number of fungi up to F gives on its own
+        (``WartBound.most_income``). ``fungi_ub`` is a tighter bound on F if there is one, each foliage then being
+        worth at least ``least_gamma`` / 9 of a fungus in it.
+
+        G from above: a block can't be covered more often than if every dispenser fired every time, plus what hats pop
+        off it; nor by more than sum_d s_d(x) u_d in a cycle, where u_d is the most dispenser d's block can be empty.
+        B_raw from below: one firing leaves at least (1 - s_d(x)) of what was empty, whatever the model, so dispenser d
+        fires with at least the product of that over the firings before it (less the wart blocks that may land on it).
+        The order with the least of it is found over all subsets of the dispensers."""
+        # [Heuristic — non-paper] set-level form of the bone meal filter [P2 Thm. 9.1(2) (thm:bm_filter)]
+        count, m = sets.shape
+        s = self.s_cell[sets]  # (sets, m, blocks)
+        at = np.arange(count)[:, None]
+        near = ((self.ring == 1) | (self.ring == 2)) * float(WART_Y1_LOW_PROB)
+        walls = (self.ring == 2) * float(WART_Y1_RING2_PROB)
+        missed = np.prod(1.0 - s, axis=1)  # no dispenser covers the block in a cycle where all of them fire
+        own = s[at, np.arange(m)[None, :], sets]  # s_d(t_d)
+        u = np.ones((count, m))
+        reach = np.zeros_like(missed)  # what the firings of the cycles so far can put on each block
+        placed = np.zeros_like(missed)
+        popped = np.zeros_like(missed)
+        clear_sky = [np.ones((count, m))]  # per cycle: the least chance no wart block has landed on each dispenser
+        for c in range(1, cycles + 1):
+            reach += np.minimum(1.0, np.einsum("ij,ijk->ik", u, s))
+            placed = np.minimum(reach, 1.0 - missed ** c + popped)
+            if may_clear:  # a cleared block is emptied every cycle
+                placed[at, sets] = reach[at, sets]
+            if c == cycles:
+                break
+            u = u * (1.0 - own)
+            grown = placed * CRMS_FUNG_CHANCE  # the most fungi that can have grown on each block by now
+            if pop:
+                rise = np.minimum(1.0, (FUNG_GROWTH_CHANCE * grown) @ near.T) * CRMS_ROOTS_CHANCE * np.minimum(1.0, placed)
+                popped += rise
+                u = np.minimum(1.0, u + rise[at, sets])
+            if may_clear:
+                u = np.ones((count, m))
+            clear_sky.append(np.maximum(0.0, 1.0 - (grown @ walls.T)[at, sets]) if wart else clear_sky[0])
+
+        keeps = 1.0 - self.s_cell[sets[:, :, None], sets[:, None, :]]  # [f, d]: what f's firing leaves of d's block
+        every = np.prod(keeps, axis=1)  # and what a whole cycle leaves
+        fires = sum(sky * every ** c for c, sky in enumerate(clear_sky))
+        if m <= 10:
+            least = {0: np.zeros(count)}
+            before = {0: np.ones((count, m))}
+            for done in range(1, 1 << m):
+                last = [d for d in range(m) if done >> d & 1]
+                least[done] = np.min([least[done ^ (1 << d)] + fires[:, d] * before[done ^ (1 << d)][:, d] for d in last], axis=0)
+                before[done] = before[done ^ (1 << last[0])] * keeps[:, last[0], :]
+            bone_meal = least[(1 << m) - 1]
+        else:
+            bone_meal = (fires * every).sum(axis=1)
+        foliage = placed.sum(axis=1)
+        fungi = foliage * CRMS_FUNG_CHANCE
+        if fungi_ub is not None:
+            fungi = np.minimum(fungi, fungi_ub)
+            foliage = np.minimum(foliage, fungi_ub / (CRMS_FUNG_CHANCE * least_gamma))
+        return income(fungi) + eta_per_foliage * foliage - bone_meal
+
     def eval_box(self, st: Any, s_order: List[int], m: int, clear: Any = None) -> float:
         """Fungi upper bound of the box, or -inf when it can't meet the bone meal cap either."""
         # [P2 Thm. 9.1(2) (thm:bm_filter)] a box that can't meet the bone meal cap is dropped (-inf)
@@ -2034,6 +2105,7 @@ class _KirkwoodGridEngine(_GridEngineBase):
         ord_arr = np.asarray(order, dtype=np.intp)
         other_list = self._other_indices(m)
         unjammed, items = np.ones(m), np.zeros(m)
+        jams = None  # from the first clear on
 
         for c in range(cycles):
             for d in range(m):
@@ -2073,8 +2145,14 @@ class _KirkwoodGridEngine(_GridEngineBase):
                     p_mat[oi] = qxe - alpha_all[td, te_arr] * kap
                     p_mat[oi, td] = m9_pair_scalar[td, te_arr] * p0[oi, td]
                     p_mat[oi, te_arr] = q[te_arr]
+                if jams is not None and c < cycles - 1:
+                    jams.fire(slice(None), d, ord_arr, q0[None], q[None], p0[d][None], self.s_cell[td], unjammed[None])
 
             if c < cycles - 1 and cleared_cells:
+                # [P1 §10.3 (subsec:stem_jam)] pair rows cleared with stem jamming; the box form is [P2 Eq. 15 (eq:jam_pair_clear)]
+                if jams is None:
+                    jams = Unjammed(q[None], m)
+                jams.limit(q[None], p_mat[None], ord_arr, unjammed[None])
                 for d in range(m):
                     td = int(ord_arr[d])
                     if td in cleared_cells:
@@ -2101,7 +2179,6 @@ class _KirkwoodGridEngine(_GridEngineBase):
         des_grid.reshape(-1)[self.cells] = (1.0 - q_fin) / 9.0
         return fungi, raw_bm, des_grid
 
-        jams = None  # from the first clear on
     def exact_step_box(self, s_order: List[int], m: int, d: int, st: _BoxState) -> None:
         """Advance interval box state across one fixed dispenser firing."""
         td = s_order[d]
@@ -2141,14 +2218,8 @@ class _KirkwoodGridEngine(_GridEngineBase):
                 st.p_lb[oi, td] = self.m9_pair_scalar[td, te_arr] * p0[oi, td]
                 st.p_lb[oi, te_arr] = st.q_lb[te_arr]
 
-                if jams is not None and c < cycles - 1:
-                    jams.fire(slice(None), d, ord_arr, q0[None], q[None], p0[d][None], self.s_cell[td], unjammed[None])
             st.q_ub = st.q_lb.copy()
             st.p_ub = st.p_lb.copy()
-                # [P1 §10.3 (subsec:stem_jam)] pair rows cleared with stem jamming; the box form is [P2 Eq. 15 (eq:jam_pair_clear)]
-                if jams is None:
-                    jams = Unjammed(q[None], m)
-                jams.limit(q[None], p_mat[None], ord_arr, unjammed[None])
             return
 
         # [P2 Sec. 4 Step_d (sec:bound), Prop. B.2 (lem:pe_bounds)] interval step: Q'^L, Q'^U by Eq. 6-7, self and target pairs by exact constants, neighbour pairs by g at the box corners
@@ -2499,6 +2570,7 @@ def _meets_bm(
     des_fungi_grid: Optional[np.ndarray] = None,
     use_linear: Optional[bool] = None,
     cleared_cells=(),
+    warts_ub: Optional[WartBound] = None,
 ) -> bool:
     """Check per-harvest Net Bone Meal constraint with compost collection efficiency.
 
@@ -2521,6 +2593,10 @@ def _meets_bm(
     linear_mode = get_net_bm_use_linear() if use_linear is None else bool(use_linear)
     if linear_mode or des_fungi_grid is None:
         return True
+    if warts_ub is not None and L.blast_chamber_effic > 0:
+        needed = (min_net - 1e-9 + bm_prod + AVG_BM_TO_GROW_FUNG * fungi) * WARTS_PER_BM / float(L.blast_chamber_effic)
+        if not warts_ub.allows(des_fungi_grid, needed):
+            return False
     total_wb = _wart_blocks_once(
         L.size.length, L.size.width, des_fungi_grid, cleared_cells, int(getattr(L, "overhead_occluded_layers", 0)),
     ) * float(L.blast_chamber_effic)
@@ -2626,7 +2702,8 @@ def _warm_start_subsets(
 
 
 def _meets_bm_many(
-    L: PlayerlessCore, fungi: np.ndarray, raw_bm: np.ndarray, compost: Optional[np.ndarray] = None
+    L: PlayerlessCore, fungi: np.ndarray, raw_bm: np.ndarray, compost: Optional[np.ndarray] = None,
+    warts_ub: Optional[WartBound] = None,
 ) -> np.ndarray:
     """[P2 Thm. 9.1(1) (thm:bm_filter), Eq. 13-14 (eq:bm_feas, eq:bm_pred)] Vectorized linear upper-bound Net Bone Meal filter for arrays of results."""
     grew = fungi > 1e-12
@@ -2634,6 +2711,8 @@ def _meets_bm_many(
         return grew
     compost = 8.0 * fungi if compost is None else compost
     bm_prod = raw_bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
+    if warts_ub is not None:
+        return grew & (most_net_bm(fungi, bm_prod, L.blast_chamber_effic, warts_ub) >= float(L.min_net_bm) - 1e-9)
     net_lin = linear_beta_eff(L.blast_chamber_effic) * fungi - bm_prod
     return grew & (net_lin >= float(L.min_net_bm))
 
@@ -2963,6 +3042,9 @@ def optimise_bnb(
 
     use_linear = get_net_bm_use_linear()
     exact_3d = L.min_net_bm is not None and not use_linear
+    # a bound on the 3D wart blocks from the fungi alone, which takes a moment to work out: big searches only
+    warts_ub = (wart_bound(length, width, cycles) if exact_3d and not warped
+                and total_subsets * min(math.factorial(m), 5040) >= WART_BOUND_FROM else None)
     # the optional C99 kernel (src/model/native) scores single orders, with or without the model options, with the same
     # numbers as the engines / ``_crimson_full`` (Light and Kirkwood, not Warped or Exact); NumPy runs when it isn't built
     native_leaf = native.available() and not warped and L.nylium_type != WARPED and full_solver != SOLVER_EXACT
@@ -3048,7 +3130,7 @@ def optimise_bnb(
             net_val = _net_bm_of(fungi, bm, compost, grid, cl)
             return bool(net_val >= float(L.min_net_bm))
         return _meets_bm(L, fungi, bm, compost, des_fungi_grid=grid, use_linear=use_linear,
-                         cleared_cells=[divmod(c, width) for c in grid_cells(cl)])
+                         cleared_cells=[divmod(c, width) for c in grid_cells(cl)], warts_ub=warts_ub)
 
     def _cost(
         fungi: float, bm: float, compost: Optional[float] = None, grid: Optional[np.ndarray] = None, cl=()
@@ -3286,6 +3368,7 @@ def optimise_bnb(
     if batch_ub and not native_ub and not isinstance(engine, _LightGridEngine):
         batch_ub = False  # Kirkwood has only the native set bound
     set_ub: dict = {}
+    net_dead: set = set()  # sets that can't make the Net Bone Meal minimum (see ``_with_net_bound``)
     ub_gate = _BoundGate()
     # Partial-layout Branch-and-Bound: Light, uncleared, unpinned sets, bounded as prefixes by the kernel (see ``PREFIX_MIN_SETS``).
     # Post-round growth without the y+1 options moves the floor with the set, which a prefix doesn't have: flat then
@@ -3373,9 +3456,10 @@ def optimise_bnb(
         bar = to_beat() - 1e-12
         ok = fungi >= bar
         if L.min_net_bm is not None:
-            # the linear bound, loosened by 1e-9 so only _meets decides a borderline order
-            bm_prod = raw_bm - (get_foliage_collection_effic() * compost) / FOLIAGE_PER_BM
-            ok &= linear_beta_eff(L.blast_chamber_effic) * fungi - bm_prod >= float(L.min_net_bm) - 1e-9
+            # an upper bound, loosened by 1e-9 so only _meets decides a borderline order (rows left out aren't finite)
+            rows = np.flatnonzero(ok)
+            bm_prod = raw_bm[rows] - (get_foliage_collection_effic() * compost[rows]) / FOLIAGE_PER_BM
+            ok[rows] = most_net_bm(fungi[rows], bm_prod, L.blast_chamber_effic, warts_ub) >= float(L.min_net_bm) - 1e-9
         for idx_c in np.flatnonzero(ok)[np.argsort(-fungi[ok], kind="stable")].tolist():
             if fungi[idx_c] < to_beat() - 1e-12:
                 break
@@ -3432,7 +3516,7 @@ def optimise_bnb(
                 shown = (float(fungi[top]), tuple(orders[top].tolist()),
                          _cost(float(fungi[top]), float(raw_bm[top]), float(compost[top])), cl_t)
             # Leaf Net Bone Meal filter (linear upper bound first, then exact 3D on incumbent-beating leaves)
-            allowed = _meets_bm_many(L, fungi, raw_bm, compost)
+            allowed = _meets_bm_many(L, fungi, raw_bm, compost, warts_ub)
             if allowed.any():
                 if not exact_3d:
                     top = int(np.argmax(np.where(allowed, fungi, -np.inf)))
@@ -3757,6 +3841,44 @@ def optimise_bnb(
             pos += len(chunk)
             yield from chunk
 
+    def _with_net_bound(positions: Iterator[Tuple[int, ...]]) -> Iterator[Tuple[int, ...]]:
+        """``positions`` unchanged, with ``net_dead`` holding the ones of the chunk about to be searched that can't make the
+        Net Bone Meal minimum in any firing order, so a minimum nothing can reach is found out without scoring them."""
+        eta_per_foliage = get_foliage_collection_effic() / FOLIAGE_PER_BM
+        least_gamma = 1.0 if post_growth is None else float(np.min(post_growth_factors(cycles, post_growth)))
+        effic, cost = float(L.blast_chamber_effic), AVG_BM_TO_GROW_FUNG + eta_per_foliage
+
+        def income(fungi: np.ndarray) -> np.ndarray:
+            if warts_ub is not None:
+                return warts_ub.most_income(fungi, effic, cost)
+            return max(0.0, AVG_WARTS * effic / WARTS_PER_BM - cost) * fungi
+
+        set_bound = None  # the kernel's bound on a set's fungi, where there is one
+        if native.available() and not full_eval and m <= native.MAX_DISPENSERS:
+            if engine.has_pair_state:
+                set_bound = native.kirkwood_set_bounds if native.NATIVE_KIRKWOOD_BOUND else None
+            else:
+                set_bound = native.light_set_bounds if native.NATIVE_LIGHT_BOUND else None
+        pos = 0
+        while True:
+            chunk = list(itertools.islice(positions, NET_BOUND_CHUNK))
+            if not chunk:
+                return
+            net_dead.clear()
+            mine = [sub for i, sub in enumerate(chunk)
+                    if _part is None or prefix_mode or ((pos + i) // PARALLEL_CHUNK) % _part[1] == _part[0]]
+            if mine:
+                rows, may_clear = np.array(mine, dtype=np.intp), search_cleared or bool(fixed_clear)
+                fungi_ub = None
+                if set_bound is not None and not may_clear:
+                    fungi_ub = set_bound(engine, rows, cycles, wart_occ and y1_on, root_pop and y1_on, post_growth,
+                                         y1=engine.y1_options is not None, threads=1)
+                most = engine.net_bm_ub(rows, cycles, wart_occ and y1_on, root_pop and y1_on, may_clear, income,
+                                        eta_per_foliage, fungi_ub, least_gamma)
+                net_dead.update(sub for sub, net in zip(mine, most.tolist()) if net < float(L.min_net_bm) - 1e-9)
+            pos += len(chunk)
+            yield from chunk
+
     def _prefix_positions() -> Iterator[Tuple[int, ...]]:
         """Prefix Branch-and-Bound: the canonical sets of the prefixes that can still beat the incumbent. The prefixes
         (the first ``m - prefix_r`` cells of a set) are bounded for every way of adding the rest in batches; one whose bound
@@ -3948,6 +4070,7 @@ def optimise_bnb(
         _report_device("CPU")
 
     # [Heuristic — non-paper] process count from the work estimate
+    auto_workers = workers is None and not _part
     if workers is None:
         layouts_each = 2 ** m if brute_force and search_cleared else 1
         # Brute Force with the model options scores a layout at a time, as on Warped
@@ -3956,7 +4079,11 @@ def optimise_bnb(
             not y1_batched and (warped or y1_on or (brute_force and model_opts)), y1_batched)
     # [Heuristic — non-paper] prefix search with 5 or fewer dispensers prunes most sets before any are searched (measured on 7x7 and 8x8
     # M = 5: one process, kernel threads on the bounds, 2.2x and 2.8x the flat search on all cores); from 6 the survivors are many and the processes win
-    if prefix_mode and m < 6 and _part is None:
+    # A minimum none of the starting layouts meet may be met by nothing, and then only ``net_bm_ub`` rules sets out: far more work than the estimate
+    unmet = L.min_net_bm is not None and best_order is None and not warped and not brute_force
+    if unmet and auto_workers and total_subsets * math.factorial(min(m, 7)) >= UNMET_PARALLEL_FROM:
+        workers = min(os.cpu_count() or 1, SLOTS)
+    elif prefix_mode and m < 6 and _part is None:
         workers = 1
     workers = min(workers, max(1, total_subsets))
 
@@ -4001,6 +4128,8 @@ def optimise_bnb(
             subsets = _prefix_positions() if prefix_mode else _in_order()
             if batch_ub and not prefix_mode:  # (prefix mode bounds the sets itself)
                 subsets = _with_set_bounds(subsets)
+            if L.min_net_bm is not None and not warped:
+                subsets = _with_net_bound(subsets)
         for index, sub in enumerate(subsets):
             if _part is not None:
                 me, parts, shared_best, counters = _part
@@ -4012,7 +4141,7 @@ def optimise_bnb(
                 break
             shown = None
             partial_layouts = 0
-            skipped = _search_subset(sub)
+            skipped = sub in net_dead or _search_subset(sub)
             if skipped:
                 pruned_count += 1
             checked_subsets += 1
