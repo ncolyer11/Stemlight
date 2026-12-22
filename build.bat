@@ -55,7 +55,7 @@ if defined GPU (
 
 :: Build with PyInstaller
 :: the .spec file goes in build\, not the repo root, so the paths it reads are absolute
-pyinstaller ^
+python -m PyInstaller ^
 --noconfirm ^
 --specpath build ^
 --add-data "%CD%\src\assets;src/assets" ^
