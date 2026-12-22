@@ -19,6 +19,7 @@ SOLVER_KIRKWOOD = "kirkwood"
 SOLVER_EXACT = "exact"
 DEFAULT_SOLVER = SOLVER_KIRKWOOD
 MAX_EXACT_COMPONENT_M = 14
+MAX_EXACT_STATES = 1 << 26  # Exact Tracking's states x blocks: half a gigabyte, and up to about 15 s a layout
 MAX_EXACT_STATE_BITS = 20  # overlapping dispensers plus those of them that can jam, to fit in memory
 SOLVER_DISPLAY_NAMES = {
     SOLVER_KIRKWOOD: "Kirkwood (Recommended)",

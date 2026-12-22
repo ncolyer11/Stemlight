@@ -5,7 +5,7 @@ import numpy as np
 
 from src.core.constants import (
     CLEARED, CLEARED_EDGE_GROWTH_CHANCE, CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE,
-    FOLIAGE_PER_BM, FUNG_GROWTH_CHANCE, MAX_EXACT_STATE_BITS, NETHER_FOLIAGE_SEL_CACHE,
+    FOLIAGE_PER_BM, FUNG_GROWTH_CHANCE, MAX_EXACT_STATE_BITS, MAX_EXACT_STATES, NETHER_FOLIAGE_SEL_CACHE,
     NT_MAX_HT, NT_MAX_RAD, NT_MAX_WD, SOLVER_EXACT, SOLVER_KIRKWOOD, SOLVER_LIGHT,
     TWISTING_COMPOST_WEIGHT, TWISTING_RADIUS, TWISTING_SEL_CHANCE, WARPED, WARP_FUNG_CHANCE,
     WART_Y1_LOW_PROB, WART_Y1_RING2_AIR_PROB, WART_Y1_RING2_PROB,
@@ -895,6 +895,8 @@ class _ExactComponent:
         # [Heuristic — non-paper] memory cap on the state bits
         if jam_bits and k + jam_bits > MAX_EXACT_STATE_BITS:
             raise ValueError("Exact Tracking has too many overlapping dispensers that can jam")
+        if (1 << k + jam_bits) * (1 + len(non_t_idx)) > MAX_EXACT_STATES:
+            raise ValueError("Exact Tracking has too many overlapping dispensers")
         self.n_jam = 1 << jam_bits
 
         self.q_t = np.zeros((self.n_jam, n_mask), dtype=np.float64)

@@ -733,6 +733,16 @@ def test_single_active_optimisation_blocks_second_window(monkeypatch):
     v2 = pct_ui.mount(c2, host_window=h2, embedded=False, on_back=None)
     try:
         app1, app2 = v1["app"], v2["app"]
+        # a search that Exact Tracking could never score is refused with the reason
+        full = PlayerlessCore.from_dict({**app1.L.to_payload(), "size": {"length": 6, "width": 6}, "num_disps": 30,
+                                         "solver_type": SOLVER_EXACT, "optimiser_mode": OPTIMISER_SA, "disp_coords": [
+            {"row": i // 6, "col": i % 6, "timestamp": i, "cleared": 0} for i in range(30)]})
+        app1._apply_imported_layout(full, "full.yaml")
+        app1.optimise()
+        assert not get_optimiser_manager().is_running()
+        assert "this many overlapping dispensers" in info_dialogs.pop()[1]
+        app1.reset_all()
+
         app1.add_dispenser(0, 0, cleared=False)
         app2.add_dispenser(1, 1, cleared=False)
         app1.optimise()

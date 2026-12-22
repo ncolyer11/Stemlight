@@ -43,6 +43,7 @@ from src.optimiser.bnb import (
 )
 from src.optimiser import gpu_scoring
 from src.model.foliage import calc_net_bm, calculate_fungus_distribution
+from src.optimiser.estimates import unsupported_model_reason
 from src.optimiser.discovery import collect_viable_coords, output_viable_coords
 from src.optimiser.symmetry import filter_unique_d4_layouts
 from tkinter import messagebox
@@ -443,6 +444,15 @@ class OptimisationMixin:
                 if dispenser.pin == PIN_FREE:  # a locked dispenser keeps the type it was placed with
                     dispenser.cleared = UNCLEARED
 
+        # Exact Tracking scores a layout too big for it 0, so a search among only those would find nothing
+        emptiest = [replace(d, cleared=UNCLEARED) if d.pin == PIN_FREE else d for d in L_opt.disp_coords]
+        reason = unsupported_model_reason(
+            L_opt.size.length, L_opt.size.width, eval_nylium, eff_solver, emptiest, L_opt.blocked_blocks,
+            wart_occlusion=L_opt.wart_occlusion)
+        if reason:
+            messagebox.showinfo("Foliage model unavailable for this layout", reason, parent=self.host_window)
+            return
+
         self._cancel_event = threading.Event()
         self._pause_event = threading.Event()
         self._progress_queue = queue.Queue()
@@ -502,9 +512,12 @@ class OptimisationMixin:
         limit = job.view_info["bm_limit"]
         if limit is not None and job.view_info["start"]:
             start_core = replace(L_opt, disp_coords=list(self.L.disp_coords), num_disps=len(self.L.disp_coords))
-            start = calculate_fungus_distribution(start_core)
-            fungi = float(start.total_des_fungi)
-            if fungi <= 1e-12 or calc_net_bm(start_core, start) < float(limit):
+            try:
+                start = calculate_fungus_distribution(start_core)
+                fair = float(start.total_des_fungi) > 1e-12 and calc_net_bm(start_core, start) >= float(limit)
+            except ValueError:  # Exact Tracking can't hold it
+                fair = False
+            if not fair:
                 job.view_info["start"] = []
         job.trace = SearchTrace(limit, L_opt.size.length * L_opt.size.width)
         self._close_live_view()

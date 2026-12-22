@@ -915,6 +915,8 @@ TRANSLATIONS.update({
 TRANSLATIONS.update({
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
         '蓝色发射器是清除发射器：周期之间会被清空，除非被菌柄卡住（仅限边缘）。',
+    "Exact Tracking can't hold this many overlapping dispensers; switch Foliage Model to Kirkwood.":
+        'Exact Tracking 无法处理这么多重叠的发射器；请把 Foliage 模型切换为 Kirkwood。',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
         'Exact Tracking 无法处理这么多重叠的边缘清除发射器；请把 Foliage 模型切换为 Kirkwood。',
 })

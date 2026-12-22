@@ -1018,6 +1018,8 @@ TRANSLATIONS.update({
 TRANSLATIONS.update({
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
         'Un dispensador azul está despejado: se vacía entre ciclos, salvo que un tallo lo atasque (solo en el borde).',
+    "Exact Tracking can't hold this many overlapping dispensers; switch Foliage Model to Kirkwood.":
+        'Exact Tracking no puede manejar tantos dispensadores superpuestos; cambia el modelo de Foliage a Kirkwood.',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
         'Exact Tracking no puede manejar tantos dispensadores despejados superpuestos en el borde; cambia el modelo de Foliage a Kirkwood.',
 })

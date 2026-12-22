@@ -1618,6 +1618,8 @@ TRANSLATIONS.update({
 TRANSLATIONS.update({
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
         'En blå automat är rensad: den töms mellan cykler, om inte en stam blockerar den (bara på kanten).',
+    "Exact Tracking can't hold this many overlapping dispensers; switch Foliage Model to Kirkwood.":
+        'Exact Tracking klarar inte så många överlappande dispensrar; byt Foliage-modell till Kirkwood.',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
         'Exact Tracking klarar inte så många överlappande rensade dispensrar på kanten; byt Foliage-modell till Kirkwood.',
 })

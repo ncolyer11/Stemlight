@@ -16,7 +16,6 @@ from src.core.constants import (
     FOLIAGE_PER_BM,
     AVG_BM_TO_GROW_FUNG,
     WARTS_PER_BM,
-    MAX_EXACT_COMPONENT_M,
     OPTIMAL_TOL_EXACT,
     OPTIMISER_BNB,
     OPTIMISER_BRUTE,
@@ -57,7 +56,9 @@ from src.model.foliage import (
 )
 from src.model.heatmaps import compute_custom_heatmap_grids
 from src.optimiser.discovery import collect_viable_coords, output_viable_coords
-from src.optimiser.estimates import estimate_optimiser_compute_info, estimate_solver_compute_info
+from src.optimiser.estimates import (
+    estimate_optimiser_compute_info, estimate_solver_compute_info, unsupported_model_reason,
+)
 from src.optimiser.symmetry import filter_unique_d4_layouts
 from tests import reference_impl
 from src.optimiser.annealing import meets_bm_requirement, start_optimisation
@@ -418,10 +419,14 @@ def test_estimate_solver_compute_info_properties():
     assert info[SOLVER_KIRKWOOD]["max_component_m"] == 2
 
     # A big overlapping Exact component stays feasible but warns that it is slow
-    big = [Dispenser(r, c, r * 4 + c, UNCLEARED) for r in range(4) for c in range(4)][: MAX_EXACT_COMPONENT_M + 1]
+    big = [Dispenser(r, c, r * 5 + c, UNCLEARED) for r in range(4) for c in range(5)]
     slow = estimate_solver_compute_info(6, 6, len(big), 2, nylium_type=CRIMSON, solver_type=SOLVER_EXACT,
                                         disp_coords=big)
     assert slow["feasible"] is True and slow["estimated_seconds"] >= 0.5 and slow["warning"]
+    # and one that would need gigabytes is refused rather than run out of memory
+    huge = [Dispenser(r, c, r * 6 + c, UNCLEARED) for r in range(5) for c in range(6)]
+    assert unsupported_model_reason(6, 6, CRIMSON, SOLVER_EXACT, huge, []) and not unsupported_model_reason(
+        6, 6, CRIMSON, SOLVER_EXACT, big, [])
 
 
 def test_estimate_optimiser_compute_info_properties():

@@ -9,6 +9,7 @@ from src.core.constants import (
     CRIMSON,
     MAX_EXACT_COMPONENT_M,
     MAX_EXACT_STATE_BITS,
+    MAX_EXACT_STATES,
     DEFAULT_OPTIMISER,
     DEFAULT_SOLVER,
     NETHER_FOLIAGE_SEL_CACHE,
@@ -96,26 +97,32 @@ EXACT_TOO_MANY_JAMMING = (
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; "
     "switch Foliage Model to Kirkwood."
 )
+EXACT_TOO_MANY = "Exact Tracking can't hold this many overlapping dispensers; switch Foliage Model to Kirkwood."
 
 
 def unsupported_model_reason(length, width, nylium_type, solver_type, disp_coords, blocked_blocks,
                              wart_occlusion=False) -> str:
     """Why the foliage model can't calculate this layout, or "" if it can.
 
-    Only Exact Tracking has limits, on how many overlapping cleared dispensers that can jam it can hold
-    (edge ones, or any cleared one when wart blocks can wall it up). Warped always uses its own Light maths.
+    Only Exact Tracking has limits: on the memory its overlapping dispensers need, and on how many overlapping cleared
+    dispensers can jam (edge ones, or any cleared one when wart blocks can wall it up). Warped always uses its own Light maths.
     """
     if nylium_type == WARPED or solver_type != SOLVER_EXACT:
         return ""
     blocked = _on_grid(blocked_blocks, length, width)
     if disp_coords:
         specs = _extract_disp_specs(disp_coords)
-        for component in _partition_connected_components(length, width, specs, blocked)[0]:
+        components, windows = _partition_connected_components(length, width, specs, blocked)
+        for component in components:
             jamming = sum(1 for i in component
                           if specs[i][2] and (wart_occlusion
                                               or cleared_growth_chance(specs[i][0], specs[i][1], length, width) > 0))
             if jamming and len(component) + jamming > MAX_EXACT_STATE_BITS:
                 return EXACT_TOO_MANY_JAMMING
+            targets = {(specs[i][0], specs[i][1]) for i in component}
+            others = len(set().union(*(windows[i] for i in component)) - targets)
+            if (1 << len(targets) + jamming) * (1 + others) > MAX_EXACT_STATES:
+                return EXACT_TOO_MANY
     return ""
 
 
@@ -219,12 +226,12 @@ def estimate_solver_compute_info(
         detail = "Captures overlapping foliage correlations; ~5-30x slower than Light."
     else:  # SOLVER_EXACT
         work_units = sum(mc * (2.0 ** min(mc, 1000)) for mc in comp_sizes)
-        if max_comp_m > MAX_EXACT_COMPONENT_M:
-            # past what the app supports the cost is only extrapolated: kept as the conservative figure that warns early
-            est_sec = 5.0e-5 + c_eff * (m_eff * 5.0e-5 + work_units * 3.8e-6)
-        elif native.available():
+        if native.available():
             # the kernel (``native.exact_grid``): a call's own cost, a little per dispenser and cycle, then the 2^N states
             est_sec = NATIVE_EXACT_BASE_S + c_eff * (m_eff * NATIVE_EXACT_PER_DISPENSER_S + work_units * NATIVE_EXACT_PER_STATE_S)
+        elif max_comp_m > MAX_EXACT_COMPONENT_M:
+            # past what NumPy was timed at the cost is only extrapolated: kept as the conservative figure that warns early
+            est_sec = 5.0e-5 + c_eff * (m_eff * 5.0e-5 + work_units * 3.8e-6)
         else:
             # NumPy: ~0.65 ms a cycle of calls however few dispensers, then ~2 us a state of a component, a cycle
             # (measured 5x5, 4 to 14 dispensers, 3 cycles: 2.2 ms with 4, 4.1 with 8, 9.4 with 10, 28 with 12, 137 with 14)

@@ -920,6 +920,8 @@ TRANSLATIONS.update({
 TRANSLATIONS.update({
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
         'Ein blauer Werfer ist ein Räum-Werfer: Er wird zwischen Zyklen geleert, außer ein Stamm blockiert ihn (nur am Rand).',
+    "Exact Tracking can't hold this many overlapping dispensers; switch Foliage Model to Kirkwood.":
+        'Exact Tracking kann so viele überlappende Werfer nicht verarbeiten; wechsle das Foliage-Modell zu Kirkwood.',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
         'Exact Tracking kann so viele überlappende Räum-Werfer am Rand nicht verarbeiten; wechsle das Foliage-Modell zu Kirkwood.',
 })
