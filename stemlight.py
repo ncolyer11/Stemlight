@@ -1422,6 +1422,7 @@ class MainMenuApp:
             size_to_fit = helpers.grow_to_fit(self.root, max_w, max_h)
             if size_to_fit:
                 self._resize_window(size_to_fit[0], size_to_fit[1], mon_w, mon_h, x, y, bounds)
+            helpers.fit_minsize(self.root, max_w, max_h)
         except Exception:
             pass
 

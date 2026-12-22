@@ -2024,6 +2024,13 @@ def grow_to_fit(window, max_w: int, max_h: int):
     return (new_w, new_h) if (new_w, new_h) != (cur_w, cur_h) else None
 
 
+def fit_minsize(window, max_w: int, max_h: int) -> None:
+    """Raise the window's minimum size to what its content needs, so shrinking it never cuts text off."""
+    window.update_idletasks()
+    min_w, min_h = window.minsize()
+    window.minsize(max(min_w, min(int(window.winfo_reqwidth()), max_w)), max(min_h, min(int(window.winfo_reqheight()), max_h)))
+
+
 def add_gpu_setting(menu, on_change=None):
     """The "Use NVIDIA GPU" tick box for a Config menu, greyed out outside the research version.
 

@@ -1664,17 +1664,20 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
     stacked_rows = {}
     flip_times = {}
 
+    def _narrowest_inspector() -> int:
+        widest_button = max(open_window_btn.winfo_reqwidth(), save_copy_btn.winfo_reqwidth())
+        return max(int(round(INSPECTOR_MIN_WIDTH * ui_scale)), widest_button + pad * 2 + 2)
+
     def _inspector_width() -> int:
         total = split_pane.winfo_width()
         gallery_extra = grid_pad * 2 + scrollbar.winfo_reqwidth()
-        widest_button = max(open_window_btn.winfo_reqwidth(), save_copy_btn.winfo_reqwidth())
         chosen = state["inspector_w"]
         return compute_inspector_width(
             total,
             sash_w,
             None if chosen is None else int(round(chosen * ui_scale)),
             preferred=int(round(INSPECTOR_WIDTH * ui_scale)),
-            min_inspector=max(int(round(INSPECTOR_MIN_WIDTH * ui_scale)), widest_button + pad * 2 + 2),
+            min_inspector=_narrowest_inspector(),
             min_gallery=cell_width + gallery_extra,
             three_columns=cell_width * 3 + gallery_extra,
         )
@@ -1705,6 +1708,29 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         first.pack(**(stacked_opts[0] if stacked else first_opts))
         second.pack(**(stacked_opts[1] if stacked else second_opts))
 
+    tallest_text = []  # title and notes of the chart with the most text, in the narrowest preview pane
+
+    def _keep_text_visible(inner_height, row_heights):
+        """Raise the window's minimum height so the longest notes fit under a small preview."""
+        if not tallest_text:
+            wrap = _narrowest_inspector() - pad * 2 - 6
+            title = tk.Label(notes_box, font=preview_title_lbl.cget("font"), wraplength=wrap)
+            notes = tk.Label(notes_box, font=preview_notes_lbl.cget("font"), wraplength=wrap)
+            most = 0
+            for details in IMAGE_FILES.values():
+                title.configure(text=i18n.tr(details["caption"]).replace("\n", " "))
+                notes.configure(text=details.get("notes") or details.get("tooltip") or "")
+                most = max(most, title.winfo_reqheight() + notes.winfo_reqheight())
+            title.destroy()
+            notes.destroy()
+            tallest_text.append(most)
+        top = inspector_inner.winfo_toplevel()
+        needed = top.winfo_height() - inner_height + tallest_text[0] + row_heights + int(round(70 * ui_scale))
+        min_w, min_h = top.minsize()
+        needed = min(needed, int(top.winfo_screenheight() * 0.90))
+        if needed > min_h:
+            top.minsize(min_w, needed)
+
     def _fit_inspector():
         """Reflow the preview pane's text, buttons and image to its current size."""
         fit_job[0] = None
@@ -1726,19 +1752,24 @@ def mount(container, *, host_window, embedded=True, on_back=None, saved_state=No
         )
         # Labels and buttons update their requested size at once (their frames only when idle, and
         # calling update_idletasks here could re-enter this function), so add up the widgets themselves
-        def _row_height(row, first, second):
+        def _row_height(first, second, stacked):
             heights = (first.winfo_reqheight(), second.winfo_reqheight())
-            return sum(heights) + max(4, pad // 2) if stacked_rows.get(row) else max(heights)
+            return sum(heights) + max(4, pad // 2) if stacked else max(heights)
+
+        def _rows_height(meta_stacked, actions_stacked):
+            return (
+                _row_height(preview_cat_lbl, preview_dims_lbl, meta_stacked)
+                + notes_heading.winfo_reqheight()
+                + _row_height(open_window_btn, save_copy_btn, actions_stacked)
+                + max(4, pad // 2) + pad * 3 + img_pad * 2 + 9
+            )
 
         img_pad = max(4, pad // 2)
         box_w = max(1, width - img_pad * 2 - 6)
-        other_h = (
-            preview_title_lbl.winfo_reqheight()
-            + _row_height("meta", preview_cat_lbl, preview_dims_lbl)
-            + notes_heading.winfo_reqheight() + preview_notes_lbl.winfo_reqheight()
-            + _row_height("actions", open_window_btn, save_copy_btn)
-            + max(4, pad // 2) + pad * 3 + img_pad * 2 + 9
-        )
+        other_h = _rows_height(stacked_rows.get("meta"), stacked_rows.get("actions")) + preview_title_lbl.winfo_reqheight() + preview_notes_lbl.winfo_reqheight()
+        narrow = _narrowest_inspector() - pad * 2 - 2
+        _keep_text_visible(height, _rows_height(
+            True, open_window_btn.winfo_reqwidth() + save_copy_btn.winfo_reqwidth() + pad > narrow))
         box_h = max(int(round(70 * ui_scale)), min(int(round(box_w * 200 / 310)), height - other_h))
         if [box_w, box_h] != preview_size:
             preview_size[:] = [box_w, box_h]

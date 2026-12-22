@@ -488,6 +488,7 @@ def start(root, embedded=False, on_back=None):
         child.geometry(f"{min(int(w), max_w)}x{min(int(h), max_h)}")
     swap_window_menu(child, view.get("menu"))
     try:
+        helpers.fit_minsize(child, max_w, max_h)
         size_to_fit = helpers.grow_to_fit(child, max_w, max_h)
         if size_to_fit:
             child.geometry(f"{size_to_fit[0]}x{size_to_fit[1]}")
