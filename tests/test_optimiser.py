@@ -4,11 +4,12 @@ import itertools
 import numpy as np
 import pytest
 
-from src.core.constants import CRIMSON, WARPED, UNCLEARED
+from src.core.constants import CLEARED, CRIMSON, SOLVER_EXACT, WARPED, UNCLEARED
 from src.core.settings import get_foliage_collection_effic
 from src.core.data_classes import Dimensions, Dispenser, PlayerlessCore
 from src.model.foliage_grid import fast_calc_fung_dist
 from src.optimiser.annealing import (
+    _eval_with_net_bm,
     acceptance_probability,
     generate_neighbour,
     meets_bm_requirement,
@@ -199,3 +200,13 @@ def test_paused_search_does_not_block_another_but_cannot_resume_over_it():
     mgr.cancel_active(a)
     mgr.mark_delivered(a)
     assert mgr.active_job is b
+
+
+def test_annealing_never_keeps_a_layout_exact_tracking_cannot_hold():
+    """Exact refuses this many overlapping cleared edge dispensers, so the app couldn't show the result: it scores 0."""
+    disps = [Dispenser(r, c, 0, CLEARED) for r in range(2) for c in range(6)]
+    for min_net_bm in (None, -50.0):
+        L = make_core(12, 2, 8, min_net_bm=min_net_bm, cycles=2)
+        L.wart_occlusion = L.root_popping = False
+        fungi, bm, net = _eval_with_net_bm(fast_calc_fung_dist, L, disps, SOLVER_EXACT)
+        assert fungi == 0.0 and not meets_bm_requirement(L, bm, fungi, net_bm=net)

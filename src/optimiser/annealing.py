@@ -95,7 +95,7 @@ def _call_optimise_func(
     solution: List[Dispenser],
     solver_type: str,
 ) -> Tuple[float, float]:
-    """Invoke optimise_func, falling back cleanly if Exact component limit is exceeded.
+    """Invoke optimise_func. A layout past Exact's limit scores 0, so it is never the best.
 
     Light and Kirkwood on Crimson are scored with the Branch-and-Bound engines, whose selection chances and
     pair factors are worked out once per platform (``_engine_for``), the same numbers as ``fast_calc_fung_dist``."""
@@ -113,7 +113,7 @@ def _call_optimise_func(
         fungi, raw_bm, compost = engine.eval_order(cells, len(cells), L.cycles, cleared, return_compost=True)
         # [P1 Eq. 23 (eq:bprod)] B_prod = B_raw - eta_col C_comp / (133/13)
         return fungi, raw_bm - get_foliage_collection_effic() * compost / FOLIAGE_PER_BM
-    # [Heuristic — non-paper] score with the chosen model (Light, Kirkwood or Exact); on Exact's component limit fall back to Kirkwood
+    # [Heuristic — non-paper] score with the chosen model (Light, Kirkwood or Exact)
     # [P1 Eq. 23 (eq:bprod)] the bone meal returned is net of composting at the user's collection efficiency
     if optimise_func is fast_calc_fung_dist:
         try:
@@ -130,20 +130,8 @@ def _call_optimise_func(
                 wart_occlusion=wart_occ,
                 root_popping=root_pop,
             )
-        except ValueError:
-            return optimise_func(
-                L.size.length,
-                L.size.width,
-                L.nylium_type,
-                solution,
-                L.cycles,
-                L.blocked_blocks,
-                solver_type="kirkwood",
-                compost_effic=get_foliage_collection_effic(),
-                post_growth_cycles=pg_cycles,
-                wart_occlusion=wart_occ,
-                root_popping=root_pop,
-            )
+        except ValueError:  # Exact can't hold this many cleared dispensers that can jam, so the app couldn't show it either
+            return 0.0, 0.0
     return optimise_func(
         L.size.length,
         L.size.width,
@@ -195,13 +183,12 @@ def _eval_with_net_bm(
         net_bm = total_wb / WARTS_PER_BM - (bm_for_prod + AVG_BM_TO_GROW_FUNG * fungi)
         return fungi, bm_for_prod, net_bm
 
-    # Warped or Exact: use calculate_fungus_distribution (falling back to Kirkwood on Exact limit)
+    # Warped or Exact: use calculate_fungus_distribution (0 past Exact's limit)
     eval_core = replace(L, disp_coords=list(solution), num_disps=len(solution), solver_type=solver_type)
     try:
         dist = calculate_fungus_distribution(eval_core)
-    except ValueError:
-        eval_core = replace(eval_core, solver_type="kirkwood")
-        dist = calculate_fungus_distribution(eval_core)
+    except ValueError:  # as in ``_call_optimise_func``
+        return 0.0, 0.0, 0.0
     fungi = float(dist.total_des_fungi)
     bm_for_prod = float(dist.bm_for_prod)
     net_bm = calc_net_bm(eval_core, dist, use_linear=False)

@@ -3049,8 +3049,10 @@ def optimise_bnb(
     # numbers as the engines / ``_crimson_full`` (Light and Kirkwood, not Warped or Exact); NumPy runs when it isn't built
     native_leaf = native.available() and not warped and L.nylium_type != WARPED and full_solver != SOLVER_EXACT
     # [P2 Thm. 9.1(2) (thm:bm_filter)] O(1) Net BM pruner (sound for both linear and exact 3D modes because 3D warts <= AVG_WARTS * eta_blast * F)
-    # (not with the model options: post-round growth moves fungi into compost, which can raise linear Net BM)
-    if BM_PRUNE and not brute_force and not full_eval and not model_opts and L.min_net_bm is not None:
+    # (not with the model options: post-round growth moves fungi into compost, which can raise linear Net BM; nor where a set's
+    # orders are scored together without cleared dispensers: the batched set bounds need it off, and ``net_bm_ub`` does its job)
+    if BM_PRUNE and not brute_force and not full_eval and not model_opts and L.min_net_bm is not None and (
+            search_cleared or fixed_clear or not y1_batched):
         engine.bm_prune = (
             linear_beta_eff(L.blast_chamber_effic),
             get_foliage_collection_effic() / FOLIAGE_PER_BM,
@@ -3585,7 +3587,7 @@ def optimise_bnb(
                 leaf_order = tuple(cur_order)
                 nonlocal shown
                 # [P2 Eq. 1-4 (eq:kirk_Q, eq:kirk_Pe)] K = 1 with an exact prefix: the last firing is evaluated in closed form
-                if cycles == 1 and st.is_exact and not model_opts:
+                if cycles == 1 and st.is_exact and not model_opts and not cl_t:
                     if exact_3d:
                         f, raw_bm, grid = engine.eval_1cycle_leaf(cur_order, m, st, pref_bm, return_grid=True)
                     else:
@@ -3875,6 +3877,8 @@ def optimise_bnb(
                                          y1=engine.y1_options is not None, threads=1)
                 most = engine.net_bm_ub(rows, cycles, wart_occ and y1_on, root_pop and y1_on, may_clear, income,
                                         eta_per_foliage, fungi_ub, least_gamma)
+                if prefix_mode and fungi_ub is not None:  # this chunk can hold sets of slices whose bounds are gone already
+                    set_ub.update(zip(mine, fungi_ub.tolist()))
                 net_dead.update(sub for sub, net in zip(mine, most.tolist()) if net < float(L.min_net_bm) - 1e-9)
             pos += len(chunk)
             yield from chunk
@@ -4126,10 +4130,10 @@ def optimise_bnb(
             subsets = _every_position()
         else:
             subsets = _prefix_positions() if prefix_mode else _in_order()
-            if batch_ub and not prefix_mode:  # (prefix mode bounds the sets itself)
-                subsets = _with_set_bounds(subsets)
             if L.min_net_bm is not None and not warped:
                 subsets = _with_net_bound(subsets)
+            if batch_ub and not prefix_mode:  # (prefix mode bounds the sets itself). Last, as it only keeps its own chunk's bounds
+                subsets = _with_set_bounds(subsets)
         for index, sub in enumerate(subsets):
             if _part is not None:
                 me, parts, shared_best, counters = _part

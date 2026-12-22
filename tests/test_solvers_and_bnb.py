@@ -1418,7 +1418,7 @@ def test_batch_scoring_matches_scoring_one_order_at_a_time():
             assert want == pytest.approx(_crimson_result(4, 5, disps, cycles, SOLVER_KIRKWOOD), rel=1e-12)
 
 
-def test_locks_ranges_and_bone_meal_pruner_match_brute_force():
+def test_locks_ranges_and_bone_meal_pruner_match_brute_force(monkeypatch):
     """Branch-and-Bound prunes on bone meal (Paper 02 Thm 9.1(2)), keeps locked dispensers where they are and
     searches a dispenser range, always finding exactly what exhaustive search does. Annealing never moves a
     locked dispenser and stays in the range."""
@@ -1439,6 +1439,14 @@ def test_locks_ranges_and_bone_meal_pruner_match_brute_force():
             assert kept and kept[0].pin == pin.pin
             if pin.pin == 2:
                 assert kept[0].cleared == pin.cleared
+
+    # one cycle without the kernel: a locked cleared dispenser's block grows by its own chance in the closed form leaf too
+    monkeypatch.setenv("STEMLIGHT_NO_NATIVE", "1")
+    core = _make_core(3, 4, 5, disp_coords=[Dispenser(1, 2, 0, CLEARED, 2)], solver_type="light")
+    _, value, _ = optimise_bnb(core, workers=1, use_gpu=False)
+    _, expected, _ = optimise_bnb(core, brute_force=True, workers=1)
+    assert value == pytest.approx(expected, abs=1e-12)
+    monkeypatch.delenv("STEMLIGHT_NO_NATIVE")
 
     # a range of 1 to 3 dispensers gives the best fixed count: more dispensers repay more bone meal here, so at 2.2
     # a single one can't meet the minimum at all, and the range is won by 3 either way
