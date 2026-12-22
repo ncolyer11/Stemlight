@@ -206,6 +206,7 @@ def test_running_ui_state_locks_menus_slider_radios_and_exports(monkeypatch):
         app._set_running_ui_state(True)
         assert app.wb_per_fungus_slider.cget("state") == pct_ui.tk.DISABLED
         assert app.bc_effic_slider.cget("state") == pct_ui.tk.DISABLED
+        assert app.post_growth_slider.cget("state") == app.reset_ticks_slider.cget("state") == pct_ui.tk.DISABLED
         assert app.pause_button.cget("state") == pct_ui.tk.NORMAL
         app._config_menu.entryconfigure.assert_any_call("Foliage Model", state=pct_ui.tk.DISABLED)
         app._config_menu.entryconfigure.assert_any_call("Optimiser Mode", state=pct_ui.tk.DISABLED)
@@ -594,6 +595,16 @@ def test_invalid_layout_import_keeps_the_current_layout(monkeypatch):
             {"row": 40, "col": 40, "timestamp": 3, "cleared": 0}]})
         app._apply_imported_layout(dup, "dup.yaml")
         assert app.L.num_disps == 1 and "outside the grid" in app.progress_text_var.get()
+
+        # a percentage and empty values, as a hand-edited file might have
+        odd = PlayerlessCore.from_dict({**app.L.to_payload(), "blast_chamber_effic": 85, "reset_ticks": None,
+                                        "overhead_occluded_layers": None})
+        app._apply_imported_layout(odd, "odd.yaml")
+        assert (app.L.blast_chamber_effic, app.L.reset_ticks, app.L.overhead_occluded_layers) == (1.0, 0, 0)
+
+        app._include_cleared, app._last_bm_cap = True, 5.5
+        app.reset_all()
+        assert (app._include_cleared, app._last_bm_cap) == (False, 1.0)
     finally:
         view["cleanup"]()
 
@@ -1065,6 +1076,12 @@ def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
     stacks = [t.data["Items"] for t in region.tile_entities if "Items" in t.data]
     assert [[int(i["count"]) for i in items] for items in stacks] == [[64] * 9] * 3
 
+    # Warped counts the fungi a growth dispenser grows there too, so it gets one as well
+    core.nylium_type = WARPED
+    save_core_schematic(core, str(path))
+    region = next(iter(Schematic.load(str(path)).regions.values()))
+    assert region[0, 3, 2].id == "minecraft:dispenser"
+
 
 def test_a_run_time_the_user_picked_is_kept_and_the_recommendation_shown(monkeypatch):
     _patch_headless_tk(monkeypatch)
@@ -1281,6 +1298,19 @@ def test_menu_tooltips_show_and_hide_on_a_real_menu():
         menu.activate(1)
         helper._on_event()
         assert helper.tip_window is None
+
+        # the app's own dark popup draws the entries itself
+        from src.ui.common.helpers import ClickMenuBar
+        menu.unpost()
+        popup = ClickMenuBar(root)._render_popup_menu(menu, 100, 100)
+        root.update()
+        row = next(w for w in popup.winfo_children()[0].winfo_children() if w.winfo_children())
+        label = row.winfo_children()[1]
+        label.event_generate("<Enter>")
+        root.after(700, root.quit)
+        root.mainloop()
+        tip = next(w for w in label.winfo_children() if w.winfo_class() == "Toplevel")
+        assert tip.winfo_children()[0].cget("text") == "Some tip"
     finally:
         root.destroy()
 

@@ -14,6 +14,7 @@ from .constants import (
     BTN_DARK_FG,
     CARD_BG,
     CARD_BORDER,
+    NET_BM_DEFAULT,
 )
 from .utils import build_default_core
 
@@ -425,6 +426,8 @@ class GridInteractionMixin:
         self.L = build_default_core()
         self._bce_manual = False
         self._rt_manual = False
+        self._include_cleared = False
+        self._last_bm_cap = NET_BM_DEFAULT
         self.D.selected_block = ()
         self._sync_controls_from_layout()
         self.rebuild_grid()

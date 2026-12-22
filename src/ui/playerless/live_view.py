@@ -434,6 +434,8 @@ class LiveViewWindow:
     def _hold_size(self):
         """Only ever let the window grow, so it doesn't jitter as the text in it changes."""
         self.win.update_idletasks()
+        if not self.exists():  # a queued language change can close this window in there
+            return
         size = (max(self._size[0], self.win.winfo_reqwidth()), max(self._size[1], self.win.winfo_reqheight()))
         if size != self._size:
             self._size = size
@@ -718,7 +720,7 @@ class LiveViewWindow:
         if self._size != (0, 0):
             self._hold_size()
 
-        if running:
+        if running and self.exists():
             self._job_after = self.win.after(FAST_FRAME_MS if several and not show_all else FRAME_MS, self._tick)
 
     def _over(self, cost: float) -> bool:

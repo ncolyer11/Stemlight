@@ -241,7 +241,8 @@ def add_menu_tooltips(menu, tips):
     Never raises; returns the helper object, or None if the menu can't take bindings.
     """
     try:
-        return _MenuTooltips(menu, tips)
+        menu._entry_tips = _MenuTooltips(menu, tips)  # ClickMenuBar draws its own popups, so it needs these too
+        return menu._entry_tips
     except Exception:
         return None
 
@@ -811,6 +812,12 @@ class ClickMenuBar:
                 )
                 right_lbl.pack(side=right_side, padx=(8, 10), pady=4)
                 row_widgets.append(right_lbl)
+
+            tips = getattr(menu, "_entry_tips", None)
+            tip = tips._text_for(idx) if isinstance(tips, _MenuTooltips) else None
+            if tip:
+                for w in row_widgets[1:]:  # not the row too, as entering a label also counts as entering the row
+                    ToolTip(w, tip)
 
             if is_disabled:
                 def _on_disabled_enter(_event=None, cur_lvl=level):
@@ -1978,7 +1985,12 @@ def _reload_tool_window(entry) -> None:
     view.update(new_view)
     swap_window_menu(window, view.get("menu"))
     set_title_and_icon(window, view["title"])
-    size = grow_to_fit(window, int(window.winfo_screenwidth() * 0.92), int(window.winfo_screenheight() * 0.90))
+    max_w, max_h = int(window.winfo_screenwidth() * 0.92), int(window.winfo_screenheight() * 0.90)
+    try:
+        fit_minsize(window, max_w, max_h)
+    except tk.TclError:
+        pass
+    size = grow_to_fit(window, max_w, max_h)
     if size:
         window.geometry(f"{size[0]}x{size[1]}")
     if restore_windows:

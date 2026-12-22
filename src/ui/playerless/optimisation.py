@@ -125,6 +125,8 @@ class OptimisationMixin:
             self.disable_bm_check_chk,
             self.bc_effic_slider,
             self.bc_readout_entry,
+            self.post_growth_slider,
+            self.reset_ticks_slider,
             self.reset_grid_btn,
             self.reset_all_btn,
             self.import_yaml_btn,

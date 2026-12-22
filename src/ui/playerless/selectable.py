@@ -1,7 +1,6 @@
 """Text that looks like a label but can be highlighted and copied."""
 import math
 import tkinter as tk
-import tkinter.font as tkfont
 
 from src import i18n
 
@@ -19,8 +18,10 @@ def selectable_label(parent, text: str = "", *, anchor: str = "w", **style):
     def _chars_needed(shown: str) -> int:
         """Entry widths are counted in digit widths, which says little about proportional or CJK text."""
         try:
-            font = tkfont.Font(root=entry, font=real_cget("font"))
-            return max(1, math.ceil(font.measure(shown) / max(1, font.measure("0"))))
+            # asked of Tk directly: making a Font object for it is about 100 times slower
+            wide, digit = (int(entry.tk.call("font", "measure", real_cget("font"), "-displayof", entry, text))
+                           for text in (shown, "0"))
+            return max(1, math.ceil(wide / max(1, digit)))
         except Exception:
             return max(1, len(shown))
 
