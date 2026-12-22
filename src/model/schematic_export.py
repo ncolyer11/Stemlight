@@ -18,8 +18,12 @@ from src.optimiser.discovery import compute_fixed_firing_prefix
 from src.model.foliage import _cleared_piston_cells, calculate_fungus_distribution
 from src.model.heatmaps import compute_custom_heatmap_grids
 
-# 1.20.4: the first sign format with front and back text; newer versions upgrade it on loading
-_DATA_VERSION = 3700
+# Minecraft 26.3. The game and Litematica upgrade nothing stamped with the current version, so the sign and item
+# NBT below must be in that version's format: update them together with this number.
+DATA_VERSION = 5023
+# the litematic format that current Litematica writes (litemapy still defaults to 6)
+LITEMATIC_VERSION = 7
+LITEMATIC_SUBVERSION = 1
 
 
 def firing_numbers(L: PlayerlessCore) -> List[int]:
@@ -62,7 +66,7 @@ def stat_sign_lines(L: PlayerlessCore) -> List[List[str]]:
 def _sign_entity(entity_id: str, x: int, y: int, z: int, lines: List[str]) -> TileEntity:
     def _text(lines):
         return Compound({
-            "messages": NbtList[String]([String(f'{{"text":"{line}"}}') for line in lines]),
+            "messages": NbtList[String]([String(line) for line in lines]),  # plain text, not JSON
             "color": String("white"),
             "has_glowing_text": Byte(1),
         })
@@ -82,7 +86,7 @@ def _full_dispenser_entity(x: int, y: int, z: int) -> TileEntity:
         "id": String("minecraft:dispenser"),
         "x": Int(x), "y": Int(y), "z": Int(z),
         "Items": NbtList[Compound]([
-            Compound({"Slot": Byte(slot), "id": String("minecraft:bone_meal"), "Count": Byte(64)})
+            Compound({"Slot": Byte(slot), "id": String("minecraft:bone_meal"), "count": Int(64)})
             for slot in range(9)
         ]),
     }))
@@ -175,6 +179,7 @@ def save_core_schematic(L: PlayerlessCore, path: str) -> None:
 
     schematic = region.as_schematic(
         name="Stemlight playerless core", author="Stemlight",
-        description=f"{L.size.length}x{L.size.width} core", mc_version=_DATA_VERSION,
+        description=f"{L.size.length}x{L.size.width} core", mc_version=DATA_VERSION,
     )
+    schematic.lm_version, schematic.lm_subversion = LITEMATIC_VERSION, LITEMATIC_SUBVERSION
     schematic.save(path)

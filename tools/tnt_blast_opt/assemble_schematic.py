@@ -14,7 +14,13 @@ if STEMLIGHT_ROOT not in sys.path:
     sys.path.insert(0, STEMLIGHT_ROOT)
 
 from src.core.data_classes import PlayerlessCore
-from src.model.schematic_export import _sign_entity, save_core_schematic
+from src.model.schematic_export import (
+    DATA_VERSION,
+    LITEMATIC_SUBVERSION,
+    LITEMATIC_VERSION,
+    _sign_entity,
+    save_core_schematic,
+)
 from tnt_mc_validator import TntDuper, ValidationResult
 
 REF_SCHEM_PATH = "/home/nc/dev/nether-silviculture/30gt self-sus NTF.litematic"
@@ -141,6 +147,9 @@ def assemble_core_and_tnt_schematic(
         author="Stemlight TNT Co-Opt",
         description=f"Harv={mc.stems_harv_hr:.0f}/hr, NetBM={mc.net_bm_per_round:+.2f}, rst={reset_ticks}gt",
         regions={"Core_and_TNT": out_reg},
+        mc_version=DATA_VERSION,
+        lm_version=LITEMATIC_VERSION,
+        lm_subversion=LITEMATIC_SUBVERSION,
     )
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     schem.save(out_path)
