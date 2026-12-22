@@ -468,13 +468,9 @@ TRANSLATIONS: dict[str, str] = {
         'Klick: spara layouten till en YAML-fil.\nSkift+klick: kopiera layoutens YAML till urklipp.',
     'Click: load layout from a YAML file.\nShift+Click: paste layout YAML from clipboard.':
         'Klick: läs in en layout från en YAML-fil.\nSkift+klick: klistra in layout-YAML från urklipp.',
-    'Place / remove dispenser': 'Placera / ta bort automat',
-    'Cleared / blocked': 'Rensad / blockerad',
-    'Inspect block': 'Inspektera block',
-    'Left-click': 'Vänsterklick',
-    'Middle or Ctrl+click': 'Mittenklick eller Ctrl+klick',
-    'Right-click': 'Högerklick',
-    'Ctrl+wheel': 'Ctrl+mushjul',
+    'Left-click: place dispenser': 'Vänsterklick: placera automat',
+    'Middle-click: cleared / blocked': 'Mittenklick: rensad / blockerad',
+    'Right-click: inspect block': 'Högerklick: inspektera block',
     'Grid zoom. Click to reset to 100%.':
         'Rutnätets zoom. Klicka för att återställa till 100 %.',
     'Zoom grid in (or Ctrl+MouseWheel up).':

@@ -15,31 +15,19 @@ from .constants import (
     MUTED_FG,
     SLIDER_MAX_CYCLES,
 )
-from .widgets import SlideSwitch, mouse_glyph
+from .widgets import SlideSwitch
 from .constants import CANCEL_PROMPT
 
 ZOOM_EDGE = "#4A4A48"  # outline and dividers of the zoom control
 
 
 class LeftPaneMixin:
-    def _build_legend_item(self, parent, button: str, action: str, gesture: str) -> tk.Frame:
-        """One entry of the click legend: a mouse with that button lit, what it does, and the gesture under it."""
-        item = tk.Frame(parent, bg=CARD_BG)
-        glyph = mouse_glyph(item, button, self._pad(24))
-        icon = tk.Label(item, image=glyph, bg=CARD_BG, bd=0)
-        icon.image = glyph  # Tk keeps no reference of its own
-        icon.grid(row=0, column=0, rowspan=2, padx=(0, self._pad(6)))
-        action_lbl = tk.Label(item, text=action, bg=CARD_BG, fg=colours.fg, bd=0, padx=0, pady=0,
-                              font=self._scaled_font("Segoe UI Semibold", 9))
-        action_lbl.grid(row=0, column=1, sticky="w")
-        gesture_lbl = self._build_gesture_label(item, gesture)
-        gesture_lbl.grid(row=1, column=1, sticky="w")
-        self._legend_tooltips.extend(ToolTip(w, "") for w in (icon, action_lbl, gesture_lbl))
-        return item
-
-    def _build_gesture_label(self, parent, text: str) -> tk.Label:
-        return tk.Label(parent, text=text, bg=CARD_BG, fg=MUTED_FG, bd=0, padx=0, pady=0,
-                        font=self._scaled_font("Segoe UI", 8))
+    def _build_legend_item(self, parent, text: str) -> tk.Label:
+        """One entry of the click legend: a few quiet words, with the detail in its tooltip."""
+        label = tk.Label(parent, text=text, bg=CARD_BG, fg=MUTED_FG, bd=0, padx=0, pady=0,
+                         font=self._scaled_font("Segoe UI", 9))
+        self._legend_tooltips.append(ToolTip(label, ""))
+        return label
 
     def _build_left_pane(self):
         self.left_pane = tk.Frame(self.workspace, bg=colours.bg)
@@ -183,7 +171,7 @@ class LeftPaneMixin:
         self._unbind_grid_zoom_wheel = self._bind_grid_zoom_wheel(self.grid_canvas)
 
         # One footer strip under the grid, a hairline above it: what each mouse button does on the left, the zoom
-        # control on the right. Every entry is an action with its gesture under it; a narrow card wraps the strip.
+        # control on the right. A narrow card wraps the strip.
         tk.Frame(grid_card, bg=CARD_BORDER, height=1).grid(row=2, column=0, columnspan=2, sticky="ew")
         grid_footer = tk.Frame(grid_card, bg=CARD_BG)
         grid_footer.grid(row=3, column=0, columnspan=2, sticky="ew")
@@ -192,9 +180,9 @@ class LeftPaneMixin:
 
         self._legend_tooltips = []  # filled in by _update_range_controls
         self.legend_items = [
-            self._build_legend_item(footer_row, "left", "Place / remove dispenser", "Left-click"),
-            self._build_legend_item(footer_row, "middle", "Cleared / blocked", "Middle or Ctrl+click"),
-            self._build_legend_item(footer_row, "right", "Inspect block", "Right-click"),
+            self._build_legend_item(footer_row, "Left-click: place dispenser"),
+            self._build_legend_item(footer_row, "Middle-click: cleared / blocked"),
+            self._build_legend_item(footer_row, "Right-click: inspect block"),
         ]
 
         self._grid_controls = tk.Frame(footer_row, bg=CARD_BG)
@@ -224,12 +212,12 @@ class LeftPaneMixin:
         zoom_group = tk.Frame(self._grid_controls, bg=ZOOM_EDGE)
         zoom_group.grid(row=0, column=1)
 
-        def _line_up_captions(event):
+        def _centre_legend(event):
             for item in self.legend_items:
-                item.grid_rowconfigure(0, minsize=event.height)
+                text_h = item.winfo_reqheight() - 2 * int(str(item.cget("pady")))
+                item.configure(pady=max(0, (event.height - text_h) // 2))
 
-        zoom_group.bind("<Configure>", _line_up_captions)
-        self._build_gesture_label(self._grid_controls, "Ctrl+wheel").grid(row=1, column=1)
+        zoom_group.bind("<Configure>", _centre_legend)
         zoom_btn_kwargs = dict(
             bg=colours.bg_widget,
             fg=colours.fg,
@@ -258,7 +246,7 @@ class LeftPaneMixin:
         ToolTip(self.zoom_reset_btn, "Grid zoom. Click to reset to 100%.")
         ToolTip(self.zoom_in_btn, "Zoom grid in (or Ctrl+MouseWheel up).")
         self._flow_row(
-            footer_row, self.legend_items, self._pad(18), self._pad(4),
+            footer_row, self.legend_items, self._pad(12), self._pad(4),
             right_items=[self._grid_controls], pad_x=self._pad(10), pad_y=self._pad(4),
         )
 
