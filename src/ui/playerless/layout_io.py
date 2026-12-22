@@ -89,6 +89,7 @@ class LayoutIOMixin:
             raise ValueError(i18n.tr("The platform size is not valid.")) from None
         loaded.cycles = max(1, min(SLIDER_MAX_CYCLES, int(loaded.cycles)))
         loaded.run_time = int(loaded.run_time)
+        loaded.blast_chamber_effic = min(1.0, float(loaded.blast_chamber_effic))
         loaded.nylium_type = int(loaded.nylium_type)
         if loaded.solver_type not in SOLVER_DISPLAY_NAMES:
             loaded.solver_type = DEFAULT_SOLVER

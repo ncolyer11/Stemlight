@@ -116,7 +116,7 @@ class PlayerlessCore:
 
     def to_yaml(self, file_path: str):
         payload = self.to_payload()
-        with open(file_path, 'w') as file:
+        with open(file_path, 'w', encoding='utf-8') as file:
             yaml.dump(payload, file)
 
     @classmethod
@@ -128,7 +128,7 @@ class PlayerlessCore:
 
     @classmethod
     def from_yaml(cls, file_path: str):
-        with open(file_path, 'r') as file:
+        with open(file_path, 'r', encoding='utf-8-sig', errors='replace') as file:  # Notepad may add a BOM
             data = yaml.load(file, Loader=yaml.FullLoader)
             if not isinstance(data, dict):
                 raise ValueError("File does not contain a valid YAML layout.")
@@ -144,13 +144,13 @@ class PlayerlessCore:
         data['no_clear_blocks'] = [tuple(b) for b in (data.get('no_clear_blocks') or [])]
         if 'post_growth_cycles' in data and data['post_growth_cycles'] is not None:
             data['post_growth_cycles'] = max(0, int(data['post_growth_cycles']))
-        if 'reset_ticks' in data and data['reset_ticks'] is not None:
-            data['reset_ticks'] = max(0, min(60, int(data['reset_ticks'])))
+        if 'reset_ticks' in data:
+            data['reset_ticks'] = max(0, min(60, int(data['reset_ticks'] or 0)))
         for bkey in ('wart_occlusion', 'root_popping'):
             if bkey in data:
                 data[bkey] = bool(data[bkey])
-        if 'overhead_occluded_layers' in data and data['overhead_occluded_layers'] is not None:
-            data['overhead_occluded_layers'] = max(0, min(2, int(data['overhead_occluded_layers'])))
+        if 'overhead_occluded_layers' in data:
+            data['overhead_occluded_layers'] = max(0, min(2, int(data['overhead_occluded_layers'] or 0)))
         if 'wb_per_fungus' not in data:
             data['wb_per_fungus'] = 1_000_000.0
         if 'min_net_bm' in data:
