@@ -184,15 +184,15 @@ TRANSLATIONS: dict[str, str] = {
     "Import YAML": "Importar YAML",
     "Import Layout...": "Importar diseño...",
     "Export Layout...": "Exportar diseño...",
-    "Preview Heatmap...": "Vista previa del mapa de calor...",
+    "Preview Heatmap...": "Ver mapa de calor...",
     'Export Heatmap...': 'Exportar mapa de calor...',
     "Optimal Layouts...": "Diseños óptimos...",
     "Import Layout": "Importar diseño",
     "Export Layout": "Exportar diseño",
     "Import Error": "Error de importación",
     "Export Error": "Error de exportación",
-    "Export Heatmap": "Exportar mapa de calor",
-    "Preview Heatmap": "Vista previa del mapa de calor",
+    "Export Heatmap": "Exportar mapa",
+    "Preview Heatmap": "Ver mapa de calor",
     "Heatmap Preview Error": "Error en la vista previa del mapa de calor",
     "Excel Workbook": "Libro de Excel",
     "YAML files": "Archivos YAML",
@@ -270,8 +270,13 @@ TRANSLATIONS: dict[str, str] = {
         "Clic: guarda el diseño en un archivo YAML.\nMayús+clic: copia el YAML del diseño al portapapeles.",
     "Click: load layout from a YAML file.\nShift+Click: paste layout YAML from clipboard.":
         "Clic: carga un diseño desde un archivo YAML.\nMayús+clic: pega el YAML del diseño desde el portapapeles.",
-    "Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked":
-        "Clic izquierdo: dispensador   •   Clic derecho: inspeccionar bloque\nClic central (o Ctrl+clic): despejado / bloqueado",
+    "Place / remove dispenser": "Poner / quitar dispensador",
+    "Cleared / blocked": "Despejado / bloqueado",
+    "Inspect block": "Inspeccionar bloque",
+    "Left-click": "Clic izquierdo",
+    "Middle or Ctrl+click": "Clic central o Ctrl+clic",
+    "Right-click": "Clic derecho",
+    "Ctrl+wheel": "Ctrl+rueda",
     "Grid zoom. Click to reset to 100%.": "Zoom de la cuadrícula. Haz clic para restablecerlo al 100 %.",
     "Zoom grid in (or Ctrl+MouseWheel up).": "Acerca la cuadrícula (o Ctrl+rueda del ratón hacia arriba).",
     "Zoom grid out (or Ctrl+MouseWheel down).": "Aleja la cuadrícula (o Ctrl+rueda del ratón hacia abajo).",
@@ -369,7 +374,6 @@ TRANSLATIONS: dict[str, str] = {
 
     # ------------------------------------------------------------------ Playerless: progress / dialogs
     "Using native Warped evaluation • ": "Usando evaluación nativa de necelio distorsionado • ",
-    "Using Crimson maths for Warped core • ": "Usando cálculos de carmesí para un núcleo distorsionado • ",
     "Paused • ": "En pausa • ",
     "Paused • Optimisation paused...": "En pausa • Optimización en pausa...",
     "Starting optimisation...": "Iniciando optimización...",
@@ -377,8 +381,8 @@ TRANSLATIONS: dict[str, str] = {
     "Cancelling optimisation...": "Cancelando optimización...",
     " (Crimson objective used; Warped metrics shown)": " (se usó el objetivo de carmesí; se muestran métricas de distorsionado)",
     "Cancelled before a feasible layout was found.": "Cancelado antes de encontrar un diseño viable.",
-    "No feasible layout found for the current wart block efficiency target.":
-        "No se encontró ningún diseño viable para el objetivo actual de eficiencia de bloques de verrugas.",
+    "No layout found that meets the minimum Net Bone Meal.":
+        "No se encontró ningún diseño que alcance el mínimo de polvo de hueso neto.",
     "Optimisation Notice": "Aviso de optimización",
     "Optimisation Error": "Error de optimización",
     "Optimisation Already Running": "Ya hay una optimización en curso",
@@ -640,6 +644,7 @@ TEMPLATES: dict[str, str] = {
     "{}\n\nRun Simulated Annealing for {} instead?": "{}\n\n¿Ejecutar en su lugar Simulated Annealing durante {}?",
     "{}Starting Branch-and-Bound (Exact)...": "{}Iniciando Branch-and-Bound (Exact)...",
     "{}Starting Simulated Annealing ({})...": "{}Iniciando Simulated Annealing ({})...",
+    "Using native Warped evaluation • Starting Simulated Annealing ({})...": "Usando evaluación nativa de necelio distorsionado • Iniciando Simulated Annealing ({})...",
     "{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter":
         "Plataforma {}x{} {}  •  {} {}  •  {} {}  •  Agrupados por posición  •  Números sin etiqueta / compartidos y flechas verdes = el orden no importa",
     "{}Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}":
@@ -941,7 +946,8 @@ TRANSLATIONS.update({
     'Research': 'Investigación',
     'Starting Branch-and-Bound (Exact) on the GPU...': 'Iniciando Branch-and-Bound (Exact) en la GPU...',
     'Starting Brute Force on the GPU...': 'Iniciando Brute Force en la GPU...',
-    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact) on the GPU...': 'Usando cálculos de carmesí para un núcleo distorsionado • Iniciando Branch-and-Bound (Exact) en la GPU...',
+    "Using native Warped evaluation • Starting Brute Force...": "Usando evaluación nativa de necelio distorsionado • Iniciando Brute Force...",
+    "Using native Warped evaluation • Starting Brute Force on the GPU...": "Usando evaluación nativa de necelio distorsionado • Iniciando Brute Force en la GPU...",
 })
 
 TEMPLATES.update({

@@ -143,8 +143,15 @@ def test_headless_mount_model_optimiser_and_zero_div_guard(monkeypatch):
         # 4. Placing a single cleared dispenser produces 0 fungi at end -> display_block_info must not ZeroDivisionError
         app.add_dispenser(2, 2, cleared=True)
         assert app.L.num_disps == 1
+        reveals = []
+        app._reveal_block_stats = lambda: reveals.append(True)
         app.display_block_info(2, 2)
-        assert app.D.selected_block == (2, 2)
+        assert app.D.selected_block == (2, 2) and len(reveals) == 1
+        # recalculating (a slider drag, a middle-click) refreshes the stats without scrolling the right pane to them
+        relabelled = []
+        app._block_rows[0][0].config = lambda **kwargs: relabelled.append(kwargs)
+        app.recalculate_all()
+        assert relabelled and len(reveals) == 1
 
         # 5. Warped toggle shows Warped notice without error
         app._warped_notice_hidden = False  # whatever the machine's saved preference says
@@ -1037,7 +1044,12 @@ def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
     )
     path = tmp_path / "core.litematic"
     save_core_schematic(core, str(path))
-    region = next(iter(Schematic.load(str(path)).regions.values()))
+    schematic = Schematic.load(str(path))
+    region = next(iter(schematic.regions.values()))
+    # stamped with the current version, so the NBT must already be in that format (nothing upgrades it)
+    assert (int(schematic.mc_version), int(schematic.lm_version), int(schematic.lm_subversion)) == (5023, 7, 1)
+    number_sign = next(t.data for t in region.tile_entities if str(t.data["id"]) == "minecraft:hanging_sign")
+    assert [str(line) for line in number_sign["front_text"]["messages"]] == ["", "2", "", ""]
 
     # the cleared dispenser is on the edge, so everything sits one along to fit its growth dispenser
     assert region[1, 1, 1].id == region[1, 1, 2].id == "minecraft:dispenser"
@@ -1051,7 +1063,7 @@ def test_exported_schematic_has_dispensers_signs_concrete_and_pistons(tmp_path):
     assert region[1, 0, 2].id == "minecraft:dark_oak_hanging_sign"
     assert len(region.tile_entities) == 7  # bone meal and number per dispenser, the grower, two stat signs
     stacks = [t.data["Items"] for t in region.tile_entities if "Items" in t.data]
-    assert [[int(i["Count"]) for i in items] for items in stacks] == [[64] * 9] * 3
+    assert [[int(i["count"]) for i in items] for items in stacks] == [[64] * 9] * 3
 
 
 def test_a_run_time_the_user_picked_is_kept_and_the_recommendation_shown(monkeypatch):
@@ -1109,6 +1121,15 @@ def test_min_net_bm_entry_slider_state_and_yaml_roundtrip(monkeypatch):
         # double-click resets to the default
         app._reset_wb_slider()
         assert app.L.min_net_bm == pytest.approx(pct_ui.constants.NET_BM_DEFAULT)
+
+        # a value typed past the slider's end survives switching the minimum off and on again
+        app.wb_readout_var.set("30")
+        app._commit_wb_entry()
+        app.wb_per_fungus_slider.get.return_value = pct_ui.constants.NET_BM_SLIDER_MAX  # a real Scale clamps
+        for off in (True, False):
+            app.disable_bm_check_var.set(off)
+            app._on_disable_bm_check_toggle()
+        assert app.L.min_net_bm == pytest.approx(30.0)
 
         saved_values = []
         for value in (-4.25, 31.0, None):
@@ -1181,7 +1202,7 @@ def test_default_blast_chamber_is_100_whatever_the_size_until_the_user_sets_it(m
             view2["cleanup"]()
 
 
-def test_net_zero_line_sits_a_quarter_along_the_net_bone_meal_slider(monkeypatch):
+def test_net_zero_line_sits_halfway_along_the_net_bone_meal_slider(monkeypatch):
     _patch_headless_tk(monkeypatch)
     view = pct_ui.mount(_make_widget_factory()(), host_window=_host(), embedded=True, on_back=lambda: None)
     app = view["app"]
@@ -1189,8 +1210,8 @@ def test_net_zero_line_sits_a_quarter_along_the_net_bone_meal_slider(monkeypatch
         app.wb_per_fungus_slider.winfo_width.return_value = 218
         app._place_net_zero_bar()
         kwargs = app.net_zero_bar.place.call_args.kwargs
-        # 0 is a quarter of the way from -5 to 15, within the 1 px border and the 18 px thumb
-        assert kwargs["x"] == round(1 + 9 + 0.25 * (218 - 2 - 18))
+        # 0 is halfway from -10 to 10, within the 1 px border and the 18 px thumb
+        assert kwargs["x"] == round(1 + 9 + 0.5 * (218 - 2 - 18))
         assert kwargs["relheight"] == 1.0 and kwargs["width"] == 1
     finally:
         view["cleanup"]()

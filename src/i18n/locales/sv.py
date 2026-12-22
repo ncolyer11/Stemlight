@@ -314,7 +314,7 @@ TRANSLATIONS: dict[str, str] = {
     'Export Layout...':
         'Exportera layout...',
     'Preview Heatmap...':
-        'Förhandsvisa värmekarta...',
+        'Visa värmekarta...',
     'Export Heatmap...': 'Exportera värmekarta...',
     'Optimal Layouts...':
         'Optimala layouter...',
@@ -329,7 +329,7 @@ TRANSLATIONS: dict[str, str] = {
     'Export Heatmap':
         'Exportera värmekarta',
     'Preview Heatmap':
-        'Förhandsvisa värmekarta',
+        'Visa värmekarta',
     'Heatmap Preview Error':
         'Fel vid förhandsvisning av värmekarta',
     'Excel Workbook':
@@ -468,8 +468,13 @@ TRANSLATIONS: dict[str, str] = {
         'Klick: spara layouten till en YAML-fil.\nSkift+klick: kopiera layoutens YAML till urklipp.',
     'Click: load layout from a YAML file.\nShift+Click: paste layout YAML from clipboard.':
         'Klick: läs in en layout från en YAML-fil.\nSkift+klick: klistra in layout-YAML från urklipp.',
-    'Left-click: Dispenser   •   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked':
-        'Vänsterklick: automat   •   Högerklick: inspektera block\nMittenklick (eller Ctrl+klick): rensad / blockerad',
+    'Place / remove dispenser': 'Placera / ta bort automat',
+    'Cleared / blocked': 'Rensad / blockerad',
+    'Inspect block': 'Inspektera block',
+    'Left-click': 'Vänsterklick',
+    'Middle or Ctrl+click': 'Mittenklick eller Ctrl+klick',
+    'Right-click': 'Högerklick',
+    'Ctrl+wheel': 'Ctrl+mushjul',
     'Grid zoom. Click to reset to 100%.':
         'Rutnätets zoom. Klicka för att återställa till 100 %.',
     'Zoom grid in (or Ctrl+MouseWheel up).':
@@ -592,8 +597,6 @@ TRANSLATIONS: dict[str, str] = {
         '100 % exakt Foliage-matematik (exponentiell i överlappets storlek; se beräknad tid ovan).',
     'Using native Warped evaluation • ':
         'Använder nativ förvrängd utvärdering • ',
-    'Using Crimson maths for Warped core • ':
-        'Använder karmosinmatematik för förvrängd kärna • ',
     'Paused • ':
         'Pausad • ',
     'Paused • Optimisation paused...':
@@ -608,8 +611,8 @@ TRANSLATIONS: dict[str, str] = {
         ' (karmosin används som mål; värden för förvrängd nycel visas)',
     'Cancelled before a feasible layout was found.':
         'Avbröts innan en genomförbar layout hittades.',
-    'No feasible layout found for the current wart block efficiency target.':
-        'Ingen genomförbar layout hittades för det aktuella målet för vårtblockseffektivitet.',
+    'No layout found that meets the minimum Net Bone Meal.':
+        'Ingen layout hittades som når den minsta nettomängden benmjöl.',
     'Optimisation Notice':
         'Om optimeringen',
     'Optimisation Error':
@@ -1030,8 +1033,6 @@ TRANSLATIONS: dict[str, str] = {
         'Startar Branch-and-Bound (Exact)...',
     'Using native Warped evaluation • Starting Branch-and-Bound (Exact)...':
         'Använder nativ förvrängd utvärdering • Startar Branch-and-Bound (Exact)...',
-    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact)...':
-        'Använder karmosinmatematik för förvrängd kärna • Startar Branch-and-Bound (Exact)...',
     'Crimson Fungi Produced':
         'Producerade karmosinsvampar',
     'Warped Fungi Produced':
@@ -1325,8 +1326,6 @@ TEMPLATES: dict[str, str] = {
         'Startar Simulated Annealing ({})...',
     'Using native Warped evaluation • Starting Simulated Annealing ({})...':
         'Använder nativ förvrängd utvärdering • Startar Simulated Annealing ({})...',
-    'Using Crimson maths for Warped core • Starting Simulated Annealing ({})...':
-        'Använder karmosinmatematik för förvrängd kärna • Startar Simulated Annealing ({})...',
     '{}x{} Crimson Platform  •  {} Dispenser  •  {} Cycle  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
         '{}x{} karmosinplattform  •  {} automat  •  {} cykel  •  Modell: {}{}  •  {}  •  Toppcell: {} %',
     '{}x{} Crimson Platform  •  {} Dispenser  •  {} Cycles  •  Model: {}{}  •  {}  •  Peak Cell: {}%':
@@ -1547,7 +1546,8 @@ TRANSLATIONS.update({
     'Research': 'Forskning',
     'Starting Branch-and-Bound (Exact) on the GPU...': 'Branch-and-Bound (Exact) startar på GPU...',
     'Starting Brute Force on the GPU...': 'Brute Force startar på GPU...',
-    'Using Crimson maths for Warped core • Starting Branch-and-Bound (Exact) on the GPU...': 'Använder karmosinmatematik för förvrängd kärna • Branch-and-Bound (Exact) startar på GPU...',
+    'Using native Warped evaluation • Starting Brute Force...': 'Använder nativ förvrängd utvärdering • Startar Brute Force...',
+    'Using native Warped evaluation • Starting Brute Force on the GPU...': 'Använder nativ förvrängd utvärdering • Brute Force startar på GPU...',
 })
 
 TEMPLATES.update({

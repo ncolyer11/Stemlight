@@ -51,7 +51,7 @@ def mount(
         "live_fonts": True,
         "app": app,
         "title": "Playerless Core Tools",
-        "size": (int(round(1080 * ui_scale)), int(round(835 * ui_scale))),
+        "size": (int(round(1200 * ui_scale)), int(round(835 * ui_scale))),
         "minsize": (int(round(880 * ui_scale)), int(round(580 * ui_scale))),
     }
 

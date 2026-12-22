@@ -103,6 +103,11 @@ def _tr_time(text: str, exact: dict):
     return re.sub(_TIME_PART, lambda m: m[1] + m[2] + exact.get(same_as.get(m[3], m[3]), m[3]), text)
 
 
+# words the app puts into a longer line, translated there too (anything else put in is left as it is)
+_TRANSLATED_PARTS = {"positions", "layouts", "estimating...", "Paused \u2022 ",
+                     " (Crimson objective used; Warped metrics shown)"}
+
+
 def tr(text):
     """Translate *text* into the active language; returns it unchanged if no translation exists."""
     if not isinstance(text, str) or not text or _language == DEFAULT_LANGUAGE:
@@ -129,7 +134,7 @@ def tr(text):
                     out = tra.replace("{}", "\0").replace("\0", "{}")
                     for g in m.groups():
                         # times inside a longer line ("2s", "~3s left") are translated too
-                        part = tr(g) if g.startswith("~") else (_tr_time(g, exact) or g)
+                        part = tr(g) if g.startswith("~") or g in _TRANSLATED_PARTS else (_tr_time(g, exact) or g)
                         out = out.replace("{}", part, 1)
                 except Exception:
                     out = None

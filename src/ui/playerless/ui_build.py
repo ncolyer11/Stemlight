@@ -106,21 +106,41 @@ class UIBuildMixin:
         label.bind("<Configure>", lambda e: label.configure(wraplength=max(1, e.width - 8)), add="+")
 
     @staticmethod
-    def _flow_row(frame, items, gap_x, gap_y, right_items=(), pad_x=0, pad_y=0):
+    def _flow_row(frame, items, gap_x, gap_y, right_items=(), pad_x=0, pad_y=0, squeeze=False):
         """Lay the widgets out left to right and wrap onto further lines when the row is too narrow.
 
         Unlike a packed row this asks for almost no width, so the window can shrink without
-        clipping the last buttons. right_items sit at the right edge of the last line.
+        clipping the last buttons. right_items sit at the right edge of the last line. With ``squeeze`` the items are
+        buttons, and they lose some of the space around their text (as in long translations) before the row wraps.
         """
         frame.configure(padx=0, pady=0, width=1, height=1)
         frame.pack_propagate(False)
         frame.pack_configure(padx=pad_x, pady=pad_y)
         state = {"sig": None}
+        roomy = [int(str(w.cget("padx"))) for w in items] if squeeze else []
+
+        def fit(avail):
+            """Give the buttons the most padding that keeps them on one line, then narrow the gaps, or leave it all
+            as it was if that isn't enough. Returns the gap to use."""
+            bare = sum(w.winfo_reqwidth() - 2 * int(str(w.cget("padx"))) for w in items)
+            tries = [(gap_x, less) for less in range(max(roomy))]
+            tries += [(gap, max(roomy)) for gap in range(gap_x, min(2, gap_x) - 1, -1)]
+            for gap, less in tries:
+                pads = [max(min(1, full), full - less) for full in roomy]
+                if bare + 2 * sum(pads) + gap * (len(items) - 1) <= avail:
+                    break
+            else:
+                gap, pads = gap_x, roomy
+            for w, pad in zip(items, pads):
+                if int(str(w.cget("padx"))) != pad:
+                    w.configure(padx=pad)
+            return gap
 
         def layout(_event=None):
             avail = frame.winfo_width()
+            gap = fit(avail) if roomy and avail > 1 else gap_x
             sizes = [(w, w.winfo_reqwidth(), w.winfo_reqheight()) for w in (*items, *right_items)]
-            sig = (avail, tuple(sizes[i][1:] for i in range(len(sizes))))
+            sig = (avail, gap, tuple(sizes[i][1:] for i in range(len(sizes))))
             if avail <= 1 or sig == state["sig"]:
                 return
             state["sig"] = sig
@@ -129,7 +149,7 @@ class UIBuildMixin:
                 if x and x + rw > avail:
                     x, y, row_h = 0, y + row_h + gap_y, 0
                 w.place(x=x, y=y)
-                x += rw + gap_x
+                x += rw + gap
                 row_h = max(row_h, rh)
             right = sizes[len(items):]
             right_w = sum(rw for _w, rw, _rh in right) + gap_x * max(0, len(right) - 1)

@@ -13,6 +13,7 @@ from src.ui.common import colours
 from .constants import (
     CARD_BG,
     HGHT,
+    MUTED_FG,
     RAD,
     SWITCH_BASE_H,
     SWITCH_BASE_R,
@@ -152,3 +153,29 @@ class SlideSwitch(tk.Canvas):
             return photo
         except Exception:
             return None
+
+
+def mouse_glyph(master, button: str, height: int):
+    """A small mouse with its "left", "middle" or "right" button lit, drawn so that no icon font is needed."""
+    k = 8  # drawn large, then shrunk for smooth edges
+    h = height * k
+    w = int(round(height * 0.7)) * k
+    line, split = max(k, h // 16), int(h * 0.42)
+    body = (0, 0, w - 1, h - 1)
+    img = Image.new("RGB", (w, h), CARD_BG)
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle(body, radius=w // 2, fill=colours.bg_widget)
+    if button != "middle":
+        draw.rectangle((0, 0, w // 2, split) if button == "left" else (w // 2, 0, w, split), fill=colours.aqua_green)
+    draw.line((0, split, w, split), fill=MUTED_FG, width=line)
+    draw.line((w // 2, 0, w // 2, split), fill=MUTED_FG, width=line)
+    if button == "middle":
+        half = w // 6
+        draw.rounded_rectangle((w // 2 - half - line // 2, h // 9, w // 2 + half + line // 2, split - h // 24),
+                               radius=half, fill=colours.aqua_green, outline=CARD_BG, width=line // 2)
+    # the outline last, with everything outside the body cut away
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(body, radius=w // 2, fill=255)
+    img = Image.composite(img, Image.new("RGB", (w, h), CARD_BG), mask)
+    ImageDraw.Draw(img).rounded_rectangle(body, radius=w // 2, outline=MUTED_FG, width=line)
+    return _create_pil_photo(img.resize((w // k, h // k), _LANCZOS), master)

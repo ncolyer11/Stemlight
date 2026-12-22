@@ -15,40 +15,31 @@ from .constants import (
     MUTED_FG,
     SLIDER_MAX_CYCLES,
 )
-from .widgets import SlideSwitch
+from .widgets import SlideSwitch, mouse_glyph
 from .constants import CANCEL_PROMPT
+
+ZOOM_EDGE = "#4A4A48"  # outline and dividers of the zoom control
 
 
 class LeftPaneMixin:
-    def _render_legend(self):
-        """Lay the click legend out in the footer: two lines when the left- and right-click items fit side by side
-        next to the grid controls, otherwise one item per line, so it never gets clipped."""
-        lbl = getattr(self, "legend_lbl", None)
-        if lbl is None or getattr(self, "_cleaned_up", False):
-            return
-        try:
-            from tkinter import font as tkfont
-            from src import i18n as _i18n
-            first, *rest = _i18n.tr(self._legend_base).split("\n")
-            items = [part.strip().replace(" ", "\u00a0") for part in first.split("\u2022")] + [
-                r.strip().replace(" ", "\u00a0") for r in rest
-            ]
-            sep = "   \u2022   "
-            footer = lbl.master
-            ctrl = getattr(self, "_grid_controls", None)
-            width = footer.winfo_width()
-            fits = True  # until the footer has a real width, assume the compact two lines
-            if isinstance(width, int) and width > 1:
-                avail = width - (ctrl.winfo_reqwidth() if ctrl is not None else 0) - 2 * self._pad(14)
-                fits = tkfont.Font(font=lbl.cget("font")).measure(items[0] + sep + items[1]) <= avail
-            if len(items) == 3 and fits:
-                items = [items[0] + sep + items[1], items[2]]
-            text = "\n".join(items)
-            if text != self._legend_text:
-                self._legend_text = text
-                lbl.config(text=text)
-        except tk.TclError:
-            pass  # the window is going away
+    def _build_legend_item(self, parent, button: str, action: str, gesture: str) -> tk.Frame:
+        """One entry of the click legend: a mouse with that button lit, what it does, and the gesture under it."""
+        item = tk.Frame(parent, bg=CARD_BG)
+        glyph = mouse_glyph(item, button, self._pad(24))
+        icon = tk.Label(item, image=glyph, bg=CARD_BG, bd=0)
+        icon.image = glyph  # Tk keeps no reference of its own
+        icon.grid(row=0, column=0, rowspan=2, padx=(0, self._pad(6)))
+        action_lbl = tk.Label(item, text=action, bg=CARD_BG, fg=colours.fg, bd=0, padx=0, pady=0,
+                              font=self._scaled_font("Segoe UI Semibold", 9))
+        action_lbl.grid(row=0, column=1, sticky="w")
+        gesture_lbl = self._build_gesture_label(item, gesture)
+        gesture_lbl.grid(row=1, column=1, sticky="w")
+        self._legend_tooltips.extend(ToolTip(w, "") for w in (icon, action_lbl, gesture_lbl))
+        return item
+
+    def _build_gesture_label(self, parent, text: str) -> tk.Label:
+        return tk.Label(parent, text=text, bg=CARD_BG, fg=MUTED_FG, bd=0, padx=0, pady=0,
+                        font=self._scaled_font("Segoe UI", 8))
 
     def _build_left_pane(self):
         self.left_pane = tk.Frame(self.workspace, bg=colours.bg)
@@ -191,33 +182,25 @@ class LeftPaneMixin:
         self._unbind_mousewheel = bind_canvas_mousewheel(grid_card, self.grid_canvas)
         self._unbind_grid_zoom_wheel = self._bind_grid_zoom_wheel(self.grid_canvas)
 
-        # One footer strip under the grid: the click legend on the left, the grid controls on the right (the
-        # No-clear brush above the zoom group when the v1.1.0 features are on), a hairline above it all
+        # One footer strip under the grid, a hairline above it: what each mouse button does on the left, the zoom
+        # control on the right. Every entry is an action with its gesture under it; a narrow card wraps the strip.
         tk.Frame(grid_card, bg=CARD_BORDER, height=1).grid(row=2, column=0, columnspan=2, sticky="ew")
         grid_footer = tk.Frame(grid_card, bg=CARD_BG)
         grid_footer.grid(row=3, column=0, columnspan=2, sticky="ew")
-        grid_footer.grid_columnconfigure(0, weight=1)
+        footer_row = tk.Frame(grid_footer, bg=CARD_BG)
+        footer_row.pack(fill=tk.X)
 
-        self._legend_base = "Left-click: Dispenser   \u2022   Right-click: Inspect Block\nMiddle (or Ctrl+click): Cleared / Blocked"
-        self._legend_text = ""
-        self.legend_lbl = tk.Label(
-            grid_footer,
-            text=self._legend_base,
-            bg=CARD_BG,
-            fg=MUTED_FG,
-            font=self._scaled_font("Segoe UI", 9),
-            anchor="w",
-            justify=tk.LEFT,
-        )
-        self.legend_lbl.grid(row=0, column=0, sticky="w", padx=(self._pad(8), self._pad(6)), pady=self._pad(4))
+        self._legend_tooltips = []  # filled in by _update_range_controls
+        self.legend_items = [
+            self._build_legend_item(footer_row, "left", "Place / remove dispenser", "Left-click"),
+            self._build_legend_item(footer_row, "middle", "Cleared / blocked", "Middle or Ctrl+click"),
+            self._build_legend_item(footer_row, "right", "Inspect block", "Right-click"),
+        ]
 
-        zoom_box = tk.Frame(grid_footer, bg=CARD_BG)
-        self._grid_controls = zoom_box
-        zoom_box.grid(row=0, column=1, sticky="e", padx=(0, self._pad(8)), pady=self._pad(4))
-        grid_footer.bind("<Configure>", lambda _e: self._render_legend())
+        self._grid_controls = tk.Frame(footer_row, bg=CARD_BG)
         # the brush that marks blocks unable to support a cleared dispenser (left-click and drag on tiles while on)
         self.no_clear_btn = tk.Button(
-            zoom_box,
+            self._grid_controls,
             text="No-clear brush",
             command=self._on_no_clear_brush_toggle,
             bg=colours.bg_widget,
@@ -230,58 +213,54 @@ class LeftPaneMixin:
             highlightthickness=0,
             font=self._scaled_font("Segoe UI Semibold", 8),
             padx=self._pad(6),
-            pady=1,
+            pady=0,
             cursor="hand2",
         )
-        if self._features_on():  # v1.1.0: hidden (not packed) until the features are on
-            self.no_clear_btn.grid(row=0, column=0, sticky="e", pady=(0, self._pad(3)))
         self._utility_buttons.append(self.no_clear_btn)
         self.no_clear_tooltip = ToolTip(self.no_clear_btn, "")
-        zoom_group = tk.Frame(zoom_box, bg=CARD_BG)
-        zoom_group.grid(row=1, column=0, sticky="e")
+        self._update_no_clear_visibility()  # v1.1.0: not shown until the features are on
+
+        # three flat buttons in one frame, so they read as a single control
+        zoom_group = tk.Frame(self._grid_controls, bg=ZOOM_EDGE)
+        zoom_group.grid(row=0, column=1)
+
+        def _line_up_captions(event):
+            for item in self.legend_items:
+                item.grid_rowconfigure(0, minsize=event.height)
+
+        zoom_group.bind("<Configure>", _line_up_captions)
+        self._build_gesture_label(self._grid_controls, "Ctrl+wheel").grid(row=1, column=1)
         zoom_btn_kwargs = dict(
             bg=colours.bg_widget,
             fg=colours.fg,
             activebackground="#444443",
             activeforeground=colours.fg,
-            relief=tk.RAISED,
-            bd=2,
+            relief=tk.FLAT,
+            bd=0,
             highlightthickness=0,
-            font=self._scaled_font("Segoe UI Semibold", 8),
-            pady=1,
+            font=self._scaled_font("Segoe UI Semibold", 9),
+            padx=self._pad(4),
+            pady=self._pad(1),
             cursor="hand2",
         )
         self.zoom_out_btn = tk.Button(
-            zoom_group,
-            text="-",
-            width=3,
-            padx=self._pad(2),
-            command=lambda: self._adjust_grid_zoom(-0.1),
-            **zoom_btn_kwargs,
-        )
-        self.zoom_out_btn.pack(side=tk.LEFT)
+            zoom_group, text="\u2212", width=2, command=lambda: self._adjust_grid_zoom(-0.1), **zoom_btn_kwargs)
+        self.zoom_out_btn.pack(side=tk.LEFT, padx=1, pady=1)
         self.zoom_reset_btn = tk.Button(
-            zoom_group,
-            textvariable=self.grid_zoom_var,
-            width=5,
-            padx=self._pad(3),
-            command=lambda: self.set_grid_zoom(1.0),
-            **zoom_btn_kwargs,
-        )
-        self.zoom_reset_btn.pack(side=tk.LEFT, padx=self._pad(3))
+            zoom_group, textvariable=self.grid_zoom_var, width=5, command=lambda: self.set_grid_zoom(1.0),
+            **zoom_btn_kwargs)
+        self.zoom_reset_btn.pack(side=tk.LEFT, pady=1)
         self.zoom_in_btn = tk.Button(
-            zoom_group,
-            text="+",
-            width=3,
-            padx=self._pad(2),
-            command=lambda: self._adjust_grid_zoom(0.1),
-            **zoom_btn_kwargs,
-        )
-        self.zoom_in_btn.pack(side=tk.LEFT)
+            zoom_group, text="+", width=2, command=lambda: self._adjust_grid_zoom(0.1), **zoom_btn_kwargs)
+        self.zoom_in_btn.pack(side=tk.LEFT, padx=1, pady=1)
         self._utility_buttons.extend([self.zoom_out_btn, self.zoom_reset_btn, self.zoom_in_btn])
         ToolTip(self.zoom_out_btn, "Zoom grid out (or Ctrl+MouseWheel down).")
         ToolTip(self.zoom_reset_btn, "Grid zoom. Click to reset to 100%.")
         ToolTip(self.zoom_in_btn, "Zoom grid in (or Ctrl+MouseWheel up).")
+        self._flow_row(
+            footer_row, self.legend_items, self._pad(18), self._pad(4),
+            right_items=[self._grid_controls], pad_x=self._pad(10), pad_y=self._pad(4),
+        )
 
         # Warped inline notice (compact fixed-width strip in row 2 ONLY when Nylium == WARPED)
         self.warped_notice_frame = tk.Frame(
@@ -475,7 +454,7 @@ class LeftPaneMixin:
             btn_row,
             [self.optimise_button, self.pause_button, self.cancel_button, self.live_view_button,
              self.preview_heatmap_button, self.heatmap_button],
-            self._pad(5), self._pad(5), pad_x=self._pad(10), pad_y=self._pad(8),
+            self._pad(5), self._pad(5), pad_x=self._pad(10), pad_y=self._pad(8), squeeze=True,
         )
 
         # packed under the buttons only while Cancel is waiting for its second click

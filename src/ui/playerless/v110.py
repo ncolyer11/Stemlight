@@ -140,13 +140,9 @@ class V110Mixin:
                 self.L.min_disps, self.L.max_disps = active
         else:
             row.grid_remove()
-        legend = getattr(self, "legend_lbl", None)
-        if legend is not None:
-            self._render_legend()
-            if not hasattr(self, "_legend_tooltip"):
-                self._legend_tooltip = ToolTip(legend, "")
-            tip = _i18n.tr(LEGEND_TOOLTIP_V1_1 if on else LEGEND_TOOLTIP)
-            self._legend_tooltip.tooltip_text = tip + ("\n\n" + _i18n.tr(LOCK_TOOLTIP) if on else "")
+        tip = _i18n.tr(LEGEND_TOOLTIP_V1_1 if on else LEGEND_TOOLTIP) + ("\n\n" + _i18n.tr(LOCK_TOOLTIP) if on else "")
+        for tooltip in getattr(self, "_legend_tooltips", ()):
+            tooltip.tooltip_text = tip
 
     def _update_no_clear_visibility(self):
         """The No-clear brush button only exists in the footer while the v1.1.0 features are on."""
@@ -157,7 +153,7 @@ class V110Mixin:
         if btn is None:
             return
         if self._features_on():
-            btn.grid(row=0, column=0, sticky="e", pady=(0, self._pad(3)))
+            btn.grid(row=0, column=0, sticky="ns", padx=(0, self._pad(8)))
             self._refresh_no_clear_control()
         else:
             btn.grid_remove()
