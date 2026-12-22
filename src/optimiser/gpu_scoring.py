@@ -490,7 +490,7 @@ def _score_on_device(cp, cells, size, cycles, dtype, model=None, clear=None, blo
     p = None if light else cp.ones((sets, 1, m, n), dtype=dtype)  # p[:, :, k, x]: block x and dispenser k's block both empty
     bm = cp.zeros((sets, 1), dtype=dtype)
     hats = model is not None and (model.wart_occlusion or model.root_popping) and cycles >= 2
-    clearing_any = clear is not None and cycles >= 2 and bool(np.any(clear))
+    clearing_any = clear is not None and bool(np.any(clear))  # with 1 cycle too: a cleared block grows fungi by its own chance
     chances = None if model is None else model.fungus_chances
     # [P1 Eq. (eq:freal_timed)] fungi = sum over cycles of (foliage the cycle put on) x its chance; composted = all foliage - fungi
     track = hats or chances is not None or clearing_any

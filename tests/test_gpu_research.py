@@ -161,7 +161,8 @@ def test_bnb_on_gpu_with_the_model_options_returns_the_cpu_result(research_gpu):
 def test_gpu_scores_match_cpu_with_blocked_blocks_cleared_dispensers_and_light(research_gpu):
     """Blocked blocks, cleared dispensers (with the y+1 options and post-round growth) and the Light model."""
     rng = np.random.default_rng(5)
-    for (length, width, m, cycles, blocked) in ((5, 5, 3, 3, [(2, 2)]), (4, 6, 4, 2, [(0, 1), (3, 3)]), (5, 5, 4, 4, [])):
+    for (length, width, m, cycles, blocked) in (
+            (5, 5, 3, 3, [(2, 2)]), (4, 6, 4, 2, [(0, 1), (3, 3)]), (5, 5, 4, 1, [(2, 2)]), (5, 5, 4, 4, [])):
         raw_blocked = [r * width + c for r, c in blocked]
         grid_cell = _KirkwoodGridEngine(length, width, raw_blocked).cells  # active cell -> grid index
         for light in (False, True):

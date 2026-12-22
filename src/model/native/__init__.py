@@ -226,10 +226,11 @@ class _Platform:
                          None if chances is None else chances.ctypes.data,
                          CRMS_FUNG_CHANCE, CRMS_ROOTS_CHANCE, FUNG_GROWTH_CHANCE,
                          WART_Y1_LOW_PROB, WART_Y1_RING2_PROB, WART_Y1_RING2_AIR_PROB)
-            got = self._chances[key] = (opts, ctypes.addressof(opts), chances)
+            opts.keep = chances  # C reads this array: it has to live as long as the struct, also once the guard below clears
+            got = self._chances[key] = (opts, ctypes.addressof(opts))
             if len(self._chances) > 256:  # cycles are small numbers; this is only a guard
                 self._chances.clear()
-        return got[0], got[1]
+        return got
 
 
 def _platform(engine) -> _Platform:

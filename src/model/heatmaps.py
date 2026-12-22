@@ -103,7 +103,7 @@ def _layer_nodes(max_chance: float, n_fungi: int):
         return nodes
     reach = np.minimum(_REACH_PER_LAYER, key[1])
     d = np.maximum(reach, 1)[:, None]
-    log_m = d * np.log1p(max_chance * _LAYER_SUM[:, None] * _QUAD_RHO_HALF_GAP[None, :] / d)
+    log_m = d * np.log1p(key[0] * _LAYER_SUM[:, None] * _QUAD_RHO_HALF_GAP[None, :] / d)
     bound = 1 + np.ceil(np.min((_QUAD_RHO_CONST[None, :] + log_m) / _QUAD_RHO_DENOM[None, :], axis=1)).astype(int)
     counts = np.maximum(1, np.minimum((reach + 1) // 2, bound))
     layer_of, ts, ws = [], [], []
