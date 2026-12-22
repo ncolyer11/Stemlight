@@ -4042,8 +4042,8 @@ def optimise_bnb(
                 if progress_callback is not None:
                     progress_callback(*_progress(), best_fungi, 0)
             return True
-        except Exception:
-            return False
+        except Exception:  # a cancel partway through scoring lands here too, and the CPU needn't take that over
+            return cancel_event is not None and cancel_event.is_set()
         finally:
             gpu_scoring.release()
 
@@ -4098,7 +4098,8 @@ def optimise_bnb(
                                    else WARPED_WEIGHT if warped or y1_on or (brute_force and model_opts)
                                    else KIRKWOOD_WEIGHT)
                                 ) >= PARALLEL_FROM_WORK
-    if not done_on_gpu and _part is None and (workers > 1 or move_out):
+    cancelled = cancel_event is not None and cancel_event.is_set()  # (starting processes takes seconds on Windows)
+    if not done_on_gpu and _part is None and (workers > 1 or move_out) and not cancelled:
         if not brute_force and not prefix_mode:
             _in_order()  # sort here, once, for all the processes
         try:
