@@ -141,6 +141,8 @@ def tr(text):
                 break
     if out is None:
         out = text
+    if len(_cache) >= 5000:  # a long search's progress line is new text several times a second
+        _cache.clear()
     _cache[key] = out
     return out
 

@@ -268,15 +268,9 @@ def filter_charts(category: str = "All", query: str = "") -> list[str]:
         if active_category != "All" and details.get("category") != active_category:
             continue
         if needle:
-            haystack = " ".join(
-                (
-                    details.get("caption", ""),
-                    details.get("notes", ""),
-                    details.get("tooltip", ""),
-                    details.get("category", ""),
-                    filename,
-                )
-            ).lower()
+            texts = [details.get(key, "") for key in ("caption", "notes", "tooltip", "category")]
+            # what's on screen is translated, so search that as well as the English
+            haystack = " ".join((*texts, *map(i18n.tr, texts), filename)).lower()
             if needle not in haystack:
                 continue
         results.append(filename)
@@ -519,7 +513,7 @@ def _prompt_save_copy(source_path: str, parent_window, *, angle: int = 0) -> Non
         defaultextension=ext,
         filetypes=[
             ("PNG image", "*.png"),
-            ("JPEG image", "*.jpg;*.jpeg"),
+            ("JPEG image", ("*.jpg", "*.jpeg")),
             ("All files", "*.*"),
         ],
     )

@@ -24,7 +24,8 @@ def test_catalogues_keep_placeholders_and_cover_the_same_strings():
         assert not [k for k in mod.TRANSLATIONS if "{}" in k], code
     for mod in (de, sv):
         assert set(mod.TRANSLATIONS) >= set(es.TRANSLATIONS) | set(zh.TRANSLATIONS)
-        assert set(mod.TEMPLATES) == set(es.TEMPLATES) | set(zh.TEMPLATES)
+        assert set(mod.TEMPLATES) == set(es.TEMPLATES)
+    assert set(es.TEMPLATES) >= set(zh.TEMPLATES)
 
 
 def test_lookups_translate_fall_back_and_prefer_specific_templates():

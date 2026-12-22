@@ -93,5 +93,5 @@ class HelpMixin:
             "Click the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\n"
             "Shift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\n"
             "Shift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\n"
-            "Double-click the Bone Meal / Fungus or Blast Chamber Eff. slider to reset it to its default."
+            "Double-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default."
         )

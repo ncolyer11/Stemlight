@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 from PIL import Image
 
+from src import i18n
 from src.ui import chart_viewer
 from src.core import settings
 from src.core.settings import resource_path
@@ -150,6 +151,13 @@ def test_chart_catalogue_files_exist_and_filter_by_category_and_query():
     # Notes match (case-insensitive)
     notes_hits = chart_viewer.filter_charts("Growth & Heights", "1 block higher")
     assert notes_hits == ["hat_height_probability_distribution.png"]
+
+    # The translated words on screen match too
+    i18n.set_language("de")
+    try:
+        assert "shroomlight_heatmap_v2_3d.jpg" in chart_viewer.filter_charts("All", "pilzlicht")
+    finally:
+        i18n.set_language("en")
 
     # Whitespace / None tolerance & empty match
     assert chart_viewer.filter_charts(None, "   ") == all_charts
