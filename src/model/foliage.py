@@ -22,8 +22,7 @@ from src.core.data_classes import (
 )
 from typing import Optional, Tuple
 from src.model.foliage_grid import (
-    _check_not_blocked, calc_crimson_grid, crimson_fungus_chances_per_cycle, post_growth_factors,
-    warped_fungus_weights,
+    _check_not_blocked, calc_crimson_grid, crimson_fungus_chances_per_cycle, warped_fungus_weights_per_cycle,
 )
 from .heatmaps import calc_3d_wart_blocks, compute_custom_heatmap_grids
 
@@ -84,15 +83,18 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
         for r, c in L.blocked_blocks
         if 0 <= int(r) < L.size.length and 0 <= int(c) < L.size.width
     }
-    fungi_weights = warped_fungus_weights(L.size.length, L.size.width, disps)
-    # finite post-round growth: only gamma_c of a cycle's fungi grow before the reset
-    gamma_c = post_growth_factors(n_cycles, getattr(L, "post_growth_cycles", None))
+    # finite post-round growth: only gamma_c of a cycle's fungi grow before the reset (uncleared blocks)
+    fungi_weights = warped_fungus_weights_per_cycle(
+        L.size.length, L.size.width, disps, n_cycles, getattr(L, "post_growth_cycles", None)
+    )
     sprouts_grid = np.zeros((L.size.length, L.size.width))
     twisting_grid = np.zeros((L.size.length, L.size.width))
     # 4D array for storing distribution of foliage for all dispensers and cycles
     disp_foliage_grids = np.zeros((n_disps, n_cycles, L.size.length, L.size.width))
-    # 2D array for storing distribution of all the foliage
+    # 2D array for storing distribution of all the foliage, everything placed over the harvest
     total_foliage_grid = np.zeros((L.size.length, L.size.width))
+    # 2D array of what's on each block now: clearing empties this, not the totals
+    occupancy = np.zeros((L.size.length, L.size.width))
 
     # 4D array for storing distribution of desired fungus for all dispensers and cycles
     disp_des_fungi_grids = np.zeros((n_disps, n_cycles, L.size.length, L.size.width))
@@ -106,38 +108,41 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
     for cycle in range(n_cycles):
         for disp_n in range(n_disps):
             disp_row, disp_col = disps[disp_n].row, disps[disp_n].col
-            disp_bm_used[disp_n] += float(1.0 - total_foliage_grid[disp_row, disp_col])
+            disp_bm_used[disp_n] += float(1.0 - occupancy[disp_row, disp_col])
             foliage_chance, bm_for_prod = generate_foliage(
-                disps, total_foliage_grid, bm_for_prod, disp_n, row, col
+                disps, occupancy, bm_for_prod, disp_n, row, col
             )
             for row_b, col_b in valid_blocked:
                 foliage_chance[row_b, col_b] = 0
 
-            des_fungi_chance = foliage_chance * (fungi_weights * gamma_c[cycle])
-            disp_des_fungi_grids[disp_n][cycle] = (1 - total_foliage_grid) * des_fungi_chance
+            des_fungi_chance = foliage_chance * fungi_weights[cycle]
+            disp_des_fungi_grids[disp_n][cycle] = (1 - occupancy) * des_fungi_chance
             total_des_fungi_grid += disp_des_fungi_grids[disp_n][cycle]
             
-            disp_foliage_grids[disp_n][cycle] = (1 - total_foliage_grid) * foliage_chance
+            disp_foliage_grids[disp_n][cycle] = (1 - occupancy) * foliage_chance
             total_foliage_grid += disp_foliage_grids[disp_n][cycle]
+            occupancy += disp_foliage_grids[disp_n][cycle]
             
             # If warped nylium, generate sprouts and twisting vines
-            sprouts_chance = (1 - total_foliage_grid) * foliage_chance
+            sprouts_chance = (1 - occupancy) * foliage_chance
             disp_foliage_grids[disp_n][cycle] += sprouts_chance
             total_foliage_grid += sprouts_chance
+            occupancy += sprouts_chance
             sprouts_grid += sprouts_chance
             
             # Math for this was kinda fun actually
-            new_disp_chance = 1 - total_foliage_grid[disp_row, disp_col]
+            new_disp_chance = 1 - occupancy[disp_row, disp_col]
             # Vines only spread over the 7x7 area around the dispenser and never onto blocked blocks
             in_reach = (np.abs(row - disp_row) <= TWISTING_RADIUS) \
                        & (np.abs(col - disp_col) <= TWISTING_RADIUS)
-            twisting_chance = (1 - total_foliage_grid) * TWISTING_SEL_CHANCE * in_reach \
+            twisting_chance = (1 - occupancy) * TWISTING_SEL_CHANCE * in_reach \
                               * np.where((row == disp_row) & (col == disp_col),
                                          1, new_disp_chance)
             for row_b, col_b in valid_blocked:
                 twisting_chance[row_b, col_b] = 0
             disp_foliage_grids[disp_n][cycle] += twisting_chance
             total_foliage_grid += twisting_chance
+            occupancy += twisting_chance
             twisting_grid += twisting_chance
         
         # Replicate triggering pistons to clear foliage on top of selected dispensers between cycles
@@ -145,10 +150,7 @@ def calculate_distribution(L: PlayerlessCore) -> PlayerlessCoreDistOutput:
             for disp in disps:
                 if disp.cleared == CLEARED:
                     disp_row, disp_col = disp.row, disp.col
-                    total_foliage_grid[disp_row, disp_col] = 0
-                    disp_foliage_grids[:, :, disp_row, disp_col] = 0
-                    sprouts_grid[disp_row, disp_col] = 0
-                    twisting_grid[disp_row, disp_col] = 0
+                    occupancy[disp_row, disp_col] = 0
     
     return PlayerlessCoreDistOutput(
         total_foliage_grid=total_foliage_grid,

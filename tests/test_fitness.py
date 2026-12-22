@@ -1,14 +1,18 @@
 """Checks the windowed fitness functions against the original full-grid implementations
 (kept verbatim in tests/reference_impl.py)."""
 import random
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 import reference_impl as ref
 from src.model import foliage_grid as fast
-from src.core.constants import CLEARED, CRIMSON, UNCLEARED, WARPED
-from src.core.data_classes import Dispenser
+from src.core.constants import (
+    CLEARED, CRIMSON, FOLIAGE_PER_BM, TWISTING_COMPOST_WEIGHT, TWISTING_SEL_CHANCE, UNCLEARED, WARPED,
+)
+from src.core.data_classes import Dimensions, Dispenser, PlayerlessCore
+from src.model.foliage import calculate_distribution
 
 RTOL = 1e-12
 ATOL = 1e-12
@@ -27,9 +31,7 @@ def random_case(rnd, length, width, max_disps=None):
 
 
 def for_reference(nylium, disps):
-    """The reference predates the Crimson cleared rules, so compare Crimson with nothing cleared."""
-    if nylium == WARPED:
-        return disps
+    """The reference predates both nyliums' cleared rules, so compare with nothing cleared."""
     return [Dispenser(d.row, d.col, d.timestamp, UNCLEARED) for d in disps]
 
 
@@ -64,6 +66,25 @@ def test_warped_cleared_dispenser_uses_the_jam_chance():
     one_cycle = lambda row, col: fast.warped_calc_fung_dist(5, 5, [Dispenser(row, col, 0, CLEARED)], 1, [])[0]
     uncleared = fast.warped_calc_fung_dist(5, 5, [Dispenser(0, 2, 0, UNCLEARED)], 1, [])[0]
     assert 0 < one_cycle(0, 2) < uncleared
+
+
+def test_warped_clearing_keeps_what_was_cleared_and_cleared_blocks_skip_gamma():
+    """1x1 cleared: every cycle is the same, so ten of them place ten cycles' worth (clearing used to drop all but
+    one from the compost), and finite post-round growth doesn't touch the cleared block's jam chance."""
+    s = 1 - (8 / 9) ** 9  # foliage from one firing on the dispenser's own block, then sprouts, then vines
+    vines = (1 - s) ** 2 * TWISTING_SEL_CHANCE
+    fungi = 0.4 * 0.13 * s
+    core = PlayerlessCore(1, [Dispenser(0, 0, 0, CLEARED)], Dimensions(1, 1), WARPED, 10, [], 1e6, 1.0, 5, False)
+    bm = 10 - 10 * (s + vines * TWISTING_COMPOST_WEIGHT - fungi) / FOLIAGE_PER_BM
+    assert fast.warped_calc_fung_dist(1, 1, core.disp_coords, 10, []) == pytest.approx((10 * fungi, bm), rel=1e-12)
+    out = calculate_distribution(core)
+    assert out.total_foliage_grid[0, 0] == pytest.approx(10 * (s + (1 - s) * s + vines), rel=1e-12)
+    assert out.total_des_fungi_grid[0, 0] == pytest.approx(10 * fungi, rel=1e-12)
+    assert out.bm_for_prod == pytest.approx(10)
+
+    core = replace(core, cycles=1, post_growth_cycles=0)  # gamma_0 = 0.4 would give 0.0136
+    assert fast.warped_calc_fung_dist(1, 1, core.disp_coords, 1, [], post_growth_cycles=0)[0] == pytest.approx(fungi)
+    assert calculate_distribution(core).total_des_fungi_grid[0, 0] == pytest.approx(fungi)
 
 
 @pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
@@ -125,9 +146,9 @@ def test_hf_dist_matches_reference():
         for _ in range(3):
             disps, blocked = random_case(rnd, size, size, max_disps=6)
             cycles = rnd.randint(1, 5)
-            crimson = for_reference(CRIMSON, disps)
-            assert_same(fast.fast_calc_hf_dist(size, size, CRIMSON, crimson, cycles, blocked),
-                        ref.fast_calc_hf_dist(size, size, CRIMSON, crimson, cycles, blocked))
+            disps = for_reference(CRIMSON, disps)
+            assert_same(fast.fast_calc_hf_dist(size, size, CRIMSON, disps, cycles, blocked),
+                        ref.fast_calc_hf_dist(size, size, CRIMSON, disps, cycles, blocked))
             new_w = fast.warped_calc_hf_dist(size, size, disps, cycles, blocked)
             assert_same(new_w, fixed_warped_ref(size, size, disps, cycles, blocked))
             assert fast.fast_calc_hf_dist(size, size, WARPED, disps, cycles, blocked) == new_w
