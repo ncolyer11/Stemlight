@@ -220,10 +220,11 @@ class ResultsMixin:
     def _cleared_role_rows(self, row: int, col: int) -> List[Tuple[str, str]]:
         """What a cleared dispenser here does: on the edge a growth dispenser sits beside it (the same rule the
         calculation uses), inside it can't, so its fungi never grow and only count as compost."""
-        if self.L.nylium_type == WARPED:
+        grows = cleared_growth_chance(row, col, self.L.size.length, self.L.size.width) > 0.0  # the same edge rule on both
+        if self.L.nylium_type == WARPED:  # jams aren't modelled there
             return [("Cleared Dispenser", "Emptied between cycles"),
-                    ("Growth Dispenser", "Not modelled yet on Warped")]
-        if cleared_growth_chance(row, col, self.L.size.length, self.L.size.width) > 0.0:
+                    ("Its Fungi", "Counted as grown" if grows else "Only compost, none grown")]
+        if grows:
             return [("Cleared Dispenser", "Edge: grows fungi, can jam"), ("Its Fungi", "Counted as grown")]
         return [("Cleared Dispenser", "Inside: foliage only, never jams"), ("Its Fungi", "Only compost, none grown")]
 

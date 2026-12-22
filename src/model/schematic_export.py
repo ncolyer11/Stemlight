@@ -111,7 +111,7 @@ def save_core_schematic(L: PlayerlessCore, path: str) -> None:
     """Write the core in `L` to a .litematic file.
 
     A dispenser with another one directly to its north has no room for a sign there, so its sign
-    hangs underneath instead, still facing north. On Crimson, a cleared dispenser on the platform's edge
+    hangs underneath instead, still facing north. A cleared dispenser on the platform's edge
     also gets the growth dispenser the maths assumes beside its block.
     """
     ordered = sorted(L.disp_coords[:L.num_disps], key=lambda d: d.timestamp)
@@ -126,7 +126,7 @@ def save_core_schematic(L: PlayerlessCore, path: str) -> None:
         height = (blocked_y if blocked else platform_y) + 1
     north = 1  # one spare row along Z for the signs on the northern edge
     south = 1 if L.size.length == 1 else 0  # nowhere else for the second stat sign
-    growers = [] if L.nylium_type == WARPED else [
+    growers = [
         side for side in (_growth_side(d.row, d.col, L.size.length, L.size.width)
                           for d in ordered if d.cleared == CLEARED) if side
     ]
