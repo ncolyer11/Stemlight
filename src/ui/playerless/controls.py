@@ -567,6 +567,11 @@ class ControlsMixin:
         self.L.min_net_bm = net_val
         self._redraw_bm_band_canvas()
 
+    def _slider_net_bm(self) -> float:
+        """The slider's value, or the typed one it stands in for when that is past the slider's ends."""
+        shown = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
+        return self._last_bm_cap if shown == self._quantize_bm_step(self._last_bm_cap) else shown
+
     def _on_disable_bm_check_toggle(self):
         if self._is_optimising:
             self.disable_bm_check_var.set(bool(self._disable_bm_check))
@@ -577,7 +582,7 @@ class ControlsMixin:
             self.wb_readout_var.set("Off")
             self.L.min_net_bm = None
         else:
-            net_val = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
+            net_val = self._slider_net_bm()
             self._last_bm_cap = net_val
             self.wb_readout_var.set(f"{net_val:.2f}")
             self.L.min_net_bm = net_val
@@ -594,6 +599,7 @@ class ControlsMixin:
         self.wb_readout_var.set(f"{NET_BM_DEFAULT:.2f}")
         self.L.min_net_bm = NET_BM_DEFAULT
         self._redraw_bm_band_canvas()
+        return "break"  # or Tk's own click handling moves the slider a step towards the pointer
 
     def _commit_wb_entry(self, _event=None):
         if self._syncing_controls or self._is_optimising:
@@ -863,6 +869,7 @@ class ControlsMixin:
         self._programmatic_bc_val = 100
         self.bc_effic_slider.set(100)
         self.set_bce(1.0, sync_slider=False)
+        return "break"  # as in _reset_wb_slider
 
     def _clear_combobox_highlight(self, combo):
         try:

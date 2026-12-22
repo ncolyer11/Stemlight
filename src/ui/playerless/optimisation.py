@@ -378,7 +378,7 @@ class OptimisationMixin:
         if self._disable_bm_check or bool(self.disable_bm_check_var.get()):
             self.L.min_net_bm = None
         else:
-            slider_net = self._quantize_bm_step(float(self.wb_per_fungus_slider.get()))
+            slider_net = self._slider_net_bm()
             if self.L.min_net_bm is None:
                 self.L.min_net_bm = slider_net
             elif abs(slider_net - self._quantize_bm_step(self.L.min_net_bm)) >= 0.025:
@@ -453,14 +453,7 @@ class OptimisationMixin:
         self._active_brute_force = brute_force and chosen_mode == OPTIMISER_BNB
         self._last_progress_item = None
 
-        if self.L.nylium_type == WARPED:
-            warped_prefix = (
-                "Using native Warped evaluation \u2022 "
-                if chosen_mode == OPTIMISER_SA
-                else "Using Crimson maths for Warped core \u2022 "
-            )
-        else:
-            warped_prefix = ""
+        warped_prefix = "Using native Warped evaluation \u2022 " if self.L.nylium_type == WARPED else ""
         gpu_wanted = chosen_mode == OPTIMISER_BNB and self._gpu_would_take(
             L_opt, brute_force, self._search_cleared())
         if chosen_mode == OPTIMISER_BNB:
@@ -922,7 +915,7 @@ class OptimisationMixin:
             msg = (
                 "Cancelled before a feasible layout was found."
                 if was_cancelled
-                else "No feasible layout found for the current wart block efficiency target."
+                else "No layout found that meets the minimum Net Bone Meal."
             )
             self.progress_text_var.set(msg)
             messagebox.showinfo("Optimisation Notice", msg, parent=self._popup_parent())

@@ -54,8 +54,8 @@ def right_pane_width(ui_scale: float) -> int:
     grow = max(1.0, get_font_scale_factor() / 1.25) if sys.platform.startswith("win") else 1.0
     return int(round(RIGHT_PANE_BASE_W * ui_scale * grow))
 WB_THRESHOLD_MIN = 20.0
-NET_BM_SLIDER_MIN = -5.0
-NET_BM_SLIDER_MAX = 15.0
+NET_BM_SLIDER_MIN = -10.0
+NET_BM_SLIDER_MAX = 10.0
 NET_BM_SLIDER_STEP = 0.05
 NET_BM_DEFAULT = 1.0
 BM_SLIDER_MIN = NET_BM_SLIDER_MIN

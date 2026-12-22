@@ -141,7 +141,7 @@ class BackgroundOptimisationJob:
             self.last_text = (
                 "Cancelled before a feasible layout was found."
                 if was_cancelled
-                else "No feasible layout found for the current wart block efficiency target."
+                else "No layout found that meets the minimum Net Bone Meal."
             )
             return self.last_pct, self.last_text
 

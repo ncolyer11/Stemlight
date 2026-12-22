@@ -622,7 +622,8 @@ class LiveViewWindow:
         blocked = [(c // self.width, c % self.width) for c in self.blocked]
         if self.warped:
             grid = warped_foliage_chances(self.length, self.width, disps, self.cycles, blocked)
-            return np.asarray(grid, dtype=float).reshape(-1), None
+            # a cleared block's figure counts every cycle, so can go over a full block
+            return np.minimum(np.asarray(grid, dtype=float).reshape(-1), 1.0), None
         post_growth = self.model.get("post_growth_cycles")
         out = calc_crimson_grid(
             self.length, self.width, disps, self.cycles, blocked, solver_type=solver,

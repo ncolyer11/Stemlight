@@ -233,7 +233,8 @@ class ResultsMixin:
         if self._unsupported_model_reason():
             self._clear_block_stats()
             return None
-        if row is not None and col is not None:
+        picked = row is not None and col is not None  # a recalculation passes neither, and must not scroll the pane
+        if picked:
             if (row, col) == self.D.selected_block:
                 self._clear_block_stats()
                 return None
@@ -310,7 +311,8 @@ class ResultsMixin:
             else:
                 lbl.grid_remove()
                 val_lbl.grid_remove()
-        self._reveal_block_stats()
+        if picked:
+            self._reveal_block_stats()
         return dist_data
 
     def _reveal_block_stats(self):
