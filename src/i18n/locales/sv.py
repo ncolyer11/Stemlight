@@ -1146,8 +1146,6 @@ TEMPLATES: dict[str, str] = {
         '{}Startar Simulated Annealing ({})...',
     '{}x{} {} platform  •  {} {}  •  {} {}  •  Grouped by Position  •  Unlabelled / shared numbers & green arrows = order does not matter':
         '{}x{} {}-plattform  •  {} {}  •  {} {}  •  Grupperat efter position  •  Inga / gemensamma nummer och gröna pilar = ordningen spelar ingen roll',
-    '{}Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}':
-        '{}Kontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
     '{}Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}':
         '{}Kontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
     '{} complete: {} {} checked, best {}{}':
@@ -1310,14 +1308,14 @@ TEMPLATES: dict[str, str] = {
         'Annealing klar: {} layouter kontrollerade, bäst {}',
     'Annealing complete: {} layouts checked, best {} (Crimson objective used; Warped metrics shown)':
         'Annealing klar: {} layouter kontrollerade, bäst {} (karmosin används som mål; värden för förvrängd nycel visas)',
-    'Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}':
-        'Kontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
+    '{}\nChecked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': '{}\nKontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
     'Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}':
         'Kontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
-    'Paused • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}':
-        'Pausad • Kontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
+    '{}\nChecked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': '{}\nKontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
+    'Paused • {}\nChecked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'Pausad • {}\nKontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
     'Paused • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}':
         'Pausad • Kontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
+    'Paused • {}\nChecked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'Pausad • {}\nKontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
     'Starting Simulated Annealing ({})...':
         'Startar Simulated Annealing ({})...',
     'Using native Warped evaluation • Starting Simulated Annealing ({})...':
@@ -1551,8 +1549,9 @@ TEMPLATES.update({
 })
 
 TEMPLATES.update({
-    'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • Kontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
+    'GPU • {}\nChecked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • {}\nKontrollerat {} / {} positioner ({} %)  •  {} har gått, {}  •  Beskurna: {}  •  Bäst: {}',
     'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • Kontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
+    'GPU • {}\nChecked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • {}\nKontrollerat {} / ~{} layouter ({} %)  •  {} har gått, {}  •  Bäst: {}',
 })
 
 TRANSLATIONS.update({
@@ -1714,8 +1713,7 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Min. Net Bone Meal': 'Min. nettostock benmjöl',
-    "Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.":
-        "Skriv en minsta nettobuffert för benmjöl (t.ex. 0, 1.5, -2) eller 'Off' och tryck på Enter.",
+    "Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.": "Skriv en minsta nettobuffert för benmjöl (t.ex. 0, 1.5, -2) eller 'Av' och tryck på Enter.",
     'Highlighted band shows where changing Min. Net Bone Meal actually affects layouts:\n'
     '  • Left (red): higher fungi yield / lower net bone meal surplus\n'
     '  • Middle (orange): balanced efficiency vs yield\n'
@@ -1803,8 +1801,8 @@ TRANSLATIONS.update({
     'Left-click: Dispenser • Right-click: Inspect Block': 'Vänsterklick: automat • Högerklick: inspektera block',
     'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': 'Ta bort placerade automater, blockerade block och Rensa-inte-markeringar.\nSkift-klick: återställ även alla parametrar.',
     'Clear placed dispensers and blocked blocks.\nShift-click: reset all parameters too.': 'Ta bort placerade automater och blockerade block.\nSkift-klick: återställ även alla parametrar.',
-    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. All three optimisers then never clear a dispenser there.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default.": 'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nEn rensad automat inne på plattformen producerar bara Foliage. En på kanten odlar också svampar (40% per cykel), och en uppvuxen stam blockerar den. Detaljer finns under Hjälp -> Information.\n\nMed 2+ cykler: slå på Rensa-inte-penseln under rutnätet (eller Alt+klicka på en ruta) och klicka eller dra över block som inte kan bära en rensad automat för att markera dem. Alla tre optimerare rensar sedan aldrig en automat där.\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Min. nettostock benmjöl eller Blast Chamber-eff. för att återställa det till standardvärdet.',
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default.': 'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nEn rensad automat inne på plattformen producerar bara Foliage. En på kanten odlar också svampar (40% per cykel), och en uppvuxen stam blockerar den. Detaljer finns under Hjälp -> Information.\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Min. nettostock benmjöl eller Blast Chamber-eff. för att återställa det till standardvärdet.',
+    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Details are under Help -> What's this Tool For?\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. All three optimisers then never clear a dispenser there.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default.": 'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nEn rensad automat inne på plattformen producerar bara Foliage. En på kanten odlar också svampar (40% per cykel), och en uppvuxen stam blockerar den. Detaljer finns under Hjälp -> Vad är verktyget till för?\n\nMed 2+ cykler: slå på Rensa-inte-penseln under rutnätet (eller Alt+klicka på en ruta) och klicka eller dra över block som inte kan bära en rensad automat för att markera dem. Alla tre optimerare rensar sedan aldrig en automat där.\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Min. nettostock benmjöl eller Blast Chamber-eff. för att återställa det till standardvärdet.',
+    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Details are under Help -> What's this Tool For?\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default.": 'Mittenklicka eller Ctrl+vänsterklicka på en automat för att växla mellan vanlig och rensad automat, eller på nycel för att blockera eller frigöra ett block.\n\nEn rensad automat inne på plattformen producerar bara Foliage. En på kanten odlar också svampar (40% per cykel), och en uppvuxen stam blockerar den. Detaljer finns under Hjälp -> Vad är verktyget till för?\n\nHögerklicka på en ruta för att inspektera block- och automatstatistik.\n\nKlicka på numret i nedre högra hörnet på en placerad automat (när 2+ automater är placerade) för att byta dess plats i avfyrningsordningen.\n\nSkift-klicka på Återställ rutnät (eller använd Återställ allt) för att återställa standardvärdena för karmosin.\n\nSkift-klicka på Exportera YAML / Importera YAML för att kopiera eller klistra in layout-YAML via urklipp.\n\nDubbelklicka på reglaget Min. nettostock benmjöl eller Blast Chamber-eff. för att återställa det till standardvärdet.',
 })
 
 TEMPLATES.update({
@@ -1886,4 +1884,12 @@ TEMPLATES.update({
     'Optimisation complete: found {} optimal layouts in 1 position.': 'Optimeringen är klar: hittade {} optimala layouter på 1 position.',
     'Optimisation complete: found {} optimal layouts in {} positions within 0.01% of the best.': 'Optimeringen är klar: hittade {} optimala layouter på {} positioner inom 0.01 % av den bästa.',
     'Optimisation complete: found {} optimal layouts in {} positions.': 'Optimeringen är klar: hittade {} optimala layouter på {} positioner.',
+})
+
+# Foliage Model and Annealing Run Time tooltips
+TRANSLATIONS.update({
+    'Kirkwood (recommended) tracks overlaps between pairs of dispensers.\nExact Tracking tracks every combination and gets slow with many overlapping dispensers.\nLight treats dispensers as independent and is the fastest.':
+        'Kirkwood (rekommenderas) tar hänsyn till överlapp mellan par av automater.\nExact Tracking följer varje kombination och blir långsam med många överlappande automater.\nLight behandlar automaterna som oberoende och är snabbast.',
+    'How long Simulated Annealing searches. Other optimisers ignore it.\nA suggested time follows your settings until you pick one.':
+        'Hur länge Simulated Annealing söker. Övriga optimerare bryr sig inte om den.\nEn föreslagen tid följer dina inställningar tills du själv väljer en.',
 })

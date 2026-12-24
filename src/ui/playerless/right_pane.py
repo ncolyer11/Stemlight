@@ -131,6 +131,7 @@ class RightPaneMixin:
             self._commit_wb_entry,
             tooltip_text="Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.",
         )
+        self.wb_readout_entry.configure(width=max(7, len(_i18n.tr("Off")) + 1))  # some words for "Off" are long
         self.wb_readout_entry.pack(side=tk.RIGHT)
 
         self.wb_per_fungus_slider = self._make_scale(
@@ -254,6 +255,12 @@ class RightPaneMixin:
         self.solver_combo.configure(font=self._scaled_font("Segoe UI", 9))  # else it ignores the font size setting
         self.solver_combo.grid(row=7, column=1, sticky="ew", pady=self._pad(3))
         self.solver_combo.bind("<<ComboboxSelected>>", self._on_solver_combo_change)
+        ToolTip(
+            self.solver_combo,
+            "Kirkwood (recommended) tracks overlaps between pairs of dispensers.\n"
+            "Exact Tracking tracks every combination and gets slow with many overlapping dispensers.\n"
+            "Light treats dispensers as independent and is the fastest.",
+        )
 
         # Compute-Time Estimate Box
         est_box = tk.Frame(params_body, bg=colours.bg, highlightbackground=CARD_BORDER, highlightthickness=1, padx=self._pad(8), pady=self._pad(5))
@@ -320,6 +327,11 @@ class RightPaneMixin:
             anchor="w",
         )
         self.rt_title_lbl.pack(side=tk.LEFT)
+        ToolTip(
+            self.rt_title_lbl,
+            "How long Simulated Annealing searches. Other optimisers ignore it.\n"
+            "A suggested time follows your settings until you pick one.",
+        )
         self.rt_readout_lbl = tk.Label(
             rt_head,
             textvariable=self.run_time_label_var,

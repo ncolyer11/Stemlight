@@ -104,7 +104,7 @@ class ControlsMixin:
             self._last_bm_cap = net_val
             self._programmatic_wb_val = self._quantize_bm_step(net_val)
             self.wb_per_fungus_slider.set(self._programmatic_wb_val)
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{net_val:.2f}")
+            self.wb_readout_var.set(_i18n.tr("Off") if self._disable_bm_check else f"{net_val:.2f}")
 
             self.nylium_switch.assign(self.L.nylium_type)
             self._refresh_nylium_labels_and_notice()
@@ -558,7 +558,7 @@ class ControlsMixin:
             return
         self._programmatic_wb_val = None
         if self._is_optimising:
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{float(self.L.min_net_bm):.2f}")
+            self.wb_readout_var.set(_i18n.tr("Off") if self._disable_bm_check else f"{float(self.L.min_net_bm):.2f}")
             return
         self._disable_bm_check = False
         self.disable_bm_check_var.set(False)
@@ -579,7 +579,7 @@ class ControlsMixin:
         disabled = bool(self.disable_bm_check_var.get())
         self._disable_bm_check = disabled
         if disabled:
-            self.wb_readout_var.set("Off")
+            self.wb_readout_var.set(_i18n.tr("Off"))
             self.L.min_net_bm = None
         else:
             net_val = self._slider_net_bm()
@@ -606,28 +606,28 @@ class ControlsMixin:
             return
         raw = str(self.wb_readout_var.get()).strip()
         if not raw:
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
+            self.wb_readout_var.set(_i18n.tr("Off") if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
             return
-        if raw.lower() in ("off", "none", "disabled", "uncapped", "unconstrained"):
+        if raw.lower() in ("off", "none", "disabled", "uncapped", "unconstrained", _i18n.tr("Off").lower()):
             self._disable_bm_check = True
             self.disable_bm_check_var.set(True)
-            self.wb_readout_var.set("Off")
+            self.wb_readout_var.set(_i18n.tr("Off"))
             self.L.min_net_bm = None
             self._redraw_bm_band_canvas()
             return
         try:
             parsed = float(raw)
         except (TypeError, ValueError):
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
+            self.wb_readout_var.set(_i18n.tr("Off") if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
             return
         if not math.isfinite(parsed):
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
+            self.wb_readout_var.set(_i18n.tr("Off") if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
             return
         # typed values are kept to 2 places, rounding half up on the digits as typed (float round(2.675, 2) gives 2.67)
         try:
             net_val = float(Decimal(raw).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
         except (InvalidOperation, ValueError):  # a finite number too big to round, such as 1e308
-            self.wb_readout_var.set("Off" if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
+            self.wb_readout_var.set(_i18n.tr("Off") if self._disable_bm_check else f"{self._last_bm_cap:.2f}")
             return
         net_val = max(-100.0, min(100.0, net_val))  # typed values may pass the slider's ends, but not absurdly
         self._disable_bm_check = False

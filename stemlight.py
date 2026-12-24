@@ -834,6 +834,7 @@ class MainMenuApp:
             fg=CARD_SUBTITLE_FG,
             font=_scaled_font("Segoe UI", 9),
             anchor="w",
+            justify=tk.LEFT,
         )
         self.bg_detail_label.pack(fill=tk.X)
 

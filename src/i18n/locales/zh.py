@@ -578,10 +578,12 @@ TEMPLATES: dict[str, str] = {
     'BnB complete: {} layouts checked, best {} (Crimson objective used; Warped metrics shown)': 'BnB 完成：已检查 {} 个布局，最佳值 {}（使用绯红目标；显示诡异指标）',
     'Annealing complete: {} layouts checked, best {}': 'Annealing 完成：已检查 {} 个布局，最佳值 {}',
     'Annealing complete: {} layouts checked, best {} (Crimson objective used; Warped metrics shown)': 'Annealing 完成：已检查 {} 个布局，最佳值 {}（使用绯红目标；显示诡异指标）',
-    'Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': '已检查 {} / {} 个位置（{}%）  •  已用 {}，{}  •  已剪枝：{}  •  最佳：{}',
+    '{}\nChecked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': '{}\n已检查 {} / {} 个位置（{}%）  •  已用 {}，{}  •  已剪枝：{}  •  最佳：{}',
     'Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': '已检查 {} / ~{} 个布局（{}%）  •  已用 {}，{}  •  最佳：{}',
-    'Paused • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': '已暂停 • 已检查 {} / {} 个位置（{}%）  •  已用 {}，{}  •  已剪枝：{}  •  最佳：{}',
+    '{}\nChecked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': '{}\n已检查 {} / ~{} 个布局（{}%）  •  已用 {}，{}  •  最佳：{}',
+    'Paused • {}\nChecked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': '已暂停 • {}\n已检查 {} / {} 个位置（{}%）  •  已用 {}，{}  •  已剪枝：{}  •  最佳：{}',
     'Paused • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': '已暂停 • 已检查 {} / ~{} 个布局（{}%）  •  已用 {}，{}  •  最佳：{}',
+    'Paused • {}\nChecked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': '已暂停 • {}\n已检查 {} / ~{} 个布局（{}%）  •  已用 {}，{}  •  最佳：{}',
     'Starting Simulated Annealing ({})...': '正在启动 Simulated Annealing（{}）...',
     'Using native Warped evaluation • Starting Simulated Annealing ({})...': '使用原生诡异计算 • 正在启动 Simulated Annealing（{}）...',
     'Huge Fungus {} Heatmap Preview': 'Huge Fungus {}热力图预览',
@@ -848,8 +850,9 @@ TEMPLATES.update({
 })
 
 TEMPLATES.update({
-    'GPU • Checked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • 已检查 {} / {} 个位置（{}%）  •  已用 {}，{}  •  已剪枝：{}  •  最佳：{}',
+    'GPU • {}\nChecked {} / {} positions ({}%)  •  {} elapsed, {}  •  Pruned: {}  •  Best: {}': 'GPU • {}\n已检查 {} / {} 个位置（{}%）  •  已用 {}，{}  •  已剪枝：{}  •  最佳：{}',
     'GPU • Checked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • 已检查 {} / ~{} 个布局（{}%）  •  已用 {}，{}  •  最佳：{}',
+    'GPU • {}\nChecked {} / ~{} layouts ({}%)  •  {} elapsed, {}  •  Best: {}': 'GPU • {}\n已检查 {} / ~{} 个布局（{}%）  •  已用 {}，{}  •  最佳：{}',
 })
 
 TRANSLATIONS.update({
@@ -993,8 +996,7 @@ TRANSLATIONS.update({
 
 TRANSLATIONS.update({
     'Min. Net Bone Meal': '最低净骨粉',
-    "Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.":
-        "输入最低净骨粉缓冲值（例如 0、1.5、-2）或 'Off'，然后按 Enter。",
+    "Type a minimum Net Bone Meal buffer (e.g. 0, 1.5, -2) or 'Off', then press Enter.": "输入最低净骨粉缓冲值（例如 0、1.5、-2）或 '关'，然后按 Enter。",
     'Highlighted band shows where changing Min. Net Bone Meal actually affects layouts:\n'
     '  • Left (red): higher fungi yield / lower net bone meal surplus\n'
     '  • Middle (orange): balanced efficiency vs yield\n'
@@ -1077,8 +1079,8 @@ TRANSLATIONS.update({
     'Left-click: Dispenser • Right-click: Inspect Block': '左键：发射器 • 右键：查看方块',
     'Clear placed dispensers, blocked blocks & no-clear marks.\nShift-click: reset all parameters too.': '清除已放置的发射器、阻挡方块和禁清除标记。\nShift+点击：同时重置所有参数。',
     'Clear placed dispensers and blocked blocks.\nShift-click: reset all parameters too.': '清除已放置的发射器和阻挡方块。\nShift+点击：同时重置所有参数。',
-    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. All three optimisers then never clear a dispenser there.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default.": '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n平台内部的清除发射器只产出 Foliage。边缘上的还会催熟菌（每周期 40%），长出的菌柄会让它卡住。详情见 帮助 -> 信息。\n\n周期数为 2 及以上时，打开网格下方的“禁清除画笔”（或按住 Alt 点击方块），然后点击或拖过无法支持清除发射器的方块来标记它们。此后三个优化器都绝不会在那里放置清除发射器。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“最低净骨粉”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
-    'Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default.': '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n平台内部的清除发射器只产出 Foliage。边缘上的还会催熟菌（每周期 40%），长出的菌柄会让它卡住。详情见 帮助 -> 信息。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“最低净骨粉”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
+    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Details are under Help -> What's this Tool For?\n\nWith 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks that can't support a cleared dispenser to mark them. All three optimisers then never clear a dispenser there.\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default.": '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n平台内部的清除发射器只产出 Foliage。边缘上的还会催熟菌（每周期 40%），长出的菌柄会让它卡住。详情见 帮助 -> 此工具有什么用？\n\n周期数为 2 及以上时，打开网格下方的“禁清除画笔”（或按住 Alt 点击方块），然后点击或拖过无法支持清除发射器的方块来标记它们。此后三个优化器都绝不会在那里放置清除发射器。\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“最低净骨粉”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
+    "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\nA cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi (40% per cycle) and a grown stem jams it. Details are under Help -> What's this Tool For?\n\nRight-click any tile to inspect block and dispenser stats.\n\nClick the bottom-right corner badge of a placed dispenser (when 2+ dispensers are placed) to swap its firing order.\n\nShift-click Reset Grid (or use Reset All) to restore Crimson defaults.\n\nShift-click Export YAML / Import YAML to copy or paste layout YAML via clipboard.\n\nDouble-click the Min. Net Bone Meal or Blast Chamber Eff. slider to reset it to its default.": '中键点击或 Ctrl+左键点击发射器可切换清除发射器，点击菌岩可切换阻挡方块。\n\n平台内部的清除发射器只产出 Foliage。边缘上的还会催熟菌（每周期 40%），长出的菌柄会让它卡住。详情见 帮助 -> 此工具有什么用？\n\n右键点击任意方块可查看方块与发射器数据。\n\n点击已放置发射器右下角的角标（放置 2 个及以上发射器时）可交换其发射顺序。\n\n按住 Shift 点击“重置网格”（或使用“全部重置”）可恢复绯红默认设置。\n\n按住 Shift 点击“导出 YAML / 导入 YAML”可通过剪贴板复制或粘贴布局 YAML。\n\n双击“最低净骨粉”或“Blast Chamber 效率”滑块可将其恢复为默认值。',
 })
 
 TEMPLATES.update({
@@ -1162,4 +1164,12 @@ TEMPLATES.update({
     'Optimisation complete: found {} optimal layouts in 1 position.': '优化完成：在 1 个位置找到 {} 个最优布局。',
     'Optimisation complete: found {} optimal layouts in {} positions within 0.01% of the best.': '优化完成：找到 {} 个与最佳结果相差 0.01% 以内的最优布局，分布在 {} 个位置。',
     'Optimisation complete: found {} optimal layouts in {} positions.': '优化完成：找到 {} 个最优布局，分布在 {} 个位置。',
+})
+
+# Foliage Model and Annealing Run Time tooltips
+TRANSLATIONS.update({
+    'Kirkwood (recommended) tracks overlaps between pairs of dispensers.\nExact Tracking tracks every combination and gets slow with many overlapping dispensers.\nLight treats dispensers as independent and is the fastest.':
+        'Kirkwood（推荐）考虑发射器两两之间的重叠。\nExact Tracking 追踪所有组合，重叠的发射器较多时会变慢。\nLight 将各发射器视为相互独立，速度最快。',
+    'How long Simulated Annealing searches. Other optimisers ignore it.\nA suggested time follows your settings until you pick one.':
+        'Simulated Annealing 的搜索时长。其他优化器会忽略它。\n在你自行选择之前，建议时间会随设置而变化。',
 })

@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from src import i18n
 from src.core.constants import (
     CLEARED,
     CRIMSON,
@@ -584,10 +585,13 @@ def test_invalid_layout_import_keeps_the_current_layout(monkeypatch):
     app = view["app"]
     try:
         app.add_dispenser(1, 2, cleared=False)
+        app.progress_pct_var.set(100.0)  # as after a finished search
+        app.progress_text_var.set("BnB complete")
         bad = PlayerlessCore.from_dict({**app.L.to_payload(), "nylium_type": "purple"})
         with pytest.raises(ValueError, match="nylium"):
             app._apply_imported_layout(bad, "bad.yaml")
         assert app.L.nylium_type in (WARPED, CRIMSON) and app.L.num_disps == 1
+        assert (app.progress_pct_var.get(), app.progress_text_var.get()) == (100.0, "BnB complete")
         app.recalculate_all()
 
         dup = PlayerlessCore.from_dict({**app.L.to_payload(), "disp_coords": [
@@ -595,6 +599,10 @@ def test_invalid_layout_import_keeps_the_current_layout(monkeypatch):
             {"row": 40, "col": 40, "timestamp": 3, "cleared": 0}]})
         app._apply_imported_layout(dup, "dup.yaml")
         assert app.L.num_disps == 1 and "outside the grid" in app.progress_text_var.get()
+        assert app.progress_pct_var.get() == 0.0
+        app.progress_pct_var.set(100.0)
+        app.reset_grid()
+        assert (app.progress_pct_var.get(), app.progress_text_var.get()) == (0.0, "Ready.")
 
         # a percentage and empty values, as a hand-edited file might have
         odd = PlayerlessCore.from_dict({**app.L.to_payload(), "blast_chamber_effic": 85, "reset_ticks": None,
@@ -1148,6 +1156,14 @@ def test_min_net_bm_entry_slider_state_and_yaml_roundtrip(monkeypatch):
         # double-click resets to the default
         app._reset_wb_slider()
         assert app.L.min_net_bm == pytest.approx(pct_ui.constants.NET_BM_DEFAULT)
+
+        # "Off" is shown and read in the app's language
+        with monkeypatch.context() as german:
+            german.setattr(i18n, "_language", "de")
+            app.wb_readout_var.set("aus")
+            app._commit_wb_entry()
+            assert app.L.min_net_bm is None and app.wb_readout_var.get() == "Aus"
+        app._reset_wb_slider()
 
         # a value typed past the slider's end survives switching the minimum off and on again
         app.wb_readout_var.set("30")

@@ -64,9 +64,10 @@ class BackgroundOptimisationJob:
     device: str = ""  # "GPU: <name>" or "CPU", only set by the research version
     gpu_notice: str = ""  # why an eligible search isn't on the GPU, shown for its first few seconds
     gpu_notice_until: Optional[float] = None
+    ended_at: Optional[float] = None  # stops the clock, for a live view opened afterwards
 
     def active_elapsed_seconds(self) -> float:
-        now = time.monotonic()
+        now = self.ended_at if self.ended_at is not None else time.monotonic()
         paused_extra = (now - self.pause_started_at) if self.pause_started_at is not None else 0.0
         return max(0.0, now - self.start_time - self.paused_total_sec - paused_extra)
 
@@ -93,14 +94,17 @@ class BackgroundOptimisationJob:
         paused_prefix = "Paused \u2022 " if self.is_paused else ""
         if not paused_prefix and self.device.startswith("GPU"):
             paused_prefix = "GPU \u2022 "
+        head = paused_prefix
+        if mode == "bnb":
+            head += ("Brute Force" if self.brute_force else "Branch-and-Bound (Exact)") + "\n"
         if mode == "bnb" and not self.brute_force:
             text = (
-                f"{paused_prefix}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
+                f"{head}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Pruned: {pruned:,}  \u2022  Best: {best_val:.5f}"
             )
         else:
             text = (
-                f"{paused_prefix}Checked {checked:,} / ~{total:,} layouts ({pct:.1f}%)  \u2022  "
+                f"{head}Checked {checked:,} / ~{total:,} layouts ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Best: {best_val:.5f}"
             )
         if self.gpu_notice and not self.is_paused:
@@ -125,6 +129,8 @@ class BackgroundOptimisationJob:
         """Compute final status, progress percentage, and summary text from done payload."""
         _, mode, best_coords, best_val, count, alt_count, unique_layouts, was_cancelled, error = done_payload
         self.done_payload = done_payload
+        if self.ended_at is None:
+            self.ended_at = time.monotonic()
         self.cancelling = False
         self.is_paused = False
         self.pause_started_at = None

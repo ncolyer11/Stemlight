@@ -702,14 +702,14 @@ class LiveViewWindow:
         else:
             self.best.draw([], None)
             self._say(self.best.score, "–")
-            self._say(self.best.note, "Waiting for the first layout...")
+            self._say(self.best.note, "Waiting for the first layout..." if running else self._no_layout_note())
 
         if show_all:
             self._draw_all(currents)
         elif shown is None:
             self.now.draw([], None)
             self._say(self.now.score, "–")
-            self._say(self.now.note, "Waiting for the first layout...")
+            self._say(self.now.note, "Waiting for the first layout..." if running else "")
         else:
             self._draw_current(shown, best)
         if self.ball_var.get() and shown is not None:
@@ -722,6 +722,14 @@ class LiveViewWindow:
 
         if running and self.exists():
             self._job_after = self.win.after(FAST_FRAME_MS if several and not show_all else FRAME_MS, self._tick)
+
+    def _no_layout_note(self) -> str:
+        """Why a search that has ended has no best layout ("" if it found one, or stopped on an error)."""
+        done = self.job.done_payload
+        if done is None or done[2] or done[8] is not None:
+            return ""
+        return ("Cancelled before a feasible layout was found." if done[7]
+                else "No layout found that meets the minimum Net Bone Meal.")
 
     def _over(self, cost: float) -> bool:
         return self.trace.over(cost)

@@ -133,6 +133,7 @@ class PlayerlessCoreToolsApp(
         self._active_job: Optional[BackgroundOptimisationJob] = None
         self._heatmap_preview_win: Optional[tk.Toplevel] = None
         self._live_view = None
+        self._finished_live_job = None  # the search a reopened Live View shows once it has finished
         self._cancel_armed_until = 0.0
         self._cancel_disarm_job = None
         self._optimal_gallery_win: Optional[tk.Toplevel] = None
@@ -172,7 +173,7 @@ class PlayerlessCoreToolsApp(
         self.width_var = tk.StringVar(value=str(self.L.size.width))
         self.cycles_var = tk.StringVar(value=str(self.L.cycles))
         self.wb_readout_var = tk.StringVar(
-            value="Off" if self._disable_bm_check else f"{float(self.L.min_net_bm):.2f}"
+            value=_i18n.tr("Off") if self._disable_bm_check else f"{float(self.L.min_net_bm):.2f}"
         )
         self.disable_bm_check_var = tk.BooleanVar(value=bool(self._disable_bm_check))
         self.dp_var = tk.IntVar(value=self._dp_value)
@@ -253,8 +254,9 @@ class PlayerlessCoreToolsApp(
         """Bring back the Live View and Optimal Layouts windows that were open when the tool was left."""
         if self._cleaned_up:
             return
-        if "live_view" in names and self._active_job is not None:
-            self.show_live_view()
+        job = self._active_job or self._finished_live_job
+        if "live_view" in names and job is not None and job.status in ("running", "paused", "completed"):
+            self.show_live_view(job)
         if "gallery" in names and self._last_optimal_snapshot:
             self.reopen_last_optimal_layouts()
 

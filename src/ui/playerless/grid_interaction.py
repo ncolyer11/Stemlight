@@ -414,6 +414,7 @@ class GridInteractionMixin:
         self._refresh_grid_tile_images()
         self._refresh_no_clear_control()
         self.recalculate_all()
+        self._reset_progress()
 
     def _on_shift_reset(self, _event=None):
         self.reset_all()
@@ -432,4 +433,5 @@ class GridInteractionMixin:
         self._sync_controls_from_layout()
         self.rebuild_grid()
         self.recalculate_all()
+        self._reset_progress()
         return "break"

@@ -122,6 +122,7 @@ class LayoutIOMixin:
 
     def _apply_imported_layout(self, loaded: PlayerlessCore, source_label: str):
         outside = LayoutIOMixin._validate_imported_layout(loaded)  # raises before any state is replaced
+        self._reset_progress()
         if loaded.include_cleared is not None:  # older files leave the checkbox as it is
             self._include_cleared = bool(loaded.include_cleared)
             loaded.include_cleared = None

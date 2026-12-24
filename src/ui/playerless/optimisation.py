@@ -660,9 +660,9 @@ class OptimisationMixin:
         if searching:
             root.after(TRACE_MS, self._record_trace, job, root)
 
-    def show_live_view(self):
+    def show_live_view(self, job=None):
         """Open (or bring forward) the window showing what the running search is looking at."""
-        job = self._active_job
+        job = job or self._active_job
         if self._live_view is not None and self._live_view.exists():
             self._live_view.win.lift()
         elif job is not None and job.live_feed is not None:
@@ -711,6 +711,14 @@ class OptimisationMixin:
         self.alt_progress_pct_var.set(0.0)
         self.alt_progress_text_var.set("")
 
+    def _reset_progress(self) -> None:
+        """Back to the ready state, once the last search's result no longer matches the grid."""
+        if self._is_optimising:  # running or paused
+            return
+        self.progress_pct_var.set(0.0)
+        self.progress_text_var.set("Ready.")
+        self._hide_alt_progress()
+
     def _active_elapsed_seconds(self) -> float:
         now = time.monotonic()
         paused_extra = (now - self._pause_started_at) if self._pause_started_at is not None else 0.0
@@ -736,14 +744,17 @@ class OptimisationMixin:
             eta_str = format_eta(rem_sec)
 
         paused_prefix = "Paused \u2022 " if self._is_paused else ""
+        head = paused_prefix
+        if mode == "bnb":  # named on a line of its own, as the start and finish lines name it
+            head += ("Brute Force" if self._active_brute_force else "Branch-and-Bound (Exact)") + "\n"
         if mode == "bnb" and not self._active_brute_force:
             text = (
-                f"{paused_prefix}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
+                f"{head}Checked {checked:,} / {total:,} positions ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Pruned: {pruned:,}  \u2022  Best: {best_val:.5f}"
             )
         else:
             text = (
-                f"{paused_prefix}Checked {checked:,} / ~{total:,} layouts ({pct:.1f}%)  \u2022  "
+                f"{head}Checked {checked:,} / ~{total:,} layouts ({pct:.1f}%)  \u2022  "
                 f"{elapsed_str} elapsed, {eta_str}  \u2022  Best: {best_val:.5f}"
             )
         return min(100.0, pct), text

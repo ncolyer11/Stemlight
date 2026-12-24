@@ -154,6 +154,7 @@ class StateMixin:
             snap = saved_state["last_optimal_snapshot"]
             if snap.get("layouts"):
                 self._last_optimal_snapshot = snap
+        self._finished_live_job = saved_state.get("live_view_job")
 
     def _open_windows(self) -> list:
         """Which of the tool's extra windows are open, so coming back to the tool can reopen them."""
@@ -167,7 +168,7 @@ class StateMixin:
         if is_open(self._optimal_gallery_win):
             open_now.append("gallery")
         view = self._live_view
-        if view is not None and view.exists() and self._active_job is not None:  # a finished search has nothing to rebuild it from
+        if view is not None and view.exists() and (self._active_job is not None or view.job.status == "completed"):
             open_now.append("live_view")
         return open_now
 
@@ -177,6 +178,7 @@ class StateMixin:
             dp = max(1, min(5, int(self.dp_var.get())))
         except Exception:
             dp = self._dp_value
+        open_windows = self._open_windows()
         return {
             "size": (int(self.L.size.length), int(self.L.size.width)),
             "cycles": int(self.L.cycles),
@@ -209,7 +211,8 @@ class StateMixin:
             "_grid_zoom": float(self._grid_zoom),
             "include_cleared": bool(self._include_cleared),
             "last_optimal_snapshot": self._last_optimal_snapshot,
-            "open_windows": self._open_windows(),
+            "open_windows": open_windows,
+            "live_view_job": self._live_view.job if "live_view" in open_windows else None,
             "status_message": _i18n.english_of(self.progress_text_var),
         }
 

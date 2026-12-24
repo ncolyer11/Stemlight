@@ -83,7 +83,7 @@ class HelpMixin:
         return (
             "Middle-click or Ctrl+Left-click a dispenser to toggle a clearing dispenser, or on nylium to toggle a blocked block.\n\n"
             "A cleared dispenser inside the platform only produces foliage. One on the edge also grows fungi "
-            "(40% per cycle) and a grown stem jams it. Help -> Information has the details.\n\n"
+            "(40% per cycle) and a grown stem jams it. Details are under Help -> What's this Tool For?\n\n"
             + (
                 "With 2+ cycles, switch on the No-clear brush under the grid (or Alt+click a tile) and click or drag over blocks "
                 "that can't support a cleared dispenser to mark them. All three optimisers then never clear a dispenser "
