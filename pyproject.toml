@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "Stemlight"
-version = "1.0.0"
+version = "1.0.0rc1"
 description = "Nether Tree Farming GUI Tool"
 authors = ["ncolyer"]
 readme = "README.md"

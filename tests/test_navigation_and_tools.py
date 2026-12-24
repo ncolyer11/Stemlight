@@ -257,6 +257,11 @@ def test_update_check_offers_only_newer_full_releases(monkeypatch):
     assert releases.newer_release(" v1.0.0") is None
     _published("v1.9.0", "v1.10.0", "v2.0.0-beta")
     assert releases.newer_release(" v1.0.0") == "v1.10.0"
+    # a pre-release is offered its own full release or higher, never an older one
+    for tags, offered in ((("v0.9.9", "v1.0.0-rc2"), None), (("v1.0.0",), "v1.0.0"), (("v1.0.1", "v1.0.0"), "v1.0.1")):
+        _published(*tags)
+        assert releases.newer_release(" v1.0.0-rc1") == offered
+    assert releases.newer_release(" dev") is None
     monkeypatch.setattr(releases.urllib.request, "urlopen", MagicMock(side_effect=OSError("offline")))
     assert releases.newer_release(" v1.0.0") is None
 

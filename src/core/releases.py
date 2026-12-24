@@ -28,13 +28,17 @@ def parse_version(tag: str) -> Optional[tuple]:
 def newer_release(current: str) -> Optional[str]:
     """The tag of the highest full release above `current`, or None if there isn't one or GitHub can't be asked.
 
+    A pre-release such as "v1.0.0-rc1" counts as just below its full release.
     Betas are told apart by their tag, as they may not be marked as pre-releases on GitHub.
     Blocks on the network, so don't call this on the UI thread.
     """
     try:
         with urllib.request.urlopen(_request(f"{_API_URL}?per_page=100"), timeout=_TIMEOUT_SECONDS) as response:
             found = json.load(response)
-        newest, best = None, parse_version(current)
+        number, suffix, _ = current.partition("-")
+        newest, best = None, parse_version(number)
+        if best and suffix:
+            best = (*best[:2], best[2] - 0.5)
         for release in found:
             if release.get("draft") or release.get("prerelease"):
                 continue
