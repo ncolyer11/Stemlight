@@ -1019,6 +1019,8 @@ TRANSLATIONS: dict[str, str] = {
         'Urklipp innehåller ingen giltig YAML-layout.',
     '~0s left':
         '~0 s kvar',
+    '≥ 50 hours left (too long!!)':
+        '≥ 50 timmar kvar (för lång tid!!)',
     'estimating...':
         'uppskattar...',
     'Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with Exact Tracking (2^N, Very Slow).':

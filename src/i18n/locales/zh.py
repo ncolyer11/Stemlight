@@ -409,6 +409,7 @@ TRANSLATIONS: dict[str, str] = {
     'Invalid schematic: unexpected Nylium inside the 7x27x7 concrete encoding volume (check bottom Y alignment).': '无效的 Schematic：7x27x7 混凝土编码区域内出现意外的菌岩（请检查底部 Y 对齐）。',
     'Clipboard does not contain a valid YAML layout.': '剪贴板中不包含有效的 YAML 布局。',
     '~0s left': '剩余 ~0秒',
+    '≥ 50 hours left (too long!!)': '剩余 ≥ 50 小时（太久了！！）',
     'estimating...': '估算中...',
     'Paused • ': '已暂停 • ',
     'Cancelled before a feasible layout was found.': '在找到可行布局之前已取消。',

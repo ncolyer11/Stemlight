@@ -796,6 +796,7 @@ TRANSLATIONS.update({
     "Fungi grown/h:": "Hongos crecidos/h:",
     "Clipboard does not contain a valid YAML layout.": "El portapapeles no contiene un diseño YAML válido.",
     "~0s left": "quedan ~0s",
+    "≥ 50 hours left (too long!!)": "quedan ≥ 50 horas (¡¡demasiado!!)",
     "estimating...": "estimando...",
 })
 

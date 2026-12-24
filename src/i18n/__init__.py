@@ -104,7 +104,7 @@ def _tr_time(text: str, exact: dict):
 
 
 # words the app puts into a longer line, translated there too (anything else put in is left as it is)
-_TRANSLATED_PARTS = {"positions", "layouts", "estimating...", "Paused \u2022 ",
+_TRANSLATED_PARTS = {"positions", "layouts", "estimating...", "\u2265 50 hours left (too long!!)", "Paused \u2022 ",
                      " (Crimson objective used; Warped metrics shown)"}
 
 

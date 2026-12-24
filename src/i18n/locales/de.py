@@ -514,6 +514,7 @@ TRANSLATIONS: dict[str, str] = {
     'Fungi grown/h:': 'Gewachsene Pilze/h:',
     'Clipboard does not contain a valid YAML layout.': 'Die Zwischenablage enthält kein gültiges YAML-Layout.',
     '~0s left': 'noch ~0 s',
+    '≥ 50 hours left (too long!!)': 'noch ≥ 50 Stunden (zu lang!!)',
     'estimating...': 'wird geschätzt...',
     'Branch-and-Bound finds the guaranteed best layout by searching with Kirkwood and checking top layouts with Exact Tracking (2^N, Very Slow).': 'Branch-and-Bound findet garantiert das beste Layout: Suche mit Kirkwood, Prüfung der besten Layouts mit Exact Tracking (2^N, sehr langsam).',
     'Searches with Kirkwood, then checks top layouts with Exact Tracking (2^N, Very Slow).': 'Sucht mit Kirkwood und prüft dann die besten Layouts mit Exact Tracking (2^N, sehr langsam).',
