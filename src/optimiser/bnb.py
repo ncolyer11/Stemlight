@@ -4103,11 +4103,12 @@ def optimise_bnb(
         if not brute_force and not prefix_mode:
             _in_order()  # sort here, once, for all the processes
         try:
-            results = _search_in_parallel(
-                L, include_cleared, brute_force, collect_cands, workers, best_fungi, total_subsets,
-                progress_callback, cancel_event, pause_event, live,
-                None if brute_force else _ordered,
-            )
+            if not (cancel_event is not None and cancel_event.is_set()):  # (it may have come in during the sort)
+                results = _search_in_parallel(
+                    L, include_cleared, brute_force, collect_cands, workers, best_fungi, total_subsets,
+                    progress_callback, cancel_event, pause_event, live,
+                    None if brute_force else _ordered,
+                )
         except Exception as err:
             # couldn't start (or lost) the processes, so search here instead
             pass

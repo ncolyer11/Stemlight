@@ -446,9 +446,12 @@ class OptimisationMixin:
 
         # Exact Tracking scores a layout too big for it 0, so a search among only those would find nothing
         emptiest = [replace(d, cleared=UNCLEARED) if d.pin == PIN_FREE else d for d in L_opt.disp_coords]
-        reason = unsupported_model_reason(
-            L_opt.size.length, L_opt.size.width, eval_nylium, eff_solver, emptiest, L_opt.blocked_blocks,
-            wart_occlusion=L_opt.wart_occlusion)
+        layouts = [emptiest]
+        if chosen_mode == OPTIMISER_BNB and self._search_cleared():  # these stop partway on one too big
+            layouts.append([replace(d, cleared=CLEARED) if d.pin == PIN_FREE else d for d in L_opt.disp_coords])
+        reason = next(filter(None, (unsupported_model_reason(
+            L_opt.size.length, L_opt.size.width, eval_nylium, eff_solver, disps, L_opt.blocked_blocks,
+            wart_occlusion=L_opt.wart_occlusion) for disps in layouts)), "")
         if reason:
             messagebox.showinfo("Foliage model unavailable for this layout", reason, parent=self.host_window)
             return
