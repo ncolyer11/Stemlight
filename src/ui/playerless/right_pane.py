@@ -411,7 +411,8 @@ class RightPaneMixin:
             pg_lbl,
             "Extra 4gt growth cycles after the K foliage cycles before reset activates.\n"
             "Leftmost ('Unlim') assumes unlimited growth attempts (gamma_fin = 1).\n"
-            "Finite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).",
+            "Finite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).\n"
+            "On 'Unlim', Stems/hr counts only what grows before a reset straight after the last cycle.",
         )
         tk.Label(
             pg_head, textvariable=self.post_growth_var, bg=colours.bg_widget, fg=colours.fg,

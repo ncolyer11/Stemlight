@@ -16,7 +16,9 @@ from typing import (
 )
 from src.i18n import tr
 from src.core.data_classes import PlayerlessCoreOutput
-from src.model.foliage import calc_3d_stems_harvested_and_warts, calculate_fungus_distribution
+from src.model.foliage import (
+    calc_3d_stems_harvested_and_warts, calc_stems_before_reset, calculate_fungus_distribution,
+)
 from src.optimiser.estimates import unsupported_model_reason
 from src.ui.common import colours
 from .constants import DEFAULT_DP
@@ -152,6 +154,8 @@ class ResultsMixin:
         rst = int(getattr(self.L, "reset_ticks", 0))
         round_ticks = DSPNR_CLDWN * int(self.L.cycles) + DSPNR_CLDWN * (0 if pg is None else int(pg)) + rst
         rounds_per_hr = TICKS_PER_HR / max(1, round_ticks)
+        if pg is None:  # unlimited growth takes longer than the round, so only count what's grown by the reset
+            total_stems = calc_stems_before_reset(shown, dist_data)
         stems_per_hr = total_stems * rounds_per_hr
         if getattr(self, "_stems_hr_row", None) is not None:
             self._stems_hr_row[1].config(text=self._fmt_num(stems_per_hr))

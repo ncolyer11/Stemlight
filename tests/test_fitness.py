@@ -216,3 +216,16 @@ def test_batched_y1_orders_match_calc_crimson_grid(light):
         assert fungi[i] == pytest.approx(want, abs=1e-12)
         assert bm[i] == pytest.approx(want_bm, abs=1e-12)
         assert compost[i] == pytest.approx(float(grid.sum()) - want, abs=1e-12)
+
+
+@pytest.mark.parametrize("nylium", [CRIMSON, WARPED])
+def test_unlimited_stems_per_round_matches_post_growth_zero(nylium):
+    from src.model.foliage import calc_3d_stems_harvested_and_warts, calc_stems_before_reset, calculate_fungus_distribution
+
+    disps = [Dispenser(0, 1, 1, CLEARED), Dispenser(2, 2, 2, UNCLEARED), Dispenser(3, 3, 3, UNCLEARED)]
+    core = PlayerlessCore(3, disps, Dimensions(5, 5), nylium, 3, [(4, 4)], 120.0, 0.8, 1, False)
+    before_reset = replace(core, post_growth_cycles=0)
+    expected = calc_3d_stems_harvested_and_warts(before_reset, calculate_fungus_distribution(before_reset))[1]
+    unlimited = calculate_fungus_distribution(core)
+    assert calc_stems_before_reset(core, unlimited) == pytest.approx(expected, abs=1e-9)
+    assert expected < calc_3d_stems_harvested_and_warts(core, unlimited)[1]

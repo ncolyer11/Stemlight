@@ -48,10 +48,15 @@ def stat_sign_lines(L: PlayerlessCore) -> List[List[str]]:
     except ValueError:  # the chosen foliage model can't do this grid, but Light can
         data = calculate_fungus_distribution(replace(L, solver_type=SOLVER_LIGHT))
     fungi = data.total_des_fungi
-    stems, shrooms, warts = np.sum(compute_custom_heatmap_grids(
+    grids = compute_custom_heatmap_grids(
         L.size.length, L.size.width, np.sum(data.disp_des_fungi_grids, axis=(0, 1)),
         cleared_cells=_cleared_piston_cells(L),
-        overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)))[:3], axis=(1, 2, 3))
+        overhead_occluded_layers=int(getattr(L, "overhead_occluded_layers", 0)))
+    # what's harvested: the bottom stem layer in full, everything above at the blast chamber efficiency
+    effic = float(L.blast_chamber_effic)
+    stem_layers = np.sum(grids[0], axis=(0, 1))
+    stems = stem_layers[0] + effic * np.sum(stem_layers[1:])
+    shrooms, warts = effic * np.sum(grids[1]), effic * np.sum(grids[2])
     per_fungus = data.bm_for_prod / fungi if fungi > 1e-12 else 0.0
     def _six(value: float) -> str:  # 6 significant figures
         return f"{value:#.6g}"
@@ -59,7 +64,7 @@ def stat_sign_lines(L: PlayerlessCore) -> List[List[str]]:
     return [
         # "BM/fung", as "BM/fungus" and 6 figures are too wide for a sign
         [f"Cycles: {L.cycles}", f"Fungi: {_six(fungi)}", f"BM/fung: {_six(per_fungus)}", ""],
-        [f"Warts: {_six(warts * L.blast_chamber_effic)}", f"Stems: {_six(stems)}", f"Shrooms: {_six(shrooms)}", ""],
+        [f"Warts: {_six(warts)}", f"Stems: {_six(stems)}", f"Shrooms: {_six(shrooms)}", ""],
     ]
 
 

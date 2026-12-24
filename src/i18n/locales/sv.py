@@ -1615,9 +1615,9 @@ TRANSLATIONS.update({
     'A blue dispenser is a cleared one: emptied between cycles, unless a stem jams it (edge only).':
         'En blå automat är rensad: den töms mellan cykler, om inte en stam blockerar den (bara på kanten).',
     "Exact Tracking can't hold this many overlapping dispensers; switch Foliage Model to Kirkwood.":
-        'Exact Tracking klarar inte så många överlappande dispensrar; byt Foliage-modell till Kirkwood.',
+        'Exact Tracking klarar inte så många överlappande automater; byt Foliage-modell till Kirkwood.',
     "Exact Tracking can't hold this many overlapping cleared dispensers on the edge; switch Foliage Model to Kirkwood.":
-        'Exact Tracking klarar inte så många överlappande rensade dispensrar på kanten; byt Foliage-modell till Kirkwood.',
+        'Exact Tracking klarar inte så många överlappande rensade automater på kanten; byt Foliage-modell till Kirkwood.',
 })
 
 TRANSLATIONS.update({
@@ -1842,7 +1842,7 @@ TRANSLATIONS.update({
     'Reset Duration (gt)': 'Återställningstid (gt)',
     'Unlim': 'Obegr.',
     '  • Stems / hr': '  • Stamblock / h',
-    'Expected huge-fungus stems harvested per hour.': 'Förväntat antal skördade stamblock från jättesvampar per timme.', "Extra 4gt growth cycles after the K foliage cycles before reset activates.\nLeftmost ('Unlim') assumes unlimited growth attempts (gamma_fin = 1).\nFinite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).": "Extra tillväxtcykler på 4 gt efter de K Foliage-cyklerna, innan återställningen aktiveras.\nLängst till vänster ('Obegr.') antas obegränsade tillväxtförsök (gamma_fin = 1).\nÄndliga värden (0..10) använder cykelberoende tillväxteffektiviteter gamma_c(x).", 'Stage-2 piston reset duration in game ticks (0..60 gt; 1 gt = 0.05 s).\nDetermines full core rounds/hr = 72000 / (4K + 4*post_growth + reset_gt) and Stems/hr.': 'Återställningstid för kolven i steg 2 i speltick (0..60 gt; 1 gt = 0,05 s).\nBestämmer fulla kärnrundor/h = 72000 / (4K + 4*post_growth + reset_gt) och stamblock/h.',
+    'Expected huge-fungus stems harvested per hour.': 'Förväntat antal skördade stamblock från jättesvampar per timme.', "Extra 4gt growth cycles after the K foliage cycles before reset activates.\nLeftmost ('Unlim') assumes unlimited growth attempts (gamma_fin = 1).\nFinite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).\nOn 'Unlim', Stems/hr counts only what grows before a reset straight after the last cycle.": "Extra tillväxtcykler på 4 gt efter de K Foliage-cyklerna, innan återställningen aktiveras.\nLängst till vänster ('Obegr.') antas obegränsade tillväxtförsök (gamma_fin = 1).\nÄndliga värden (0..10) använder cykelberoende tillväxteffektiviteter gamma_c(x).\nMed 'Obegr.' räknar stamblock/h bara det som växer före en återställning direkt efter den sista cykeln.", 'Stage-2 piston reset duration in game ticks (0..60 gt; 1 gt = 0.05 s).\nDetermines full core rounds/hr = 72000 / (4K + 4*post_growth + reset_gt) and Stems/hr.': 'Återställningstid för kolven i steg 2 i speltick (0..60 gt; 1 gt = 0,05 s).\nBestämmer fulla kärnrundor/h = 72000 / (4K + 4*post_growth + reset_gt) och stamblock/h.',
     'Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; use Brute Force or Simulated Annealing.': 'Branch-and-Bound stöder ännu inte 3D-vårtocklusion (y+1) eller rotsprängning; använd Brute Force eller Simulated Annealing.',
     'Branch-and-Bound does not support finite post-round growth cycles yet; use Simulated Annealing.': 'Branch-and-Bound stöder ännu inte ändligt antal tillväxtcykler efter rundan; använd Simulated Annealing.'})
 TEMPLATES.update({

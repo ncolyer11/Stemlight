@@ -1116,7 +1116,7 @@ TRANSLATIONS.update({
     'Reset Duration (gt)': '重置时长 (gt)',
     'Unlim': '无限',
     '  • Stems / hr': '  • 菌柄 / 小时',
-    'Expected huge-fungus stems harvested per hour.': '每小时预计收获的巨型菌菌柄数量。', "Extra 4gt growth cycles after the K foliage cycles before reset activates.\nLeftmost ('Unlim') assumes unlimited growth attempts (gamma_fin = 1).\nFinite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).": '在 K 个 Foliage 周期之后、重置生效之前额外增加的 4 gt 生长周期。\n最左侧（“无限”）表示假定生长尝试次数不受限制 (gamma_fin = 1)。\n有限值 (0..10) 使用按周期计的生长效率 gamma_c(x)。',
+    'Expected huge-fungus stems harvested per hour.': '每小时预计收获的巨型菌菌柄数量。', "Extra 4gt growth cycles after the K foliage cycles before reset activates.\nLeftmost ('Unlim') assumes unlimited growth attempts (gamma_fin = 1).\nFinite values (0..10) apply cycle-indexed growth efficiencies gamma_c(x).\nOn 'Unlim', Stems/hr counts only what grows before a reset straight after the last cycle.": '在 K 个 Foliage 周期之后、重置生效之前额外增加的 4 gt 生长周期。\n最左侧（“无限”）表示假定生长尝试次数不受限制 (gamma_fin = 1)。\n有限值 (0..10) 使用按周期计的生长效率 gamma_c(x)。\n选择“无限”时，菌柄/小时只计入在最后一个周期后立即重置之前长成的部分。',
     'Stage-2 piston reset duration in game ticks (0..60 gt; 1 gt = 0.05 s).\nDetermines full core rounds/hr = 72000 / (4K + 4*post_growth + reset_gt) and Stems/hr.': '第 2 阶段活塞重置时长，单位为游戏刻 (0..60 gt；1 gt = 0.05 秒)。\n决定完整核心回合数/小时 = 72000 / (4K + 4*post_growth + reset_gt) 以及菌柄/小时。',
     'Branch-and-Bound does not support 3D y+1 wart occlusion or root popping yet; use Brute Force or Simulated Annealing.': 'Branch-and-Bound 暂不支持 3D y+1 疣块遮挡或根须破坏；请使用 Brute Force 或 Simulated Annealing。',
     'Branch-and-Bound does not support finite post-round growth cycles yet; use Simulated Annealing.': 'Branch-and-Bound 暂不支持有限的回合后生长周期；请使用 Simulated Annealing。',

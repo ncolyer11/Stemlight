@@ -1,4 +1,5 @@
 import copy
+from dataclasses import replace
 
 import numpy as np
 from src.core.settings import get_foliage_collection_effic, get_net_bm_use_linear
@@ -266,6 +267,18 @@ def calc_3d_stems_harvested_and_warts(
     harvested = float(stems_by_layer[0]) + effic * float(np.sum(stems_by_layer[1:]))
     total_wb = float(np.sum(hf_grids[2])) * effic
     return total_stems, harvested, total_wb, bm_for_prod
+
+
+def calc_stems_before_reset(L: PlayerlessCore, dist_data: PlayerlessCoreOutput) -> float:
+    """Stems harvested from the fungi that grow before a reset straight after the last cycle
+    (``post_growth_cycles`` = 0), reweighting an unlimited-growth ``dist_data`` rather than solving again."""
+    disps = dist_data.disp_coords
+    per_cycle = warped_fungus_weights_per_cycle if L.nylium_type == WARPED else crimson_fungus_chances_per_cycle
+    unlimited, before_reset = (
+        per_cycle(L.size.length, L.size.width, disps, L.cycles, post_growth) for post_growth in (None, 0))
+    share = np.divide(before_reset, unlimited, out=np.zeros_like(unlimited), where=unlimited > 0)
+    grown = replace(dist_data, disp_des_fungi_grids=dist_data.disp_des_fungi_grids * share[None])
+    return calc_3d_stems_harvested_and_warts(L, grown)[1]
 
 
 def calc_huge_fungus_distribution(
